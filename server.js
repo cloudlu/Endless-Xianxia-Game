@@ -6,6 +6,7 @@ import crypto from 'crypto';
 import cors from 'cors';
 import { fileURLToPath } from 'url';
 import bcrypt from 'bcrypt';
+import AuthPolicy from './src/core/AuthPolicy.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -125,17 +126,10 @@ function createInitialGameState(username, gender) {
     };
 }
 
-// 用户名规则：3-20 个字符，允许中文、字母、数字、下划线。
-// 显式排除路径分隔符、"."、".."、Windows 保留字符，防止 ../ 穿越。
-const USERNAME_RE = /^[\p{Script=Han}A-Za-z0-9_]{3,20}$/u;
-
-function isValidUsername(username) {
-    return typeof username === 'string' && USERNAME_RE.test(username);
-}
-
-function isValidPassword(password) {
-    return typeof password === 'string' && password.length >= 6 && password.length <= 128;
-}
+// 用户名规则统一在 src/core/AuthPolicy.js（与 scripts/reset-password.js、测试共用，避免两边正则漂移）。
+// 下限为 2：早期注册的 2 字中文老账号（如「亮亮」）需要继续能够登录；
+//           字符集不含 "." 和 "/"，缩短下限不增加路径穿越风险。
+const { isValidUsername, isValidPassword } = AuthPolicy;
 
 // 由用户名推导出目录内的文件路径，并校验最终路径仍位于该目录下（双重保险）。
 // 不直接 path.join(dir, `${username}.json`)，避免用户输入中的分隔符逃逸目录。
@@ -262,7 +256,7 @@ app.post('/api/register', authLimiter, async (req, res) => {
             return res.status(400).json({ error: 'Missing required fields' });
         }
         if (!isValidUsername(username)) {
-            return res.status(400).json({ error: '用户名需为 3-20 位中文、字母、数字或下划线' });
+            return res.status(400).json({ error: '用户名需为 2-20 位中文、字母、数字或下划线' });
         }
         if (!isValidPassword(password)) {
             return res.status(400).json({ error: '密码长度需为 6-128 位' });

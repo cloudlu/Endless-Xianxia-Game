@@ -493,7 +493,8 @@ function validateGameState(gameState) {
 | 风险 | 措施 | 代码位置 |
 |------|------|----------|
 | 任意文件读取 | 静态资源白名单：仅 `*.html`、页面脚本、`assets/Images/lib/models/src`；`server.js`/`config`/`users`/`saves`/`data` 一律 404 | `server.js` static 中间件 |
-| 路径穿越 | 用户名正则 `^[\p{Script=Han}A-Za-z0-9_]{3,20}$` + `resolveUserFile()` 双重校验；路径只由 token 中的 username 推导 | `server.js` |
+| 路径穿越 | 用户名白名单正则（2–20 位中文/字母/数字/下划线，排除 Windows 保留设备名）+ `resolveUserFile()` 目录前缀双重校验；路径只由 token 中的 username 推导。规则集中在 `src/core/AuthPolicy.js` | `src/core/AuthPolicy.js`、`server.js` |
+| 忘记密码 | 无 HTTP 重置接口；管理员本地执行 `node scripts/reset-password.js <用户名>` 生成随机密码并清除该用户 token | `scripts/reset-password.js` |
 | Token 可预测 | `crypto.randomBytes(32).toString('base64url')`，7 天过期；旧格式 token 启动即丢弃 | `server.js` |
 | 暴力破解 / 用户名枚举 | 登录/注册/注销 10 次/分钟、充值 10 次/分钟内存限流；统一错误文案；bcrypt cost 12 | `server.js` |
 | 存档写坏 | 所有 JSON 写入走 `writeJsonAtomic()`（temp + rename） | `server.js` |

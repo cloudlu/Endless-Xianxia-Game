@@ -17,13 +17,16 @@
 
 ### 安全加固（止血）
 - 🔴 **静态目录白名单** —— 不再整目录托管；仅放行 `*.html`、页面脚本、assets/Images/lib/models/src，`server.js`、`config/`、`users/`、`saves/`、`data/` 全部 404。
-- 🔴 **路径穿越** —— 用户名正则校验（3-20 位，中文/字母/数字/下划线）+ `resolveUserFile()` 双重校验；所有路径只用 token 中的 username 推导。
+- 🔴 **路径穿越** —— 用户名白名单正则 + `resolveUserFile()` 目录前缀双重校验；所有路径只用 token 中的 username 推导。规则抽到 `src/core/AuthPolicy.js` 作为唯一真相源。
 - 🔴 **Token 安全** —— `Math.random` → `crypto.randomBytes(32)`，7 天过期；旧格式 token 启动即丢弃；移除日志中的 token。
 - 🔴 **暴力破解 / 用户名枚举** —— 登录/注册/注销 10 次/分钟限流，充值独立限流；“用户不存在”和“密码错误”统一文案；bcrypt cost 12。
 - 🔴 **存档原子写** —— save/load/recharge/tokens 全部 temp + rename，崩溃不再写坏存档。
 - 🔴 **注册 TOCTOU** —— `flag: 'wx'` 原子创建，避免并发同名覆盖密码。
 - 🔴 **delete-account 越权** —— 绑定 token 对应用户，忽略请求体 username，并清除该用户全部 token。
 - 🔴 **幽灵存档** —— verifyToken 检查用户文件存在；已注销账号的残留 token 返回 401 并自动清除。
+- 🔴 **2 字中文老账号无法登录（回归修复）** —— 加固时用户名下限误收紧到 3 位，把「亮亮」「萌萌」「贝贝」等早期 2 字账号挡在门外（统一 401 文案，表现为“密码错误”）。下限恢复为 2，并新增 `AuthPolicy` 测试守护。
+- **Windows 保留设备名** —— `CON`/`NUL`/`COM1` 等作为用户名会生成无法读写的文件，注册时直接拒绝。
+- **管理员密码重置工具** —— `scripts/reset-password.js`（仅命令行，无 HTTP 接口），bcrypt cost 12、原子写入、清除该用户 token。
 - **JSON 错误响应** —— 畸形/超限请求统一 JSON，不再返回带堆栈的 HTML 错误页；请求体上限 2MB（存档已 60KB+）。
 
 ### 修复
@@ -53,7 +56,7 @@
 - 更新 remote URL 至改名后的 Endless-Xianxia-Game。
 
 ### 测试
-- 测试用例 354 → 384（新增 Progression、SaveMigration、暴伤封顶、突破石境界区间与经济守卫、UIManager exp-modal、属性封顶 critDamage 等）。
+- 测试用例 354 → 391（新增 AuthPolicy、Progression、SaveMigration、暴伤封顶、突破石境界区间与经济守卫、UIManager exp-modal、属性封顶 critDamage 等）。
 
 ### 文档
 - `docs/systems/security.md` 增补「2026-12 安全加固（已落地）」章节，更新已知问题状态与剩余风险。
