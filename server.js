@@ -23,6 +23,9 @@ app.use(cors({
 }));
 // 存档体积随背包增长（当前已 60KB+），默认 100KB 会在自动保存时静默 413
 app.use(express.json({ limit: '2mb' }));
+// Express 5：请求没有 JSON Content-Type 时 req.body 为 undefined（v4 是 {}），后续 `const { x } = req.body` 会抛 TypeError → 500。
+// 浏览器客户端目前都带正确的头；这里兜底保证任何情况下都是 400 而不是 500。
+app.use((req, _res, next) => { if (req.body === undefined) req.body = {}; next(); });
 
 // 保存游戏状态的目录（不通过 HTTP 暴露，见下方 express.static 配置）
 // DATA_ROOT 可把 users/ saves/ data/ 指到仓库之外的目录（如自动化测试、容器卷），缺省为仓库根目录。

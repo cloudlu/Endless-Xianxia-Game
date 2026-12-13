@@ -1587,7 +1587,7 @@ EndlessCultivationGame.prototype.createSnowSystem = function() {
     const snowSystem = new BABYLON.ParticleSystem("snowSystem", 200, this.battle3D.scene);
 
     // 设置粒子纹理（使用默认纹理）
-    snowSystem.particleTexture = new BABYLON.Texture("https://www.babylonjs-playground.com/textures/flare.png", this.battle3D.scene);
+    snowSystem.particleTexture = new BABYLON.Texture("assets/textures/flare.png", this.battle3D.scene);
 
     // 设置粒子发射位置（初始位置，会在动画循环中跟随玩家）
     snowSystem.emitter = new BABYLON.Vector3(0, 5, 0);
@@ -1632,7 +1632,7 @@ EndlessCultivationGame.prototype.createSpiritParticles = function() {
     const spiritSystem = new BABYLON.ParticleSystem("spiritSystem", 100, this.battle3D.scene);
 
     // 设置粒子纹理
-    spiritSystem.particleTexture = new BABYLON.Texture("https://www.babylonjs-playground.com/textures/flare.png", this.battle3D.scene);
+    spiritSystem.particleTexture = new BABYLON.Texture("assets/textures/flare.png", this.battle3D.scene);
 
     // 发射位置（围绕玩家周围）
     spiritSystem.emitter = new BABYLON.Vector3(0, 0, 0);
@@ -1676,7 +1676,7 @@ EndlessCultivationGame.prototype.createLeafParticles = function() {
 
     const leafSystem = new BABYLON.ParticleSystem("leafSystem", 50, this.battle3D.scene);
 
-    leafSystem.particleTexture = new BABYLON.Texture("https://www.babylonjs-playground.com/textures/flare.png", this.battle3D.scene);
+    leafSystem.particleTexture = new BABYLON.Texture("assets/textures/flare.png", this.battle3D.scene);
 
     leafSystem.emitter = new BABYLON.Vector3(0, 8, 0);
     leafSystem.minEmitBox = new BABYLON.Vector3(-25, 0, -25);

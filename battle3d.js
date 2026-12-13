@@ -1792,7 +1792,7 @@ EndlessCultivationGame.prototype.createSpiritEnergyParticles = function(scene) {
     const particleSystem = new BABYLON.ParticleSystem("spiritEnergy", 300, scene); // ✅ 100 -> 300
 
     // 使用内置的圆形纹理
-    particleSystem.particleTexture = new BABYLON.Texture("https://assets.babylonjs.com/textures/flare.png", scene);
+    particleSystem.particleTexture = new BABYLON.Texture("assets/textures/flare.png", scene);
 
     // 发射器位置（地面）
     particleSystem.emitter = new BABYLON.Vector3(0, -0.5, 0);
@@ -1840,7 +1840,7 @@ EndlessCultivationGame.prototype.createCloudParticles = function(scene) {
     const particleSystem = new BABYLON.ParticleSystem("clouds", 60, scene); // ✅ 120 -> 60 (减少数量)
 
     // 使用白色半透明纹理
-    particleSystem.particleTexture = new BABYLON.Texture("https://assets.babylonjs.com/textures/flare.png", scene);
+    particleSystem.particleTexture = new BABYLON.Texture("assets/textures/flare.png", scene);
 
     // 发射器位置
     particleSystem.emitter = new BABYLON.Vector3(0, -0.8, 0);
@@ -1887,7 +1887,7 @@ EndlessCultivationGame.prototype.createCloudParticles = function(scene) {
 EndlessCultivationGame.prototype.createWaterDropParticles = function(scene) {
     const particleSystem = new BABYLON.ParticleSystem("waterDrops", 180, scene); // ✅ 80 -> 180
 
-    particleSystem.particleTexture = new BABYLON.Texture("https://assets.babylonjs.com/textures/flare.png", scene);
+    particleSystem.particleTexture = new BABYLON.Texture("assets/textures/flare.png", scene);
 
     // 发射器位置（低空）
     particleSystem.emitter = new BABYLON.Vector3(0, 0.5, 0);
@@ -1937,7 +1937,7 @@ EndlessCultivationGame.prototype.createWaterDropParticles = function(scene) {
 EndlessCultivationGame.prototype.createStarParticles = function(scene) {
     const particleSystem = new BABYLON.ParticleSystem("stars", 400, scene); // ✅ 150 -> 400
 
-    particleSystem.particleTexture = new BABYLON.Texture("https://assets.babylonjs.com/textures/flare.png", scene);
+    particleSystem.particleTexture = new BABYLON.Texture("assets/textures/flare.png", scene);
 
     // 发射器位置（整个空间）
     particleSystem.emitter = new BABYLON.Vector3(0, 3, 0);
@@ -1984,7 +1984,7 @@ EndlessCultivationGame.prototype.createStarParticles = function(scene) {
 EndlessCultivationGame.prototype.createNebulaVortexParticles = function(scene) {
     const particleSystem = new BABYLON.ParticleSystem("nebulaVortex", 100, scene);
 
-    particleSystem.particleTexture = new BABYLON.Texture("https://assets.babylonjs.com/textures/flare.png", scene);
+    particleSystem.particleTexture = new BABYLON.Texture("assets/textures/flare.png", scene);
 
     // 发射器位置（高空）
     particleSystem.emitter = new BABYLON.Vector3(0, 3, 0);
@@ -2031,7 +2031,7 @@ EndlessCultivationGame.prototype.createNebulaVortexParticles = function(scene) {
 EndlessCultivationGame.prototype.createFireSparkParticles = function(scene) {
     const particleSystem = new BABYLON.ParticleSystem("fireSparks", 500, scene); // ✅ 200 -> 500
 
-    particleSystem.particleTexture = new BABYLON.Texture("https://assets.babylonjs.com/textures/flare.png", scene);
+    particleSystem.particleTexture = new BABYLON.Texture("assets/textures/flare.png", scene);
 
     // 发射器位置（地面随机位置）
     particleSystem.emitter = new BABYLON.Vector3(0, -0.8, 0);
@@ -2081,7 +2081,7 @@ EndlessCultivationGame.prototype.createFireSparkParticles = function(scene) {
 EndlessCultivationGame.prototype.createSnowflakeParticles = function(scene) {
     const particleSystem = new BABYLON.ParticleSystem("snowflakes", 600, scene); // ✅ 300 -> 600
 
-    particleSystem.particleTexture = new BABYLON.Texture("https://assets.babylonjs.com/textures/flare.png", scene);
+    particleSystem.particleTexture = new BABYLON.Texture("assets/textures/flare.png", scene);
 
     // 发射器位置（高空）
     particleSystem.emitter = new BABYLON.Vector3(0, 8, 0);
@@ -2133,7 +2133,7 @@ EndlessCultivationGame.prototype.createSnowflakeParticles = function(scene) {
 EndlessCultivationGame.prototype.createWaterRippleParticles = function(scene) {
     const particleSystem = new BABYLON.ParticleSystem("waterRipples", 80, scene);
 
-    particleSystem.particleTexture = new BABYLON.Texture("https://assets.babylonjs.com/textures/flare.png", scene);
+    particleSystem.particleTexture = new BABYLON.Texture("assets/textures/flare.png", scene);
 
     // 发射器位置（地面/水面）
     particleSystem.emitter = new BABYLON.Vector3(0, -0.85, 0);
@@ -2183,7 +2183,7 @@ EndlessCultivationGame.prototype.createWaterRippleParticles = function(scene) {
 EndlessCultivationGame.prototype.createLavaGeyser = function(scene, index) {
     const particleSystem = new BABYLON.ParticleSystem(`lavaGeyser${index}`, 150, scene);
 
-    particleSystem.particleTexture = new BABYLON.Texture("https://assets.babylonjs.com/textures/flare.png", scene);
+    particleSystem.particleTexture = new BABYLON.Texture("assets/textures/flare.png", scene);
 
     // ✅ 发射器位置（随机分布在战场）
     const randomX = (Math.random() - 0.5) * 10;
@@ -2235,7 +2235,7 @@ EndlessCultivationGame.prototype.createLavaGeyser = function(scene, index) {
 EndlessCultivationGame.prototype.createLavaSmoke = function(scene) {
     const particleSystem = new BABYLON.ParticleSystem("lavaSmoke", 40, scene); // ✅ 80 -> 40 减少数量
 
-    particleSystem.particleTexture = new BABYLON.Texture("https://assets.babylonjs.com/textures/flare.png", scene);
+    particleSystem.particleTexture = new BABYLON.Texture("assets/textures/flare.png", scene);
 
     // 发射器位置（地面）
     particleSystem.emitter = new BABYLON.Vector3(0, 0, 0);
@@ -2281,7 +2281,7 @@ EndlessCultivationGame.prototype.createLavaSmoke = function(scene) {
 EndlessCultivationGame.prototype.createLavaFlow = function(scene) {
     const particleSystem = new BABYLON.ParticleSystem("lavaFlow", 100, scene);
 
-    particleSystem.particleTexture = new BABYLON.Texture("https://assets.babylonjs.com/textures/flare.png", scene);
+    particleSystem.particleTexture = new BABYLON.Texture("assets/textures/flare.png", scene);
 
     // 发射器位置（地面）
     particleSystem.emitter = new BABYLON.Vector3(0, -0.9, 0);
@@ -2569,7 +2569,7 @@ EndlessCultivationGame.prototype.createSwordQiEffect = function(startPos, endPos
     // 创建粒子系统
     const particleSystem = new BABYLON.ParticleSystem("swordQi", 100, scene);
 
-    particleSystem.particleTexture = new BABYLON.Texture("https://assets.babylonjs.com/textures/flare.png", scene);
+    particleSystem.particleTexture = new BABYLON.Texture("assets/textures/flare.png", scene);
 
     // 发射器位置（攻击起点）
     particleSystem.emitter = startPos;
@@ -2653,7 +2653,7 @@ EndlessCultivationGame.prototype.createSkillBurstEffect = function(position, ele
 
     const particleSystem = new BABYLON.ParticleSystem("skillBurst", 200, scene);
 
-    particleSystem.particleTexture = new BABYLON.Texture("https://assets.babylonjs.com/textures/flare.png", scene);
+    particleSystem.particleTexture = new BABYLON.Texture("assets/textures/flare.png", scene);
 
     // 发射器位置
     particleSystem.emitter = position;
@@ -2740,7 +2740,7 @@ EndlessCultivationGame.prototype.createHealingEffect = function(position) {
 
     const particleSystem = new BABYLON.ParticleSystem("healing", 150, scene);
 
-    particleSystem.particleTexture = new BABYLON.Texture("https://assets.babylonjs.com/textures/flare.png", scene);
+    particleSystem.particleTexture = new BABYLON.Texture("assets/textures/flare.png", scene);
 
     // 发射器位置（目标脚下）
     particleSystem.emitter = position;
@@ -2805,7 +2805,7 @@ EndlessCultivationGame.prototype.createCriticalHitEffect = function(position, co
 
     // 第一层：冲击波（扁平扩散）
     const shockwave = new BABYLON.ParticleSystem("criticalShockwave", 50, scene);
-    shockwave.particleTexture = new BABYLON.Texture("https://assets.babylonjs.com/textures/flare.png", scene);
+    shockwave.particleTexture = new BABYLON.Texture("assets/textures/flare.png", scene);
     shockwave.emitter = position;
 
     shockwave.minSize = 0.3;
@@ -2840,7 +2840,7 @@ EndlessCultivationGame.prototype.createCriticalHitEffect = function(position, co
 
     // 第二层：爆炸粒子（向上飞溅）
     const explosion = new BABYLON.ParticleSystem("criticalExplosion", 100, scene);
-    explosion.particleTexture = new BABYLON.Texture("https://assets.babylonjs.com/textures/flare.png", scene);
+    explosion.particleTexture = new BABYLON.Texture("assets/textures/flare.png", scene);
     explosion.emitter = position;
 
     explosion.minSize = 0.15;
@@ -2894,7 +2894,7 @@ EndlessCultivationGame.prototype.createDodgeEffect = function(position) {
 
     const particleSystem = new BABYLON.ParticleSystem("dodge", 80, scene);
 
-    particleSystem.particleTexture = new BABYLON.Texture("https://assets.babylonjs.com/textures/flare.png", scene);
+    particleSystem.particleTexture = new BABYLON.Texture("assets/textures/flare.png", scene);
 
     // 发射器位置
     particleSystem.emitter = position;
@@ -2955,7 +2955,7 @@ EndlessCultivationGame.prototype.createKillEffect = function(position) {
 
     // 第一层：冲击波
     const shockwave = new BABYLON.ParticleSystem("killShockwave", 60, scene);
-    shockwave.particleTexture = new BABYLON.Texture("https://assets.babylonjs.com/textures/flare.png", scene);
+    shockwave.particleTexture = new BABYLON.Texture("assets/textures/flare.png", scene);
     shockwave.emitter = position;
 
     shockwave.minSize = 0.4;
@@ -2984,7 +2984,7 @@ EndlessCultivationGame.prototype.createKillEffect = function(position) {
 
     // 第二层：爆炸粒子
     const explosion = new BABYLON.ParticleSystem("killExplosion", 150, scene);
-    explosion.particleTexture = new BABYLON.Texture("https://assets.babylonjs.com/textures/flare.png", scene);
+    explosion.particleTexture = new BABYLON.Texture("assets/textures/flare.png", scene);
     explosion.emitter = position;
 
     explosion.minSize = 0.12;
@@ -3013,7 +3013,7 @@ EndlessCultivationGame.prototype.createKillEffect = function(position) {
 
     // 第三层：光芒上升（灵魂升华效果）
     const ascension = new BABYLON.ParticleSystem("killAscension", 80, scene);
-    ascension.particleTexture = new BABYLON.Texture("https://assets.babylonjs.com/textures/flare.png", scene);
+    ascension.particleTexture = new BABYLON.Texture("assets/textures/flare.png", scene);
     ascension.emitter = position;
 
     ascension.minSize = 0.15;
@@ -3152,7 +3152,7 @@ EndlessCultivationGame.prototype.createSkillChargeEffect = function(position, sk
     const scene = this.battle3D.scene;
 
     const particleSystem = new BABYLON.ParticleSystem("skillCharge", 80, scene);
-    particleSystem.particleTexture = new BABYLON.Texture("https://assets.babylonjs.com/textures/flare.png", scene);
+    particleSystem.particleTexture = new BABYLON.Texture("assets/textures/flare.png", scene);
 
     // 发射器位置（施法者周围）
     particleSystem.emitter = position;
@@ -3223,7 +3223,7 @@ EndlessCultivationGame.prototype.createShieldBreakEffect = function(position) {
 
     // 第一层：护盾碎片
     const fragments = new BABYLON.ParticleSystem("shieldFragments", 100, scene);
-    fragments.particleTexture = new BABYLON.Texture("https://assets.babylonjs.com/textures/flare.png", scene);
+    fragments.particleTexture = new BABYLON.Texture("assets/textures/flare.png", scene);
     fragments.emitter = position;
 
     fragments.minSize = 0.15;
@@ -3253,7 +3253,7 @@ EndlessCultivationGame.prototype.createShieldBreakEffect = function(position) {
 
     // 第二层：光芒消散
     const glow = new BABYLON.ParticleSystem("shieldGlow", 60, scene);
-    glow.particleTexture = new BABYLON.Texture("https://assets.babylonjs.com/textures/flare.png", scene);
+    glow.particleTexture = new BABYLON.Texture("assets/textures/flare.png", scene);
     glow.emitter = position;
 
     glow.minSize = 0.2;

@@ -44,6 +44,9 @@
 - 🔴 **防御被击时 ReferenceError（回归，已二次修复）** —— 第 1 轮给 `defenseConsumed` 补 `let` 声明时放进了 `else` 块内、却在块外读取，导致**敌人每次命中/闪避玩家都抛异常**，后续事件派发与 `playerDefeated()` 死亡判定被整体跳过（玩家打不死、战斗卡住）。现声明提到回调顶部；新增 `tests/regression/enemyHitCallback.test.js` 直接加载真实 `game.js`/`battle3d.js` 驱动碰撞回调（此前测试只覆盖 mock 的 attackEnemy，无法发现真实实现错误）。
 - 🔴 **主攻击路径护盾不生效** —— `attackEnemy` 单敌人路径的敌方反击没有护盾吸收逻辑（旧路径/多敌人/Boss 技能都有），开护盾后被直接扣血。现对齐 `combatlogic.js`：先防御减免、再护盾吸收，全额吸收不播受击，破碎播特效，伤害数字显示护盾后的实际值。
 - 🟠 **副本难度按钮从不显示锁定** —— `createDifficultyButtons` 用不存在的 `player.level` 做 `level_req` 比较（等级实际由 `realm.*` 表达），`undefined < N` 恒 false。与 `dungeon.js` 对齐改用 `calculateTotalLevel()`；新增 `tests/regression/dungeonDifficultyLock.test.js`。
+- 🟡 **被击中时战斗日志重复两行** —— `attackEnemy` 敌方命中回调里 game.js 自己写了「X对你造成了N点伤害！」，随后又把引擎 `generateEnemyAttackLogs` 生成的同一句（数值还是防御减免前的）叠加进去；此前只在防御分支用 `defenseConsumed` 跳过，等于只修了一半。现在闪避/防御/暴击/普攻四个分支各记一条准确日志（闪避原来只有飘字没有日志），不再叠加引擎日志；`defenseConsumed` 变量随之删除。
+- 🟡 **自动战斗按钮图标是裂图** —— `updateAutoBattleButton` 关闭态把图标换成了一段 AI IDE 的文生图 API URL（`trae-api-cn.mchost.guru/...text_to_image?prompt=...`），玩家浏览器无法访问，且每次渲染都向外站发请求。恢复为 `index.html` 原始的 `fa-bolt` 图标。
+- 🔴 **页面依赖 3 个外网 CDN + 26 处硬编码外站纹理** —— 见下方「变更 · 资源本地化」。
 - 🔴 **logout 调用不存在的 saveToServer** —— 改 `saveGameState()`，并加 `_loggingOut` 守卫防 401 递归；`keepalive` 仅用于 beforeunload（64KB 上限）。
 - 🔴 **loadFromServer 把 404 当有效存档** —— 非 2xx 显式返回 `success:false`。
 - 🔴 **人物面板经验条恒为 0** —— UIManager 更新的是不存在的 `exp/max-exp/exp-bar`，改为真实存在的 `exp-modal/max-exp-modal/exp-bar-modal`；删除其余死 id 写入。
@@ -52,14 +55,23 @@
 - **战斗测试 RNG 抖动** —— 确定性 Math.random + restoreMocks，10/10 稳定。
 
 ### 变更
+- 🌐 **资源本地化，页面零外网依赖** —— `index.html`/`login.html` 此前从 `cdn.tailwindcss.com`、`cdnjs.cloudflare.com`（font-awesome）、`cdn.babylonjs.com` 加载（Babylon 那行注释写着"测试 PhotoDome"，是临时改动一直没收回去），弱网时 `load` 事件可延迟 15s+ 导致白屏。现全部改为本地：
+  - `lib/babylon.cdn.js`：**CDN 当前实际提供的 Babylon 9.39.0 原样下载**（与页面一直在用的字节级一致）。注意本地原有的 `lib/babylon.js` 是 **8.55.1**，与 CDN 差一个大版本，直接切过去等于给所有玩家降级，故没有使用它。
+  - `lib/tailwindcss-play.js`：Tailwind Play CDN 运行时（页面用 `tailwind.config` + `<style type="text/tailwindcss">`，预编译成静态 CSS 会改变行为，所以只能本地化运行时本身）。已确认其中不含运行时回连外网的逻辑。
+  - `lib/font-awesome/`：`all.min.css` + 全部 webfonts（页面只用 solid，其余一并下载避免 404）。
+  - `assets/textures/flare.png`：`battle3d.js`（23 处）和 `map.js`（3 处）所有粒子特效贴图此前硬编码 `assets.babylonjs.com` / `babylonjs-playground.com`——技能/暴击/闪避/护盾破碎/地图雪与灵气，断网时全部没贴图。统一改成本地路径。
+  - 新增 `npm run fetch-vendor`（`scripts/fetch-vendor-assets.mjs`）用于以后重新同步，带 sha256 校验输出。
+  - 冒烟测试新增硬断言：**任何非本站请求即失败**（`context.route` 拦截），这一断言正是抓出 `flare.png` 外链和文生图 URL 的手段。有头截图验证：Tailwind 样式生效、Font Awesome 197/203 图标渲染（其余为条件隐藏）、Babylon 9.39.0、场景内 4 张 flare 纹理 `isReady()`。
+- 📦 **依赖清理：`npm audit` 11 → 0** —— 删除从未被引用的 `node-fetch`；`express` 4.18 → **5.3.0**（4.x 最新版仍带有 critical 的 `proxy-addr`，留在 4.x 无法修复）；`cors` → 2.8.6；`vitest` → 5.1.2。迁移审计：无通配符路由、`req.query` 只读、`res.status` 均为整数、正则路由仍支持。发现并处理一处 Express 5 行为差异：**无 JSON Content-Type 时 `req.body` 为 `undefined`**（v4 为 `{}`），解构会抛 TypeError → 500；`server.js` 加一行兜底为 `{}`，保证是 400 而不是 500。
 - 🧹 **删除 ~296 行死代码** —— game.js 中被 combatlogic.js 覆盖的 enemyDefeated/playerDefeated/processBuffs/processBuffDecay 包装器及空 stub、调试残留（I10）。
 - **VIP 加成显示一致性** —— getStatsBreakdown 的 final 字段对齐实际生效路径。
 - 修复 analyze_balance.js 正则（被 id 字段打断）。
 - 更新 remote URL 至改名后的 Endless-Xianxia-Game。
 
 ### 测试
-- 测试用例 354 → 404（新增 AuthPolicy、Progression、SaveMigration、暴伤封顶、突破石境界区间与经济守卫、UIManager exp-modal、属性封顶 critDamage、敌方命中回调真实流程（命中/致死/防御/闪避/护盾×3）、副本难度锁等）。
-- ✅ **浏览器端冒烟测试 `npm run test:smoke`**（`scripts/smoke-browser.mjs`，Playwright + 本机 Chrome 无头）—— 真实走 注册 → UI 登录 → 剧情dismiss → 3D 战斗场景 → 12 回合点击攻击 → 登出，**任何 `pageerror`/`console.error` 即失败**。专门覆盖敌方命中回调三条路径（伤害数字 / 护盾吸收 / 护盾破碎）。服务端用 `DATA_ROOT` 指到临时目录，不碰仓库里的真实 users/saves/tokens。已反向验证：注入 `defenseConsumed` 作用域 bug → 红；禁用护盾分支 → 红。连续 5 次运行稳定通过。
+- 测试用例 354 → 406（新增 AuthPolicy、Progression、SaveMigration、暴伤封顶、突破石境界区间与经济守卫、UIManager exp-modal、属性封顶 critDamage、敌方命中回调真实流程（命中/致死/防御/闪避/暴击/护盾×3/日志去重×3）、副本难度锁等）。
+- ✅ **浏览器端冒烟测试 `npm run test:smoke`**（`scripts/smoke-browser.mjs`，Playwright + 本机 Chrome 无头）—— 真实走 注册 → UI 登录 → 剧情dismiss → 3D 战斗场景 → 12 回合点击攻击 → 登出，**任何 `pageerror`/`console.error` 即失败，任何非本站请求即失败**。专门覆盖敌方命中回调三条路径（伤害数字 / 护盾吸收 / 护盾破碎）和日志去重。服务端用 `DATA_ROOT` 指到临时目录，不碰仓库里的真实 users/saves/tokens。已反向验证：注入 `defenseConsumed` 作用域 bug → 红；禁用护盾分支 → 红。连续多次运行稳定通过。
+- ✅ **API 端到端测试 `npm run test:api`**（`scripts/e2e-api.mjs`，49 项断言，隔离实例）—— 覆盖 Express 升级最容易出问题的点：静态文件白名单与 MIME（含 woff2/png）、路径穿越、CORS、畸形 JSON → 400、超大 body → 413、无 JSON 头的 POST → 400 而非 500、认证全流程、存档往返与服务端权威 VIP、注销、限流（独立 3/min 实例）。已反向验证：去掉 `req.body` 兜底 → 无 JSON 头的 POST 返回 500。
 - `tests/utils/loadRealGame.js`：用 `vm` 加载真实 `game.js`/`battle3d.js`（可控 rAF + 时钟）的共享工具，供 vitest 回归用例直接执行真实实现。
 
 ### 文档

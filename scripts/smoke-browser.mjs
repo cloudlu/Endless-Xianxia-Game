@@ -140,6 +140,14 @@ try {
     const context = await browser.newContext({ viewport: { width: 1280, height: 800 }, locale: 'zh-CN' });
     const page = await context.newPage();
 
+    // ---------- 零外网依赖：页面所有资源必须来自本站 ----------
+    // 第三方库（tailwind / font-awesome / babylon）已本地化到 lib/；任何对非 127.0.0.1 的请求都视为回归
+    const externalRequests = [];
+    await context.route(/^https?:\/\/(?!127\.0\.0\.1|localhost)/, route => {
+        externalRequests.push(route.request().url());
+        route.abort('blockedbyclient');
+    });
+
     // ---------- 控制台采集：零容忍 ----------
     allConsole = [];
     problems = [];
@@ -156,11 +164,7 @@ try {
                 const url = msg.location()?.url || '';
                 if (status === 401 && /\/api\/(verify-token|load)\b/.test(url)) { allowed.push(t); return; }
             }
-            // 第三方 CDN（tailwind/babylon/font）的加载失败单独归类，不与游戏代码错误混淆
-            if (/cdn\.tailwindcss\.com|cdn\.babylonjs\.com|fonts\.|cdnjs|unpkg|jsdelivr|ka-fa|fontawesome/i.test(msg.location()?.url || '')) {
-                problems.push({ kind: 'cdn', text: t, url: msg.location()?.url });
-                return;
-            }
+            // 第三方库已本地化，不再对 CDN 错误宽容：任何 console.error 都算失败
             problems.push({ kind: 'console.error', text: t, url: msg.location()?.url });
         }
         if (msg.type() === 'warning' && /Three|Babylon/i.test(msg.text())) { /* 渲染器 warning 不计 */ }
@@ -313,6 +317,9 @@ try {
     // 敌人命中数以战斗日志为准（护盾全额吸收不扣 HP，按 HP 变化数会漏）
     roundStats.enemyHits = await page.evaluate(() =>
         (document.getElementById('battle-log-content')?.innerText || '').split('\n').filter(l => l.includes('对你造成了')).length);
+    // 引擎 generateEnemyAttackLogs 的句式是「X对你造成N点伤害」（无"了"）；game.js 四个分支已各自记日志，这一行不应再出现（曾每次命中都重复两行）
+    roundStats.duplicateEngineHitLogs = await page.evaluate(() =>
+        (document.getElementById('battle-log-content')?.innerText || '').split('\n').filter(l => /对你造成\d+点伤害$/.test(l.trim())).length);
     if (roundStats.shieldArmed) {
         const lines = await page.evaluate(n => (document.getElementById('battle-log-content')?.innerText || '').split('\n').filter(Boolean).slice(n), probe.shieldLogStart);
         roundStats.shieldAbsorbLogs = lines.filter(l => l.includes('护盾吸收了')).length;
@@ -327,6 +334,7 @@ try {
     if (roundStats.enemyHpLoss <= 0) throw new Fail('enemy took no damage across rounds');
     if (roundStats.playerHits === 0) throw new Fail(`player never landed a hit in ${roundStats.rounds} rounds`);
     if (roundStats.enemyHits === 0) throw new Fail(`enemy never landed a hit in ${roundStats.rounds} rounds (enemy hit callback not reached?)`);
+    if (roundStats.duplicateEngineHitLogs > 0) throw new Fail(`${roundStats.duplicateEngineHitLogs} duplicate engine hit log line(s) — enemy hit is logged twice per attack`);
     // 挂盾前（前 6 回合）被打中必须出伤害数字：它在回调尾部，ReferenceError 会把它整段跳过
     if (roundStats.damageNumbersOnPlayer === 0) throw new Fail(`enemy hit ${roundStats.enemyHits}x before shield but no damage number shown on player — enemy hit callback aborted midway`);
     // 护盾挂载后敌人若命中过，必须出现「护盾吸收」日志（主攻击路径护盾分支）
@@ -343,13 +351,14 @@ try {
     const saveInfo = await page.evaluate(() => ({ level: window.game.persistentState.player.level, inBattle: window.game.transientState.battle.inBattle }));
     log('post-combat state:', JSON.stringify(saveInfo));
 
-    // ---------- 检查：控制台零错误 ----------
-    const gameErrors = problems.filter(p => p.kind !== 'cdn');
-    const cdnErrors = problems.filter(p => p.kind === 'cdn');
-    if (cdnErrors.length) log(`(info) CDN resource errors: ${cdnErrors.length} — 外网依赖，不计入失败`);
-    if (gameErrors.length) {
-        for (const p of gameErrors) console.error(`  ✗ [${p.kind}] ${p.text}\n      @ ${p.url || ''}`);
-        throw new Fail(`${gameErrors.length} console error(s) / page error(s) during smoke run`);
+    // ---------- 检查：控制台零错误 + 零外网请求 ----------
+    if (externalRequests.length) {
+        for (const u of externalRequests) console.error(`  ✗ [external] ${u}`);
+        throw new Fail(`${externalRequests.length} external request(s) — page must not depend on CDN (run scripts/fetch-vendor-assets.mjs)`);
+    }
+    if (problems.length) {
+        for (const p of problems) console.error(`  ✗ [${p.kind}] ${p.text}\n      @ ${p.url || ''}`);
+        throw new Fail(`${problems.length} console error(s) / page error(s) during smoke run`);
     }
 
     // ---------- 退出登录（顺便覆盖 /api/logout） ----------

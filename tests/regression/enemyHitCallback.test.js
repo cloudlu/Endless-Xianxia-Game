@@ -109,6 +109,13 @@ function damageShownOnPlayer(game) {
         .map(c => c[1]);
 }
 
+/** 取出战斗日志里描述「敌人这一击」的行（game.js 手写的 + 引擎生成的都算） */
+function enemyHitLogs(game) {
+    return game.addBattleLog.mock.calls
+        .map(c => String(c[0]))
+        .filter(t => /对你造成|你受到.*伤害|被你闪避/.test(t));
+}
+
 describe('敌方攻击命中回调（真实 attackEnemy 流程）', () => {
     let Game, game, flushRaf;
 
@@ -142,6 +149,32 @@ describe('敌方攻击命中回调（真实 attackEnemy 流程）', () => {
         expect(game.addBattleLog).toHaveBeenCalledWith(expect.stringContaining('对你造成了'));
         // 没死时不应该触发死亡
         expect(game.playerDefeated).not.toHaveBeenCalled();
+    });
+
+    test('普攻命中：战斗日志里这一击只记一行（引擎日志不再叠加）', () => {
+        vi.spyOn(Math, 'random').mockReturnValue(0.5);
+        const hpBefore = game.persistentState.player.hp;
+
+        runOneRound(game, flushRaf);
+
+        const hitLogs = enemyHitLogs(game);
+        expect(hitLogs).toHaveLength(1);
+        // 数值是实际扣掉的 HP
+        expect(hitLogs[0]).toContain(`对你造成了${hpBefore - game.persistentState.player.hp}点伤害`);
+    });
+
+    test('暴击命中：只记一行，且带暴击标记', () => {
+        // 夹具默认敌人 criticalRate=0（永不暴击），这里显式打开
+        game.transientState.enemy.criticalRate = 0.5;
+        game.transientState.enemy.critDamage = 1.5;
+        // Math.random 固定 0.49 → 敌人命中(49 < 90)且暴击(49 < 50)；0.5 会卡在 50<50 的边界上不暴击
+        vi.spyOn(Math, 'random').mockReturnValue(0.49);
+
+        runOneRound(game, flushRaf);
+
+        const hitLogs = enemyHitLogs(game);
+        expect(hitLogs).toHaveLength(1);
+        expect(hitLogs[0]).toContain('暴击');
     });
 
     test('敌人攻击致死：必须调用 playerDefeated()（异常曾导致该判定被跳过）', () => {
@@ -185,8 +218,10 @@ describe('敌方攻击命中回调（真实 attackEnemy 流程）', () => {
         expect(errors).toEqual([]);
         expect(game.persistentState.player.hp).toBe(hpBefore);
         expect(game.showDodge).toHaveBeenCalledWith(game.battle3D.player, '闪避！');
-        // 闪避分支也必须走到日志派发（引擎的"未命中"日志）
-        expect(game.addBattleLog).toHaveBeenCalled();
+        // 闪避分支也必须走到日志（game.js 自己写，引擎日志不再叠加）
+        const hitLogs = enemyHitLogs(game);
+        expect(hitLogs).toHaveLength(1);
+        expect(hitLogs[0]).toBe(`${game.transientState.enemy.name}的攻击被你闪避了`);
     });
 
     // ---------- 护盾吸收（曾缺失：主攻击路径无视护盾直接扣血） ----------

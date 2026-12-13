@@ -9,6 +9,18 @@
 - **数据目录**: `users/`、`saves/`、`data/tokens.json` 默认在仓库根目录；设置环境变量 `DATA_ROOT=<绝对路径>` 可整体指到别处（自动化测试、容器卷），缺省行为不变
 - **服务器时间**: `/api/load` 与 `/api/save` 响应包含 `serverTime`（毫秒时间戳），客户端据此校准每日刷新
 
+> Express 5 注意：请求不带 `Content-Type: application/json` 时 `req.body` 为 `undefined`（v4 是 `{}`）。`server.js` 已全局兜底为 `{}`，因此这类请求得到的是 400 参数校验错误而非 500。
+
+## 验证命令
+
+| 命令 | 内容 | 耗时 |
+|------|------|------|
+| `npm test` | vitest 单元/回归（406 例，含加载真实 `game.js` 的流程回归） | ~1s |
+| `npm run test:api` | API 端到端（49 项，临时目录 + 端口 3997，不碰真实数据） | ~5s |
+| `npm run test:smoke` | 浏览器冒烟：真实 Chrome 走 注册→登录→3D 战斗 12 回合，零 console 错误、零外网请求 | ~20s |
+
+冒烟测试环境变量：`SMOKE_HEADLESS=0` 有头观察；`SMOKE_KEEP=1` 失败时保留截图与数据目录。
+
 ## 认证 API
 
 ### 注册

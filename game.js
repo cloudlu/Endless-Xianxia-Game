@@ -3913,7 +3913,9 @@ class EndlessCultivationGame {
             this.startAutoBattle();
         } else {
             if (btn) {
-                btn.innerHTML = '<img src="https://trae-api-cn.mchost.guru/api/ide/v1/text_to_image?prompt=auto%20battle%20button%20winter%20theme%20green%20crystal%20style%20clean%20minimal&image_size=square" alt="自动战斗" class="w-full h-full object-cover">';
+                // 此前这里是一段 AI IDE 文生图 API 的 URL 占位（玩家浏览器无法访问，图标一直是裂图，且会向外站发请求）。
+                // 恢复为 index.html 里的原始图标。
+                btn.innerHTML = '<i class="fa fa-bolt"></i>';
                 btn.setAttribute('data-tooltip', '自动进行战斗，消耗灵力');
             }
             if (modalBtn) {
@@ -8406,12 +8408,9 @@ class EndlessCultivationGame {
                 this.playEnemyAttackAnimation(
                     // 敌人碰撞回调
                     () => {
-                        // 日志去重标记。必须声明在回调函数最顶部（if/else 之外）：
-                        // 下方「闪避分支」不会进入 else 块，而块级 let 在块外不可见，放错位置会抛 ReferenceError
-                        let defenseConsumed = false;
-
                         if (!enemyResult.data.isHit) {
                             this.showDodge(this.battle3D.player, '闪避！');
+                            this.addBattleLog(`${this.transientState.enemy.name}的攻击被你闪避了`);
                         } else {
                             // ========== 处理防御状态 ==========
                             let finalDamage = enemyResult.data.damage;
@@ -8427,7 +8426,6 @@ class EndlessCultivationGame {
                             if (this.persistentState.player.defenseActive) {
                                 const reductionRate = this.persistentState.player.defenseBonusValue || 0.5;
                                 finalDamage = Math.max(1, Math.floor(enemyResult.data.damage * (1 - reductionRate)));
-                                defenseConsumed = true;
 
                                 const critText = enemyResult.data.isCrit
                                     ? `💥暴击！(+${Math.floor(((enemyResult.data.critResult?.multiplier || 1.5) - 1) * 100)}%) `
@@ -8499,12 +8497,10 @@ class EndlessCultivationGame {
                             }
                         });
 
-                        // 添加日志（防御状态的日志已经添加过了，不再叠加引擎日志）
-                        if (!defenseConsumed) {
-                            enemyResult.logs.forEach(log => {
-                                this.addBattleLog(log);
-                            });
-                        }
+                        // 日志说明：上面四个分支（闪避 / 防御 / 暴击 / 普攻）已经各自写了一条日志，
+                        // 而 CombatEngine.generateEnemyAttackLogs 生成的正是同一句话（数值还是防御减免前的）。
+                        // 此前这里再把 enemyResult.logs 叠加上去，导致每次被击中日志都重复两行；现在不再叠加。
+                        // （曾用 defenseConsumed 标记只在防御分支跳过，这本身就是重复问题的半个修复）
 
                         // 检查玩家是否死亡
                         if (this.persistentState.player.hp <= 0) {
