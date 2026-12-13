@@ -25,8 +25,10 @@ app.use(cors({
 app.use(express.json({ limit: '2mb' }));
 
 // 保存游戏状态的目录（不通过 HTTP 暴露，见下方 express.static 配置）
-const SAVE_DIR = path.join(__dirname, 'saves');
-const USERS_DIR = path.join(__dirname, 'users');
+// DATA_ROOT 可把 users/ saves/ data/ 指到仓库之外的目录（如自动化测试、容器卷），缺省为仓库根目录。
+const DATA_ROOT = process.env.DATA_ROOT ? path.resolve(process.env.DATA_ROOT) : __dirname;
+const SAVE_DIR = path.join(DATA_ROOT, 'saves');
+const USERS_DIR = path.join(DATA_ROOT, 'users');
 
 // 确保保存目录存在
 if (!fs.existsSync(SAVE_DIR)) {
@@ -38,10 +40,8 @@ if (!fs.existsSync(USERS_DIR)) {
 }
 
 // Token存储文件路径
-const TOKENS_FILE = path.join(__dirname, 'data', 'tokens.json');
-
-// 确保data目录存在
-const DATA_DIR = path.join(__dirname, 'data');
+const DATA_DIR = path.join(DATA_ROOT, 'data');
+const TOKENS_FILE = path.join(DATA_DIR, 'tokens.json');
 if (!fs.existsSync(DATA_DIR)) {
     fs.mkdirSync(DATA_DIR, { recursive: true });
 }

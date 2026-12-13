@@ -43,6 +43,7 @@
 - 🔴 **每日刷新可改本地时钟** —— 每日任务 / 资源副本次数改用服务器时间（load/save 响应带 serverTime，客户端记录偏移）。
 - 🔴 **防御被击时 ReferenceError（回归，已二次修复）** —— 第 1 轮给 `defenseConsumed` 补 `let` 声明时放进了 `else` 块内、却在块外读取，导致**敌人每次命中/闪避玩家都抛异常**，后续事件派发与 `playerDefeated()` 死亡判定被整体跳过（玩家打不死、战斗卡住）。现声明提到回调顶部；新增 `tests/regression/enemyHitCallback.test.js` 直接加载真实 `game.js`/`battle3d.js` 驱动碰撞回调（此前测试只覆盖 mock 的 attackEnemy，无法发现真实实现错误）。
 - 🔴 **主攻击路径护盾不生效** —— `attackEnemy` 单敌人路径的敌方反击没有护盾吸收逻辑（旧路径/多敌人/Boss 技能都有），开护盾后被直接扣血。现对齐 `combatlogic.js`：先防御减免、再护盾吸收，全额吸收不播受击，破碎播特效，伤害数字显示护盾后的实际值。
+- 🟠 **副本难度按钮从不显示锁定** —— `createDifficultyButtons` 用不存在的 `player.level` 做 `level_req` 比较（等级实际由 `realm.*` 表达），`undefined < N` 恒 false。与 `dungeon.js` 对齐改用 `calculateTotalLevel()`；新增 `tests/regression/dungeonDifficultyLock.test.js`。
 - 🔴 **logout 调用不存在的 saveToServer** —— 改 `saveGameState()`，并加 `_loggingOut` 守卫防 401 递归；`keepalive` 仅用于 beforeunload（64KB 上限）。
 - 🔴 **loadFromServer 把 404 当有效存档** —— 非 2xx 显式返回 `success:false`。
 - 🔴 **人物面板经验条恒为 0** —— UIManager 更新的是不存在的 `exp/max-exp/exp-bar`，改为真实存在的 `exp-modal/max-exp-modal/exp-bar-modal`；删除其余死 id 写入。
@@ -57,7 +58,9 @@
 - 更新 remote URL 至改名后的 Endless-Xianxia-Game。
 
 ### 测试
-- 测试用例 354 → 399（新增 AuthPolicy、Progression、SaveMigration、暴伤封顶、突破石境界区间与经济守卫、UIManager exp-modal、属性封顶 critDamage、敌方命中回调真实流程（命中/致死/防御/闪避/护盾×3）等）。
+- 测试用例 354 → 404（新增 AuthPolicy、Progression、SaveMigration、暴伤封顶、突破石境界区间与经济守卫、UIManager exp-modal、属性封顶 critDamage、敌方命中回调真实流程（命中/致死/防御/闪避/护盾×3）、副本难度锁等）。
+- ✅ **浏览器端冒烟测试 `npm run test:smoke`**（`scripts/smoke-browser.mjs`，Playwright + 本机 Chrome 无头）—— 真实走 注册 → UI 登录 → 剧情dismiss → 3D 战斗场景 → 12 回合点击攻击 → 登出，**任何 `pageerror`/`console.error` 即失败**。专门覆盖敌方命中回调三条路径（伤害数字 / 护盾吸收 / 护盾破碎）。服务端用 `DATA_ROOT` 指到临时目录，不碰仓库里的真实 users/saves/tokens。已反向验证：注入 `defenseConsumed` 作用域 bug → 红；禁用护盾分支 → 红。连续 5 次运行稳定通过。
+- `tests/utils/loadRealGame.js`：用 `vm` 加载真实 `game.js`/`battle3d.js`（可控 rAF + 时钟）的共享工具，供 vitest 回归用例直接执行真实实现。
 
 ### 文档
 - `docs/systems/security.md` 增补「2026-12 安全加固（已落地）」章节，更新已知问题状态与剩余风险。

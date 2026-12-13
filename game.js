@@ -8131,7 +8131,10 @@ class EndlessCultivationGame {
             const currentAttempts = this.dungeon.getCurrentAttempts(dungeonId, diff);
             const maxAttempts = this.dungeon.getMaxAttempts(vipLevel);
             const hasRemaining = currentAttempts < maxAttempts;
-            const isLocked = this.persistentState.player.level < config.level_req;
+            // 注意：玩家没有独立的 level 字段（等级由 realm.{currentRealm,currentStage,currentLevel} 表达）。
+            // 此前用 (不存在的) level 与 level_req 比较，undefined < N 恒为 false，UI 上所有难度都不显示锁定；
+            // 与 dungeon.js 保持一致，使用 calculateTotalLevel()
+            const isLocked = this.calculateTotalLevel() < config.level_req;
             const hasCleared = this.hasClearedDungeon(dungeonId, diff);
 
             html += `

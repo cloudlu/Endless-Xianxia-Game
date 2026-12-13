@@ -12,67 +12,12 @@
  */
 
 import { describe, test, expect, beforeEach, afterEach, vi } from 'vitest';
-import { readFileSync } from 'node:fs';
-import { fileURLToPath } from 'node:url';
-import { dirname, join } from 'node:path';
-import vm from 'node:vm';
 import { CombatEngine } from '../../src/combat/CombatEngine.js';
-
-const __dirname = dirname(fileURLToPath(import.meta.url));
-const ROOT = join(__dirname, '..', '..');
-
-/**
- * 加载真实的 game.js + battle3d.js，返回 EndlessCultivationGame 构造函数（不实例化）。
- * 两个文件顶层只有类声明 / 原型挂载 / 场景配置常量，没有其它副作用。
- */
-function loadRealGameClass() {
-    // battle3d.js 顶部的场景配置用到了 BABYLON.Color3/Color4；这里只需要它们能被构造（纯数据）
-    const Color3 = class Color3 { constructor(r = 0, g = 0, b = 0) { this.r = r; this.g = g; this.b = b; } };
-    const Color4 = class Color4 { constructor(r = 0, g = 0, b = 0, a = 1) { this.r = r; this.g = g; this.b = b; this.a = a; } };
-
-    // 可控时钟：battle3d.js 用 Date.now() 计算动画进度，每执行一帧推进 FRAME_MS
-    const clock = { now: 1700000000000 };
-    const FRAME_MS = 250; // > 单帧即可越过 45% 碰撞点（动画时长 400~600ms）
-    const FakeDate = class FakeDate extends Date {
-        constructor(...args) {
-            if (args.length === 0) super(clock.now);
-            else super(...args);
-        }
-        static now() {
-            const t = clock.now;
-            clock.now += FRAME_MS; // 每次读取时间视为推进一帧
-            return t;
-        }
-    };
-
-    const sandbox = {
-        // battle3d.js 的动画用 requestAnimationFrame；提供一个可手动触发的版本
-        requestAnimationFrame: (cb) => { sandbox.__rafQueue.push(cb); return sandbox.__rafQueue.length; },
-        cancelAnimationFrame: () => {},
-        BABYLON: { Color3, Color4 },
-        console,
-        Date: FakeDate,
-        Math,
-        JSON,
-    };
-    sandbox.__clock = clock;
-    sandbox.__rafQueue = [];
-    sandbox.window = sandbox;
-    sandbox.globalThis = sandbox;
-
-    const context = vm.createContext(sandbox);
-    // class 声明是词法绑定，不会挂到全局对象上，因此在脚本末尾显式取值
-    const getGame = () => vm.runInContext('EndlessCultivationGame', context);
-    vm.runInContext(readFileSync(join(ROOT, 'game.js'), 'utf8'), context, { filename: 'game.js' });
-    vm.runInContext(readFileSync(join(ROOT, 'battle3d.js'), 'utf8'), context, { filename: 'battle3d.js' });
-
-    const Game = getGame();
-    return { Game, sandbox };
-}
+import { loadRealGame, createGameInstance } from '../utils/loadRealGame.js';
 
 /** 创建一个带真实原型的游戏实例，并打桩所有 3D/特效/UI 相关方法 */
 function createGame(Game) {
-    const game = Object.create(Game.prototype);
+    const game = createGameInstance(Game);
 
     game.transientState = {
         battle: { inBattle: true, battleMode: 'single', selectedTargetIndex: 0 },
@@ -139,7 +84,7 @@ function createGame(Game) {
  *  1) 真实 playAttackAnimation 使用 requestAnimationFrame，推进到结束（玩家攻击回调 + 结束回调）
  *  2) 结束回调里调用真实 playEnemyAttackAnimation，推进到 ≥45% 触发碰撞回调（本测试的被测对象）
  */
-function runOneRound(sandbox, game) {
+function runOneRound(game, flushRaf) {
     const errors = [];
     const origError = console.error;
     console.error = (...args) => { errors.push(args.map(String).join(' ')); };
@@ -148,23 +93,13 @@ function runOneRound(sandbox, game) {
         game.attackEnemy();
 
         // 玩家攻击动画：推进直到结束回调执行（结束回调会同步调用 playEnemyAttackAnimation）
-        flushRaf(sandbox);
+        flushRaf();
         // 敌人攻击动画：推进到碰撞点
-        flushRaf(sandbox);
+        flushRaf();
     } finally {
         console.error = origError;
     }
     return errors;
-}
-
-/** 反复执行 rAF 队列直到为空；每次 Date.now() 读取都会推进一帧（见 FakeDate），因此动画会自然走到终点 */
-function flushRaf(sandbox) {
-    const queue = sandbox.__rafQueue;
-    let guard = 0;
-    while (queue.length && guard++ < 1000) {
-        const cbs = queue.splice(0, queue.length);
-        cbs.forEach(cb => cb());
-    }
 }
 
 /** 取出「以玩家为目标」的伤害数字调用（玩家攻击敌人那一步也会调用 showDamage，目标是 enemy） */
@@ -175,12 +110,12 @@ function damageShownOnPlayer(game) {
 }
 
 describe('敌方攻击命中回调（真实 attackEnemy 流程）', () => {
-    let Game, sandbox, game;
+    let Game, game, flushRaf;
 
     beforeEach(() => {
-        const loaded = loadRealGameClass();
+        const loaded = loadRealGame({ frameMs: 250 });
         Game = loaded.Game;
-        sandbox = loaded.sandbox;
+        flushRaf = loaded.flushRaf;
         game = createGame(Game);
     });
 
@@ -199,7 +134,7 @@ describe('敌方攻击命中回调（真实 attackEnemy 流程）', () => {
         vi.spyOn(Math, 'random').mockReturnValue(0.5);
         const hpBefore = game.persistentState.player.hp;
 
-        const errors = runOneRound(sandbox, game);
+        const errors = runOneRound(game, flushRaf);
 
         expect(errors).toEqual([]);
         expect(game.persistentState.player.hp).toBeLessThan(hpBefore);
@@ -213,7 +148,7 @@ describe('敌方攻击命中回调（真实 attackEnemy 流程）', () => {
         vi.spyOn(Math, 'random').mockReturnValue(0.5);
         game.persistentState.player.hp = 1;
 
-        const errors = runOneRound(sandbox, game);
+        const errors = runOneRound(game, flushRaf);
 
         expect(errors).toEqual([]);
         expect(game.persistentState.player.hp).toBe(0);
@@ -225,7 +160,7 @@ describe('敌方攻击命中回调（真实 attackEnemy 流程）', () => {
         game.persistentState.player.defenseActive = true;
         game.persistentState.player.defenseBonusValue = 0.5;
 
-        const errors = runOneRound(sandbox, game);
+        const errors = runOneRound(game, flushRaf);
 
         expect(errors).toEqual([]);
         expect(game.persistentState.player.defenseActive).toBe(false);
@@ -245,7 +180,7 @@ describe('敌方攻击命中回调（真实 attackEnemy 流程）', () => {
         vi.spyOn(Math, 'random').mockImplementation(() => (seq.length ? seq.shift() : 0.999));
         const hpBefore = game.persistentState.player.hp;
 
-        const errors = runOneRound(sandbox, game);
+        const errors = runOneRound(game, flushRaf);
 
         expect(errors).toEqual([]);
         expect(game.persistentState.player.hp).toBe(hpBefore);
@@ -261,7 +196,7 @@ describe('敌方攻击命中回调（真实 attackEnemy 流程）', () => {
         game.persistentState.player.shieldValue = 1000;
         const hpBefore = game.persistentState.player.hp;
 
-        const errors = runOneRound(sandbox, game);
+        const errors = runOneRound(game, flushRaf);
 
         expect(errors).toEqual([]);
         expect(game.persistentState.player.hp).toBe(hpBefore);
@@ -277,7 +212,7 @@ describe('敌方攻击命中回调（真实 attackEnemy 流程）', () => {
         game.persistentState.player.shieldValue = 5; // 敌人伤害 = 30 - 5 = 25 > 5
         const hpBefore = game.persistentState.player.hp;
 
-        const errors = runOneRound(sandbox, game);
+        const errors = runOneRound(game, flushRaf);
 
         expect(errors).toEqual([]);
         expect(game.persistentState.player.shieldValue).toBe(0);
@@ -297,7 +232,7 @@ describe('敌方攻击命中回调（真实 attackEnemy 流程）', () => {
         game.persistentState.player.shieldValue = 1000;
         const hpBefore = game.persistentState.player.hp;
 
-        const errors = runOneRound(sandbox, game);
+        const errors = runOneRound(game, flushRaf);
 
         expect(errors).toEqual([]);
         expect(game.persistentState.player.hp).toBe(hpBefore);
