@@ -3093,16 +3093,28 @@ class EndlessCultivationGame {
     
     // 获取突破所需突破石数量
     getRequiredBreakthroughStones(realmIndex, stage) {
-        // 从realmConfig中获取突破石数量，并按配置缩放（旧表数值严重偏大）
+        // 从realmConfig中获取突破石数量，并按境界缩放（旧表数值严重偏大）
         const realmConfig = this.metadata.realmConfig[realmIndex];
         const stageConfig = realmConfig.stages[stage - 1];
         const raw = stageConfig.breakthroughStones || 0;
         const scale = this.metadata.breakthroughStoneRequirementScale ?? 1;
         if (typeof window !== 'undefined' && window.Progression) {
-            return window.Progression.requiredBreakthroughStones(raw, scale);
+            return window.Progression.requiredBreakthroughStones(raw, scale, realmIndex);
+        }
+        // 兜底：与 Progression.resolveRequirementScale 等价的最小实现
+        let s = 1;
+        if (typeof scale === 'number') {
+            if (Number.isFinite(scale) && scale > 0) s = scale;
+        } else if (scale && typeof scale === 'object') {
+            const perRealm = Array.isArray(scale.perRealm) ? scale.perRealm[realmIndex] : undefined;
+            if (typeof perRealm === 'number' && Number.isFinite(perRealm) && perRealm > 0) {
+                s = perRealm;
+            } else if (typeof scale.base === 'number' && Number.isFinite(scale.base) && scale.base > 0) {
+                s = scale.base;
+            }
         }
         if (raw <= 0) return 0;
-        return Math.max(1, Math.ceil(raw * (Number(scale) > 0 ? scale : 1)));
+        return Math.max(1, Math.ceil(raw * s));
     }
 
     // 显示突破条件满足的提示

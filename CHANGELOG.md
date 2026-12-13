@@ -33,7 +33,7 @@
 - 🔴 **save/load URL 写死 localhost:3002** —— 改相对路径，修复部署即坏（login.html 同步修复）。
 - 🔴 **allStatsBonus buff 死路径** —— 此前 `processBuffsAtTurnStart` 从未被调用，buff 加了不生效。现于每次玩家行动开始结算衰减并应用加成，`tempSkillCostReduce` 也真正参与灵力消耗。
 - 🔴 **VIP 加成烘焙进装备缓存** —— 拆到 getActualStats 统一应用，消除脏数据 + 裸体玩家加成为 0。
-- 🔴 **突破石 r2+ F2P 死胡同** —— 掉落配置化 + 精英 20% + 每境界 +1 数量；需求表按 0.1 缩放；多敌人/副本路径补发突破石。
+- 🔴 **突破石 r2+ F2P 死胡同** —— 掉落配置化 + 精英 20% + 每境界 +1 数量；需求表按境界缩放（0.1→0.005 递减，高境界不至于 7000+ 精英击杀）；修正 `maxChance` 缺省吞掉落；多敌人/副本路径补发突破石。
 - 🔴 **背包结构两套形状** —— 旧存档同时存在 `inventory: []` 与 `inventory: {items,...}`，导致“脱下装备/图鉴奖励”丢物品、合成石读不到。现加载时统一迁移为 `player.inventory`（数组）+ `player.consumables` + `player.waypoints`。
 - 🔴 **经验曲线指数爆炸** —— `maxExp *= 1.5` 使 24 级需求达 250 万（真实存档已出现 2,514,505）。改为 `100 × level^1.35`，并支持一次结算连升多级；旧存档 maxExp 自动迁移。
 - 🔴 **暴击伤害无上限** —— 装备可无限堆叠暴伤。STAT_CAPS 与 `rollCritDamage` 双重封顶 150（倍率 ≤ 3.0）。
@@ -53,11 +53,12 @@
 - 更新 remote URL 至改名后的 Endless-Xianxia-Game。
 
 ### 测试
-- 测试用例 354 → 382（新增 Progression、SaveMigration、暴伤封顶、突破石境界区间、UIManager exp-modal、属性封顶 critDamage 等）。
+- 测试用例 354 → 384（新增 Progression、SaveMigration、暴伤封顶、突破石境界区间与经济守卫、UIManager exp-modal、属性封顶 critDamage 等）。
 
 ### 文档
 - `docs/systems/security.md` 增补「2026-12 安全加固（已落地）」章节，更新已知问题状态与剩余风险。
 - `docs/api/rest-api.md` 更新 Base URL、不透明 token、限流与 `serverTime` 说明。
+- `docs/systems/balance.md` 新增 v2.5 调整记录（经验曲线表、突破石经济表、暴伤封顶）。
 
 ## [历史 Unreleased] - 2026-07
 

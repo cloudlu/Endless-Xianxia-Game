@@ -25,16 +25,44 @@ class Progression {
     }
 
     /**
+     * 解析某个境界的突破石需求缩放系数。
+     * 兼容三种配置：
+     *  - 数字：所有境界统一系数
+     *  - { base, perRealm: number[] }：perRealm[realmIndex] 优先，越界回退 base
+     *  - 缺省/非法：1
+     * @param {number|Object} scale
+     * @param {number} [realmIndex]
+     * @returns {number}
+     */
+    static resolveRequirementScale(scale, realmIndex = 0) {
+        if (typeof scale === 'number') {
+            return Number.isFinite(scale) && scale > 0 ? scale : 1;
+        }
+        if (scale && typeof scale === 'object') {
+            const perRealm = Array.isArray(scale.perRealm) ? scale.perRealm[realmIndex] : undefined;
+            if (typeof perRealm === 'number' && Number.isFinite(perRealm) && perRealm > 0) {
+                return perRealm;
+            }
+            const base = scale.base;
+            if (typeof base === 'number' && Number.isFinite(base) && base > 0) {
+                return base;
+            }
+        }
+        return 1;
+    }
+
+    /**
      * 突破石需求按配置缩放（旧表数值是为旧掉落经济设计的，整体过大）。
      * 0 需求保持 0；正整数需求至少为 1。
      * @param {number} rawCost metadata 中的原始需求
-     * @param {number} scale 缩放系数（默认 1）
+     * @param {number|Object} scale 缩放系数（数字或 { base, perRealm }，默认 1）
+     * @param {number} [realmIndex] 境界索引（scale 为对象时使用）
      * @returns {number}
      */
-    static requiredBreakthroughStones(rawCost, scale = 1) {
+    static requiredBreakthroughStones(rawCost, scale = 1, realmIndex = 0) {
         const raw = Math.max(0, Math.floor(Number(rawCost) || 0));
         if (raw === 0) return 0;
-        const s = Number.isFinite(Number(scale)) && Number(scale) > 0 ? Number(scale) : 1;
+        const s = Progression.resolveRequirementScale(scale, realmIndex);
         return Math.max(1, Math.ceil(raw * s));
     }
 

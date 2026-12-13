@@ -49,6 +49,33 @@ describe('Progression - 突破石需求缩放', () => {
         expect(Progression.requiredBreakthroughStones(100, -1)).toBe(100);
         expect(Progression.requiredBreakthroughStones(100, undefined)).toBe(100);
     });
+
+    it('对象形式 { base, perRealm } 按境界取系数，越界回退 base', () => {
+        const scale = { base: 0.1, perRealm: [0.1, 0.1, 0.06, 0.02, 0.01, 0.005] };
+        expect(Progression.requiredBreakthroughStones(100, scale, 1)).toBe(10);
+        expect(Progression.requiredBreakthroughStones(100, scale, 3)).toBe(2);
+        expect(Progression.requiredBreakthroughStones(100, scale, 5)).toBe(1);
+        // 超出 perRealm 长度 → base
+        expect(Progression.requiredBreakthroughStones(100, scale, 99)).toBe(10);
+        // 缺 base 且越界 → 1
+        expect(Progression.requiredBreakthroughStones(100, { perRealm: [0.5] }, 3)).toBe(100);
+    });
+
+    it('metadata 的突破石经济：每个境界全程 ≤ 450 次精英击杀（20% 掉率）', async () => {
+        const mod = await import('../../game-metadata.js');
+        const md = mod.default ?? Object.values(mod)[0];
+        const scale = md.breakthroughStoneRequirementScale;
+        const rates = md.breakthroughDropRates;
+
+        md.realmConfig.forEach((realm, i) => {
+            const total = realm.stages.reduce(
+                (sum, s) => sum + Progression.requiredBreakthroughStones(s.breakthroughStones || 0, scale, i), 0);
+            const range = Progression.breakthroughAmountRange(rates, i);
+            const perElite = rates.elite * (range.min + range.max) / 2;
+            const eliteKills = total > 0 ? Math.ceil(total / perElite) : 0;
+            expect(eliteKills).toBeLessThanOrEqual(450);
+        });
+    });
 });
 
 describe('Progression - 暴击伤害封顶', () => {
