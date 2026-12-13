@@ -8403,6 +8403,10 @@ class EndlessCultivationGame {
                 this.playEnemyAttackAnimation(
                     // 敌人碰撞回调
                     () => {
+                        // 日志去重标记。必须声明在回调函数最顶部（if/else 之外）：
+                        // 下方「闪避分支」不会进入 else 块，而块级 let 在块外不可见，放错位置会抛 ReferenceError
+                        let defenseConsumed = false;
+
                         if (!enemyResult.data.isHit) {
                             this.showDodge(this.battle3D.player, '闪避！');
                         } else {
@@ -8417,7 +8421,6 @@ class EndlessCultivationGame {
                             }
 
                             // 检查防御状态
-                            let defenseConsumed = false;
                             if (this.persistentState.player.defenseActive) {
                                 const reductionRate = this.persistentState.player.defenseBonusValue || 0.5;
                                 finalDamage = Math.max(1, Math.floor(enemyResult.data.damage * (1 - reductionRate)));
@@ -8449,16 +8452,41 @@ class EndlessCultivationGame {
                                 }
                             }
 
-                            // 应用伤害
-                            this.persistentState.player.hp = Math.max(0, this.persistentState.player.hp - finalDamage);
+                            // ========== 护盾吸收 ==========
+                            // 与 combatlogic.js 的旧攻击路径保持一致：防御减免后的伤害先由护盾承担
+                            let actualDamage = finalDamage;
+                            if (this.persistentState.player.shieldValue && this.persistentState.player.shieldValue > 0) {
+                                if (this.persistentState.player.shieldValue >= actualDamage) {
+                                    this.persistentState.player.shieldValue -= actualDamage;
+                                    this.addBattleLog(`护盾吸收了${actualDamage}点伤害！剩余护盾：${this.persistentState.player.shieldValue}`);
+                                    actualDamage = 0;
+                                } else {
+                                    const absorbed = this.persistentState.player.shieldValue;
+                                    actualDamage -= this.persistentState.player.shieldValue;
+                                    this.persistentState.player.shieldValue = 0;
+                                    this.addBattleLog(`护盾吸收了${absorbed}点伤害，护盾破碎！剩余伤害：${actualDamage}`);
 
-                            if (enemyResult.data.isCrit) {
-                                this.showDamage(this.battle3D.player, finalDamage, 'crit');
-                            } else {
-                                this.showDamage(this.battle3D.player, finalDamage, 'red');
+                                    // 护盾破碎特效
+                                    if (this.battle3D && this.battle3D.player) {
+                                        const shieldBreakPosition = this.battle3D.player.position.clone();
+                                        shieldBreakPosition.y = 1.0;
+                                        this.createShieldBreakEffect(shieldBreakPosition);
+                                    }
+                                }
                             }
 
-                            this.playPlayerHitAnimation();
+                            // 应用伤害
+                            this.persistentState.player.hp = Math.max(0, this.persistentState.player.hp - actualDamage);
+
+                            if (actualDamage > 0) {
+                                if (enemyResult.data.isCrit) {
+                                    this.showDamage(this.battle3D.player, actualDamage, 'crit');
+                                } else {
+                                    this.showDamage(this.battle3D.player, actualDamage, 'red');
+                                }
+
+                                this.playPlayerHitAnimation();
+                            }
                         }
 
                         // 触发事件

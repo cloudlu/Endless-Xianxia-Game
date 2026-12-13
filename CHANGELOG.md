@@ -41,7 +41,8 @@
 - 🔴 **经验曲线指数爆炸** —— `maxExp *= 1.5` 使 24 级需求达 250 万（真实存档已出现 2,514,505）。改为 `100 × level^1.35`，并支持一次结算连升多级；旧存档 maxExp 自动迁移。
 - 🔴 **暴击伤害无上限** —— 装备可无限堆叠暴伤。STAT_CAPS 与 `rollCritDamage` 双重封顶 150（倍率 ≤ 3.0）。
 - 🔴 **每日刷新可改本地时钟** —— 每日任务 / 资源副本次数改用服务器时间（load/save 响应带 serverTime，客户端记录偏移）。
-- 🔴 **防御被击时 ReferenceError** —— `defenseConsumed` 未声明，现声明并用于日志去重。
+- 🔴 **防御被击时 ReferenceError（回归，已二次修复）** —— 第 1 轮给 `defenseConsumed` 补 `let` 声明时放进了 `else` 块内、却在块外读取，导致**敌人每次命中/闪避玩家都抛异常**，后续事件派发与 `playerDefeated()` 死亡判定被整体跳过（玩家打不死、战斗卡住）。现声明提到回调顶部；新增 `tests/regression/enemyHitCallback.test.js` 直接加载真实 `game.js`/`battle3d.js` 驱动碰撞回调（此前测试只覆盖 mock 的 attackEnemy，无法发现真实实现错误）。
+- 🔴 **主攻击路径护盾不生效** —— `attackEnemy` 单敌人路径的敌方反击没有护盾吸收逻辑（旧路径/多敌人/Boss 技能都有），开护盾后被直接扣血。现对齐 `combatlogic.js`：先防御减免、再护盾吸收，全额吸收不播受击，破碎播特效，伤害数字显示护盾后的实际值。
 - 🔴 **logout 调用不存在的 saveToServer** —— 改 `saveGameState()`，并加 `_loggingOut` 守卫防 401 递归；`keepalive` 仅用于 beforeunload（64KB 上限）。
 - 🔴 **loadFromServer 把 404 当有效存档** —— 非 2xx 显式返回 `success:false`。
 - 🔴 **人物面板经验条恒为 0** —— UIManager 更新的是不存在的 `exp/max-exp/exp-bar`，改为真实存在的 `exp-modal/max-exp-modal/exp-bar-modal`；删除其余死 id 写入。
@@ -56,7 +57,7 @@
 - 更新 remote URL 至改名后的 Endless-Xianxia-Game。
 
 ### 测试
-- 测试用例 354 → 391（新增 AuthPolicy、Progression、SaveMigration、暴伤封顶、突破石境界区间与经济守卫、UIManager exp-modal、属性封顶 critDamage 等）。
+- 测试用例 354 → 399（新增 AuthPolicy、Progression、SaveMigration、暴伤封顶、突破石境界区间与经济守卫、UIManager exp-modal、属性封顶 critDamage、敌方命中回调真实流程（命中/致死/防御/闪避/护盾×3）等）。
 
 ### 文档
 - `docs/systems/security.md` 增补「2026-12 安全加固（已落地）」章节，更新已知问题状态与剩余风险。
