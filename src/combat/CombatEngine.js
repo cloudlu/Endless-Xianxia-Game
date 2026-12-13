@@ -8,6 +8,15 @@
  * 4. 易于测试：输入数据 → 输出结果，无需mock
  */
 
+// 数值曲线依赖：浏览器由 <script src="src/core/Progression.js"> 提供；Node/Vitest 走 require。
+const ProgressionCurve = (() => {
+    if (typeof window !== 'undefined' && window.Progression) return window.Progression;
+    if (typeof require !== 'undefined') {
+        try { return require('../core/Progression.js').Progression; } catch (_) { /* ignore */ }
+    }
+    return null;
+})();
+
 class CombatEngine {
     /**
      * 计算玩家攻击
@@ -218,9 +227,13 @@ class CombatEngine {
      * @returns {Object} 暴击结果
      */
     static rollCritDamage(critDamage) {
+        // 暴击伤害加成值封顶 150 → 基础倍率 ≤ 3.0，避免装备无限堆叠导致数值失控
+        const cappedCritDamage = ProgressionCurve
+            ? ProgressionCurve.capCritDamage(critDamage)
+            : Math.min(150, Math.max(0, Number(critDamage) || 0));
         // 暴击伤害计算：基础1.5倍 + (critDamage / 100)
         // critDamage 是暴击伤害加成值（装备属性），每100点增加1倍暴击倍率
-        const baseMultiplier = 1.5 + (critDamage / 100);
+        const baseMultiplier = 1.5 + (cappedCritDamage / 100);
 
         // 暴击伤害浮动范围：基础倍数的 90% - 110%
         const variance = 0.1;
@@ -882,7 +895,7 @@ class CombatEngine {
         if (enemy.isBoss) {
             const b = rates.boss || {};
             chance = (b.baseChance || 0) + ((realm?.currentRealm || 0) * (b.perRealmBonus || 0));
-            chance = Math.min(chance, b.maxChance || 0);
+            chance = Math.min(chance, b.maxChance ?? 1);
             if (b.realm0OnlyAtStage10 && realm?.currentRealm === 0 && realm?.currentStage !== 10) chance = 0;
         } else if (enemy.isElite) {
             chance = rates.elite || 0;
@@ -890,8 +903,18 @@ class CombatEngine {
             chance = rates.normal || 0;
         }
         if (Math.random() >= chance) return 0;
-        const min = rates.amount?.min ?? 1;
-        const max = rates.amount?.max ?? 3;
+        const range = ProgressionCurve
+            ? ProgressionCurve.breakthroughAmountRange(rates, realm?.currentRealm || 0)
+            : (() => {
+                // 无 Progression 模块时保持同等语义（境界加成仍生效）
+                const baseMin = rates.amount?.min ?? 1;
+                const baseMax = rates.amount?.max ?? 3;
+                const perRealm = Math.max(0, Number(rates.amountPerRealm) || 0);
+                const bonus = Math.max(0, Number(realm?.currentRealm) || 0) * perRealm;
+                return { min: baseMin + bonus, max: baseMax + bonus };
+            })();
+        const min = range.min;
+        const max = Math.max(range.min, range.max);
         return min + Math.floor(Math.random() * (max - min + 1));
     }
 

@@ -39,7 +39,8 @@ class EndlessCultivationGame {
         criticalRate: 0.75,  // 暴击率 ≤ 75%（不保证必暴）
         dodgeRate: 0.50,     // 闪避率 ≤ 50%（不破坏近战体感）
         accuracy: 0.95,      // 命中率 ≤ 95%（与 hitChance 上限对齐）
-        tenacity: 0.60       // 暴击减免 ≤ 60%
+        tenacity: 0.60,      // 暴击减免 ≤ 60%
+        critDamage: 150      // 暴击伤害加成 ≤ 150 → 暴击倍率 ≤ 3.0（防止装备堆叠失控）
     };
 
     /** 对返回的 stats 对象按 STAT_CAPS 封顶（就地修改并返回） */
@@ -102,6 +103,9 @@ class EndlessCultivationGame {
             equipmentEffects: null,
             questCache: null
         };
+
+        // 服务器时间偏移（毫秒）：/api/load、/api/save 成功响应时更新，用于每日刷新对齐
+        this._serverTimeOffset = 0;
 
         // 游戏计时器
         this.timers = {
@@ -278,22 +282,8 @@ class EndlessCultivationGame {
                 }
             }
 
-            // 数据迁移：确保玩家有 inventory 结构（v1.15+ 新增）
-            if (!this.persistentState.player.inventory) {
-                this.persistentState.player.inventory = {
-                    consumables: {},
-                    waypoints: []
-                };
-            }
-
-            if (!this.persistentState.player.inventory.waypoints) {
-                this.persistentState.player.inventory.waypoints = [];
-            }
-
-            // 自动解锁起始地图的传送点
-            if (!this.persistentState.player.inventory.waypoints.includes('xianxia-mountain')) {
-                this.persistentState.player.inventory.waypoints.push('xianxia-mountain');
-            }
+            // 数据迁移：统一背包/消耗品/传送点结构（详见 _normalizePlayerInventory）
+            this._normalizePlayerInventory();
 
             // 初始化地图邻接表
             this.adjacencyMap = this.buildAdjacencyMap(this.getConnections());
@@ -792,21 +782,13 @@ class EndlessCultivationGame {
 
     // 地图首次访问处理
     onMapVisit(mapType) {
-        // 确保玩家有 inventory 结构
-        if (!this.persistentState.player.inventory) {
-            this.persistentState.player.inventory = {
-                consumables: {},
-                waypoints: []
-            };
-        }
-
-        if (!this.persistentState.player.inventory.waypoints) {
-            this.persistentState.player.inventory.waypoints = [];
-        }
+        // 确保背包/传送点结构已统一
+        this._normalizePlayerInventory();
+        const waypoints = this.persistentState.player.waypoints;
 
         // 首次访问解锁传送点
-        if (!this.persistentState.player.inventory.waypoints.includes(mapType)) {
-            this.persistentState.player.inventory.waypoints.push(mapType);
+        if (!waypoints.includes(mapType)) {
+            waypoints.push(mapType);
 
             const map = this.metadata.mapBackgrounds.find(bg => bg.type === mapType);
             this.addBattleLog(`解锁了 ${map.name} 的传送点！`);
@@ -821,13 +803,16 @@ class EndlessCultivationGame {
 
     // 传送到已解锁的传送点
     teleportToWaypoint(mapType) {
-        // 确保有传送点数据
-        if (!this.persistentState.player.inventory || !this.persistentState.player.inventory.waypoints) {
+        // 确保传送点数据结构已统一
+        this._normalizePlayerInventory();
+        const waypoints = this.persistentState.player?.waypoints || [];
+
+        if (!waypoints.length) {
             this.addBattleLog('尚未解锁任何传送点！');
             return false;
         }
 
-        if (!this.persistentState.player.inventory.waypoints.includes(mapType)) {
+        if (!waypoints.includes(mapType)) {
             this.addBattleLog('尚未解锁该地图的传送点！');
             return false;
         }
@@ -2293,91 +2278,112 @@ class EndlessCultivationGame {
         defeatAnimation();
     }
 
-    // 检查升级
+    /**
+     * 升到指定等级所需经验。
+     * 旧实现按 maxExp *= 1.5 指数增长（100 → 2.5M 只需 24 级），后期必然卡死。
+     * 改为多项式曲线：100 * level^1.35，早期节奏接近原版，后期增长可控。
+     */
+    getExpRequiredForLevel(level) {
+        if (typeof window !== 'undefined' && window.Progression) {
+            return window.Progression.expRequiredForLevel(level);
+        }
+        const lv = Math.max(1, Math.floor(Number(level) || 1));
+        return Math.floor(100 * Math.pow(lv, 1.35));
+    }
+
+    // 检查升级（支持一次获得大量经验连升多级）
     checkLevelUp() {
-   
-        if (this.persistentState.player.exp >= this.persistentState.player.maxExp) {
-            const realm = this.persistentState.player.realm;
-            const currentRealmConfig = this.metadata.realmConfig[realm.currentRealm];
-            const currentStageConfig = currentRealmConfig.stages[realm.currentStage - 1];
-            
-            // 检查是否达到当前阶段的等级上限
-            if (realm.currentLevel < currentStageConfig.levelCap) {
-                // 升级
-                realm.currentLevel++;
-                this.persistentState.player.exp -= this.persistentState.player.maxExp;
-                this.persistentState.player.maxExp = Math.floor(this.persistentState.player.maxExp * 1.5);
+        const player = this.persistentState.player;
+        if (!player || !player.realm) return;
 
-                // 根据境界提升属性加成
-                const realmBonus = {
-                    0: { hp: 20, atk: 3, def: 2, energy: 10 },  // 武者
-                    1: { hp: 30, atk: 4, def: 3, energy: 15 },  // 炼气
-                    2: { hp: 50, atk: 6, def: 4, energy: 20 },  // 筑基
-                    3: { hp: 80, atk: 10, def: 6, energy: 30 }, // 金丹
-                    4: { hp: 120, atk: 15, def: 10, energy: 50 }, // 元婴
-                    5: { hp: 200, atk: 25, def: 15, energy: 80 }  // 化神
-                };
-                const bonus = realmBonus[realm.currentRealm] || realmBonus[0];
+        const realm = player.realm;
+        const currentRealmConfig = this.metadata.realmConfig[realm.currentRealm];
+        if (!currentRealmConfig) return;
+        const currentStageConfig = currentRealmConfig.stages[realm.currentStage - 1];
+        if (!currentStageConfig) return;
 
-                // 提升属性
-                this.persistentState.player.attack += bonus.atk;
-                this.persistentState.player.defense += bonus.def;
-                this.persistentState.player.maxHp += bonus.hp;
-                this.persistentState.player.luck += 1;
+        // 旧存档迁移：maxExp 仍是旧指数曲线的天文数字，重置为当前等级对应的新曲线值
+        // （不在此处截断 exp：溢出的经验应通过下面的循环转换为等级）
+        this._migratePlayerProgress(false);
 
-                // 提升灵力上限
-                this.persistentState.player.maxEnergy += bonus.energy;
+        const realmBonus = {
+            0: { hp: 20, atk: 3, def: 2, energy: 10 },  // 武者
+            1: { hp: 30, atk: 4, def: 3, energy: 15 },  // 炼气
+            2: { hp: 50, atk: 6, def: 4, energy: 20 },  // 筑基
+            3: { hp: 80, atk: 10, def: 6, energy: 30 }, // 金丹
+            4: { hp: 120, atk: 15, def: 10, energy: 50 }, // 元婴
+            5: { hp: 200, atk: 25, def: 15, energy: 80 }  // 化神
+        };
+        const bonus = realmBonus[realm.currentRealm] || realmBonus[0];
 
-                // 升级时恢复到加成后的最大值
-                const actualStats = this.getActualStats();
-                this.persistentState.player.hp = actualStats.maxHp;
-                this.persistentState.player.energy = actualStats.maxEnergy;
+        let levelUps = 0;
+        // 单次最多结算 10 级，避免异常经验值造成死循环/刷屏
+        while (player.exp >= player.maxExp && realm.currentLevel < currentStageConfig.levelCap && levelUps < 10) {
+            levelUps++;
+            const oldLevel = realm.currentLevel;
+            realm.currentLevel++;
+            player.exp -= player.maxExp;
+            player.maxExp = this.getExpRequiredForLevel(realm.currentLevel);
 
-                // 播放升级声音
+            // 提升属性
+            player.attack += bonus.atk;
+            player.defense += bonus.def;
+            player.maxHp += bonus.hp;
+            player.luck += 1;
+            player.maxEnergy += bonus.energy;
+
+            // 升级时恢复到加成后的最大值
+            const actualStats = this.getActualStats();
+            player.hp = actualStats.maxHp;
+            player.energy = actualStats.maxEnergy;
+
+            // 播放升级声音
+            if (this.audioSystem?.playSound) {
                 this.audioSystem.playSound('levelup-sound', 1, 2000);
-
-                this.addBattleLog(`恭喜你升级到${realm.currentLevel}级！灵力上限提升了10点！`);
-
-                // ✅ 触发升级事件
-                if (typeof window !== 'undefined' && window.eventManager) {
-                    window.eventManager.emit('player:levelup', {
-                        newLevel: realm.currentLevel,
-                        oldLevel: realm.currentLevel - 1,
-                        realm: realm.currentRealm,
-                        stage: realm.currentStage,
-                        timestamp: Date.now()
-                    });
-                }
-
-                // 主线任务进度追踪 - 达到等级
-                if (this.mainQuestSystem) {
-                    this.mainQuestSystem.trackMainQuestProgress('level_up', {
-                        newLevel: realm.currentLevel
-                    });
-                }
-
-                // 升级后：仅在当前等级所有任务完成时才初始化新任务
-                if (this.mainQuestSystem) {
-                    const mq = this.persistentState.mainQuest;
-                    const currentQuests = this.mainQuestSystem.getCurrentLevelQuests();
-                    const isAllDone = !currentQuests || currentQuests.length === 0 ||
-                        mq.currentLevelQuestIndex >= currentQuests.length ||
-                        (mq.currentLevelQuestIndex === currentQuests.length - 1 &&
-                         mq.questData[currentQuests[mq.currentLevelQuestIndex]?.id]?.completed);
-                    if (isAllDone) {
-                        this.mainQuestSystem.initLevelQuests(realm.currentRealm, realm.currentStage, realm.currentLevel);
-                    }
-                }
-
-                // 触发升级动画
-                this.triggerLevelUpAnimation();
-                
-                console.log('升级逻辑执行完成');
-            } else {
-                // 达到当前阶段等级上限，提示突破
-                this.addBattleLog(`已达到${currentStageConfig.name}等级上限，需要突破到下一阶段！`);
-                this.persistentState.player.exp = this.persistentState.player.maxExp; // 保持经验值不变
             }
+
+            this.addBattleLog(`恭喜你升级到${realm.currentLevel}级！灵力上限提升了${bonus.energy}点！`);
+
+            // ✅ 触发升级事件
+            if (typeof window !== 'undefined' && window.eventManager) {
+                window.eventManager.emit('player:levelup', {
+                    newLevel: realm.currentLevel,
+                    oldLevel,
+                    realm: realm.currentRealm,
+                    stage: realm.currentStage,
+                    timestamp: Date.now()
+                });
+            }
+
+            // 主线任务进度追踪 - 达到等级
+            if (this.mainQuestSystem) {
+                this.mainQuestSystem.trackMainQuestProgress('level_up', {
+                    newLevel: realm.currentLevel
+                });
+            }
+
+            // 升级后：仅在当前等级所有任务完成时才初始化新任务
+            if (this.mainQuestSystem && this.persistentState.mainQuest) {
+                const mq = this.persistentState.mainQuest;
+                const currentQuests = this.mainQuestSystem.getCurrentLevelQuests();
+                const isAllDone = !currentQuests || currentQuests.length === 0 ||
+                    mq.currentLevelQuestIndex >= currentQuests.length ||
+                    (mq.currentLevelQuestIndex === currentQuests.length - 1 &&
+                     mq.questData[currentQuests[mq.currentLevelQuestIndex]?.id]?.completed);
+                if (isAllDone) {
+                    this.mainQuestSystem.initLevelQuests(realm.currentRealm, realm.currentStage, realm.currentLevel);
+                }
+            }
+
+            // 触发升级动画
+            this.triggerLevelUpAnimation();
+            console.log('升级逻辑执行完成');
+        }
+
+        if (realm.currentLevel >= currentStageConfig.levelCap && player.exp >= player.maxExp) {
+            // 达到当前阶段等级上限，提示突破
+            this.addBattleLog(`已达到${currentStageConfig.name}等级上限，需要突破到下一阶段！`);
+            player.exp = player.maxExp; // 封顶，避免溢出经验无限累积
         }
     }
     
@@ -2566,7 +2572,10 @@ class EndlessCultivationGame {
      * @returns {Object} { multiplier, name }
      */
     rollCritDamage(critDamageValue) {
-        const critDmg = critDamageValue || 0;
+        // 暴击伤害加成封顶（倍率 ≤ 3.0），与 STAT_CAPS / Progression 保持一致
+        const critDmg = (typeof window !== 'undefined' && window.Progression)
+            ? window.Progression.capCritDamage(critDamageValue)
+            : Math.min(150, Math.max(0, Number(critDamageValue) || 0));
         // 线性公式：基础1.5倍，每100点暴伤增加1倍
         const multiplier = 1.5 + (critDmg / 100);
         return { multiplier: Math.round(multiplier * 100) / 100, name: '暴击' };
@@ -3084,10 +3093,16 @@ class EndlessCultivationGame {
     
     // 获取突破所需突破石数量
     getRequiredBreakthroughStones(realmIndex, stage) {
-        // 从realmConfig中获取突破石数量
+        // 从realmConfig中获取突破石数量，并按配置缩放（旧表数值严重偏大）
         const realmConfig = this.metadata.realmConfig[realmIndex];
         const stageConfig = realmConfig.stages[stage - 1];
-        return stageConfig.breakthroughStones;
+        const raw = stageConfig.breakthroughStones || 0;
+        const scale = this.metadata.breakthroughStoneRequirementScale ?? 1;
+        if (typeof window !== 'undefined' && window.Progression) {
+            return window.Progression.requiredBreakthroughStones(raw, scale);
+        }
+        if (raw <= 0) return 0;
+        return Math.max(1, Math.ceil(raw * (Number(scale) > 0 ? scale : 1)));
     }
 
     // 显示突破条件满足的提示
@@ -3204,7 +3219,7 @@ class EndlessCultivationGame {
         const realm = this.persistentState.player.realm;
         const currentStageConfig = this.metadata.realmConfig[realm.currentRealm].stages[realm.currentStage - 1];
         const levelCap = currentStageConfig.levelCap;
-        const requiredStones = currentStageConfig.breakthroughStones;
+        const requiredStones = this.getRequiredBreakthroughStones(realm.currentRealm, realm.currentStage);
         const hasEnoughLevel = realm.currentLevel >= levelCap;
         const hasEnoughStones = (this.persistentState.resources.breakthroughStones || 0) >= requiredStones;
         const canBreakthrough = hasEnoughLevel && hasEnoughStones;
@@ -4550,7 +4565,10 @@ class EndlessCultivationGame {
                 // 检查并提示用户是否装备更好的装备（非战斗场景）
                 const equipped = this.checkAndEquipBetterGearWithPrompt(result.equipment);
                 if (!equipped) {
-                    this.persistentState.player.inventory.items.push(result.equipment);
+                    if (!Array.isArray(this.persistentState.player.inventory)) {
+                        this.persistentState.player.inventory = [];
+                    }
+                    this.persistentState.player.inventory.push(result.equipment);
                     this.addBattleLog(`获得${result.equipment.rarityDisplayName} ${result.equipment.name}，已放入背包！`);
                 } else {
                     this.addBattleLog(`获得${result.equipment.rarityDisplayName} ${result.equipment.name}！`);
@@ -4984,6 +5002,11 @@ class EndlessCultivationGame {
                         // 恢复用户信息到内存
                         this._user = userInfo;
 
+                        // 背包结构统一（数组 / {items,...} 两种历史形状 → 数组 + consumables + waypoints）
+                        this._normalizePlayerInventory();
+                        // 进度曲线迁移（旧指数曲线 maxExp → 新多项式曲线，避免经验条显示 250 万）
+                        this._migratePlayerProgress();
+
                         // 重置临时数据
                         this.transientState = {
                             enemy: null,
@@ -5184,6 +5207,9 @@ class EndlessCultivationGame {
                     }
                 } else {
                     console.log('✅ 游戏状态保存成功');
+                    if (typeof result.serverTime === 'number') {
+                        this._serverTimeOffset = result.serverTime - Date.now();
+                    }
                 }
             }
         } catch (error) {
@@ -5191,6 +5217,30 @@ class EndlessCultivationGame {
         }
     }
     
+    /**
+     * 服务器对齐后的当前时间（毫秒）。
+     * _serverTimeOffset 在 /api/load、/api/save 成功响应时更新。
+     * 断网/未登录时回退到本地时间。
+     */
+    getServerNow() {
+        const offset = Number(this._serverTimeOffset);
+        return Date.now() + (Number.isFinite(offset) ? offset : 0);
+    }
+
+    /** 服务器对齐后的日期字符串 YYYY-MM-DD（按本地时区切日，保持与旧存档 lastRefreshDate 一致） */
+    getServerDateString() {
+        const now = new Date(this.getServerNow());
+        const year = now.getFullYear();
+        const month = String(now.getMonth() + 1).padStart(2, '0');
+        const day = String(now.getDate()).padStart(2, '0');
+        return `${year}-${month}-${day}`;
+    }
+
+    /** 服务器日期标签（UTC，toDateString 格式，兼容副本 lastReset 旧值） */
+    getServerDayString() {
+        return new Date(this.getServerNow()).toDateString();
+    }
+
     // 从服务器加载
     async loadFromServer() {
         try {
@@ -5203,6 +5253,10 @@ class EndlessCultivationGame {
             });
 
             const data = await response.json();
+            // 记录服务器时间偏移：每日任务/副本次数按服务器时间刷新，防止改本地时钟
+            if (typeof data?.serverTime === 'number') {
+                this._serverTimeOffset = data.serverTime - Date.now();
+            }
             // 非 2xx 时显式标记失败，避免 404/401 的 {error} 被上层当作有效存档
             if (!response.ok) {
                 console.error('服务器端加载失败:', response.status, data?.error);
@@ -5239,11 +5293,9 @@ class EndlessCultivationGame {
         // 3. 初始化装备和背包
         this.persistentState.player.equipment = {};
         // 注意：equipmentEffects 现在是 getter，会自动计算，无需初始化
-        this.persistentState.player.inventory = {
-            items: [],          // 装备和物品
-            consumables: {},    // 消耗品
-            waypoints: []       // 解锁的传送点
-        };
+        this.persistentState.player.inventory = [];   // 装备和物品
+        this.persistentState.player.consumables = {}; // 消耗品计数（合成石、重铸石等）
+        this.persistentState.player.waypoints = [];   // 解锁的传送点
 
         // 4. 初始化技能（使用新的技能树系统）
         if (this.metadata.realmSkills && this.realmSkillSystem) {
@@ -5329,6 +5381,76 @@ class EndlessCultivationGame {
     }
 
     /**
+     * 背包数据规范化（幂等迁移）
+     * 历史上 inventory 出现过两种形状：
+     *   A. 数组：[item, item, ...]
+     *   B. 对象：{ items: [...], consumables: {...}, waypoints: [...] }
+     * 统一为：player.inventory = 物品数组；player.consumables = 消耗品；player.waypoints = 传送点。
+     * 迁移可安全重复执行，不会丢失物品。
+     */
+    _normalizePlayerInventory() {
+        const player = this.persistentState?.player;
+        if (!player) return;
+
+        if (typeof window !== 'undefined' && window.SaveMigration) {
+            window.SaveMigration.normalizePlayerInventory(player);
+            return;
+        }
+
+        // 兜底：与 SaveMigration.normalizePlayerInventory 等价的最小实现
+        const raw = player.inventory;
+        let items;
+        let consumables;
+        let waypoints;
+
+        if (Array.isArray(raw)) {
+            items = raw;
+            consumables = (player.consumables && typeof player.consumables === 'object') ? player.consumables : {};
+            waypoints = Array.isArray(player.waypoints) ? player.waypoints : [];
+        } else if (raw && typeof raw === 'object') {
+            items = Array.isArray(raw.items) ? raw.items : [];
+            consumables = (raw.consumables && typeof raw.consumables === 'object') ? raw.consumables : {};
+            waypoints = Array.isArray(raw.waypoints) ? raw.waypoints : [];
+        } else {
+            items = [];
+            consumables = (player.consumables && typeof player.consumables === 'object') ? player.consumables : {};
+            waypoints = Array.isArray(player.waypoints) ? player.waypoints : [];
+        }
+
+        player.inventory = items;
+        player.consumables = consumables;
+        player.waypoints = waypoints;
+
+        if (!player.waypoints.includes('xianxia-mountain')) {
+            player.waypoints.push('xianxia-mountain');
+        }
+    }
+
+    /**
+     * 进度曲线迁移（幂等）
+     * 旧版 maxExp 按 1.5^(level-1) 指数增长，真实存档已出现 25 万~250 万的天文数字。
+     * 这里将 maxExp 归一到新曲线（100 × level^1.35）。
+     * @param {boolean} clampExp - true：同时把 exp 截断到 maxExp（加载时用，最多保留一整级经验）；
+     *                             false：保留溢出经验，交给 checkLevelUp 循环结算多级。
+     */
+    _migratePlayerProgress(clampExp = true) {
+        const player = this.persistentState?.player;
+        if (!player || !player.realm) return;
+
+        const expectedMaxExp = this.getExpRequiredForLevel(player.realm.currentLevel);
+        if (!Number.isFinite(player.maxExp) || player.maxExp !== expectedMaxExp) {
+            player.maxExp = expectedMaxExp;
+        }
+
+        if (!Number.isFinite(player.exp) || player.exp < 0) {
+            player.exp = 0;
+        }
+        if (clampExp && player.exp > player.maxExp) {
+            player.exp = player.maxExp;
+        }
+    }
+
+    /**
      * 老存档好感度补发迁移（一次性）
      * 旧玩家在新好感度系统上线前已看过剧情，按已观看的场景补发好感度，
      * 使外传等好感度门槛内容可被解锁。
@@ -5407,7 +5529,7 @@ class EndlessCultivationGame {
 
     // 更新合成石数量显示
     updateFusionStoneCount() {
-        const fusionStoneCount = this.persistentState.player.inventory.consumables?.fusion_stone || 0;
+        const fusionStoneCount = this.persistentState.player.consumables?.fusion_stone || 0;
         const countElement = document.getElementById('fusion-stone-count');
         if (countElement) {
             countElement.textContent = `拥有: ${fusionStoneCount}`;
@@ -5557,7 +5679,7 @@ class EndlessCultivationGame {
 
             // 检查是否使用合成石
             const useFusionStoneCheckbox = document.getElementById('use-fusion-stone');
-            const fusionStones = this.persistentState.player.inventory.consumables?.fusion_stone || 0;
+            const fusionStones = this.persistentState.player.consumables?.fusion_stone || 0;
             let bonusRate = 0;
 
             if (useFusionStoneCheckbox && useFusionStoneCheckbox.checked && fusionStones > 0) {
@@ -5591,7 +5713,7 @@ class EndlessCultivationGame {
 
         // 检查是否使用合成石
         const useFusionStoneCheckbox = document.getElementById('use-fusion-stone');
-        const fusionStones = this.persistentState.player.inventory.consumables?.fusion_stone || 0;
+        const fusionStones = this.persistentState.player.consumables?.fusion_stone || 0;
         let useFusionStone = false;
         let bonusRate = 0;
 
@@ -5687,7 +5809,7 @@ class EndlessCultivationGame {
 
         // 消耗合成石
         if (useFusionStone) {
-            this.persistentState.player.inventory.consumables.fusion_stone -= 1;
+            this.persistentState.player.consumables.fusion_stone -= 1;
             this.addBattleLog('使用了合成石，成功率+20%！');
         }
 
@@ -6037,7 +6159,7 @@ class EndlessCultivationGame {
         let bonusRate = 0;
         let fusionStoneUsed = false;
         if (useFusionStone) {
-            const fusionStones = this.persistentState.player.inventory.consumables?.fusion_stone || 0;
+            const fusionStones = this.persistentState.player.consumables?.fusion_stone || 0;
             if (fusionStones > 0) {
                 bonusRate = 0.2; // 合成石提供20%成功率加成
                 fusionStoneUsed = true;
@@ -6069,7 +6191,7 @@ class EndlessCultivationGame {
 
         // 消耗合成石（在合成前消耗，无论成功失败）
         if (fusionStoneUsed) {
-            this.persistentState.player.inventory.consumables.fusion_stone -= 1;
+            this.persistentState.player.consumables.fusion_stone -= 1;
         }
 
         if (success) {
@@ -8127,6 +8249,11 @@ class EndlessCultivationGame {
         if (!this.battle3D || !this.battle3D.player || !this.battle3D.enemy) {
             this.addBattleLog('战斗场景未初始化！');
             return;
+        }
+
+        // 回合开始：结算上一回合 buff 衰减并应用当前 buff（全属性加成等）
+        if (typeof this._beginCombatTurn === 'function') {
+            this._beginCombatTurn();
         }
 
         // ========== 1. 构建战斗上下文 ==========

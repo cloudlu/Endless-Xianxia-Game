@@ -6,7 +6,7 @@ import { describe, it, expect } from 'vitest';
 // 复用 game.js 类的静态方法 —— game.js 在 node 环境会因 Babylon 引用而难加载，
 // 因此这里就地镜像同一份极简实现做契约测试，并在注释里指向真实实现位置。
 // 真实实现：game.js EndlessCultivationGame.STAT_CAPS / applyStatCaps()
-const STAT_CAPS = { criticalRate: 0.75, dodgeRate: 0.50, accuracy: 0.95, tenacity: 0.60 };
+const STAT_CAPS = { criticalRate: 0.75, dodgeRate: 0.50, accuracy: 0.95, tenacity: 0.60, critDamage: 150 };
 
 function applyStatCaps(stats) {
     if (!stats) return stats;
@@ -34,6 +34,11 @@ describe('属性封顶 STAT_CAPS (I1)', () => {
 
     it('韧性超过 60% 应夹回 0.60', () => {
         expect(applyStatCaps({ tenacity: 0.8 }).tenacity).toBe(0.6);
+    });
+
+    it('critDamage over 150 should be capped to 150 (multiplier <= 3.0)', () => {
+        expect(applyStatCaps({ critDamage: 300 }).critDamage).toBe(150);
+        expect(applyStatCaps({ critDamage: 50 }).critDamage).toBe(50);
     });
 
     it('未超限的值保持不变', () => {

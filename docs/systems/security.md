@@ -485,5 +485,34 @@ function validateGameState(gameState) {
 
 ---
 
-**最后更新**: 2026-03-08
+## 🛡️ 2026-12 安全加固（已落地，当前真实状态）
+
+> 本节为最新实现状态，覆盖上文 2026-03 设计稿中已过时的描述。
+
+### 已实施
+| 风险 | 措施 | 代码位置 |
+|------|------|----------|
+| 任意文件读取 | 静态资源白名单：仅 `*.html`、页面脚本、`assets/Images/lib/models/src`；`server.js`/`config`/`users`/`saves`/`data` 一律 404 | `server.js` static 中间件 |
+| 路径穿越 | 用户名正则 `^[\p{Script=Han}A-Za-z0-9_]{3,20}$` + `resolveUserFile()` 双重校验；路径只由 token 中的 username 推导 | `server.js` |
+| Token 可预测 | `crypto.randomBytes(32).toString('base64url')`，7 天过期；旧格式 token 启动即丢弃 | `server.js` |
+| 暴力破解 / 用户名枚举 | 登录/注册/注销 10 次/分钟、充值 10 次/分钟内存限流；统一错误文案；bcrypt cost 12 | `server.js` |
+| 存档写坏 | 所有 JSON 写入走 `writeJsonAtomic()`（temp + rename） | `server.js` |
+| 注册竞态 | 用户文件 `flag: 'wx'` 原子创建 | `server.js` |
+| 越权注销 | `delete-account` 绑定 token 用户，忽略请求体中的 username，并清空该用户全部 token | `server.js` |
+| 幽灵 token | `verifyToken` 校验用户文件存在，残留 token 返回 401 并自动清除 | `server.js` |
+| 畸形请求 | 统一 JSON 错误响应，请求体上限 2MB | `server.js` |
+| 客户端时间作弊 | 每日任务 / 资源副本次数使用服务器时间（load/save 返回 `serverTime`） | `game.js` `getServerNow()` |
+
+### 上文“当前已知问题”的现状
+- 问题1（前后端 inventory 结构不一致）：**已修复**，加载时统一迁移为 `inventory` 数组 + `consumables` + `waypoints`（`src/core/SaveMigration.js`）。
+- 问题2（技能系统重复初始化）：**已消除**，服务端只补最小结构。
+- 问题3（isNewPlayer 绕过）：**已失效**，存档以服务端文件为准，客户端无法自行发放初始资源。
+
+### 仍需注意
+- 内存限流为单进程级别；若部署多实例或反向代理，需要改用共享存储并设置 `trust proxy`。
+- 游戏数值仍在客户端计算（方案1），服务器只做权威字段合并（vip/jade 天花板）；若引入排行榜/PVP 需升级方案。
+
+---
+
+**最后更新**: 2026-12-13
 **下次审查**: 添加排行榜/PVP功能前

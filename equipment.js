@@ -239,18 +239,15 @@ class EquipmentSystem {
             return false;
         }
 
-        // 检查背包是否有空位
+        // 将装备从装备槽移到背包
+        const itemName = item.name;
+        if (!Array.isArray(this.game.persistentState.player.inventory)) {
+            this.game.persistentState.player.inventory = [];
+        }
+        // 容量检查必须在确保是数组之后
         if (this.game.persistentState.player.inventory.length >= SIZES.MAX_INVENTORY_SIZE) {
             this.game.addBattleLog('背包已满，无法脱下装备！');
             return false;
-        }
-
-        // 保存装备名称用于日志
-        const itemName = item.name;
-
-        // 将装备从装备槽移到背包
-        if (!Array.isArray(this.game.persistentState.player.inventory)) {
-            this.game.persistentState.player.inventory = [];
         }
         this.game.persistentState.player.inventory.push(item);
         this.game.persistentState.player.equipment[slot] = null;  // ✅ 修复：应该清除装备槽，而不是背包

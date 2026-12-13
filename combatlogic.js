@@ -301,11 +301,17 @@ EndlessCultivationGame.prototype.useSkill = function(skillType = 'attack') {
     }
 
     // 获取当前等级的技能数据
-    const skill = skillTree.levels[skillLevel - 1];
-    if (!skill) {
+    const baseSkill = skillTree.levels[skillLevel - 1];
+    if (!baseSkill) {
         this.addBattleLog(`找不到技能数据：${equippedSkillId} Level ${skillLevel}`);
         return;
     }
+
+    // 技能消耗减免：从当前 buff 预览减耗（幂等，不推进回合），
+    // 灵力不足时直接返回，不消耗本回合 buff 持续时间。
+    const costReduce = this.getSkillCostReduce();
+    const effectiveEnergyCost = Math.max(0, Math.ceil((baseSkill.energyCost || 0) * (1 - costReduce)));
+    const skill = { ...baseSkill, energyCost: effectiveEnergyCost };
 
     // 获取技能显示名称（优先使用baseDisplayName，否则使用name）
     const skillDisplayName = skillTree.baseDisplayName || skill.name || '未知技能';
@@ -315,6 +321,9 @@ EndlessCultivationGame.prototype.useSkill = function(skillType = 'attack') {
         this.addBattleLog(`灵力不足！需要${skill.energyCost}灵力`);
         return;
     }
+
+    // 灵力足够：正式进入本回合（结算上一回合 buff 衰减 + 应用当前 buff）
+    this._beginCombatTurn();
 
     // ✅ 触发事件
     if (typeof eventManager !== 'undefined' && eventManager) {
@@ -1199,34 +1208,74 @@ EndlessCultivationGame.prototype.processSkillEffects = function(effects) {
     }
 };
 
+// 技能消耗减免（只读预览，不推进回合）：取所有 skillCostReduce buff 的最大值，封顶 90%
+EndlessCultivationGame.prototype.getSkillCostReduce = function() {
+    const buffs = this.persistentState?.player?.buffs;
+    if (!Array.isArray(buffs) || buffs.length === 0) return 0;
+
+    let reduce = 0;
+    for (const buff of buffs) {
+        if (buff.type === 'skillCostReduce') {
+            reduce = Math.max(reduce, Number(buff.value) || 0);
+        }
+    }
+    return Math.min(0.9, Math.max(0, reduce));
+};
+
 // 处理回合开始时的buff效果
 EndlessCultivationGame.prototype.processBuffsAtTurnStart = function() {
-    if (!this.persistentState.player.buffs || this.persistentState.player.buffs.length === 0) {
+    const player = this.persistentState?.player;
+    if (!player) return;
+
+    // 先清零再累加：同一回合内重复调用（例如技能路由）不会把加成叠加多次
+    player.tempAttackBonus = 0;
+    player.tempDefenseBonus = 0;
+    player.tempAccuracyBonus = 0;
+    player.tempSkillCostReduce = 0;
+
+    if (!player.buffs || player.buffs.length === 0) {
         return;
     }
 
-    for (const buff of this.persistentState.player.buffs) {
+    for (const buff of player.buffs) {
         switch (buff.type) {
             case 'damageBonus':
                 // 伤害加成已在使用技能时应用
                 break;
             case 'allStatsBonus':
-                // 全属性加成
-                this.persistentState.player.tempAttackBonus = (this.persistentState.player.tempAttackBonus || 0) + buff.value;
-                this.persistentState.player.tempDefenseBonus = (this.persistentState.player.tempDefenseBonus || 0) + buff.value;
+                // 全属性加成（value 为小数，例如 0.2 = +20%）
+                player.tempAttackBonus += buff.value || 0;
+                player.tempDefenseBonus += buff.value || 0;
                 break;
             case 'skillCostReduce':
-                // 技能消耗减少
-                this.persistentState.player.tempSkillCostReduce = buff.value;
+                // 技能消耗减少（多个取最大值，避免无限叠加）
+                player.tempSkillCostReduce = Math.max(player.tempSkillCostReduce, buff.value || 0);
                 break;
         }
     }
+
+    // 防御性封顶：临时技能消耗减免不超过 90%
+    player.tempSkillCostReduce = Math.min(0.9, player.tempSkillCostReduce);
+};
+
+/**
+ * 玩家行动开始：结算上一回合的 buff 衰减，再应用当前 buff。
+ * 只在一个“玩家行动”的入口调用一次（普通攻击 / 技能），避免重复衰减。
+ */
+EndlessCultivationGame.prototype._beginCombatTurn = function() {
+    if (this._combatTurnActive) {
+        // 上一回合没有显式结束（例如敌人被秒杀、直接胜利）——补一次衰减
+        this._combatTurnActive = false;
+        this.processBuffDecay();
+    }
+    this._combatTurnActive = true;
+    this.processBuffsAtTurnStart();
 };
 
 // 处理回合结束时的buff/debuff衰减
 EndlessCultivationGame.prototype.processBuffDecay = function() {
     // 处理玩家buff衰减
-    if (this.persistentState.player.buffs) {
+    if (Array.isArray(this.persistentState?.player?.buffs)) {
         this.persistentState.player.buffs = this.persistentState.player.buffs.filter(buff => {
             buff.turns--;
             if (buff.turns <= 0) {
@@ -1237,9 +1286,10 @@ EndlessCultivationGame.prototype.processBuffDecay = function() {
         });
     }
 
-    // 处理敌人debuff衰减
-    if (this.transientState.enemy.debuffs) {
-        this.transientState.enemy.debuffs = this.transientState.enemy.debuffs.filter(debuff => {
+    // 处理敌人debuff衰减（多敌人模式下 transientState.enemy 可能为空，需防御）
+    const enemy = this.transientState?.enemy;
+    if (enemy && Array.isArray(enemy.debuffs)) {
+        enemy.debuffs = enemy.debuffs.filter(debuff => {
             debuff.turns--;
             if (debuff.turns <= 0) {
                 this.addBattleLog(`敌人的${debuff.type}效果已消失`);
@@ -1250,10 +1300,12 @@ EndlessCultivationGame.prototype.processBuffDecay = function() {
     }
 
     // 清除临时加成
-    this.persistentState.player.tempAttackBonus = 0;
-    this.persistentState.player.tempDefenseBonus = 0;
-    this.persistentState.player.tempAccuracyBonus = 0;
-    this.persistentState.player.tempSkillCostReduce = 0;
+    if (this.persistentState.player) {
+        this.persistentState.player.tempAttackBonus = 0;
+        this.persistentState.player.tempDefenseBonus = 0;
+        this.persistentState.player.tempAccuracyBonus = 0;
+        this.persistentState.player.tempSkillCostReduce = 0;
+    }
 };
 
 /**
@@ -1262,6 +1314,9 @@ EndlessCultivationGame.prototype.processBuffDecay = function() {
  */
 EndlessCultivationGame.prototype.clearBattleStates = function() {
     console.log('清理战斗临时状态...');
+
+    // 回合状态复位（下次战斗重新从干净的回合开始）
+    this._combatTurnActive = false;
 
     // ✅ 清理玩家战斗状态
     if (this.persistentState.player) {
@@ -1340,6 +1395,9 @@ EndlessCultivationGame.prototype.attackEnemyTargeted = function(targetIndex) {
         this.addBattleLog('无效目标！');
         return;
     }
+
+    // 回合开始：结算上一回合 buff 衰减并应用当前 buff
+    this._beginCombatTurn();
 
     // 构建多敌人上下文
     const context = this.combatContextBuilder.buildMultiEnemy(this);

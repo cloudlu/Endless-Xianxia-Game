@@ -119,6 +119,10 @@ class DailyQuestSystem {
      * 获取本地日期字符串 (YYYY-MM-DD)
      */
     getLocalDateString() {
+        // 优先使用服务器时间（防止改本地时钟刷新每日任务）
+        if (this.game && typeof this.game.getServerDateString === 'function') {
+            return this.game.getServerDateString();
+        }
         const now = new Date();
         const year = now.getFullYear();
         const month = String(now.getMonth() + 1).padStart(2, '0');
@@ -148,7 +152,7 @@ class DailyQuestSystem {
 
         if (dq.lastRefreshDate) {
             const lastDate = new Date(dq.lastRefreshDate);
-            const today = new Date();
+            const today = new Date(this.game?.getServerNow?.() ?? Date.now());
             const diffDays = Math.floor((today - lastDate) / (1000 * 60 * 60 * 24));
 
             if (diffDays > 1) {

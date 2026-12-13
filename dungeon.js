@@ -150,6 +150,17 @@ class DungeonSystem {
     }
 
     /**
+     * 服务器对齐的日期标签（防止改本地时钟重置副本次数）。
+     * 兼容旧存档：旧值由 Date#toDateString() 生成，格式一致。
+     */
+    getServerDayString() {
+        if (this.game && typeof this.game.getServerDayString === 'function') {
+            return this.game.getServerDayString();
+        }
+        return new Date().toDateString();
+    }
+
+    /**
      * 获取今日已用次数
      */
     getCurrentAttempts(dungeonId, difficulty) {
@@ -159,7 +170,7 @@ class DungeonSystem {
         }
 
         const attempts = playerData[dungeonId].attempts[difficulty];
-        const today = new Date().toDateString();
+        const today = this.getServerDayString();
 
         // 检查是否需要重置（跨天）
         if (attempts.lastReset !== today) {
@@ -180,7 +191,7 @@ class DungeonSystem {
         }
 
         const attempts = playerData[dungeonId].attempts[difficulty];
-        const today = new Date().toDateString();
+        const today = this.getServerDayString();
 
         // 检查是否需要重置（跨天）
         if (attempts.lastReset !== today) {
@@ -828,7 +839,7 @@ class DungeonSystem {
             this.game.persistentState.player.resourceDungeons = {};
         }
 
-        const today = new Date().toDateString();
+        const today = this.getServerDayString();
 
         this.game.persistentState.player.resourceDungeons[dungeonId] = {
             cleared: { easy: false, medium: false, hard: false },

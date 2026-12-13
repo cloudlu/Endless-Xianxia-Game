@@ -153,15 +153,20 @@ const gameMetadata = {
     // 调整这些数值即可独立调节突破石经济，互不牵连（北极星 3：平衡易调整）
     breakthroughDropRates: {
         normal: 0,        // 普通怪不掉落
-        elite: 0.03,      // 精英怪 3% 概率（免费玩家突破石主来源）
+        elite: 0.20,      // 精英怪 20% 概率（免费玩家突破石主来源）
         boss: {
             baseChance: 0.05,           // 基础 5%
             perRealmBonus: 0.05,        // 每提升一个境界 +5%
             maxChance: 0.5,             // 封顶 50%
             realm0OnlyAtStage10: true   // 武者境仅 stage10 Boss 掉落（保留原设计）
         },
-        amount: { min: 1, max: 3 }      // 命中后掉落数量区间
+        amount: { min: 1, max: 3 },     // 命中后掉落数量区间
+        amountPerRealm: 1               // 每提升一个境界，区间上下限各 +1（高境界需求更高）
     },
+
+    // 突破石需求缩放：realmConfig 中的原始数值按此系数缩放。
+    // 旧表是为“每只精英都掉 1-3 个”的经济设计的，与 3% 掉率组合后完全不可达。
+    breakthroughStoneRequirementScale: 0.1,
 
     // 装备掉落概率配置（5个品质：白、蓝、紫、金、彩）
     dropRates: {

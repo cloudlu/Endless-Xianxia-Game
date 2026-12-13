@@ -255,10 +255,6 @@ class UIManager {
             bar: '-bar-modal',
             display: '-display-modal'
         });
-
-        // 更新文本元素
-        this.updateElement('energy', Math.floor(energyCurrent));
-        this.updateElement('max-energy', energyMax);
     }
 
     /**
@@ -291,16 +287,10 @@ class UIManager {
 
         const stats = this.game.getActualStats();
 
-        // 更新攻击、防御
-        this.updateElement('attack', Math.floor(stats.attack));
-        this.updateElement('defense', Math.floor(stats.defense));
-
-        // 更新HP
+        // 更新HP（主页/人物面板实际存在的元素）
         const hp = player.hp;
         const maxHp = stats.maxHp;
         this.updateElement('hp-display', `${Math.floor(hp)}/${Math.floor(maxHp)}`);
-        this.updateElement('hp', Math.floor(hp));
-        this.updateElement('max-hp', Math.floor(maxHp));
 
         // 更新血条
         this.updateProgressBar('hp', hp, maxHp);
@@ -333,25 +323,15 @@ class UIManager {
         const player = this.game.persistentState?.player;
         if (!player) return;
 
-        // 更新经验值
-        this.updateElement('exp', player.exp);
-        this.updateElement('max-exp', player.maxExp);
+        // 更新经验值（人物面板使用 *-modal 一组 id；主页没有经验条）
+        this.updateElement('exp-modal', Math.floor(player.exp));
+        this.updateElement('max-exp-modal', Math.floor(player.maxExp));
 
         // 更新经验条
-        const expBarElement = document.getElementById('exp-bar');
+        const expBarElement = document.getElementById('exp-bar-modal');
         if (expBarElement) {
-            const expPercentage = (player.exp / player.maxExp) * 100;
+            const expPercentage = player.maxExp > 0 ? (player.exp / player.maxExp) * 100 : 0;
             expBarElement.style.width = `${Math.min(expPercentage, 100)}%`;
-        }
-
-        // 更新等级显示
-        const levelElement = document.getElementById('level');
-        if (levelElement && this.game.metadata?.realmConfig) {
-            const realm = player.realm;
-            const realmName = this.game.metadata.realmConfig[realm.currentRealm].name;
-            const stageConfig = this.game.metadata.realmConfig[realm.currentRealm].stages[realm.currentStage - 1];
-            const stageName = stageConfig.name;
-            levelElement.textContent = `${realmName} ${stageName} ${realm.currentStage}阶 ${realm.currentLevel}级`;
         }
     }
 

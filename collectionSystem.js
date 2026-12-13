@@ -272,13 +272,10 @@ class CollectionSystem {
                     templates[templateIdx].type, level, cat.rarity.name
                 );
                 // 放入背包
-                if (!this.game.persistentState.player.inventory) {
+                if (!Array.isArray(this.game.persistentState.player.inventory)) {
                     this.game.persistentState.player.inventory = [];
                 }
-                if (!this.game.persistentState.player.inventory.items) {
-                    this.game.persistentState.player.inventory.items = [];
-                }
-                this.game.persistentState.player.inventory.items.push(equipment);
+                this.game.persistentState.player.inventory.push(equipment);
                 this.game.addBattleLog(`[图鉴] 获得保底装备：${equipment.rarityDisplayName} ${equipment.name}`);
             }
         }

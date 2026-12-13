@@ -2,9 +2,11 @@
 
 ## 基础信息
 
-- **Base URL**: `http://localhost:3002`
-- **认证方式**: Bearer Token
-- **数据格式**: JSON
+- **Base URL**: 与页面同源（相对路径 `/api/...`）；本地默认 `http://localhost:3000`，可用环境变量 `PORT` 修改
+- **认证方式**: `Authorization: Bearer <token>`（不透明随机 token，有效期 7 天）
+- **数据格式**: JSON（请求体上限 2MB）
+- **限流**: 登录/注册/注销 10 次/分钟，充值 10 次/分钟（可用 `OC_RATELIMIT_AUTH_PER_MIN`、`OC_RATELIMIT_RECHARGE_PER_MIN` 调整）
+- **服务器时间**: `/api/load` 与 `/api/save` 响应包含 `serverTime`（毫秒时间戳），客户端据此校准每日刷新
 
 ## 认证 API
 

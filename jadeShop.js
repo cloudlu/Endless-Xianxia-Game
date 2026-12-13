@@ -79,21 +79,21 @@ class JadeShop {
 
             case 'reforge':
                 // 重铸石放入背包，使用时选择装备
-                if (!this.game.persistentState.player.inventory.consumables) {
-                    this.game.persistentState.player.inventory.consumables = {};
+                if (!this.game.persistentState.player.consumables) {
+                    this.game.persistentState.player.consumables = {};
                 }
-                this.game.persistentState.player.inventory.consumables.reforge_stone =
-                    (this.game.persistentState.player.inventory.consumables.reforge_stone || 0) + 1;
+                this.game.persistentState.player.consumables.reforge_stone =
+                    (this.game.persistentState.player.consumables.reforge_stone || 0) + 1;
                 result.message = `购买${item.name}成功！可在背包中使用`;
                 break;
 
             case 'fusion':
                 // 合成石放入背包，合成装备时使用提高成功率
-                if (!this.game.persistentState.player.inventory.consumables) {
-                    this.game.persistentState.player.inventory.consumables = {};
+                if (!this.game.persistentState.player.consumables) {
+                    this.game.persistentState.player.consumables = {};
                 }
-                this.game.persistentState.player.inventory.consumables.fusion_stone =
-                    (this.game.persistentState.player.inventory.consumables.fusion_stone || 0) + 1;
+                this.game.persistentState.player.consumables.fusion_stone =
+                    (this.game.persistentState.player.consumables.fusion_stone || 0) + 1;
                 result.message = `购买${item.name}成功！合成装备时可使用`;
                 break;
 
@@ -147,13 +147,13 @@ class JadeShop {
         }
 
         // 检查重铸石
-        const reforgeStones = this.game.persistentState.player.inventory.consumables?.reforge_stone || 0;
+        const reforgeStones = this.game.persistentState.player.consumables?.reforge_stone || 0;
         if (reforgeStones <= 0) {
             return { success: false, message: '没有重铸石！' };
         }
 
         // 消耗重铸石
-        this.game.persistentState.player.inventory.consumables.reforge_stone -= 1;
+        this.game.persistentState.player.consumables.reforge_stone -= 1;
 
         // 获取模板
         const template = this.game.metadata.equipmentTemplates.find(t => t.type === equipment.type);

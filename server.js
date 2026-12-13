@@ -386,7 +386,7 @@ app.post('/api/save', verifyToken, (req, res) => {
         const merged = sanitizeAndMergeSave(gameState, saveFilePath);
         writeJsonAtomic(saveFilePath, merged);
 
-        res.json({ success: true, message: 'Game state saved successfully' });
+        res.json({ success: true, message: 'Game state saved successfully', serverTime: Date.now() });
     } catch (error) {
         console.error('Error saving game:', error);
         res.status(500).json({ error: 'Failed to save game state' });
@@ -483,7 +483,8 @@ app.get('/api/load', verifyToken, (req, res) => {
             writeJsonAtomic(saveFilePath, gameState);
         }
 
-        res.json({ success: true, gameState });
+        // serverTime 用于客户端每日刷新对齐服务器时间，防止改本地时钟刷任务/副本次数
+        res.json({ success: true, gameState, serverTime: Date.now() });
     } catch (error) {
         console.error('Error loading game:', error);
         res.status(500).json({ error: 'Failed to load game state' });

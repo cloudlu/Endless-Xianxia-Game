@@ -5,22 +5,44 @@
 格式基于 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.0.0/)，
 并且本项目遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
-## [Unreleased] - 2026-07
+## [Unreleased] - 2026-12
 
 ### 新增
 - 🛡️ **ConfigValidator 启动配置自检**（src/core/ConfigValidator.js）—— 启动期校验 metadata 引用完整性，report-only 不阻断。首跑即挖出花仙子 name 碰撞等潜伏问题。
-- 🧪 **属性封顶 STAT_CAPS** —— 暴击≤0.75/闪避≤0.50/命中≤0.95/暴抗≤0.60，防叠加破平衡。
+- 🧪 **属性封顶 STAT_CAPS** —— 暴击≤0.75/闪避≤0.50/命中≤0.95/暴抗≤0.60/暴伤≤150，防叠加破平衡。
 - 🆔 **enemyTypes 加 id 字段**（95 条）并带到运行时实例，为内容扩展铺路。
 - 📜 **balance-review 文档**（docs/systems/balance-review-2026-07.md）—— 含演算证据与分级处置。
+- 🧭 **Progression 数值曲线模块**（src/core/Progression.js）—— 经验曲线、突破石需求缩放、暴伤封顶集中为纯函数，可单测、易调平衡。
+- 🔁 **SaveMigration 存档迁移模块**（src/core/SaveMigration.js）—— 背包结构统一逻辑独立成纯函数。
+
+### 安全加固（止血）
+- 🔴 **静态目录白名单** —— 不再整目录托管；仅放行 `*.html`、页面脚本、assets/Images/lib/models/src，`server.js`、`config/`、`users/`、`saves/`、`data/` 全部 404。
+- 🔴 **路径穿越** —— 用户名正则校验（3-20 位，中文/字母/数字/下划线）+ `resolveUserFile()` 双重校验；所有路径只用 token 中的 username 推导。
+- 🔴 **Token 安全** —— `Math.random` → `crypto.randomBytes(32)`，7 天过期；旧格式 token 启动即丢弃；移除日志中的 token。
+- 🔴 **暴力破解 / 用户名枚举** —— 登录/注册/注销 10 次/分钟限流，充值独立限流；“用户不存在”和“密码错误”统一文案；bcrypt cost 12。
+- 🔴 **存档原子写** —— save/load/recharge/tokens 全部 temp + rename，崩溃不再写坏存档。
+- 🔴 **注册 TOCTOU** —— `flag: 'wx'` 原子创建，避免并发同名覆盖密码。
+- 🔴 **delete-account 越权** —— 绑定 token 对应用户，忽略请求体 username，并清除该用户全部 token。
+- 🔴 **幽灵存档** —— verifyToken 检查用户文件存在；已注销账号的残留 token 返回 401 并自动清除。
+- **JSON 错误响应** —— 畸形/超限请求统一 JSON，不再返回带堆栈的 HTML 错误页；请求体上限 2MB（存档已 60KB+）。
 
 ### 修复
 - 🔴 **充值码可重复兑换** —— 改为 用户×档位 一次性（vip.redeemedCodes）。
 - 🔴 **/api/save 零校验** —— vip 服务端权威、jade 以 totalRecharged 为天花板、过滤 NaN/负数；关闭首次存档注入漏洞。
 - 🔴 **processSkillEffect multiplier 运算符优先级 bug** —— 缺省 multiplier 时恒打 1 伤害。
-- 🔴 **save/load URL 写死 localhost:3002** —— 改相对路径，修复部署即坏。
-- 🔴 **allStatsBonus buff 死路径** —— tempAttackBonus/tempDefenseBonus 此前算了从不消费，现于 getActualStats 按 mul_pct 应用。
+- 🔴 **save/load URL 写死 localhost:3002** —— 改相对路径，修复部署即坏（login.html 同步修复）。
+- 🔴 **allStatsBonus buff 死路径** —— 此前 `processBuffsAtTurnStart` 从未被调用，buff 加了不生效。现于每次玩家行动开始结算衰减并应用加成，`tempSkillCostReduce` 也真正参与灵力消耗。
 - 🔴 **VIP 加成烘焙进装备缓存** —— 拆到 getActualStats 统一应用，消除脏数据 + 裸体玩家加成为 0。
-- 🔴 **突破石 r2+ F2P 死胡同** —— 配置化掉落（normal=0/elite=3%/Boss 境界递增），精英怪成 F2P 主通道；多敌人路径补发突破石。
+- 🔴 **突破石 r2+ F2P 死胡同** —— 掉落配置化 + 精英 20% + 每境界 +1 数量；需求表按 0.1 缩放；多敌人/副本路径补发突破石。
+- 🔴 **背包结构两套形状** —— 旧存档同时存在 `inventory: []` 与 `inventory: {items,...}`，导致“脱下装备/图鉴奖励”丢物品、合成石读不到。现加载时统一迁移为 `player.inventory`（数组）+ `player.consumables` + `player.waypoints`。
+- 🔴 **经验曲线指数爆炸** —— `maxExp *= 1.5` 使 24 级需求达 250 万（真实存档已出现 2,514,505）。改为 `100 × level^1.35`，并支持一次结算连升多级；旧存档 maxExp 自动迁移。
+- 🔴 **暴击伤害无上限** —— 装备可无限堆叠暴伤。STAT_CAPS 与 `rollCritDamage` 双重封顶 150（倍率 ≤ 3.0）。
+- 🔴 **每日刷新可改本地时钟** —— 每日任务 / 资源副本次数改用服务器时间（load/save 响应带 serverTime，客户端记录偏移）。
+- 🔴 **防御被击时 ReferenceError** —— `defenseConsumed` 未声明，现声明并用于日志去重。
+- 🔴 **logout 调用不存在的 saveToServer** —— 改 `saveGameState()`，并加 `_loggingOut` 守卫防 401 递归；`keepalive` 仅用于 beforeunload（64KB 上限）。
+- 🔴 **loadFromServer 把 404 当有效存档** —— 非 2xx 显式返回 `success:false`。
+- 🔴 **人物面板经验条恒为 0** —— UIManager 更新的是不存在的 `exp/max-exp/exp-bar`，改为真实存在的 `exp-modal/max-exp-modal/exp-bar-modal`；删除其余死 id 写入。
+- 🔴 **EventManager 浏览器下引用 process.env** —— 加 `typeof` 守卫。
 - **花仙子 enemyTypes name 碰撞** —— 强版改名百花仙子。
 - **战斗测试 RNG 抖动** —— 确定性 Math.random + restoreMocks，10/10 稳定。
 
@@ -31,9 +53,13 @@
 - 更新 remote URL 至改名后的 Endless-Xianxia-Game。
 
 ### 测试
-- 测试用例 328 → 354（新增 ConfigValidator、statCaps、breakthroughDrop 等）。
+- 测试用例 354 → 382（新增 Progression、SaveMigration、暴伤封顶、突破石境界区间、UIManager exp-modal、属性封顶 critDamage 等）。
 
-## [1.22] - 2026-03-23
+### 文档
+- `docs/systems/security.md` 增补「2026-12 安全加固（已落地）」章节，更新已知问题状态与剩余风险。
+- `docs/api/rest-api.md` 更新 Base URL、不透明 token、限流与 `serverTime` 说明。
+
+## [历史 Unreleased] - 2026-07
 
 ### 新增
 - 🎯 **EventManager 事件系统** - 统一的事件管理架构

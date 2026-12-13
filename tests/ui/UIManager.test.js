@@ -181,6 +181,28 @@ describe('UIManager', () => {
             vi.unstubAllGlobals();
         });
 
+        test('updateExpAndLevel 应该更新人物面板的 exp-modal 系列元素', () => {
+            mockGame.persistentState = {
+                player: { exp: 250, maxExp: 500 }
+            };
+
+            const mockElements = {};
+            vi.stubGlobal('document', {
+                getElementById: vi.fn((id) => {
+                    mockElements[id] = { textContent: '', style: { width: '' } };
+                    return mockElements[id];
+                })
+            });
+
+            uiManager.updateExpAndLevel();
+
+            expect(mockElements['exp-modal'].textContent).toBe(250);
+            expect(mockElements['max-exp-modal'].textContent).toBe(500);
+            expect(mockElements['exp-bar-modal'].style.width).toBe('50%');
+
+            vi.unstubAllGlobals();
+        });
+
         test('updateResourceDisplay 应该更新资源显示', () => {
             mockGame.persistentState = {
                 resources: {
