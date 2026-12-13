@@ -269,8 +269,8 @@ export class EventManager {
       } catch (error) {
         console.error(`[EventManager] 事件处理器错误 [${event.name}]:`, error);
 
-        // 在开发环境下抛出错误
-        if (process.env.NODE_ENV === 'development') {
+        // 在开发环境下抛出错误（需同时兼容 Node 与浏览器：浏览器没有 process）
+        if (typeof process !== 'undefined' && process.env?.NODE_ENV === 'development') {
           throw new EventManagerError('CALLBACK_ERROR', error.message);
         }
       }

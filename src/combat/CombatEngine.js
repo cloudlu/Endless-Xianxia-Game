@@ -798,10 +798,13 @@ class CombatEngine {
         const actualHpRecovered = Math.min(hpRecovery, player.maxHp - player.hp);
 
         // 突破石掉落计算（配置驱动：精英+F2P通道，Boss 按境界递增）
+        // 注意：CombatContextBuilder.build() 把 realm / breakthroughDropRates 放在 context.config 下，
+        // 这里同时兼容顶层（单挑路径显式传参）与 config 嵌套两种形态。
+        const cfg = context.config || {};
         const breakthroughStonesGained = CombatEngine.rollBreakthroughDrop(
             enemy,
-            context.realm,
-            context.breakthroughDropRates
+            context.realm ?? cfg.realm,
+            context.breakthroughDropRates ?? cfg.breakthroughDropRates
         );
 
         // 生成日志

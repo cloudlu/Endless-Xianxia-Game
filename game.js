@@ -2159,7 +2159,7 @@ class EndlessCultivationGame {
         
         // 添加页面卸载时保存数据的事件监听器
         window.addEventListener('beforeunload', () => {
-            this.saveGameState();
+            this.saveGameState({ keepalive: true });
         });
 
         // 添加定期保存机制
@@ -5156,7 +5156,9 @@ class EndlessCultivationGame {
 
 
     // 保存游戏状态
-    async saveGameState() {
+    // @param {{ keepalive?: boolean }} [opts] - keepalive 仅在页面即将卸载时使用：
+    //   浏览器对 keepalive 请求有 ~64KB 的总量上限，存档已接近该体积，常规保存不能用它。
+    async saveGameState(opts = {}) {
         try {
             if (this._user.loggedIn) {
                 console.log('💾 准备保存游戏状态...');
@@ -5166,6 +5168,7 @@ class EndlessCultivationGame {
                 // 直接保存 persistentState，无需过滤
                 const response = await fetch('/api/save', {
                     method: 'POST',
+                    keepalive: opts.keepalive === true,
                     headers: {
                         'Content-Type': 'application/json',
                         'Authorization': `Bearer ${token}`
@@ -5176,7 +5179,7 @@ class EndlessCultivationGame {
                 const result = await response.json();
                 if (!result.success) {
                     console.error('服务器端保存失败:', result.error);
-                    if (result.error === 'Invalid token' || result.error === 'No token provided') {
+                    if (!this._loggingOut && (result.error === 'Invalid token' || result.error === 'No token provided')) {
                         this.logout();
                     }
                 } else {
@@ -5199,7 +5202,13 @@ class EndlessCultivationGame {
                 }
             });
 
-            return await response.json();
+            const data = await response.json();
+            // 非 2xx 时显式标记失败，避免 404/401 的 {error} 被上层当作有效存档
+            if (!response.ok) {
+                console.error('服务器端加载失败:', response.status, data?.error);
+                return { ...data, success: false, httpStatus: response.status };
+            }
+            return data;
 
         } catch (error) {
             console.error('服务器端加载出错:', error);
@@ -6209,8 +6218,13 @@ class EndlessCultivationGame {
         try {
             // 保存当前用户的游戏状态到服务器
             if (this._user.loggedIn) {
-                const currentUserId = this._user.userId;
-                await this.saveToServer(currentUserId, this.persistentState);
+                // token 已过期/无效时 saveGameState 内部会再次调用 logout()，用守卫避免递归
+                this._loggingOut = true;
+                try {
+                    await this.saveGameState();
+                } finally {
+                    this._loggingOut = false;
+                }
             }
             
             // 调用服务器端登出API
@@ -8264,13 +8278,14 @@ class EndlessCultivationGame {
                             }
 
                             // 检查防御状态
+                            let defenseConsumed = false;
                             if (this.persistentState.player.defenseActive) {
                                 const reductionRate = this.persistentState.player.defenseBonusValue || 0.5;
                                 finalDamage = Math.max(1, Math.floor(enemyResult.data.damage * (1 - reductionRate)));
                                 defenseConsumed = true;
 
                                 const critText = enemyResult.data.isCrit
-                                    ? `💥暴击！(+${Math.floor((enemyResult.data.critResult?.multiplier || 1.5 - 1) * 100)}%) `
+                                    ? `💥暴击！(+${Math.floor(((enemyResult.data.critResult?.multiplier || 1.5) - 1) * 100)}%) `
                                     : '';
                                 const reductionText = enemyResult.data.tenacityReduction > 0
                                     ? ` 韧性减免${Math.floor(enemyResult.data.tenacityReduction * 100)}%`
@@ -8314,8 +8329,8 @@ class EndlessCultivationGame {
                             }
                         });
 
-                        // 添加日志（防御状态的日志已经添加过了）
-                        if (!enemyResult.data.isHit || !this.persistentState.player.defenseActive) {
+                        // 添加日志（防御状态的日志已经添加过了，不再叠加引擎日志）
+                        if (!defenseConsumed) {
                             enemyResult.logs.forEach(log => {
                                 this.addBattleLog(log);
                             });

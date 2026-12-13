@@ -2,6 +2,7 @@
 import express from 'express';
 import fs from 'fs';
 import path from 'path';
+import crypto from 'crypto';
 import cors from 'cors';
 import { fileURLToPath } from 'url';
 import bcrypt from 'bcrypt';
@@ -9,16 +10,20 @@ import bcrypt from 'bcrypt';
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const app = express();
-const PORT = 3002;
+const PORT = process.env.PORT ? Number(process.env.PORT) : 3002;
+
+// Token 有效期（毫秒）。旧格式 token（无 expiresAt）视为已过期，需重新登录。
+const TOKEN_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 
 // 启用CORS
 app.use(cors({
     origin: 'http://localhost:3002',
     credentials: true
 }));
-app.use(express.json());
+// 存档体积随背包增长（当前已 60KB+），默认 100KB 会在自动保存时静默 413
+app.use(express.json({ limit: '2mb' }));
 
-// 保存游戏状态的目录
+// 保存游戏状态的目录（不通过 HTTP 暴露，见下方 express.static 配置）
 const SAVE_DIR = path.join(__dirname, 'saves');
 const USERS_DIR = path.join(__dirname, 'users');
 
@@ -43,40 +48,61 @@ if (!fs.existsSync(DATA_DIR)) {
 // 简单的用户存储（token -> userInfo）
 const users = new Map();
 
-// 从文件加载tokens
+// 从文件加载tokens（过期或旧格式的 token 直接丢弃）
 function loadTokens() {
     if (fs.existsSync(TOKENS_FILE)) {
         try {
             const tokensData = JSON.parse(fs.readFileSync(TOKENS_FILE, 'utf8'));
+            const now = Date.now();
+            let dropped = 0;
             for (const [token, user] of Object.entries(tokensData)) {
+                if (!isValidTokenEntry(user, now)) {
+                    dropped++;
+                    continue;
+                }
                 users.set(token, user);
             }
-            console.log(`[Token] 已加载 ${users.size} 个有效token`);
+            console.log(`[Token] 已加载 ${users.size} 个有效token${dropped ? `，丢弃 ${dropped} 个过期/旧格式 token` : ''}`);
         } catch (e) {
             console.error('[Token] 加载token失败:', e);
         }
     }
 }
 
-// 保存tokens到文件
+function isValidTokenEntry(user, now = Date.now()) {
+    return !!user
+        && typeof user.username === 'string'
+        && typeof user.expiresAt === 'number'
+        && user.expiresAt > now;
+}
+
+// 保存tokens到文件（临时文件 + rename，避免写一半崩溃导致所有 token 丢失）
 function saveTokens() {
     try {
         const tokensData = {};
         for (const [token, user] of users.entries()) {
             tokensData[token] = user;
         }
-        fs.writeFileSync(TOKENS_FILE, JSON.stringify(tokensData, null, 2));
+        writeJsonAtomic(TOKENS_FILE, tokensData);
     } catch (e) {
         console.error('[Token] 保存token失败:', e);
     }
 }
 
+// 原子写 JSON：先写同目录临时文件，再 rename 覆盖。
+// writeFileSync 直写最终路径时若进程崩溃/断电，会留下截断的文件且无备份。
+function writeJsonAtomic(filePath, data) {
+    const tmpPath = `${filePath}.${process.pid}.tmp`;
+    fs.writeFileSync(tmpPath, JSON.stringify(data));
+    fs.renameSync(tmpPath, filePath);
+}
+
 // 服务器启动时加载tokens
 loadTokens();
 
-// 生成随机token
+// 生成随机token（必须使用 CSPRNG；Math.random 可被预测）
 function generateToken() {
-    return Math.random().toString(36).substring(2, 15) + Math.random().toString(36).substring(2, 15);
+    return crypto.randomBytes(32).toString('base64url');
 }
 
 // 生成初始游戏状态（新用户）- 创建最小化存档
@@ -99,27 +125,86 @@ function createInitialGameState(username, gender) {
     };
 }
 
+// 用户名规则：3-20 个字符，允许中文、字母、数字、下划线。
+// 显式排除路径分隔符、"."、".."、Windows 保留字符，防止 ../ 穿越。
+const USERNAME_RE = /^[\p{Script=Han}A-Za-z0-9_]{3,20}$/u;
+
+function isValidUsername(username) {
+    return typeof username === 'string' && USERNAME_RE.test(username);
+}
+
+function isValidPassword(password) {
+    return typeof password === 'string' && password.length >= 6 && password.length <= 128;
+}
+
+// 由用户名推导出目录内的文件路径，并校验最终路径仍位于该目录下（双重保险）。
+// 不直接 path.join(dir, `${username}.json`)，避免用户输入中的分隔符逃逸目录。
+function resolveUserFile(dir, username) {
+    const filePath = path.resolve(dir, `${username}.json`);
+    if (path.dirname(filePath) !== path.resolve(dir)) {
+        throw new Error('Invalid username');
+    }
+    return filePath;
+}
+
+// 简单的内存限流：按 IP 滑动窗口。保护 bcrypt 端点（登录/注册/注销）和充值码猜测。
+// 不引入新依赖；多进程部署时需换为 Redis 等共享存储。
+function rateLimit({ windowMs, max, message }) {
+    const hits = new Map(); // ip -> [timestamps]
+    return (req, res, next) => {
+        const now = Date.now();
+        const key = req.ip || req.socket.remoteAddress || 'unknown';
+        const arr = (hits.get(key) || []).filter(t => now - t < windowMs);
+        if (arr.length >= max) {
+            return res.status(429).json({ error: message });
+        }
+        arr.push(now);
+        hits.set(key, arr);
+        // 防止 Map 无限增长：定期清理空窗口
+        if (hits.size > 10000) {
+            for (const [k, v] of hits.entries()) {
+                if (v.every(t => now - t >= windowMs)) hits.delete(k);
+            }
+        }
+        next();
+    };
+}
+const authLimiter = rateLimit({
+    windowMs: 60_000,
+    max: Number(process.env.OC_RATELIMIT_AUTH_PER_MIN) || 10,
+    message: 'Too many requests, please try again later'
+});
+const rechargeLimiter = rateLimit({
+    windowMs: 60_000,
+    max: Number(process.env.OC_RATELIMIT_RECHARGE_PER_MIN) || 10,
+    message: '请求过于频繁，请稍后再试'
+});
+
 // 登录API
-app.post('/api/login', async (req, res) => {
+app.post('/api/login', authLimiter, async (req, res) => {
     try {
         const { username, password } = req.body;
-        
+
         if (!username || !password) {
             return res.status(400).json({ error: 'Missing username or password' });
         }
-        
-        // 检查用户是否存在
-        const userFilePath = path.join(USERS_DIR, `${username}.json`);
-        if (!fs.existsSync(userFilePath)) {
-            return res.status(401).json({ error: 'User not found' });
+        if (!isValidUsername(username) || !isValidPassword(password)) {
+            // 与「密码错误」返回同样的状态码和文案，避免用户名枚举
+            return res.status(401).json({ error: 'Invalid username or password' });
         }
-        
+
+        // 检查用户是否存在
+        const userFilePath = resolveUserFile(USERS_DIR, username);
+        if (!fs.existsSync(userFilePath)) {
+            return res.status(401).json({ error: 'Invalid username or password' });
+        }
+
         const userData = JSON.parse(fs.readFileSync(userFilePath, 'utf8'));
-        
+
         // 验证密码
         const passwordMatch = await bcrypt.compare(password, userData.password);
         if (!passwordMatch) {
-            return res.status(401).json({ error: 'Invalid password' });
+            return res.status(401).json({ error: 'Invalid username or password' });
         }
 
         // 单点登录：删除该用户的所有旧token
@@ -135,17 +220,8 @@ app.post('/api/login', async (req, res) => {
             console.log(`[登录] 已清理 ${cleanedCount} 个旧token`);
         }
 
-        // 生成新token
-        const token = generateToken();
-
-        // 存储token
-        users.set(token, {
-            username: username,
-            userId: username,
-            gender: userData.gender,
-            role: userData.role || 'player'
-        });
-        saveTokens(); // 持久化token
+        // 生成新token并登记
+        const token = issueToken(username, userData.gender, userData.role || 'player');
 
         res.json({
             success: true,
@@ -163,23 +239,46 @@ app.post('/api/login', async (req, res) => {
     }
 });
 
+// 登记一个新 token（带过期时间）并持久化
+function issueToken(username, gender, role) {
+    const token = generateToken();
+    users.set(token, {
+        username: username,
+        userId: username,
+        gender: gender,
+        role: role,
+        expiresAt: Date.now() + TOKEN_TTL_MS
+    });
+    saveTokens(); // 持久化token
+    return token;
+}
+
 // 注册API
-app.post('/api/register', async (req, res) => {
+app.post('/api/register', authLimiter, async (req, res) => {
     try {
         const { username, password, gender } = req.body;
 
         if (!username || !password || !gender) {
             return res.status(400).json({ error: 'Missing required fields' });
         }
+        if (!isValidUsername(username)) {
+            return res.status(400).json({ error: '用户名需为 3-20 位中文、字母、数字或下划线' });
+        }
+        if (!isValidPassword(password)) {
+            return res.status(400).json({ error: '密码长度需为 6-128 位' });
+        }
+        if (gender !== 'male' && gender !== 'female') {
+            return res.status(400).json({ error: 'Invalid gender' });
+        }
 
+        const newUserFilePath = resolveUserFile(USERS_DIR, username);
         // 检查用户是否已存在
-        const userFilePath = path.join(USERS_DIR, `${username}.json`);
-        if (fs.existsSync(userFilePath)) {
+        if (fs.existsSync(newUserFilePath)) {
             return res.status(400).json({ error: 'User already exists' });
         }
 
         // 生成密码哈希
-        const saltRounds = 10;
+        const saltRounds = 12;
         const hashedPassword = await bcrypt.hash(password, saltRounds);
 
         // 创建新用户
@@ -189,25 +288,24 @@ app.post('/api/register', async (req, res) => {
             role: 'player'
         };
 
-        fs.writeFileSync(userFilePath, JSON.stringify(userData, null, 2));
+        // flag: 'wx' — 若并发注册同名用户，第二个写入会失败而不是静默覆盖对方的密码
+        try {
+            fs.writeFileSync(newUserFilePath, JSON.stringify(userData, null, 2), { flag: 'wx' });
+        } catch (e) {
+            if (e.code === 'EEXIST') {
+                return res.status(400).json({ error: 'User already exists' });
+            }
+            throw e;
+        }
 
         // 创建初始游戏存档
-        const saveFilePath = path.join(SAVE_DIR, `${username}.json`);
+        const saveFilePath = resolveUserFile(SAVE_DIR, username);
         const initialGameState = createInitialGameState(username, gender);
         fs.writeFileSync(saveFilePath, JSON.stringify(initialGameState, null, 2));
         console.log(`Created initial save file for user: ${username}`);
 
         // 生成token
-        const token = generateToken();
-
-        // 存储token
-        users.set(token, {
-            username: username,
-            userId: username,
-            gender: gender,
-            role: 'player'
-        });
-        saveTokens(); // 持久化token
+        const token = issueToken(username, gender, 'player');
 
         res.json({
             success: true,
@@ -230,24 +328,27 @@ function verifyToken(req, res, next) {
     const authHeader = req.headers.authorization;
     const token = authHeader?.split(' ')[1];
 
-    console.log(`[Token] 收到请求: ${req.method} ${req.path}`);
-    console.log(`[Token] Authorization header: ${authHeader ? authHeader.substring(0, 30) + '...' : 'undefined'}`);
-    console.log(`[Token] 提取的token: ${token ? token.substring(0, 15) + '...' : 'undefined'}`);
-    console.log(`[Token] 当前有效token数: ${users.size}`);
-
+    // 注意：不要把 token（哪怕前缀）或 Authorization 头写进日志——日志泄露等于凭据泄露
     if (!token) {
-        console.log('[Token] ❌ 未提供token');
         return res.status(401).json({ error: 'No token provided' });
     }
 
     const user = users.get(token);
     if (!user) {
-        console.log(`[Token] ❌ 无效token: ${token}`);
-        console.log(`[Token] 当前有效tokens: ${JSON.stringify([...users.keys()].map(t => t.substring(0, 15) + '...'))}`);
+        return res.status(401).json({ error: 'Invalid token' });
+    }
+    if (!isValidTokenEntry(user)) {
+        users.delete(token);
+        saveTokens();
+        return res.status(401).json({ error: 'Invalid token' });
+    }
+    // 账号已注销但 token 仍在（例如旧版本遗留）：视为无效，避免 /api/save 重新创建幽灵存档
+    if (!fs.existsSync(resolveUserFile(USERS_DIR, user.username))) {
+        users.delete(token);
+        saveTokens();
         return res.status(401).json({ error: 'Invalid token' });
     }
 
-    console.log(`[Token] ✅ 验证通过: ${user.username}`);
     req.user = user;
     next();
 }
@@ -256,7 +357,12 @@ function verifyToken(req, res, next) {
 app.get('/api/verify-token', verifyToken, (req, res) => {
     res.json({
         success: true,
-        user: req.user
+        user: {
+            username: req.user.username,
+            userId: req.user.userId,
+            gender: req.user.gender,
+            role: req.user.role
+        }
     });
 });
 
@@ -264,20 +370,21 @@ app.get('/api/verify-token', verifyToken, (req, res) => {
 app.post('/api/save', verifyToken, (req, res) => {
     try {
         const { gameState } = req.body;
-        const userId = req.user.userId;
+        const username = req.user.username;
 
-        if (!gameState) {
+        if (!gameState || typeof gameState !== 'object') {
             return res.status(400).json({ error: 'Missing gameState' });
         }
 
         // 验证必需字段
-        if (!gameState.player) {
+        if (!gameState.player || typeof gameState.player !== 'object') {
             return res.status(400).json({ error: 'Missing player data' });
         }
 
-        const saveFilePath = path.join(SAVE_DIR, `${userId}.json`);
+        // 路径只由已校验过格式的 username 推导，绝不使用请求体中的任何 id
+        const saveFilePath = resolveUserFile(SAVE_DIR, username);
         const merged = sanitizeAndMergeSave(gameState, saveFilePath);
-        fs.writeFileSync(saveFilePath, JSON.stringify(merged, null, 2));
+        writeJsonAtomic(saveFilePath, merged);
 
         res.json({ success: true, message: 'Game state saved successfully' });
     } catch (error) {
@@ -349,10 +456,10 @@ function sanitizeAndMergeSave(clientState, saveFilePath) {
 // 加载游戏状态
 app.get('/api/load', verifyToken, (req, res) => {
     try {
-        const userId = req.user.userId;
+        const username = req.user.username;
 
-        // 生成保存文件路径
-        const saveFilePath = path.join(SAVE_DIR, `${userId}.json`);
+        // 生成保存文件路径（只由 token 中的 username 推导）
+        const saveFilePath = resolveUserFile(SAVE_DIR, username);
 
         // 检查文件是否存在
         if (!fs.existsSync(saveFilePath)) {
@@ -373,7 +480,7 @@ app.get('/api/load', verifyToken, (req, res) => {
                     special: null
                 }
             };
-            fs.writeFileSync(saveFilePath, JSON.stringify(gameState, null, 2));
+            writeJsonAtomic(saveFilePath, gameState);
         }
 
         res.json({ success: true, gameState });
@@ -399,20 +506,18 @@ app.post('/api/logout', verifyToken, (req, res) => {
 });
 
 // 注销用户API
-app.post('/api/delete-account', verifyToken, async (req, res) => {
+app.post('/api/delete-account', verifyToken, authLimiter, async (req, res) => {
     try {
-        const { username, password } = req.body;
+        const { password } = req.body;
+        // 只允许注销当前 token 对应的账号，请求体中的 username 不再可信
+        const username = req.user.username;
         const token = req.headers.authorization?.split(' ')[1];
         
-        if (!username || !password) {
-            return res.status(400).json({ error: 'Missing username or password' });
+        if (!password || typeof password !== 'string') {
+            return res.status(400).json({ error: 'Missing password' });
         }
         
-        // 检查用户是否存在
-        const userFilePath = path.join(USERS_DIR, `${username}.json`);
-        if (!fs.existsSync(userFilePath)) {
-            return res.status(401).json({ error: 'User not found' });
-        }
+        const userFilePath = resolveUserFile(USERS_DIR, username);
         
         const userData = JSON.parse(fs.readFileSync(userFilePath, 'utf8'));
         
@@ -426,16 +531,18 @@ app.post('/api/delete-account', verifyToken, async (req, res) => {
         fs.unlinkSync(userFilePath);
         
         // 删除游戏存档文件
-        const saveFilePath = path.join(SAVE_DIR, `${username}.json`);
+        const saveFilePath = resolveUserFile(SAVE_DIR, username);
         if (fs.existsSync(saveFilePath)) {
             fs.unlinkSync(saveFilePath);
         }
         
-        // 删除token
-        if (token) {
-            users.delete(token);
-            saveTokens(); // 持久化token删除
+        // 删除该用户的全部 token（其他设备上的会话也必须失效）
+        for (const [t, tokenData] of users.entries()) {
+            if (t === token || tokenData.username === username) {
+                users.delete(t);
+            }
         }
+        saveTokens();
 
         res.json({ success: true, message: 'Account deleted successfully' });
     } catch (error) {
@@ -482,10 +589,10 @@ app.get('/api/recharge/packages', verifyToken, (req, res) => {
 });
 
 // 充值验证接口
-app.post('/api/recharge', verifyToken, (req, res) => {
+app.post('/api/recharge', verifyToken, rechargeLimiter, (req, res) => {
     try {
         const { code } = req.body;
-        if (!code) {
+        if (!code || typeof code !== 'string') {
             return res.status(400).json({ success: false, message: '请输入充值码' });
         }
 
@@ -495,9 +602,9 @@ app.post('/api/recharge', verifyToken, (req, res) => {
             return res.json({ success: false, message: '充值码无效！' });
         }
 
-        // 读取用户存档并增加仙玉
-        const userId = req.user.userId;
-        const saveFilePath = path.join(SAVE_DIR, `${userId}.json`);
+        // 读取用户存档并增加仙玉（路径只由 token 中的 username 推导）
+        const username = req.user.username;
+        const saveFilePath = resolveUserFile(SAVE_DIR, username);
         if (!fs.existsSync(saveFilePath)) {
             return res.status(404).json({ success: false, message: '存档不存在' });
         }
@@ -547,7 +654,7 @@ app.post('/api/recharge', verifyToken, (req, res) => {
         gameState.vip.level = newLevel;
 
         // 保存存档
-        fs.writeFileSync(saveFilePath, JSON.stringify(gameState, null, 2));
+        writeJsonAtomic(saveFilePath, gameState);
 
         // 构建响应
         const response = {
@@ -571,8 +678,58 @@ app.post('/api/recharge', verifyToken, (req, res) => {
     }
 });
 
-// 静态文件服务
-app.use(express.static(__dirname));
+// 静态文件服务 — 白名单模式
+// 此前是 express.static(__dirname)：把整个仓库根目录暴露出去，导致
+//   GET /config/vipcode.json  → 泄露全部充值码
+//   GET /data/tokens.json    → 泄露所有在线用户 token（可直接接管账号）
+//   GET /users/<name>.json   → 泄露 bcrypt 密码哈希
+//   GET /saves/<name>.json   → 泄露任意玩家存档
+// 页面实际只需要：根目录的 *.html / *.js、src/（纯前端模块）、以及 assets / Images / lib / models 四个目录。
+// 其余路径（config、data、users、saves、docs、tests、.git、.idea、.claude…）一律 404。
+const STATIC_DIRS = ['assets', 'Images', 'lib', 'models', 'src'].forEach(dir => {
+    app.use(`/${dir}`, express.static(path.join(__dirname, dir), { index: false }));
+});
+// 根目录只放行 .html / .js，但排除非页面脚本（服务端 / 工具 / 配置文件）
+const ROOT_JS_DENYLIST = new Set([
+    'server.js',              // 后端源码
+    'game-metadata.js',       // 通过 /api/metadata 按需下发，不直接暴露
+    'analyze_balance.js',
+    'generate-dungeon-music.js',
+    'vitest.config.js'
+]);
+app.get(/^\/([^/]+\.(?:html|js))$/, (req, res, next) => {
+    const safeName = path.basename(req.path);
+    if (ROOT_JS_DENYLIST.has(safeName)) return next();
+    const filePath = path.join(__dirname, safeName);
+    if (!fs.existsSync(filePath) || !fs.statSync(filePath).isFile()) return next();
+    res.sendFile(filePath);
+});
+// 根路径 → index.html
+app.get('/', (req, res) => {
+    res.sendFile(path.join(__dirname, 'index.html'));
+});
+// 其余一切未匹配的路径 → 显式 404，不做目录列举、不回退到 index.html
+app.use((req, res) => {
+    res.status(404).json({ error: 'Not found' });
+});
+
+// 统一 JSON 错误响应。Express 默认对畸形 JSON / 超限 body 返回 HTML 错误页并带堆栈。
+// eslint-disable-next-line no-unused-vars
+app.use((err, req, res, next) => {
+    if (err?.type === 'entity.parse.failed') {
+        return res.status(400).json({ error: 'Malformed JSON body' });
+    }
+    if (err?.type === 'entity.too.large') {
+        return res.status(413).json({ error: 'Request body too large' });
+    }
+    console.error('[Express]', err);
+    res.status(500).json({ error: 'Internal server error' });
+});
+
+// 兜底：进程级未捕获异常只记录，不让一个坏请求拖垮服务
+process.on('unhandledRejection', (err) => {
+    console.error('[UnhandledRejection]', err);
+});
 
 // 启动服务器
 app.listen(PORT, () => {

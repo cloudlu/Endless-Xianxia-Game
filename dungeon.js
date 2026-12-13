@@ -878,7 +878,7 @@ class DungeonSystem {
         this.totalWaves = difficulty === 'easy' ? 2 : 3;
 
         // 累计奖励
-        this.accumulatedRewards = { exp: 0, spiritStones: 0, iron: 0, herbs: 0 };
+        this.accumulatedRewards = { exp: 0, spiritStones: 0, iron: 0, herbs: 0, breakthroughStones: 0 };
 
         // 生成第一波
         this.startWave(dungeonId, difficulty);
@@ -1026,7 +1026,7 @@ class DungeonSystem {
         }
 
         // 收集本波奖励
-        const waveRewards = { exp: 0, spiritStones: 0, iron: 0, herbs: 0 };
+        const waveRewards = { exp: 0, spiritStones: 0, iron: 0, herbs: 0, breakthroughStones: 0 };
         for (let i = 0; i < this.game.transientState.enemies.length; i++) {
             const context = { ...this.game.combatContextBuilder.build(this.game), enemy: this.game.transientState.enemies[i] };
             const result = this.game.combatEngine.calculateEnemyDefeat(context);
@@ -1035,6 +1035,7 @@ class DungeonSystem {
                 waveRewards.spiritStones += result.data.spiritStonesGained || 0;
                 waveRewards.iron += result.data.ironGained || 0;
                 waveRewards.herbs += result.data.herbsGained || 0;
+                waveRewards.breakthroughStones += result.data.breakthroughStonesGained || 0;
             }
         }
 
@@ -1043,6 +1044,7 @@ class DungeonSystem {
         this.accumulatedRewards.spiritStones += waveRewards.spiritStones;
         this.accumulatedRewards.iron += waveRewards.iron;
         this.accumulatedRewards.herbs += waveRewards.herbs;
+        this.accumulatedRewards.breakthroughStones += waveRewards.breakthroughStones;
 
         // 应用本波奖励
         if (this.game.persistentState.player.exp !== undefined) {
@@ -1056,6 +1058,10 @@ class DungeonSystem {
             this.game.persistentState.resources.spiritStones = (this.game.persistentState.resources.spiritStones || 0) + waveRewards.spiritStones;
             this.game.persistentState.resources.iron = (this.game.persistentState.resources.iron || 0) + waveRewards.iron;
             this.game.persistentState.resources.herbs = (this.game.persistentState.resources.herbs || 0) + waveRewards.herbs;
+            if (waveRewards.breakthroughStones > 0) {
+                this.game.persistentState.resources.breakthroughStones = (this.game.persistentState.resources.breakthroughStones || 0) + waveRewards.breakthroughStones;
+                this.game.addBattleLog(`获得了${waveRewards.breakthroughStones}个突破石！`);
+            }
         }
 
         // 波间恢复玩家HP（20%）
@@ -1097,8 +1103,9 @@ class DungeonSystem {
         }
 
         const r = this.accumulatedRewards;
+        const stonesText = r.breakthroughStones > 0 ? ` 突破石:${r.breakthroughStones}` : '';
         this.game.showNotification(
-            `副本通关！共 ${this.totalWaves} 波 — 经验:${r.exp} 灵石:${r.spiritStones}`,
+            `副本通关！共 ${this.totalWaves} 波 — 经验:${r.exp} 灵石:${r.spiritStones}${stonesText}`,
             'success'
         );
 

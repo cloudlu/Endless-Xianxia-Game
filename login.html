@@ -262,7 +262,7 @@
             }
 
             try {
-                const response = await fetch('http://localhost:3002/api/login', {
+                const response = await fetch('/api/login', {
                     method: 'POST',
                     headers: {
                         'Content-Type': 'application/json'
@@ -306,7 +306,7 @@
             }
 
             try {
-                const response = await fetch('http://localhost:3002/api/register', {
+                const response = await fetch('/api/register', {
                     method: 'POST',
                     headers: {
                         'Content-Type': 'application/json'
@@ -398,7 +398,7 @@
                 // ✅ 先验证 token 是否有效，再决定是否跳转
                 console.debug('检测到登录状态，正在验证 token 有效性...');
 
-                fetch('http://localhost:3002/api/verify-token', {
+                fetch('/api/verify-token', {
                     method: 'GET',
                     headers: {
                         'Authorization': `Bearer ${token}`
