@@ -1,8 +1,176 @@
 // 模型模块 (models.js)
-// 包含所有3D模型的创建逻辑，供探险和战斗场景共享
+// 包含 Babylon 3D 模型的创建逻辑：玩家 / 敌人纸片人模型与血条，供战斗场景使用
+//（探险场景已是 2D 卷轴 qmap.js，血条三件套在探险路径上被 qmap 覆盖）。
 
-// 创建玩家3D模型
+// ==================== 玩家模型（纸片人 / Billboard）====================
+//
+// 玩家不再用几何体拼装，而是用一张带透明通道的立绘贴在始终面向相机的平面上（2.5D 纸片人）。
+// 立绘按境界分 5 档选用：Images/portrait/{gender}-{档}.webp（原图在 Images/portrait/raw/，不入库）。
+//
+// 层级结构（对外接口保持不变）：
+//   battle3D.player            TransformNode —— 调用方只操作它的 position / rotation.y，与原积木人完全一致
+//   ├─ playerSprite            Plane        —— 贴立绘，每帧对齐相机（不用 BABYLON billboard，否则会覆盖 rotation.y）
+//   └─ playerShadow            Disc         —— 地面柔和阴影，让纸片"站"在地上
+//
+// rotation.y 的语义：atan2(dx, dz)。纸片人不需要真正转向，这里把它的 sin 值转成左右镜像：
+//   朝 -X 走 → 立绘水平翻转；朝 +X 走 → 正向。这样玩家左右移动时人物会"转身"。
+//
+// 任何一步失败（文件缺失、解码失败）都回退到原积木人，保证不会出现空白。
+
+// 纸片人立绘高度（世界单位）。原积木人约 2.2 高（脚 -1.05 到头顶 1.1）。
+// 立绘是"整个人"，比怪物几何体略高一点才醒目（默认相机半径 20 时约 90px）
+const PLAYER_SPRITE_HEIGHT = 3.2;
+// 立绘分档上界（不含）：realm < 2 → 第 1 档，< 4 → 第 2 档 ... 与 qmap.js HERO_TIERS 一致
+const PLAYER_SPRITE_TIERS = [2, 4, 6, 8];
+// 积木人的头顶高度（相对根节点），血条/灵力条按这个定位；立绘就绪后会被覆盖
+const BLOCKY_PLAYER_TOP_Y = 1.1;
+
 EndlessCultivationGame.prototype.createPlayerModel = function() {
+    if (!this.battle3D || !this.battle3D.scene) return;
+    const scene = this.battle3D.scene;
+
+    // 按性别 + 境界选立绘。立绘只有 5 档（与 qmap.js 的 HERO_TIERS 一致）：
+    //   1: 练气/筑基 (0-1)  2: 金丹/元婴 (2-3)  3: 化神/炼虚 (4-5)  4: 合体/大乘 (6-7)  5: 渡劫及以上 (8+)
+    // 性别以账号资料 this._user.gender 为准（注册接口存的是 '男'/'女'；player.gender 从未被赋值，不能读）。
+    const player = this.persistentState.player;
+    const g = this._user && this._user.gender;
+    const gender = (g === '女' || g === 'female') ? 'female' : 'male';
+    const realm = player.realm?.currentRealm ?? 0;
+    let tier = 1;
+    for (const bound of PLAYER_SPRITE_TIERS) { if (realm < bound) break; tier++; }
+    const spriteUrl = `Images/portrait/${gender}-${tier}.webp`;
+
+    // 根节点：TransformNode 没有渲染体，只承载 position / rotation
+    const root = new BABYLON.TransformNode("player", scene);
+    root.rotation.y = 0;
+
+    // 立绘平面：先建成透明，纹理加载成功后再显示。
+    // 朝向交给 Babylon 的 BILLBOARDMODE_Y（只绕 Y 轴面向相机，保持竖直）。
+    const plane = BABYLON.MeshBuilder.CreatePlane("playerSprite", { size: 1 }, scene);
+    plane.billboardMode = BABYLON.Mesh.BILLBOARDMODE_Y;
+    plane.material = new BABYLON.StandardMaterial("playerSpriteMaterial", scene);
+    // 第 4 个参数 invertY 保持默认 true（WebGL 纹理原点在左下角，不翻转会上下颠倒）
+    plane.material.diffuseTexture = new BABYLON.Texture(spriteUrl, scene, false, undefined,
+        BABYLON.Texture.TRILINEAR_SAMPLINGMODE,
+        () => { plane.setEnabled(true); if (this.battle3D) this.battle3D.playerSpriteReady = true; },
+        () => { console.warn(`[player] 立绘加载失败，回退到几何体模型: ${spriteUrl}`); this.fallbackToBlockyPlayer(); },
+        `Images/portrait/${gender}-${tier}.webp` // 唯一名，避免同名纹理缓存串用
+    );
+    plane.material.diffuseTexture.hasAlpha = true;
+    plane.material.useAlphaFromDiffuseTexture = true;
+    plane.material.backFaceCulling = false;        // 镜像（scaling.x<0）时法线翻转，单面会消失
+    // 立绘自带光影：关掉光照，用 emissiveColor=白 × 纹理 得到纯纹理色。
+    // （disableLighting=true 时 Babylon 只用 emissive 合成，diffuse 不参与——diffuse 白 + emissive 黑会渲染成全黑）
+    plane.material.diffuseColor = BABYLON.Color3.Black();
+    plane.material.emissiveColor = new BABYLON.Color3(1, 1, 1);
+    plane.material.specularColor = BABYLON.Color3.Black();
+    plane.material.disableLighting = true;
+    plane.material.fogEnabled = true;             // 仍受雾影响，融入场景纵深
+    plane.isPickable = false;                     // 拾取交给根节点下方的隐形代理（战斗悬停提示用）
+    plane.setEnabled(false);                      // 纹理就绪前不渲染
+    plane.parent = root;
+
+    // 等纹理读出真实宽高后再按比例缩放（避免拉伸）
+    const fitPlane = () => {
+        const tex = plane.material.diffuseTexture;
+        const w = tex.getSize?.().width || 0, h = tex.getSize?.().height || 0;
+        const aspect = (w && h) ? w / h : 0.56;   // 兜底：常见立绘约 9:16
+        plane.metadata = { ...(plane.metadata || {}), aspect };
+        plane.scaling.setAll(PLAYER_SPRITE_HEIGHT * aspect, PLAYER_SPRITE_HEIGHT, 1);
+        // 原积木人的"原点"在腰部（脚在 -1.05）；这里把脚底对齐到同一个位置，调用方的 y 坐标语义不变
+        plane.position.y = PLAYER_SPRITE_HEIGHT / 2 - 1.05;
+        // 头顶高度：血条/灵力条按这个定位（createHealthBars 读取）
+        if (this.battle3D) this.battle3D.playerTopY = plane.position.y + PLAYER_SPRITE_HEIGHT / 2;
+    };
+    const tex = plane.material.diffuseTexture;
+    if (tex.isReady()) fitPlane();
+    else tex.onLoadObservable.add(fitPlane);
+    fitPlane(); // 先用兜底比例渲染，纹理就绪后会被覆盖
+
+    // 地面阴影：一个半透明深色圆片，让纸片有"落地"感
+    const shadow = BABYLON.MeshBuilder.CreateDisc("playerShadow", { radius: 0.55, tessellation: 24 }, scene);
+    shadow.rotation.x = Math.PI / 2;
+    shadow.position.y = -1.05 + 0.02;
+    const shadowMat = new BABYLON.StandardMaterial("playerShadowMaterial", scene);
+    shadowMat.diffuseColor = BABYLON.Color3.Black();
+    shadowMat.alpha = 0.35;
+    shadowMat.disableLighting = true;
+    shadowMat.disableDepthWrite = true;
+    shadow.material = shadowMat;
+    shadow.isPickable = false;
+    shadow.parent = root;
+
+    // 战斗场景的鼠标悬停提示：原实现挂在身体网格的 actionManager 上，这里给一个不可见的拾取代理
+    if (this.transientState.battle.inBattle) {
+        const proxy = BABYLON.MeshBuilder.CreateBox("playerPickProxy", { width: 1.2, height: 2.4, depth: 0.3 }, scene);
+        proxy.visibility = 0;
+        proxy.position.y = 0.15;
+        proxy.isPickable = true;
+        proxy.parent = root;
+        proxy.actionManager = new BABYLON.ActionManager(scene);
+        proxy.actionManager.registerAction(new BABYLON.ExecuteCodeAction(
+            BABYLON.ActionManager.OnPointerOverTrigger,
+            () => this.showBattleTooltip('player')
+        ));
+        proxy.actionManager.registerAction(new BABYLON.ExecuteCodeAction(
+            BABYLON.ActionManager.OnPointerOutTrigger,
+            () => this.hideBattleTooltip()
+        ));
+    }
+
+    this.battle3D.player = root;
+    this.battle3D.playerSprite = plane;
+    this.battle3D.playerSpriteReady = false;
+    plane.metadata.facingLeft = false;   // 立绘默认正向（不镜像）
+
+    // 每帧：根据根节点的朝向做左右镜像（朝向相机由 BILLBOARDMODE_Y 负责）。
+    // 注意：必须用 add（常驻）而不是在回调里 addOnce 自己——在 observer 回调中再 addOnce，
+    // Babylon 会在同一次 notify 里立即执行新 observer，导致同一帧内无限递归、主线程卡死。
+    // 镜像用纹理 U 翻转（uScale=-1）而不是 scaling.x=-1：billboard 会把负缩放当成背面，可能再翻一次。
+    const alignToCamera = () => {
+        if (!this.battle3D || this.battle3D.player !== root || !scene.activeCamera) return;
+        if (plane.isDisposed()) { scene.onBeforeRenderObservable.remove(alignToCamera); return; }
+        const cam = scene.activeCamera;
+        // 把根节点的"前方"向量投影到相机的右方向上：为负说明人物在屏幕上朝左走 → 立绘翻转。
+        // （不能用 sin(rotation.y)：沿 Z 轴走时 sin≈0，符号会被浮点误差随机决定）
+        const fwdX = Math.sin(root.rotation.y), fwdZ = Math.cos(root.rotation.y);
+        const right = cam.getDirection(BABYLON.Axis.X);
+        const facingLeft = (fwdX * right.x + fwdZ * right.z) < 0;
+        if (facingLeft !== plane.metadata.facingLeft) {
+            plane.metadata.facingLeft = facingLeft;
+            const tex = plane.material.diffuseTexture;
+            tex.uScale = facingLeft ? -1 : 1;
+            tex.uOffset = facingLeft ? 1 : 0;
+        }
+    };
+    scene.onBeforeRenderObservable.add(alignToCamera);
+    root.metadata = { ...(root.metadata || {}), alignObserver: alignToCamera };
+};
+
+// 立绘加载失败时的回退：用原几何体模型替换根节点，并把已设置的坐标搬过去
+EndlessCultivationGame.prototype.fallbackToBlockyPlayer = function() {
+    if (!this.battle3D || !this.battle3D.scene) return;
+    const old = this.battle3D.player;
+    const pos = old ? old.position.clone() : null;
+    const rot = old ? old.rotation.y : 0;
+    if (old) {
+        // 先摘掉每帧镜像的 observer，再释放节点
+        const observer = old.metadata?.alignObserver;
+        if (observer) this.battle3D.scene.onBeforeRenderObservable.remove(observer);
+        old.dispose(false, true);
+    }
+    this.createPlayerModelBlocky();
+    if (this.battle3D.player && pos) {
+        this.battle3D.player.position.copyFrom(pos);
+        this.battle3D.player.rotation.y = rot;
+    }
+    this.battle3D.playerSprite = null;
+    this.battle3D.playerSpriteReady = false;
+    this.battle3D.playerTopY = BLOCKY_PLAYER_TOP_Y;
+};
+
+// 创建玩家3D模型（几何体拼装版，作为纸片人立绘缺失时的回退）
+EndlessCultivationGame.prototype.createPlayerModelBlocky = function() {
     if (!this.battle3D || !this.battle3D.scene) return;
 
     // 创建玩家身体
@@ -154,6 +322,7 @@ EndlessCultivationGame.prototype.createPlayerModel = function() {
 
     // 存储玩家模型
     this.battle3D.player = player;
+    this.battle3D.playerTopY = BLOCKY_PLAYER_TOP_Y;
 
     // ✅ 添加鼠标悬停提示（仅在战斗场景）
     if (this.transientState.battle.inBattle && this.battle3D.scene && player) {
@@ -320,10 +489,14 @@ EndlessCultivationGame.prototype.createHealthBars = function() {
         return;
     }
 
+    // 玩家血条/灵力条挂在玩家头顶上方。头顶高度由模型决定（纸片人立绘比积木人高），
+    // createPlayerModel 会写入 battle3D.playerTopY；缺失时按积木人的头顶高度兜底。
+    const topY = (typeof this.battle3D.playerTopY === 'number') ? this.battle3D.playerTopY : BLOCKY_PLAYER_TOP_Y;
+
     // 创建玩家血条（红色）
     const playerHealthBar = this.createHealthBar(0xff0000); // 红色血条
     playerHealthBar.position.x = 0;
-    playerHealthBar.position.y = 1.1; // 默认血条位置
+    playerHealthBar.position.y = topY + 0.45; // 血条在头顶上方
     playerHealthBar.position.z = 0;
     playerHealthBar.isVisible = true; // 确保血条可见
     if (this.battle3D.player) {
@@ -334,7 +507,7 @@ EndlessCultivationGame.prototype.createHealthBars = function() {
     // 创建玩家灵力条（蓝色）
     const playerEnergyBar = this.createHealthBar(0x0000ff); // 蓝色灵力条
     playerEnergyBar.position.x = 0;
-    playerEnergyBar.position.y = 0.95; // 默认灵力条位置，更贴近血条
+    playerEnergyBar.position.y = topY + 0.3; // 灵力条紧贴血条下方
     playerEnergyBar.position.z = 0;
     playerEnergyBar.isVisible = true; // 确保灵力条可见
     if (this.battle3D.player) {
@@ -430,14 +603,12 @@ EndlessCultivationGame.prototype.createHealthBar = function(color = 0xff0000) {
     return fill;
 };
 
-// 更新血条显示
+// 更新血条显示（战斗场景。探险场景的敌人血条由 qmap.js 的 updateHealthBars 覆盖，不走这里）
 EndlessCultivationGame.prototype.updateHealthBars = function() {
     if (!this.battle3D) {
         return;
     }
 
-    // ✅ 区分探险场景和战斗场景
-    const isExplorationScene = this.battle3D.enemies && this.battle3D.enemies.length > 0;
     const isBattleScene = this.transientState.battle && this.transientState.battle.inBattle;
 
     // 使用公共方法获取实际最大血量
@@ -456,21 +627,6 @@ EndlessCultivationGame.prototype.updateHealthBars = function() {
         const playerEnergyPercent = Math.max(0, this.persistentState.player.energy / actualMaxEnergy);
         this.battle3D.playerEnergyBar.scaling.x = playerEnergyPercent;
         this.battle3D.playerEnergyBar.position.x = 0; // 固定位置，从左边开始减少
-    }
-
-    // ✅ 探险场景：更新所有敌人血条
-    if (isExplorationScene) {
-        this.battle3D.enemies.forEach(enemy => {
-            if (enemy.healthBar && enemy.info) {
-                const enemyHealthPercent = Math.max(0, enemy.info.hp / enemy.info.maxHp);
-                // 获取敌人缩放倍率，保持血条反缩放
-                const eScale = String(enemy.info.name || '').startsWith('BOSS') ? SIZES.ENEMY_SCALE_BOSS :
-                              (String(enemy.info.name || '').startsWith('精英') ? SIZES.ENEMY_SCALE_ELITE : SIZES.ENEMY_SCALE_NORMAL);
-                enemy.healthBar.scaling.x = enemyHealthPercent / eScale;
-                enemy.healthBar.position.x = 0;
-            }
-        });
-        return; // 探险场景只更新玩家和敌人列表，不更新gameState.enemy
     }
 
     // ✅ 多敌人战斗场景：更新每个敌人的血条

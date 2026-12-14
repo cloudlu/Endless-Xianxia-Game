@@ -1,0 +1,183 @@
+/**
+ * RechargeCodes - 充值卡密（一次性、全局唯一）
+ *
+ * 规则：每张卡密只能被兑换一次，不分用户。兑换记录（usedBy / usedAt）写回卡密文件。
+ * 以前的规则是"每用户每档位一次" + 7 个公开固定码：老玩家永远不能复购同一档位
+ * （VIP 靠累计充值，648 用完就卡在 8 级上不去），而码是公开的也谈不上"卡密"。
+ *
+ * 文件格式（config/vipcode.json，按 DATA_ROOT 定位，测试环境不碰真实文件）：
+ *   {
+ *     packages: [{ jade, label }],                      // 价目表（客户端展示用，不含卡密）
+ *     codes: { "ABCD-EFGH": { jade, label, usedBy, usedAt } }
+ *   }
+ * 旧格式（数组 [{ code, jade, label }]）启动时自动迁移：每个旧码变成一张一次性卡。
+ *
+ * 并发：server.js 单线程 + redeem() 全同步（read → write 中间没有 await），同一张卡的两个请求天然串行。
+ * 热加载：按文件 mtime 重读，用管理脚本生成新卡后不用重启服务。
+ */
+import fs from 'fs';
+import path from 'path';
+import crypto from 'crypto';
+
+// 卡密字符集：去掉 0/O、1/I/L 等易混字符；每段 4 位、2 段
+const CODE_ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
+const CODE_SEGMENTS = 2, CODE_SEG_LEN = 4;
+const CODE_RE = new RegExp(`^[A-Z0-9]{${CODE_SEG_LEN}}(?:-[A-Z0-9]{${CODE_SEG_LEN}}){${CODE_SEGMENTS - 1}}$`);
+
+function normalizeCode(code) {
+    if (typeof code !== 'string') return '';
+    return code.trim().toUpperCase().replace(/\s+/g, '');
+}
+
+function emptyCard(jade, label) {
+    return { jade, label, usedBy: null, usedAt: null };
+}
+
+class RechargeCodes {
+    /**
+     * @param {string} file          卡密文件路径
+     * @param {object} [opts]
+     * @param {Record<string, string[]>} [opts.legacyRedemptions]
+     *        仅迁移旧格式时用：{ 用户名: [存档里记录过的旧码] }，把老玩家已经用过的码标为已用。
+     *        server 启动时扫一遍 saves/ 构造；文件已是新格式则忽略（只迁移一次）。
+     */
+    constructor(file, opts = {}) {
+        this.file = file;
+        this.opts = opts;
+        this._data = { packages: [], codes: {} };
+        this._reload();
+    }
+
+    _readRaw() {
+        if (!fs.existsSync(this.file)) return null;
+        try {
+            return JSON.parse(fs.readFileSync(this.file, 'utf8'));
+        } catch (e) {
+            console.error('[充值] 卡密文件解析失败:', this.file, e.message);
+            return null;
+        }
+    }
+
+    _write() {
+        fs.mkdirSync(path.dirname(this.file), { recursive: true });
+        const tmp = `${this.file}.${process.pid}.tmp`;
+        fs.writeFileSync(tmp, JSON.stringify(this._data, null, 2));
+        fs.renameSync(tmp, this.file);
+    }
+
+    // 按需重读（文件被管理脚本改过后能立刻看到）。文件只有几 KB、兑换接口有限流，每次直接读最可靠
+    //（按 mtime 缓存在同一毫秒内写入会漏判）。
+    _reload() {
+        const raw = this._readRaw();
+        if (raw === null) { this._data = { packages: [], codes: {} }; return; }
+        if (Array.isArray(raw)) {
+            this._data = this._migrateLegacy(raw);
+            this._write();
+        } else {
+            this._data = {
+                packages: Array.isArray(raw.packages) ? raw.packages.filter(p => p && Number.isFinite(p.jade) && p.label) : [],
+                codes: (raw.codes && typeof raw.codes === 'object' && !Array.isArray(raw.codes)) ? raw.codes : {},
+            };
+        }
+    }
+
+    // 旧格式（公开固定码）→ 新格式。老玩家在存档里记录过的码要标为已用，否则他们手里的旧码能再用一次。
+    _migrateLegacy(list) {
+        const packages = [];
+        const codes = {};
+        for (const r of list) {
+            if (!r || typeof r.code !== 'string' || !Number.isFinite(r.jade)) continue;
+            const key = normalizeCode(r.code);
+            if (!key) continue;
+            codes[key] = emptyCard(r.jade, r.label || `${r.jade}仙玉`);
+            if (!packages.some(p => p.jade === r.jade)) packages.push({ jade: r.jade, label: r.label || `${r.jade}仙玉` });
+        }
+        const redemptions = this.opts.legacyRedemptions;
+        if (redemptions && typeof redemptions === 'object') {
+            const taken = new Set();   // 一个码只能属于一个人；多个存档都记录了（早期"每用户一次"允许）→ 第一个算，其余作废
+            for (const [u, list2] of Object.entries(redemptions)) {
+                for (const c of (Array.isArray(list2) ? list2 : [])) {
+                    const key = normalizeCode(c);
+                    if (!codes[key] || taken.has(key)) continue;
+                    codes[key] = { ...codes[key], usedBy: u, usedAt: new Date().toISOString() };
+                    taken.add(key);
+                }
+            }
+        }
+        return { packages, codes, migratedFromLegacy: true };
+    }
+
+    listPackages() {
+        this._reload();
+        return this._data.packages.map(p => ({ jade: p.jade, label: p.label }));
+    }
+
+    stats() {
+        this._reload();
+        const all = Object.values(this._data.codes);
+        const used = all.filter(c => c.usedBy).length;
+        return { total: all.length, used, available: all.length - used };
+    }
+
+    /**
+     * 兑换。返回 { ok: true, jade, label } 或 { ok: false, reason: 'invalid' | 'used' }。
+     */
+    redeem(code, username) {
+        this._reload();
+        const key = normalizeCode(code);
+        if (!key || !this._data.codes[key]) return { ok: false, reason: 'invalid' };
+        const card = this._data.codes[key];
+        if (card.usedBy) return { ok: false, reason: 'used' };
+        if (!Number.isFinite(card.jade) || card.jade <= 0) return { ok: false, reason: 'invalid' };
+        this._data.codes[key] = { ...card, usedBy: username, usedAt: new Date().toISOString() };
+        this._write();
+        return { ok: true, jade: card.jade, label: card.label };
+    }
+
+    /**
+     * 生成 count 张新卡并写回文件。
+     * @returns {string[]} 新卡密
+     */
+    generate({ count, jade, label }) {
+        this._reload();
+        if (!Number.isInteger(count) || count <= 0 || count > 10000) throw new Error('count 必须是 1–10000');
+        if (!Number.isFinite(jade) || jade <= 0) throw new Error('jade 必须是正数');
+        const lbl = label || `${jade}仙玉`;
+        if (!this._data.packages.some(p => p.jade === jade)) this._data.packages.push({ jade, label: lbl });
+        const out = [];
+        // 无偏的 CSPRNG 整数：拒绝采样（直接 % 会有取模偏差）
+        const rand = n => {
+            const limit = Math.floor(0x100000000 / n) * n;
+            for (;;) { const v = parseInt(crypto.randomBytes(4).toString('hex'), 16); if (v < limit) return v % n; }
+        };
+        while (out.length < count) {
+            const segs = [];
+            for (let s = 0; s < CODE_SEGMENTS; s++) {
+                let seg = '';
+                for (let i = 0; i < CODE_SEG_LEN; i++) seg += CODE_ALPHABET[rand(CODE_ALPHABET.length)];
+                segs.push(seg);
+            }
+            const code = segs.join('-');
+            if (this._data.codes[code] || out.includes(code)) continue;
+            this._data.codes[code] = emptyCard(jade, lbl);
+            out.push(code);
+        }
+        this._write();
+        return out;
+    }
+
+    /**
+     * 作废一张未用的卡（已用的不能作废：钱已经收了）。
+     */
+    revoke(code) {
+        this._reload();
+        const key = normalizeCode(code);
+        const card = this._data.codes[key];
+        if (!card || card.usedBy) return false;
+        delete this._data.codes[key];
+        this._write();
+        return true;
+    }
+}
+
+export default RechargeCodes;

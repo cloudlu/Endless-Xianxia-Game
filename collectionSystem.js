@@ -22,6 +22,13 @@ class CollectionSystem {
             this.game.persistentState.collection.pets = [];
         }
 
+        // 旧存档兼容：清掉图鉴里的脏条目（null / 重复项），否则进度按 length 计数会虚高
+        if (typeof window !== 'undefined' && window.SaveMigration) {
+            window.SaveMigration.sanitizeCollection(this.game.persistentState);
+        } else if (Array.isArray(this.game.persistentState.collection.enemies)) {
+            this.game.persistentState.collection.enemies = [...new Set(this.game.persistentState.collection.enemies.filter(k => typeof k === 'string' && k.trim() !== ''))];
+        }
+
         // 已拥有的宠物自动记录到图鉴
         this._syncPetCollection();
 

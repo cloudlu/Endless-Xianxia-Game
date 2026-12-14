@@ -443,8 +443,8 @@ window.StoryData = {
             { text: '"金丹境的考验你已经全部通过了。"长老为你指引前方的道路。', speaker: '长老' }
         ]},
         // 元婴境 Boss
-        'r4_boss_湖龙王': { chapter: 4, title: '湖龙王之战', pages: [
-            { text: '湖龙王的咆哮声渐渐消失在湖面上。湖水晶莹如镜。', speaker: '旁白', speakerImage: 'assets/characters/character_01_narrator.jpg' },
+        'r4_boss_碧湖龙王': { chapter: 4, title: '碧湖龙王之战', pages: [
+            { text: '碧湖龙王的咆哮声渐渐消失在湖面上。湖水晶莹如镜。', speaker: '旁白', speakerImage: 'assets/characters/character_01_narrator.jpg' },
             { text: '"元婴的力量果然非同凡响。"故友感叹道，"你已经是这个世界最顶尖的强者之一了。"', speaker: '故友' }
         ]},
         'r4_boss_妖狐王': { chapter: 4, title: '妖狐王之战', pages: [
@@ -456,7 +456,7 @@ window.StoryData = {
             { text: '"化神境的考验才是真正的挑战。"故友的眼中闪过一丝担忧。', speaker: '故友' }
         ]},
         // 化神境 Boss
-        'r5_boss_地下蠕虫': { chapter: 5, title: '地下蠕虫之战', pages: [
+        'r5_boss_钻地怪': { chapter: 5, title: '钻地怪之战', pages: [
             { text: '巨大的蠕虫在洞穴中化为灰烬，洞穴恢复了光明。', speaker: '旁白', speakerImage: 'assets/characters/character_01_narrator.jpg' },
             { text: '天道之音："这个世界的守护者不止一个，真正的考验才刚刚开始。"', speaker: '天道之音', speakerImage: 'assets/characters/character_09_heavenly_dao.jpg' }
         ]},
@@ -890,7 +890,7 @@ window.StoryData = {
         'r4_stage_4_start': { '故友': 1 },
         'r4_stage_7_start': { '故友': 1 },
         'r4_stage_10_start': { '故友': 1 },
-        'r4_boss_湖龙王': { '故友': 1 },
+        'r4_boss_碧湖龙王': { '故友': 1 },
         'r4_boss_妖狐王': { '故友': 1 },
         'r4_boss_火山领主': { '故友': 1 },
         'r4_realm_final': { '故友': 2 },

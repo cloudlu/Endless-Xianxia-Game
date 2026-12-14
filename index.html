@@ -12,6 +12,7 @@
     <!-- Babylon.js（本地，与此前 CDN 加载的 9.39.0 字节级一致；lib/babylon.js 是旧的 8.55.1，勿混用） -->
     <script src="lib/babylon.cdn.js"></script>
     <script src="lib/babylonjs.loaders.min.js"></script>
+    <script src="lib/pixi.min.js"></script>
     <!-- 统一的 Tailwind 配置 - 水墨仙侠风格 -->
     <script>
         tailwind.config = {
@@ -554,25 +555,19 @@
                     </button>
                 </div>
 
-                <!-- 2D小地图弹窗 - 右上角 -->
-                <div id="mini-map-popup" class="absolute top-14 right-3 z-20 bg-dark-card/95 backdrop-blur-sm border border-primary/30 rounded-xl shadow-xl transition-all duration-300 hidden" style="width: 200px;">
-                    <div class="p-2 border-b border-primary/20 flex items-center justify-between">
+                <!-- 2D小地图弹窗 - 右上角：卷轴长条（左→右 = 弱→强） -->
+                <div id="mini-map-popup" class="absolute top-14 right-3 z-20 bg-dark-card/95 backdrop-blur-sm border border-primary/30 rounded-xl shadow-xl transition-all duration-300 hidden" style="width: 352px;">
+                    <div class="px-3 py-2 border-b border-primary/20 flex items-center justify-between">
                         <span class="text-xs text-light/80 font-medium">区域地图</span>
                         <button id="close-mini-map-btn" class="text-light/50 hover:text-white transition-colors w-5 h-5 flex items-center justify-center">
                             <i class="fa fa-times text-xs"></i>
                         </button>
                     </div>
-                    <div id="mini-map" class="p-2" style="height: 160px; position: relative;">
-                        <!-- 地图背景 -->
-                        <div id="map-background" class="absolute inset-0 rounded-lg overflow-hidden z-0 opacity-30">
-                            <img src="" alt="地图背景" class="w-full h-full object-cover">
-                        </div>
-                        <div id="map-grid" class="grid grid-cols-5 gap-1 h-full relative z-10">
-                            <!-- 地图格子将由JavaScript动态生成 -->
-                        </div>
-                        <!-- 玩家位置 -->
-                        <div id="player-position" class="absolute w-5 h-5 rounded-full bg-accent/50 flex items-center justify-center shadow-lg shadow-accent/30 animate-pulse z-10" style="top: 50%; left: 50%; transform: translate(-50%, -50%);">
-                            <i class="fa fa-user text-white" style="font-size: 8px;"></i>
+                    <div id="mini-map" class="p-2" style="position: relative;">
+                        <!-- 卷轴长条：背景按 3 段主题着色；怪物点（红=普通 橙=精英 金=BOSS 灰=已击败）；白点=玩家；浅色框=当前视野。点击可走过去 -->
+                        <canvas id="minimap-canvas" width="640" height="128" class="block w-full rounded-lg cursor-pointer" style="height: 64px;" title="点击长条走到对应位置"></canvas>
+                        <div class="flex justify-between mt-1 px-0.5 text-[10px] text-light/50 leading-none select-none">
+                            <span>◀ 出生点</span><span>危险 ▶</span>
                         </div>
                     </div>
                 </div>
@@ -1847,7 +1842,18 @@
                     <span id="recharge-vip-level" class="text-yellow-300 font-bold">普通修士</span>
                 </div>
             </div>
-            <!-- 套餐卡片网格 -->
+            <!-- 卡密兑换：一张卡密对应一个档位，只能用一次 -->
+            <div class="mb-4 p-3 rounded-lg bg-black/30 border border-yellow-500/30">
+                <div class="text-light/70 text-xs mb-2">输入充值卡密（每张卡密只能使用一次，面额以卡密为准）：</div>
+                <div class="flex gap-2">
+                    <input id="recharge-code-input" type="text" placeholder="例如 ABCD-EFGH" autocomplete="off" spellcheck="false"
+                        class="flex-1 px-3 py-2 rounded bg-black/40 border border-yellow-500/30 text-white text-sm tracking-widest uppercase focus:outline-none focus:border-yellow-400"
+                        onkeydown="if (event.key === 'Enter') game.confirmRecharge()">
+                    <button id="recharge-submit-btn" class="px-4 py-2 rounded bg-gradient-to-r from-yellow-600 to-yellow-500 text-black font-bold text-sm hover:opacity-80 transition-opacity" onclick="game.confirmRecharge()">兑换</button>
+                </div>
+                <div id="recharge-message" class="recharge-message hidden text-sm mt-2"></div>
+            </div>
+            <!-- 价目表（不含卡密） -->
             <div id="recharge-packages" class="grid grid-cols-2 gap-3"></div>
         </div>
     </div>
@@ -1962,6 +1968,8 @@
     <script src="enemy-models.js"></script>
     <script src="map.js"></script>
     <script src="battle3d.js"></script>
+    <!-- 2D Q版地图渲染层：覆盖 map.js / models.js / enemy-models.js 的地图渲染方法（逻辑层不变） -->
+    <script src="qmap.js"></script>
     <script src="combatlogic.js"></script>
 </body>
 </html>

@@ -8,9 +8,31 @@
 ## [Unreleased] - 2026-12
 
 ### 新增
+- 🎫 **充值改为一次性卡密（全局唯一）** —— 之前是 7 个公开固定码 + "每用户每档位一次"：一个账号 648 档充过一次就永远不能再充 648，VIP 靠累计充值，6480 用完就卡在 8 级（9 级要 10000）上不去。新规则：每张卡密只能被兑换一次（不分用户），面额由卡密自己决定，同档位买几张就能充几次。
+  - 服务端 `src/server/RechargeCodes.js`：`config/vipcode.json` 新格式 `{ packages: 价目表, codes: { 卡密: { jade, label, usedBy, usedAt } } }`；兑换记录写回文件（原子写）；每次兑换重读文件，用管理脚本发新卡不用重启服务；全程同步，同一张卡的并发请求天然串行。旧格式（数组）启动时自动迁移：7 个旧码变成 7 张一次性卡，并按存档里的 `vip.redeemedCodes` 把老玩家已经用过的码标为已用（只迁移一次）。卡密文件改按 `DATA_ROOT` 定位，自动化测试不再碰真实卡密。
+  - 管理脚本 `scripts/recharge-codes.mjs`（仅命令行）：`gen --jade 6480 --label 648元档 --count 10` 生成（CSPRNG，去掉 0/O/1/I/L 易混字符，格式 `ABCD-EFGH`）、`list [--unused]` 看用量、`revoke <卡密>` 作废未用的卡。服务端日志启动时打印卡密总数 / 可用 / 已用。
+  - 充值弹窗改为一个卡密输入框 + 兑换按钮（回车可提交，请求中禁用按钮防重复点），套餐卡片变成纯价目表；失败区分"卡密无效 / 该卡密已被使用"，成功显示档位名。
+  - `src/server/` 加入静态目录黑名单（服务端模块不对外暴露）。
+- 🗺️ **探险地图改为 2D Q 版卷轴（PixiJS v8）** —— 玩家反馈 3D 地图太丑，地图呈现层整体重做：`qmap.js` 用 PixiJS 8 在 `#map-canvas` 上绘制 2.5D 横版卷轴（3 段 2048×1152 手绘风场景，相邻段 240px 交叉淡入 + 三层雾带遮接缝），人物/怪物为 2.5 头身 Q 版抠图立绘。游戏逻辑层（境界/战斗数值/背包/存档/API）零改动。`map.js` 从 2865 行减到 ~1400 行，删除全部 Babylon 地图渲染代码（天空穹顶、远山、雪花、树叶、灵气粒子、边界障碍、树/建筑等）。Pixi Application 为页面级单例，重建地图只重建 `mapLayer`；`this.battle3D` 由 qmap 提供同名壳（`player.position`/`enemies`/`obstacles`/常量），兼容原有逻辑层调用。
+  - 角色 5 档立绘随境界热切换（练气→真仙），按账号性别加载 `male-*` / `female-*`。
+  - 行走/奔跑/飞行速度、碰撞/索敌距离全部由立绘高度与 `pxPerUnit` 推导，不再手填常数。
+  - **10 张地图全部接入**（`MAP_ART` 覆盖山峰/森林/湖泊/沙漠/洞穴/仙境/火山/海滩/平原/峡谷，共 30 段），每张图独立配置可行走带、角色高度、接缝雾色；碗状构图/边缘明暗跳变大的洞穴/火山/峡谷/平原加浓雾（`seam.fog` 1.3–1.5×）。接缝截图逐张验证通过。
+  - **小地图改为卷轴长条**（`#minimap-canvas`，点击可走过去）—— 左→右 = 世界 x 轴弱→强，3 段主题色取自该地图地面色；怪物点按类型/战力着色（红=危险 / 黄=略强 / 绿=可打 / 橙=精英 / 金+白边=BOSS 并带呼吸光圈），白点蓝边 = 玩家，浅色框 = 当前视野（qmap 每 6 帧刷新，弹窗隐藏时跳过绘制）。任务 BOSS 高亮改为白色脉冲圈。删除旧的 7×7 DOM 格子、骷髅图标和 `#map-background` 底图。
+  - 立绘资源：`Images/portrait/` 10 张 900px 立绘转为 webp（24.8MB → 718KB，保留 alpha），原图移到 `Images/portrait/raw/`（gitignore）；战斗场景（Babylon）同步改为加载 `.webp`，5 档境界拆分与地图一致，并修复女号误用男立绘的 bug（性别取自 `_user.gender`）。
+- 🐺 **怪物按种族分区（`mapEnemyZones`）** —— 10 张地图全部配好左/中/右三段生态（山峰：左 雪原狼/冰原熊，中 山精/山魈/山妖/岩怪/石精，右 神雕/麒麟/冰霜巨人……），段边界 = 地图 x 三等分（−117…−39 / −39…39 / 39…117），和 3 段背景图严格对齐，**BOSS 只从右段里出**。配置受 ConfigValidator 引用完整性校验（3 段、非空、必须属于该地图）+ 测试守护（10 张配齐、并集 = mapping）。
+- 🗺️ **分段布点：一张图 24 只（8 / 8 / 8），不再 43 只挤一屏** —— 原来 7 列营地"均匀展开 + 抖动"布点，怪挤成一团且会站到同一点。改为按段布点：段内按槽位排布（BOSS 占 1.2 槽）、**相邻两只怪（不分排）x 间距 ≥ 6.2 单位（= 一个立绘宽）**、偶数上排 / 奇数下排、两排 z 差 ≈ 一个立绘高（0.37/0.63）。卷轴地图 z 方向屏幕压缩大（x 24px/单位，z 1.9px/单位），间距按立绘宽硬约束后前后排不再叠成一团（测试覆盖 10 张图 × 6 个境界）。每只怪带 `zone` 字段。
+- 🚪 **出生点移到左段入口（x=−108）** —— 10 张地图的第 1 段画的全是"入口/村口"（山峰：石桥+灯笼，森林：小桥，洞穴：洞口+篝火……），但玩家一直出生在中段正中（x=0）：等于跳过左段的"新手区"直接站在中段怪群中间，村口反而没人，美术叙事（从入口往右推进、越往右越强）完全没体现。改为从左段最左出生，出生点右侧 12 单位内不放怪（起步缓冲带），中段不再留空铺满整段。出生点收敛到 `getSpawnX()` 单一来源（切图 / 首次启动 / qmap 建场景都从这里取），顺手删掉 qmap `buildScene` 里每次建场景都把玩家拉回 (0,0) 的 Babylon 遗留。
+- 🧹 **老存档迁移补全** —— ① `collection.enemies` 里的 `null` / 重复项（真实存档里发现过）会让图鉴进度按 length 计数虚高 → `SaveMigration.sanitizeCollection` 在 `CollectionSystem.init()` 清理；② 早期版本写进存档顶层的 `battle` / `enemy` / `mapEnemyMapping`（现已重构到 transientState / metadata，无任何代码再读）随每次保存原样搬回、永远清不掉 → `pruneTransientKeys` 在 `loadGame` 删除；③ `getZoneBounds` 在 `battle3D` 存在但没带 `PLAYER_BOUNDARY` 时不回退 `SIZES` 会算出 NaN → 收敛到 `_mapBoundary()` 逐级回退。
+- 🗺️ **切图重建卷轴场景** —— `travelToMap` 原来只换地图名和怪物数据，卷轴背景/立绘还是旧地图的（Babylon 时代地形通用所以没重建的必要）。新增 `onMapChanged`：玩家回新地图出生点、停止移动、重建场景。
+- 🔄 **分段刷新（走出雾带再回来就刷，不再要求打空整图）** —— 原来 43 只全部打完才整图刷新。现在 `refreshZoneIfEmpty(zone)`：某段打空后，站在该段里不会凭空刷怪；玩家跨段进入该段时（刚跨过边界，新段大半在屏幕外）重新刷出这一段，其它段的怪一只不动（uid 单调递增不撞）。`restoreMapScene` 退出战斗不再整图刷新。
+- ✨ **怪物"活起来"（程序动画，不生成新图）** —— 呼吸（`scale.y` ±3%，普通 2.6Hz / 精英 1.9 / BOSS 1.4，相位按 uid 黄金角错开）+ 待机摇摆（±0.02 弧度）+ 三层软阴影随呼吸缩放 + 出场动画（刷新出来的怪 / 任务 BOSS 从 0.85× 半透明"起身"0.35s）+ BOSS 周身 14 颗按地图主题的飘浮粒子（`MAP_ART.fx`：雪花/火星/水泡/晶尘/仙光/花瓣/风沙）。
+- 🐍 **art 脚本缺依赖时给出友好提示** —— 所有 `scripts/art/*.py` 在缺 Pillow/numpy 时输出 `pip install -r scripts/art/requirements.txt`，不再甩一长串 traceback。
+- 👑 **精英 / BOSS 视觉区分（程序生成，无需额外立绘）** —— 精英：0.8× 体型 + 脚底金色脉动光环 + 暖色 tint；BOSS：1.15× 体型 + 脚底紫金双层反向旋转法阵（含刻度/符文点）+ `ColorMatrixFilter` 提饱和对比。地图上**不画名字牌**（靠近时左下角敌人信息面板显示名字/等级/战力/精英徽章，地图上再画一遍只会互相重叠），头顶只保留血条。
+- 🎨 **AI 美术提示词库 `docs/ai-art-prompts.md`** —— 腾讯元宝可直贴的完整提示词：10 张地图 × 3 段、男女各 5 档角色、~80 只怪物，附画风规格、分段公式、种族分区表、精英/BOSS 区分方式。配套处理脚本 `scripts/art/`（绿幕抠图 `chroma_green.py`、地图水印镜像 `process_maps.py`、压缩 `shrink_png.py`/`to_webp.py`、一键 `build_assets.py`）。
 - 🛡️ **ConfigValidator 启动配置自检**（src/core/ConfigValidator.js）—— 启动期校验 metadata 引用完整性，report-only 不阻断。首跑即挖出花仙子 name 碰撞等潜伏问题。
 - 🧪 **属性封顶 STAT_CAPS** —— 暴击≤0.75/闪避≤0.50/命中≤0.95/暴抗≤0.60/暴伤≤150，防叠加破平衡。
 - 🆔 **enemyTypes 加 id 字段**（95 条）并带到运行时实例，为内容扩展铺路。
+- 🐉 **怪物不再跨地图共用** —— 原来 3 只怪（岩怪/石精/土妖）在多张地图复用同一立绘，与"每张地图的怪都不一样"的设计相悖。拆成地图独有：洞穴新增钟乳怪/萤石精/泥浆怪，峡谷新增裂石兽；同时把 5 只同图雷同的怪换成新设计（暗影蝙蝠→影魔仔、地下蠕虫→钻地怪、凤凰→彩羽凰、湖龙王→碧湖龙王、峡谷之风→风灵），现在 89 只怪无一重复。主线任务/剧情引用同步改名；老存档的图鉴 key 与剧情 key 由 `SaveMigration.migrateEnemyNames` 自动迁移（幂等、含"火凤凰"不被"凤凰"误伤的子串保护）。`ENEMY_ART` 表改为由 `scripts/art/gen_enemy_art.py` 从 metadata + 提示词库生成。
 - 📜 **balance-review 文档**（docs/systems/balance-review-2026-07.md）—— 含演算证据与分级处置。
 - 🧭 **Progression 数值曲线模块**（src/core/Progression.js）—— 经验曲线、突破石需求缩放、暴伤封顶集中为纯函数，可单测、易调平衡。
 - 🔁 **SaveMigration 存档迁移模块**（src/core/SaveMigration.js）—— 背包结构统一逻辑独立成纯函数。
@@ -30,7 +52,18 @@
 - **JSON 错误响应** —— 畸形/超限请求统一 JSON，不再返回带堆栈的 HTML 错误页；请求体上限 2MB（存档已 60KB+）。
 
 ### 修复
-- 🔴 **充值码可重复兑换** —— 改为 用户×档位 一次性（vip.redeemedCodes）。
+- 🟡 **任务 BOSS 召唤在地图上重复注册（`forceSpawnQuestBoss`）** —— Babylon 时代的残留：先调 `createEnemyGroup`（qmap 版已经把敌人条目 push 进 `battle3D.enemies` 并按立绘半径注册障碍），然后自己又 push 一条 `enemies`、用固定 0.6 半径再注册一个障碍、另造一个挂不上的孤儿血条。多出的障碍直到下次重建场景才清掉。改为只调 `createEnemyGroup`；新增 `tests/map/scrollLayout.test.js`「任务 BOSS 强制召唤」3 例，已反向验证（退回重复注册 → 红）。
+- 🟡 **`game-metadata.js` 的 3D 地图字段无人读取** —— `mapBackgrounds` 只用 `type`/`name`，`imageUrl`（指向已删除的 `Images/map-background-*.jpg`）和 `skyColor/groundColor/fogColor/fogNear/fogFar/features` 是 Babylon 时代读的，卷轴地图的素材由 `qmap.js MAP_ART` 按地图 `type` 索引。字段与 27 张旧底图一并删除（`map-background-*` 含 6 面旧天空盒、`ground_texture_grass.jpg`），ConfigValidator 真实元数据零错误。
+- 🔴 **进副本偶次崩溃（`this._scene.getUniqueId is not a function`）** —— `dungeon.js` 用 `battle3D.isSceneReady` 判断"Babylon 战斗场景已建好、可复用"，但 qmap 的 2D 地图壳也带 `isSceneReady=true`。第一次进副本（地图壳还没 ready）走 `createBattleScene` 没事，之后每次都拿地图壳去建 Babylon 网格而崩——表现为"偶次"。判断加 `!battle3D._qmap`，地图壳一律走 `createBattleScene`（它会先卸掉 qmap 再建战斗场景）。
+- 🔴 **地图上"碰到敌人"位置不准：站在怪正前方/正后方碰不到，只有 z 几乎相等才准** —— 卷轴地图 x 24px/单位、z 1.85px/单位，z 方向在屏幕上被压缩 13×，而碰撞 / 感知用欧氏距离：玩家站在下排怪正前方（屏幕上贴着），z 差 80 单位 → 远超阈值 → 不触发。新增 `map.js _dist()`：qmap 时把 x、z 各自换算成屏幕像素再算距离（除回 x 单位尺度，阈值不用改），`checkSceneMonsterCollision` / `checkCollision` / A* `isWalkable` 统一走它；qmap `buildScene` 在壳上挂 `pxPerUnitX / pxPerUnitZ`。障碍推挤用"脚底椭圆"（z 分量 ×2.2）：立绘是竖长的，玩家可以走到怪身后（画在怪后面），只有踩到脚底才算碰上；不放大则两排怪的障碍在 z 方向连成一堵墙绕不过去。
+- 🔴 **A\* 寻路永远只返回 2 个点（Babylon 时代就有的 bug）** —— `openSet` 节点的 `parent` 只存了坐标 `{gx, gz}` 而不是节点引用，回溯第二跳就是 `undefined`，路径 = 倒数第二格 + 终点 = 没有绕路；玩家直线撞障碍靠滑行兜底，表现为"点怪后面的点却卡在怪前面 / 滑到奇怪位置"。改为存节点引用。
+- 🟡 **玩家能穿过怪的身体** —— qmap 注册的障碍半径是 3D 时代的固定 0.6 单位（15px），立绘宽 ~115px。改为按立绘半宽（角色高 × baseScale × 0.35）。
+- 🔴 **老账号切换登录后地图崩溃（`Cannot read properties of undefined (reading 'name')`）** —— 贝贝等早期账号的存档里没有 `currentBackgroundIndex`，而补默认值的代码排在 `generateMiniMap()` / `initMap3DScene()` 之后；Babylon 时代地形通用不依赖地图类型所以没炸，换成卷轴后 `createEnemy` 全部返回 null（24 条"当前地图类型未定义"）、`initMap3DScene` 在 `bg.name` 处抛异常，页面卡死。新增 `SaveMigration.ensureMapState`（纯函数、幂等）：缺失 / 越界 / 非整数 → 回退 0，在 `loadGame` 加载 metadata 后、以及 `initAfterLogin` 生成怪物之前各调一次；`qmap.js` 日志行加空值保护。
+- 🔴 **地图上 20/43 只怪不显示、打一只同格怪消失** —— `qmap.js` 的 `state.enemies` 以 `cellIndex` 为 key，但卷轴布局里同一营地多只怪会落到同一格，第 2 只起被 `has(cellIndex)` 挡掉不渲染；`scene.remove` 也会把同格的另一只一起移除。改为以 `info` 对象引用为 key。
+- 🎬 **退出战斗后镜头先回出生点再滑回来** —— `restoreMapScene` 用 `setTimeout(100ms)` 恢复玩家位置，而 qmap 建场景时已经把摄像机定位到出生点，于是玩家每次退出战斗都看到一段"镜头滑动"。改为同步写入（`initMap3DScene` 同步创建 player 壳），摄像机首次定位就在玩家位置。
+- 🔴 **打完一只怪，同格的其它怪一起消失** —— `restoreMapScene` 按 `cellIndex` 过滤被击败的怪，但同营地多只怪会落到同一格。给每只怪分配唯一 `uid`，按 uid 过滤；无 uid 的老数据退回 cellIndex。
+- 🩸 **普通怪血条盖住名字牌** —— 血条固定在 `-eh - 36`，普通怪体型小、名字牌顶部正好被盖住。改为挂在名字牌上方 6px。
+- ~~🔴 **充值码可重复兑换** —— 改为 用户×档位 一次性（vip.redeemedCodes）。~~（已被上方"一次性卡密"取代：每张卡密全局只能用一次，同档位可以买多张）
 - 🔴 **/api/save 零校验** —— vip 服务端权威、jade 以 totalRecharged 为天花板、过滤 NaN/负数；关闭首次存档注入漏洞。
 - 🔴 **processSkillEffect multiplier 运算符优先级 bug** —— 缺省 multiplier 时恒打 1 伤害。
 - 🔴 **save/load URL 写死 localhost:3002** —— 改相对路径，修复部署即坏（login.html 同步修复）。
@@ -47,6 +80,10 @@
 - 🟡 **被击中时战斗日志重复两行** —— `attackEnemy` 敌方命中回调里 game.js 自己写了「X对你造成了N点伤害！」，随后又把引擎 `generateEnemyAttackLogs` 生成的同一句（数值还是防御减免前的）叠加进去；此前只在防御分支用 `defenseConsumed` 跳过，等于只修了一半。现在闪避/防御/暴击/普攻四个分支各记一条准确日志（闪避原来只有飘字没有日志），不再叠加引擎日志；`defenseConsumed` 变量随之删除。
 - 🟡 **自动战斗按钮图标是裂图** —— `updateAutoBattleButton` 关闭态把图标换成了一段 AI IDE 的文生图 API URL（`trae-api-cn.mchost.guru/...text_to_image?prompt=...`），玩家浏览器无法访问，且每次渲染都向外站发请求。恢复为 `index.html` 原始的 `fa-bolt` 图标。
 - 🔴 **页面依赖 3 个外网 CDN + 26 处硬编码外站纹理** —— 见下方「变更 · 资源本地化」。
+- 🚶 **2D 地图到达目标点来回振荡** —— `movePlayerTo` 每帧步长 `moveSpeed * dt` 不封顶，2D 速度提高后会在路径点附近反复越过、永不到达。改为 `Math.min(moveSpeed * dt, remaining)`。
+- 👤 **女账号加载男性角色立绘** —— `models.js` 读 `player.gender === 'female'`，但注册接口存的是 `'女'`，永远不匹配。qmap 按 `this._user.gender`（`'女'`/`'female'`）判定，后续 Babylon 战斗场景迁走时再清理 `models.js` 这处。
+- 🐺 **`getEnemyZonePool` 越界 zone 未钳位** —— 配置了 `mapEnemyZones` 的地图传入越界 zone 时会绕过钳位直接走兜底分支。改为先钳位再查配置。
+- 🐺 **出生列固定抖动可能把怪推出出生点净空区** —— 第 3 列的怪 `x ≥ HOME_CLEAR_X(15)` 的约束被 ±4% 格宽的抖动打破，钳位到下界。
 - 🔴 **logout 调用不存在的 saveToServer** —— 改 `saveGameState()`，并加 `_loggingOut` 守卫防 401 递归；`keepalive` 仅用于 beforeunload（64KB 上限）。
 - 🔴 **loadFromServer 把 404 当有效存档** —— 非 2xx 显式返回 `success:false`。
 - 🔴 **人物面板经验条恒为 0** —— UIManager 更新的是不存在的 `exp/max-exp/exp-bar`，改为真实存在的 `exp-modal/max-exp-modal/exp-bar-modal`；删除其余死 id 写入。
@@ -64,17 +101,27 @@
   - 冒烟测试新增硬断言：**任何非本站请求即失败**（`context.route` 拦截），这一断言正是抓出 `flare.png` 外链和文生图 URL 的手段。有头截图验证：Tailwind 样式生效、Font Awesome 197/203 图标渲染（其余为条件隐藏）、Babylon 9.39.0、场景内 4 张 flare 纹理 `isReady()`。
 - 📦 **依赖清理：`npm audit` 11 → 0** —— 删除从未被引用的 `node-fetch`；`express` 4.18 → **5.3.0**（4.x 最新版仍带有 critical 的 `proxy-addr`，留在 4.x 无法修复）；`cors` → 2.8.6；`vitest` → 5.1.2。迁移审计：无通配符路由、`req.query` 只读、`res.status` 均为整数、正则路由仍支持。发现并处理一处 Express 5 行为差异：**无 JSON Content-Type 时 `req.body` 为 `undefined`**（v4 为 `{}`），解构会抛 TypeError → 500；`server.js` 加一行兜底为 `{}`，保证是 400 而不是 500。
 - 🧹 **删除 ~296 行死代码** —— game.js 中被 combatlogic.js 覆盖的 enemyDefeated/playerDefeated/processBuffs/processBuffDecay 包装器及空 stub、调试残留（I10）。
+- 🧹 **删除 3D 地图时代的死代码（探险地图已是 2D 卷轴，Babylon 只留给战斗场景）** —— 全部先做零引用核对（代码 + 测试 + 其他文件）再删，删除后 vitest 502 / API 61 / 冒烟全绿、浏览器实测 0 报错：
+  - `map.js`：`generateScrollEnemies`、`initMap`、`movePlayerToEnemy` 及 4 个空分组标题；`forceSpawnQuestBoss` 去掉 Babylon 建模块（见「修复」）。
+  - `game.js`：`hideEnemyHealthBars`、`saveUILayout`、`switchToBattleUILayout`。
+  - `enemy-models.js`：`cleanupBattleScene`、`createEnemyGroup`（Babylon 版；地图走 qmap 的 `_qmapSpawnEnemy`，战斗场景不调它）。
+  - `models.js`：`updateHealthBars` 里的 `isExplorationScene` 分支。
+  - `sizes.js`：226 → 142 行。删掉地形/树木/岩石/草/灵石/灵草/建筑/石碑/边界障碍的全部尺寸常量、键盘与点击速度、`AQUA_SHELL_RADIUS`、`PLAYER_HEIGHT_OFFSET`、`FLY_VERTICAL_SPEED`，以及只由它们派生的 `BOUNDARY_RADIUS/TREE_*`。保留 `SKY_SIZE → GROUND_Y / PLAYER_BOUNDARY`（地图坐标基准）、`HEALTH_BAR_Y_*`（战斗血条）、敌人身体尺寸。
+  - `qmap.js`：壳上只写不读的 `SKY_SIZE / MAX_FLY_HEIGHT / FLY_VERTICAL_SPEED` 字段。
+  - `.gitignore`：已删除的原型页（`qmap-preview.*`、`male-01-cut.webp`、`map-wide.webp`）的过期忽略项。
 - **VIP 加成显示一致性** —— getStatsBreakdown 的 final 字段对齐实际生效路径。
 - 修复 analyze_balance.js 正则（被 id 字段打断）。
 - 更新 remote URL 至改名后的 Endless-Xianxia-Game。
 
 ### 测试
-- 测试用例 354 → 406（新增 AuthPolicy、Progression、SaveMigration、暴伤封顶、突破石境界区间与经济守卫、UIManager exp-modal、属性封顶 critDamage、敌方命中回调真实流程（命中/致死/防御/闪避/暴击/护盾×3/日志去重×3）、副本难度锁等）。
+- 测试用例 354 → 502（新增 AuthPolicy、Progression、SaveMigration、暴伤封顶、突破石境界区间与经济守卫、UIManager exp-modal、属性封顶 critDamage、敌方命中回调真实流程（命中/致死/防御/闪避/暴击/护盾×3/日志去重×3）、副本难度锁、`mapEnemyZones` 引用完整性（3 段/非空/属于该地图/引用存在）+ 真实元数据零错误、卷轴营地布局（`getEnemyZonePool` 配置优先/兜底三等分/过滤不存在的怪/越界钳位；`generateMiniMap` 确定性/种族分区/BOSS 只在右段/出生列净空/边界内/数量守恒）、一次性卡密（生成/兑换/旧格式迁移/并发/撤销）、副本场景壳判断、碰撞按屏幕距离与脚底椭圆、任务 BOSS 召唤不重复注册等）。
+- `tests/map/scrollLayout.test.js`：用 `vm` 沙箱加载无 export 的浏览器全局脚本 `map.js`（最小 DOM + 2D context stub 记录绘制调用），直接执行真实的 `generateMiniMap`/`createEnemy`/`getEnemyZonePool`/`renderMiniMap`/`onMiniMapClick`/`highlightMiniMapBoss`/`findPath`/`checkCollision`/`forceSpawnQuestBoss`（53 例）。小地图部分覆盖：背景条/视野框/怪物点/玩家点都画了、BOSS 金 + 精英橙固定色、弹窗隐藏时不绘制但标记脏、点击长条按比例反算 x/z 并钳位到边界、战斗中点击不移动、任务 BOSS 高亮；碰撞部分：屏幕像素距离、脚底椭圆推挤、A\* 真绕路且路径点不落在障碍里；任务 BOSS 召唤：`enemies`/`obstacles` 各只 +1、不另造 Babylon 血条、无 kill_boss 目标 / 已完成 / 已在场景里三种分支。已反向验证：去掉 zone 钳位 → 红；出生列抖动越界 → 红；去掉点击 x 钳位 → 红；隐藏时仍绘制 → 红；BOSS 改红色 → 红；退回重复注册 → 红。
 - ✅ **浏览器端冒烟测试 `npm run test:smoke`**（`scripts/smoke-browser.mjs`，Playwright + 本机 Chrome 无头）—— 真实走 注册 → UI 登录 → 剧情dismiss → 3D 战斗场景 → 12 回合点击攻击 → 登出，**任何 `pageerror`/`console.error` 即失败，任何非本站请求即失败**。专门覆盖敌方命中回调三条路径（伤害数字 / 护盾吸收 / 护盾破碎）和日志去重。服务端用 `DATA_ROOT` 指到临时目录，不碰仓库里的真实 users/saves/tokens。已反向验证：注入 `defenseConsumed` 作用域 bug → 红；禁用护盾分支 → 红。连续多次运行稳定通过。
 - ✅ **API 端到端测试 `npm run test:api`**（`scripts/e2e-api.mjs`，49 项断言，隔离实例）—— 覆盖 Express 升级最容易出问题的点：静态文件白名单与 MIME（含 woff2/png）、路径穿越、CORS、畸形 JSON → 400、超大 body → 413、无 JSON 头的 POST → 400 而非 500、认证全流程、存档往返与服务端权威 VIP、注销、限流（独立 3/min 实例）。已反向验证：去掉 `req.body` 兜底 → 无 JSON 头的 POST 返回 500。
 - `tests/utils/loadRealGame.js`：用 `vm` 加载真实 `game.js`/`battle3d.js`（可控 rAF + 时钟）的共享工具，供 vitest 回归用例直接执行真实实现。
 
 ### 文档
+- `docs/ai-art-prompts.md`（新增）：AI 美术提示词库——地图 ×10 × 3 段、角色男女各 5 档、怪物 ~80 只，附画风规格、分段公式、种族分区表、精英/BOSS 区分方式、处理脚本用法。
 - `docs/systems/security.md` 增补「2026-12 安全加固（已落地）」章节，更新已知问题状态与剩余风险。
 - `docs/api/rest-api.md` 更新 Base URL、不透明 token、限流与 `serverTime` 说明。
 - `docs/systems/balance.md` 新增 v2.5 调整记录（经验曲线表、突破石经济表、暴伤封顶）。

@@ -542,7 +542,10 @@ class DungeonSystem {
         }
 
         // 调用battle3d系统创建战斗场景（复用）
-        if (this.game.battle3D && this.game.battle3D.isSceneReady) {
+        // "已有可复用的战斗场景" = Babylon 战斗场景已建好。qmap 2D 卷轴地图壳也带 isSceneReady=true，
+        // 必须用 _qmap 排除：否则会拿地图壳去建 Babylon 网格（this._scene.getUniqueId is not a function）。
+        // 地图壳没有可复用的东西：createBattleScene 会先卸掉 qmap 再建战斗场景。
+        if (this.game.battle3D && this.game.battle3D.isSceneReady && !this.game.battle3D._qmap) {
             // 场景已存在，只替换敌人（复用场景，100ms）
             this.game.replaceEnemyInBattle(enemy);
         } else {

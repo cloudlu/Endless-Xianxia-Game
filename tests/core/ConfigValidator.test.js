@@ -1,5 +1,20 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { ConfigValidator } from '../../src/core/ConfigValidator.js';
+import realMetadata from '../../game-metadata.js';
+
+describe('ConfigValidator · 真实 game-metadata.js', () => {
+    it('线上配置应 0 错误（含 mapEnemyZones 引用完整性）', () => {
+        const { errors } = ConfigValidator.validate(realMetadata, {});
+        expect(errors).toEqual([]);
+    });
+
+    it('每张配置了 mapEnemyZones 的地图恰好 3 段且段非空', () => {
+        for (const [mapId, zones] of Object.entries(realMetadata.mapEnemyZones || {})) {
+            expect(zones).toHaveLength(3);
+            zones.forEach((z, i) => expect(z.length, `${mapId}[${i}]`).toBeGreaterThan(0));
+        }
+    });
+});
 
 describe('ConfigValidator', () => {
     let logSpy, errSpy, warnSpy;
@@ -44,6 +59,38 @@ describe('ConfigValidator', () => {
         m.mapEnemyMapping['m2'] = ['雪原狼', '不存在的怪'];
         const { errors } = ConfigValidator.validate(m, {});
         expect(errors.some(e => e.includes('不存在的怪') && e.includes('mapEnemyMapping'))).toBe(true);
+    });
+
+    describe('mapEnemyZones（卷轴种族分区）', () => {
+        it('合法的 3 段分区通过', () => {
+            const m = goodMetadata();
+            m.mapEnemyZones = { 'm1': [['雪原狼'], ['冰原熊'], ['雪原狼', '冰原熊']] };
+            const { errors } = ConfigValidator.validate(m, {});
+            expect(errors).toHaveLength(0);
+        });
+
+        it('不是 3 段报错', () => {
+            const m = goodMetadata();
+            m.mapEnemyZones = { 'm1': [['雪原狼'], ['冰原熊']] };
+            const { errors } = ConfigValidator.validate(m, {});
+            expect(errors.some(e => e.includes('mapEnemyZones') && e.includes('3 段'))).toBe(true);
+        });
+
+        it('某段引用了不在该地图 mapEnemyMapping 里的怪报错', () => {
+            const m = goodMetadata();
+            m.enemyTypes.push({ name: '火灵', baseHp: 1 });
+            m.mapEnemyMapping['m1'] = ['雪原狼', '冰原熊'];   // 火灵在 enemyTypes 但不在 m1
+            m.mapEnemyZones = { 'm1': [['火灵'], ['冰原熊'], ['雪原狼']] };
+            const { errors } = ConfigValidator.validate(m, {});
+            expect(errors.some(e => e.includes('火灵') && e.includes('不在该地图'))).toBe(true);
+        });
+
+        it('引用不存在的敌人报错', () => {
+            const m = goodMetadata();
+            m.mapEnemyZones = { 'm1': [['幽灵怪'], ['冰原熊'], ['雪原狼']] };
+            const { errors } = ConfigValidator.validate(m, {});
+            expect(errors.some(e => e.includes('幽灵怪') && e.includes('mapEnemyZones'))).toBe(true);
+        });
     });
 
     it('dungeons.enemy_types 引用不存在报错；boss_type 不存在仅告警', () => {

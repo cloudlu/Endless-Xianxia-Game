@@ -7,7 +7,7 @@
  */
 
 import { spawn } from 'node:child_process';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, rmSync, mkdirSync, writeFileSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -58,7 +58,7 @@ try {
         check('GET /assets/textures/flare.png → 200 image/png', tex.status === 200 && /image\/png/.test(tex.headers.get('content-type') || ''));
         const css = await req('GET', '/lib/font-awesome/css/all.min.css');
         check('GET .css → 200 text/css', css.status === 200 && /text\/css/.test(css.headers.get('content-type') || ''));
-        for (const p of ['/server.js', '/data/tokens.json', '/users/x.json', '/saves/x.json', '/config/vipcode.json', '/game-metadata.js', '/package.json', '/.git/config', '/lib/../server.js', '/lib/..%2fserver.js']) {
+        for (const p of ['/server.js', '/data/tokens.json', '/users/x.json', '/saves/x.json', '/config/vipcode.json', '/src/server/RechargeCodes.js', '/game-metadata.js', '/package.json', '/.git/config', '/lib/../server.js', '/lib/..%2fserver.js']) {
             const x = await req('GET', p);
             check(`blocked ${p}`, x.status === 404 && x.json?.error === 'Not found', `status ${x.status}`);
         }
@@ -131,6 +131,51 @@ try {
         check('metadata → 200 JSON with realmConfig', md.status === 200 && Array.isArray(md.json?.metadata?.realmConfig), md.text.slice(0, 60));
         const pk = await req('GET', '/api/recharge/packages', { token });
         check('recharge packages → 200', pk.status === 200);
+    }
+
+    console.log('\n[充值 · 一次性卡密（全局唯一，每张只能用一次）]');
+    {
+        // 在测试 DATA_ROOT 下放卡密文件（server 按 DATA_ROOT/config/vipcode.json 读，不碰真实文件）
+        const cfgDir = path.join(dataRoot, 'config');
+        mkdirSync(cfgDir, { recursive: true });
+        const CODE_A = 'TEST-CARD-AAAA', CODE_B = 'TEST-CARD-BBBB', CODE_C = 'TEST-CARD-CCCC';
+        writeFileSync(path.join(cfgDir, 'vipcode.json'), JSON.stringify({
+            packages: [{ jade: 60, label: '6元档' }, { jade: 6480, label: '648元档' }],
+            codes: { [CODE_A]: { jade: 6480, label: '648元档', usedBy: null }, [CODE_B]: { jade: 60, label: '6元档' }, [CODE_C]: { jade: 60, label: '6元档', usedBy: 'someone_else', usedAt: '2026-01-01T00:00:00Z' } }
+        }));
+        // 卡密文件按需重读：server 启动时没有文件 → rechargeCodes 为空；这里通过热加载拿到
+        const pk = await req('GET', '/api/recharge/packages', { token });
+        check('packages from new-format file', pk.json?.packages?.length === 2 && pk.json?.packages[1]?.jade === 6480, pk.text.slice(0, 80));
+        const bad = await req('POST', '/api/recharge', { token, body: { code: 'NO-SUCH-CARD' } });
+        check('unknown code → 无效', bad.json?.success === false && /无效/.test(bad.json?.message), bad.text.slice(0, 80));
+        const used = await req('POST', '/api/recharge', { token, body: { code: CODE_C.toLowerCase() } });
+        check('already-used code (by other user) → 已被使用', used.json?.success === false && /已被使用|已使用/.test(used.json?.message), used.text.slice(0, 80));
+        const ok = await req('POST', '/api/recharge', { token, body: { code: '  ' + CODE_A.toLowerCase() + ' ' } });
+        check('first use → success + jade + label', ok.json?.success === true && ok.json?.jade === 6480 && ok.json?.label === '648元档' && ok.json?.vipLevel === 8, ok.text.slice(0, 120));
+        const again = await req('POST', '/api/recharge', { token, body: { code: CODE_A } });
+        check('same code again (same user) → 已被使用', again.json?.success === false && /已被使用|已使用/.test(again.json?.message), again.text.slice(0, 80));
+        // 第二个用户：同一张卡也不行（全局唯一，不是"每用户一次"）；另一张卡可以
+        const U2 = 'e2e2_' + Date.now().toString(36);
+        await req('POST', '/api/register', { body: { username: U2, password: P, gender: 'male' } });
+        const tok2 = (await req('POST', '/api/login', { body: { username: U2, password: P } })).json?.token;
+        const other = await req('POST', '/api/recharge', { token: tok2, body: { code: CODE_A } });
+        check('same code, other user → 已被使用（全局唯一）', other.json?.success === false && /已被使用|已使用/.test(other.json?.message), other.text.slice(0, 80));
+        const ok2 = await req('POST', '/api/recharge', { token: tok2, body: { code: CODE_B } });
+        check('other code, other user → success', ok2.json?.success === true && ok2.json?.jade === 60 && ok2.json?.vipLevel === 1, ok2.text.slice(0, 120));
+        // 文件里记了 usedBy
+        const cfg = JSON.parse(readFileSync(path.join(cfgDir, 'vipcode.json'), 'utf8'));
+        check('usedBy written to file', cfg.codes[CODE_A]?.usedBy === U && cfg.codes[CODE_B]?.usedBy === U2 && typeof cfg.codes[CODE_A]?.usedAt === 'string');
+        // 存档：仙玉 + VIP 以服务端为准
+        const ld = await req('GET', '/api/load', { token });
+        check('save has jade + vip level from server', ld.json?.gameState?.resources?.jade === 6480 && ld.json?.gameState?.vip?.level === 8 && ld.json?.gameState?.vip?.totalRecharged === 6480, JSON.stringify(ld.json?.gameState?.vip));
+        // 第二张卡（累计）：6480 + 60 仍是 VIP8；再充一张 6480 → 12960 ≥ 10000 → VIP9
+        const CODE_D = 'TEST-CARD-DDDD';
+        cfg.codes[CODE_D] = { jade: 6480, label: '648元档' };
+        writeFileSync(path.join(cfgDir, 'vipcode.json'), JSON.stringify(cfg));
+        const ok3 = await req('POST', '/api/recharge', { token, body: { code: CODE_D } });
+        check('can buy 648 tier twice with two cards → VIP9', ok3.json?.success === true && ok3.json?.vipLevel === 9 && ok3.json?.vipLeveledUp === true, ok3.text.slice(0, 120));
+        const ld3 = await req('GET', '/api/load', { token });
+        check('accumulated totalRecharged = 12960', ld3.json?.gameState?.vip?.totalRecharged === 12960 && ld3.json?.gameState?.resources?.jade === 12960);
     }
 
     console.log('\n[注销 / 登出]');

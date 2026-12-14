@@ -1,0 +1,773 @@
+/**
+ * 卷轴地图怪物布局测试
+ *   - getEnemyZonePool：种族分区（配置优先 / 未配置三等分 / 越界钳位 / 过滤不存在的怪）
+ *   - generateMiniMap：确定性（两次布局坐标一致）、区域 → 种族对应、BOSS 只在右段
+ *
+ * map.js 是无 export 的浏览器全局脚本，这里用 vm 在沙箱里加载。
+ */
+import { describe, it, expect, beforeEach, vi } from 'vitest';
+import { readFileSync } from 'node:fs';
+import vm from 'node:vm';
+import { createMockGame } from '../utils/TestHelper.js';
+
+const SRC = readFileSync(new URL('../../map.js', import.meta.url), 'utf8');
+
+// generateMiniMap 用到的、map.js 原型上的纯逻辑方法（不碰 BABYLON/DOM）
+const MAP_METHODS = ['generateMiniMap', '_placeZoneMonsters', 'getZoneBounds', '_mapBoundary', 'getSpawnX', 'refreshZoneIfEmpty', 'createEnemyDistribution', 'createEnemy', 'getEnemyZonePool', 'renderMiniMap', 'onMiniMapClick', 'highlightMiniMapBoss', 'saveMapState', 'restoreMapScene', 'onMapChanged', '_dist', 'checkSceneMonsterCollision', 'checkCollision', 'findPath', 'forceSpawnQuestBoss', 'registerObstacle'];
+
+const ENEMY_TYPES = ['雪原狼', '冰原熊', '山精', '山魈', '山妖', '岩怪', '石精', '神雕', '麒麟', '冰霜巨人']
+    .map((name, i) => ({ name, id: 'e' + i, baseHp: 10, baseAttack: 1, baseDefense: 1, baseSpeed: 1, baseLuck: 1, expMultiplier: 1, resourceMultiplier: 1, icon: 'fa-skull' }));
+
+function loadMap() {
+    // 最小 DOM：#minimap-canvas（记录 2D 绘制调用）+ #mini-map-popup（可见）
+    const drawCalls = [];
+    const ctx2d = new Proxy({}, {
+        get(_, prop) {
+            if (prop === 'createLinearGradient') return () => ({ addColorStop() {} });
+            return (...args) => { drawCalls.push([prop, ...args]); };
+        },
+        set(_, prop, v) { drawCalls.push(['set:' + String(prop), v]); return true; }
+    });
+    const canvas = { width: 640, height: 128, getContext: () => ctx2d, getBoundingClientRect: () => ({ left: 0, top: 0, width: 320, height: 64 }) };
+    const popup = { hidden: false, classList: { contains: cls => popup.hidden } };
+    const confirmBtn = { hidden: true, classList: { add: vi.fn(), remove: vi.fn() } };   // #confirm-attack-btn（碰撞测试读取）
+    const pendingTimers = [];
+    const ctx = {
+        console, Math, JSON, Date, performance,
+        // setTimeout 记录但不立即执行：测试要断言 restoreMapScene 不依赖延迟回调（延迟恢复位置会让镜头先回出生点再滑过来）
+        setTimeout: (fn) => { pendingTimers.push(fn); return 0; },
+        document: {
+            getElementById: id => (id === 'minimap-canvas' ? canvas : id === 'mini-map-popup' ? popup : id === 'confirm-attack-btn' ? confirmBtn : null),
+            querySelector: () => null, querySelectorAll: () => []
+        },
+        requestAnimationFrame: () => 0, cancelAnimationFrame: () => {},
+        EndlessCultivationGame: function EndlessCultivationGame() {},
+        SIZES: { PLAYER_BOUNDARY: 117, SKY_SIZE: 250, GROUND_Y: -25, PLAYER_HEIGHT: 2, COLLISION_THRESHOLD: 1, DETECTION_RANGE: 5, FLY_COLLISION_THRESHOLD: 28, BIRD_MIN_HEIGHT: 8, BIRD_MAX_HEIGHT: 25 },   // 与 sizes.js 现存常量一致（3D 地图常量已删）
+        BABYLON: { MeshBuilder: { CreateCylinder: () => ({}) }, Vector3: class { constructor(x, y, z) { this.x = x; this.y = y; this.z = z; } static Distance() { return 0; } clone() { return new this.constructor(this.x, this.y, this.z); } copyFrom(v) { this.x = v.x; this.y = v.y; this.z = v.z; return this; } } }
+    };
+    vm.createContext(ctx);
+    vm.runInContext(SRC, ctx, { filename: 'map.js' });
+    const P = ctx.EndlessCultivationGame.prototype;
+    P.__drawCalls = drawCalls;   // 测试可读取小地图绘制调用
+    P.__canvas = canvas;
+    P.__popup = popup;
+    P.__pendingTimers = pendingTimers;
+    P.__confirmBtn = confirmBtn;
+    return P;
+}
+
+// 把 map.js 的纯逻辑方法挂到 mock game 上（createMockGame 没有加载 map.js 原型）
+function withMapMethods(game, P) {
+    for (const name of MAP_METHODS) game[name] = P[name];
+    return game;
+}
+
+describe('卷轴地图 · getEnemyZonePool', () => {
+    const P = loadMap();
+    let game;
+    beforeEach(() => {
+        game = createMockGame();
+        game.metadata = {
+            enemyTypes: ENEMY_TYPES,
+            mapEnemyMapping: { 'xianxia-mountain': ENEMY_TYPES.map(e => e.name), 'plain': ['a', 'b', 'c', 'd', 'e', 'f', 'g'] }
+        };
+    });
+
+    it('未配置 mapEnemyZones 的地图：按 mapEnemyMapping 顺序三等分', () => {
+        const p0 = P.getEnemyZonePool.call(game, 'plain', 0);
+        const p1 = P.getEnemyZonePool.call(game, 'plain', 1);
+        const p2 = P.getEnemyZonePool.call(game, 'plain', 2);
+        expect(p0).toEqual(['a', 'b', 'c']);
+        expect(p1).toEqual(['d', 'e', 'f']);
+        expect(p2).toEqual(['g']);
+        // 三段并集 = 全集，且互不重叠
+        expect(new Set([...p0, ...p1, ...p2]).size).toBe(7);
+    });
+
+    it('配置了 mapEnemyZones 的地图：优先用配置', () => {
+        game.metadata.mapEnemyZones = { 'xianxia-mountain': [['雪原狼', '冰原熊'], ['山精', '山魈', '山妖'], ['神雕', '麒麟', '冰霜巨人']] };
+        expect(P.getEnemyZonePool.call(game, 'xianxia-mountain', 0)).toEqual(['雪原狼', '冰原熊']);
+        expect(P.getEnemyZonePool.call(game, 'xianxia-mountain', 1)).toEqual(['山精', '山魈', '山妖']);
+        expect(P.getEnemyZonePool.call(game, 'xianxia-mountain', 2)).toEqual(['神雕', '麒麟', '冰霜巨人']);
+    });
+
+    it('配置里引用了 enemyTypes 不存在的怪会被过滤掉', () => {
+        game.metadata.mapEnemyZones = { 'xianxia-mountain': [['雪原狼', '打错的怪'], ['山精'], ['麒麟']] };
+        expect(P.getEnemyZonePool.call(game, 'xianxia-mountain', 0)).toEqual(['雪原狼']);
+    });
+
+    it('zone 越界会被钳位到 0..2；未知地图返回空池', () => {
+        game.metadata.mapEnemyZones = { 'xianxia-mountain': [['雪原狼'], ['山精'], ['麒麟']] };
+        expect(P.getEnemyZonePool.call(game, 'xianxia-mountain', 7)).toEqual(['麒麟']);
+        expect(P.getEnemyZonePool.call(game, 'xianxia-mountain', -1)).toEqual(['雪原狼']);
+        expect(P.getEnemyZonePool.call(game, 'no-such-map', 0)).toEqual([]);
+    });
+});
+
+describe('卷轴地图 · generateMiniMap 布局', () => {
+    const P = loadMap();
+    let game;
+    beforeEach(() => {
+        game = withMapMethods(createMockGame(), P);
+        game.metadata = {
+            enemyTypes: ENEMY_TYPES,
+            mapEnemyMapping: { 'xianxia-mountain': ENEMY_TYPES.map(e => e.name) },
+            mapEnemyZones: { 'xianxia-mountain': [['雪原狼', '冰原熊'], ['山精', '山魈', '山妖', '岩怪', '石精'], ['神雕', '麒麟', '冰霜巨人']] },
+            mapBackgrounds: [{ type: 'xianxia-mountain', name: '仙侠山峰' }],
+            mapRealmRequirements: { 'xianxia-mountain': { realm: 0 } }
+        };
+        game.persistentState = { currentBackgroundIndex: 0, player: { level: 1, realm: { currentRealm: 0 } } };
+        game.transientState = { sceneMonsters: [] };
+        game.battle3D = { PLAYER_BOUNDARY: 117, SKY_SIZE: 10 };
+        game.calculateTotalLevel = () => 1;
+        game.calculateEnemyCombatPower = () => 1;
+        game.calculatePlayerCombatPower = () => 1;
+        game.getEnemyCategory = () => null;
+        game.updateMapBackground = () => {};
+    });
+
+    const runLayout = () => {
+        game.transientState.sceneMonsters = [];
+        P.generateMiniMap.call(game);
+        return game.transientState.sceneMonsters.map(m => ({ col: m.cellIndex % 7, x: m.position.x, z: m.position.z, base: m.baseName, boss: m.isBoss, elite: m.isElite, zone: m.zone }));
+    };
+
+    it('布局是确定性的：两次生成的坐标完全一致', () => {
+        const a = runLayout();
+        const b = runLayout();
+        expect(a.length).toBeGreaterThan(0);
+        expect(a.map(m => [m.zone, m.x, m.z, m.boss, m.elite])).toEqual(b.map(m => [m.zone, m.x, m.z, m.boss, m.elite]));
+    });
+
+    it('每段只出该区域的种族，BOSS 只在右段（x ≥ 39）', () => {
+        const zones = game.metadata.mapEnemyZones['xianxia-mountain'];
+        const layout = runLayout();
+        for (const m of layout) {
+            expect(zones[m.zone]).toContain(m.base);
+            if (m.boss) expect(m.x).toBeGreaterThanOrEqual(39);
+        }
+        const bosses = layout.filter(m => m.boss);
+        expect(bosses.length).toBeGreaterThan(0);
+        expect(bosses.every(m => m.zone === 2)).toBe(true);
+        expect(bosses.every(m => zones[2].includes(m.base))).toBe(true);
+    });
+
+    it('每只怪带 zone 字段，且和 x 三等分的段边界一致（对齐 3 段背景图）', () => {
+        for (const m of runLayout()) {
+            expect([0, 1, 2]).toContain(m.zone);
+            expect(m.zone).toBe(m.x < -39 ? 0 : m.x < 39 ? 1 : 2);
+        }
+    });
+
+    it('getZoneBounds：三段各占 1/3（−117..−39 / −39..39 / 39..117）；越界钳位', () => {
+        expect(P.getZoneBounds.call(game, 0, 117)).toEqual([-117, -39]);
+        expect(P.getZoneBounds.call(game, 1, 117)).toEqual([-39, 39]);
+        expect(P.getZoneBounds.call(game, 2, 117)).toEqual([39, 117]);
+        expect(P.getZoneBounds.call(game, 7, 117)).toEqual([39, 117]);
+        expect(P.getZoneBounds.call(game, -1, 90)).toEqual([-90, -30]);
+    });
+
+    it('battle3D 存在但没带 PLAYER_BOUNDARY 时回退到 SIZES，不能算出 NaN', () => {
+        game.battle3D = { player: {} };
+        expect(P.getZoneBounds.call(game, 1)).toEqual([-39, 39]);
+        expect(P.getSpawnX.call(game)).toBe(-108);
+        game.battle3D = null;
+        expect(P.getSpawnX.call(game)).toBe(-108);
+    });
+
+    it('三段怪数 = 8 / 8 / 8，不再是一张图 43 只', () => {
+        const layout = runLayout();
+        const count = z => layout.filter(m => m.zone === z).length;
+        expect([count(0), count(1), count(2)]).toEqual([8, 8, 8]);
+        expect(layout.length).toBe(24);
+    });
+
+    it('相邻两只怪（不分排）水平间距 ≥ 6.2 单位（= 一个立绘宽），前后排不会叠成一团', () => {
+        // 卷轴地图 z 方向屏幕压缩大（x 24px/单位，z 1.9px/单位），x 间距不够时后排会被前排挡住
+        for (let z = 0; z < 3; z++) {
+            const xs = runLayout().filter(m => m.zone === z && !m.boss).map(m => m.x).sort((a, b) => a - b);
+            for (let i = 1; i < xs.length; i++) expect(xs[i] - xs[i - 1]).toBeGreaterThanOrEqual(6.2);
+        }
+    });
+
+    it('两排（上/下）的 z 中心差 ≥ 55 单位（屏幕 ≈ 100px，接近一个立绘高）', () => {
+        for (let z = 0; z < 3; z++) {
+            const list = runLayout().filter(m => m.zone === z && !m.boss);
+            const top = list.filter(m => m.z < 0), bottom = list.filter(m => m.z >= 0);
+            const avg = a => a.reduce((s, m) => s + m.z, 0) / a.length;
+            expect(avg(bottom) - avg(top)).toBeGreaterThanOrEqual(55);
+        }
+    });
+
+    it('没有任何两只怪站在同一点', () => {
+        const pts = runLayout().map(m => `${m.x.toFixed(3)},${m.z.toFixed(3)}`);
+        expect(new Set(pts).size).toBe(pts.length);
+    });
+
+    it('出生点在左段（第 1 段画的就是入口/村口）：出生点右边 12 单位内没有怪，怪从缓冲带之后开始', () => {
+        const layout = runLayout();
+        const spawnX = P.getSpawnX.call(game);
+        expect(spawnX).toBeLessThan(-39);                                    // 在左段
+        expect(spawnX).toBeGreaterThanOrEqual(-117 + 8);                     // 离左边界 ≥ 8 单位（立绘站得下）
+        // 出生点 → 缓冲带右端 没有怪
+        expect(layout.filter(m => m.x < spawnX + 12)).toEqual([]);
+        // 左段有怪，且都在出生点右侧
+        const left = layout.filter(m => m.zone === 0);
+        expect(left.length).toBe(8);
+        expect(left.every(m => m.x > spawnX + 12)).toBe(true);
+    });
+
+    it('中段不再留空（出生点不在中段了）：中段的怪铺满整段', () => {
+        const mid = runLayout().filter(m => m.zone === 1);
+        expect(mid.some(m => Math.abs(m.x) < 5)).toBe(true);
+    });
+
+    it('所有怪物都在边界内', () => {
+        const B = 117;
+        for (const m of runLayout()) {
+            expect(m.x).toBeGreaterThanOrEqual(-B);
+            expect(m.x).toBeLessThanOrEqual(B);
+            expect(m.z).toBeGreaterThanOrEqual(-B);
+            expect(m.z).toBeLessThanOrEqual(B);
+        }
+    });
+
+    it('总数 = 三段分布之和（没有怪在布局过程中丢失）', () => {
+        const d = game.createEnemyDistribution();
+        const expected = d.zones.flat().length;
+        expect(runLayout().length).toBe(expected);
+    });
+
+    it('分布随境界变化：高境界更多 BOSS，BOSS 不超过右段容量', () => {
+        const d0 = game.createEnemyDistribution();
+        game.metadata.mapRealmRequirements = { 'xianxia-mountain': { realm: 5 } };
+        const d5 = game.createEnemyDistribution();
+        expect(d5.boss).toBeGreaterThan(d0.boss);
+        expect(d5.elite).toBeGreaterThan(d0.elite);
+        expect(d5.zones[2].length).toBe(8);
+        expect(d5.zones.flat().length).toBe(24);
+    });
+});
+
+describe('卷轴地图 · mapEnemyZones（真实 metadata）', () => {
+    const P = loadMap();
+    it('10 张地图都配了 3 段分区；每段是 mapEnemyMapping 的子集，并集 = mapping；名字都在 enemyTypes 里', async () => {
+        const md = (await import('../../game-metadata.js')).default;
+        const maps = Object.keys(md.mapEnemyMapping);
+        expect(maps.length).toBe(10);
+        const typeNames = new Set(md.enemyTypes.map(e => e.name));
+        for (const key of maps) {
+            const all = md.mapEnemyMapping[key];
+            const zones = md.mapEnemyZones[key];
+            expect(zones, key).toBeDefined();
+            expect(zones.length, key).toBe(3);
+            const union = new Set(zones.flat());
+            expect(all.filter(n => !union.has(n)), `${key} 未分区的怪`).toEqual([]);
+            expect(zones.flat().filter(n => !all.includes(n)), `${key} 分区里多出的怪`).toEqual([]);
+            for (const n of zones.flat()) expect(typeNames.has(n), `${key}/${n}`).toBe(true);
+            // 右段至少 1 只（右段是 BOSS 区，布点时 BOSS 只从右段选）
+            expect(zones[2].length, key).toBeGreaterThan(0);
+        }
+    });
+
+    it('没有任何怪跨地图共用（89 只，每张地图独有）', async () => {
+        const md = (await import('../../game-metadata.js')).default;
+        const seen = new Map();
+        const dup = [];
+        for (const [key, all] of Object.entries(md.mapEnemyMapping)) {
+            for (const n of all) {
+                if (seen.has(n)) dup.push(`${n}: ${seen.get(n)} / ${key}`);
+                else seen.set(n, key);
+            }
+        }
+        expect(dup).toEqual([]);
+        expect(seen.size).toBe(89);
+    });
+
+    it('真实数据：10 张图 × 6 个境界，每段相邻怪 x 间距 ≥ 6.2、两排 z 差 ≥ 55、出生点缓冲带内无怪', async () => {
+        const md = (await import('../../game-metadata.js')).default;
+        for (const realm of [0, 3, 5]) {   // 武者 / 金丹（BOSS 开始占位多）/ 化神（BOSS 最多）
+            for (const bg of md.mapBackgrounds) {
+                const g = withMapMethods(createMockGame(), P);
+                g.metadata = {
+                    enemyTypes: md.enemyTypes, mapEnemyMapping: md.mapEnemyMapping, mapEnemyZones: md.mapEnemyZones,
+                    mapBackgrounds: [bg], mapRealmRequirements: { [bg.type]: { realm } }
+                };
+                g.persistentState = { currentBackgroundIndex: 0, player: { level: 1, realm: { currentRealm: realm } } };
+                g.calculateTotalLevel = () => 1; g.calculateEnemyCombatPower = () => 1; g.calculatePlayerCombatPower = () => 1; g.getEnemyCategory = () => null;
+                g.updateMapBackground = () => {}; g.renderMiniMap = () => {};
+                P.generateMiniMap.call(g);
+                const tag = `${bg.type}/r${realm}`;
+                const ms = g.transientState.sceneMonsters;
+                expect(ms.length, tag).toBe(24);
+                const spawnX = P.getSpawnX.call(g);
+                expect(ms.every(m => m.position.x >= spawnX + 12), `${tag} 出生点缓冲带`).toBe(true);
+                for (let z = 0; z < 3; z++) {
+                    const nb = ms.filter(m => m.zone === z && !m.isBoss);
+                    const xs = nb.map(m => m.position.x).sort((a, b) => a - b);
+                    for (let i = 1; i < xs.length; i++) expect(xs[i] - xs[i - 1], `${tag} z${z} 相邻间距`).toBeGreaterThanOrEqual(6.2);
+                    const top = nb.filter(m => m.position.z < 0), bottom = nb.filter(m => m.position.z >= 0);
+                    const avg = a => a.reduce((s, m) => s + m.position.z, 0) / a.length;
+                    expect(avg(bottom) - avg(top), `${tag} z${z} 两排 z 差`).toBeGreaterThanOrEqual(55);
+                }
+            }
+        }
+    });
+});
+
+describe('卷轴地图 · refreshZoneIfEmpty（分段刷新）', () => {
+    const P = loadMap();
+    let game;
+    beforeEach(() => {
+        game = withMapMethods(createMockGame(), P);
+        game.metadata = {
+            enemyTypes: ENEMY_TYPES,
+            mapEnemyMapping: { 'xianxia-mountain': ENEMY_TYPES.map(e => e.name) },
+            mapEnemyZones: { 'xianxia-mountain': [['雪原狼', '冰原熊'], ['山精', '山魈'], ['神雕', '麒麟']] },
+            mapBackgrounds: [{ type: 'xianxia-mountain', name: '仙侠山峰' }],
+            mapRealmRequirements: { 'xianxia-mountain': { realm: 0 } }
+        };
+        game.persistentState = { currentBackgroundIndex: 0, player: { level: 1, realm: { currentRealm: 0 } } };
+        game.transientState = { sceneMonsters: [] };
+        game.battle3D = { PLAYER_BOUNDARY: 117, SKY_SIZE: 10 };
+        game.calculateTotalLevel = () => 1;
+        game.calculateEnemyCombatPower = () => 1;
+        game.calculatePlayerCombatPower = () => 1;
+        game.getEnemyCategory = () => null;
+        game.updateMapBackground = () => {};
+        game.transientState.sceneMonsters = [];
+        P.generateMiniMap.call(game);
+    });
+
+    it('段里还有怪 → 不刷新，返回 false', () => {
+        const before = JSON.stringify(game.transientState.sceneMonsters);
+        expect(P.refreshZoneIfEmpty.call(game, 0)).toBe(false);
+        expect(JSON.stringify(game.transientState.sceneMonsters)).toBe(before);
+    });
+
+    it('某段打空 → 只重生成该段，其它段的怪一只不动（uid 不变）', () => {
+        const keep = game.transientState.sceneMonsters.filter(m => m.zone !== 2).map(m => m.uid);
+        game.transientState.sceneMonsters = game.transientState.sceneMonsters.filter(m => m.zone !== 2);
+        const maxUid = Math.max(...keep);
+
+        expect(P.refreshZoneIfEmpty.call(game, 2)).toBe(true);
+        const after = game.transientState.sceneMonsters;
+        expect(after.filter(m => m.zone !== 2).map(m => m.uid)).toEqual(keep);
+        expect(after.filter(m => m.zone === 2).length).toBe(8);
+        // 新怪 uid 单调递增，不和旧 uid 撞
+        const newUids = after.filter(m => m.zone === 2).map(m => m.uid);
+        expect(Math.min(...newUids)).toBeGreaterThan(maxUid);
+        expect(new Set(after.map(m => m.uid)).size).toBe(after.length);
+    });
+
+    it('刷新出来的段只出该区域的种族，BOSS 仍在右段', () => {
+        const zones = game.metadata.mapEnemyZones['xianxia-mountain'];
+        game.transientState.sceneMonsters = game.transientState.sceneMonsters.filter(m => m.zone !== 2);
+        P.refreshZoneIfEmpty.call(game, 2);
+        const right = game.transientState.sceneMonsters.filter(m => m.zone === 2);
+        expect(right.length).toBe(8);
+        right.forEach(m => expect(zones[2]).toContain(m.baseName));
+        right.filter(m => m.isBoss).forEach(m => expect(m.zone).toBe(2));
+    });
+
+    it('打空两段、分别刷新：其它段不受影响', () => {
+        game.transientState.sceneMonsters = game.transientState.sceneMonsters.filter(m => m.zone === 1);
+        const midUids = game.transientState.sceneMonsters.map(m => m.uid);
+        expect(P.refreshZoneIfEmpty.call(game, 0)).toBe(true);
+        expect(P.refreshZoneIfEmpty.call(game, 2)).toBe(true);
+        const after = game.transientState.sceneMonsters;
+        expect(after.filter(m => m.zone === 1).map(m => m.uid)).toEqual(midUids);
+        expect([0, 1, 2].map(z => after.filter(m => m.zone === z).length)).toEqual([8, 8, 8]);
+    });
+
+    it('zone 越界会被钳位；sceneMonsters 为空数组时三段都可刷', () => {
+        game.transientState.sceneMonsters = [];
+        expect(P.refreshZoneIfEmpty.call(game, 9)).toBe(true);   // 钳位到 2
+        expect(game.transientState.sceneMonsters.every(m => m.zone === 2)).toBe(true);
+    });
+});
+
+describe('卷轴地图 · 小地图长条 renderMiniMap', () => {
+    const P = loadMap();
+    let game;
+    beforeEach(() => {
+        game = withMapMethods(createMockGame(), P);
+        game.metadata = {
+            enemyTypes: ENEMY_TYPES,
+            mapEnemyMapping: { 'xianxia-mountain': ENEMY_TYPES.map(e => e.name) },
+            mapEnemyZones: { 'xianxia-mountain': [['雪原狼', '冰原熊'], ['山精', '山魈'], ['神雕', '麒麟']] },
+            mapBackgrounds: [{ type: 'xianxia-mountain', name: '仙侠山峰' }],
+            mapRealmRequirements: { 'xianxia-mountain': { realm: 0 } }
+        };
+        game.persistentState = { currentBackgroundIndex: 0, player: { level: 1, realm: { currentRealm: 0 } } };
+        game.transientState = { sceneMonsters: [], battle: { inBattle: false } };
+        game.battle3D = { PLAYER_BOUNDARY: 117, SKY_SIZE: 10, player: { position: { x: 10, z: 0 } }, minimapTheme: ['#111111', '#222222', '#333333'], minimapCamera: { x: 100, viewW: 300, totalW: 6000 } };
+        game.calculateTotalLevel = () => 1;
+        game.calculateEnemyCombatPower = () => 1;
+        game.calculatePlayerCombatPower = () => 1;
+        game.getEnemyCategory = () => null;
+        game.updateMapBackground = () => {};
+        game.movePlayerTo = vi.fn();
+        P.generateMiniMap.call(game);
+        P.__drawCalls.length = 0;
+    });
+
+    it('画了背景条、视野框、每个怪一个点、玩家点', () => {
+        P.renderMiniMap.call(game);
+        const calls = P.__drawCalls;
+        // 背景条：fillRect(x=0, y=H/2-14, w=640, h=28)
+        const rects = calls.filter(c => c[0] === 'fillRect');
+        expect(rects.some(c => c[1] === 0 && c[2] === 50 && c[3] === 640 && c[4] === 28)).toBe(true);
+        // 视野框：x = 100/6000*640 ≈ 10.7，宽 = 300/6000*640 = 32
+        expect(calls.some(c => c[0] === 'strokeRect' && Math.abs(c[1] - (100 / 6000 * 640 + 1)) < 0.01 && Math.abs(c[3] - 30) < 0.01)).toBe(true);
+        // 每只怪至少画一个圆（BOSS 两个：光圈 + 本体）
+        const arcs = calls.filter(c => c[0] === 'arc').length;
+        const monsters = game.transientState.sceneMonsters;
+        const bosses = monsters.filter(m => m.isBoss).length;
+        expect(arcs).toBe(monsters.length + bosses + 2);   // +2 = 玩家外圈 + 本体
+        // 玩家 x = (10+117)/234*640
+        const hx = (10 + 117) / 234 * 640;
+        expect(calls.some(c => c[0] === 'arc' && Math.abs(c[1] - hx) < 0.01 && c[3] === 6)).toBe(true);
+    });
+
+    it('BOSS 点是金色、精英是橙色（按类型固定色，不随战力变）', () => {
+        P.renderMiniMap.call(game);
+        const calls = P.__drawCalls;
+        const fills = calls.filter(c => c[0] === 'set:fillStyle').map(c => c[1]);
+        expect(fills).toContain('#ffb300');
+        expect(fills).toContain('#ff8a65');
+    });
+
+    it('弹窗隐藏时不绘制但标记脏；重新可见后绘制一次并清脏', () => {
+        P.__popup.hidden = true;
+        P.__drawCalls.length = 0;
+        game._minimapDirty = false;
+        P.renderMiniMap.call(game);              // 每帧调用：应直接返回
+        expect(P.__drawCalls.length).toBe(0);
+        expect(game._minimapDirty).toBe(true);
+        P.__popup.hidden = false;
+        P.renderMiniMap.call(game);              // 弹窗打开后第一帧：脏 → 绘制
+        expect(P.__drawCalls.length).toBeGreaterThan(0);
+        expect(game._minimapDirty).toBe(false);
+    });
+
+    it('点击长条：x 按点击比例反算，z 按上下偏移反算，调用 movePlayerTo', () => {
+        const B = 117;
+        // 点击长条正中偏右 (fx=0.75)、偏上 (fy=0.25)
+        P.onMiniMapClick.call(game, { clientX: 240, clientY: 16 });   // rect 320×64
+        expect(game.movePlayerTo).toHaveBeenCalledTimes(1);
+        const target = game.movePlayerTo.mock.calls[0][0];
+        expect(target.x).toBeCloseTo(0.75 * B * 2 - B, 5);
+        // z = clamp((fy*128 - 64 + 2) / 50, -1, 1) * B = (32-62)/50 = -0.6 → -70.2
+        expect(target.z).toBeCloseTo(-0.6 * B, 5);
+    });
+
+    it('点击长条上下边缘（含越出 canvas 的点击）不会越界', () => {
+        const B = 117;
+        P.onMiniMapClick.call(game, { clientX: -50, clientY: -20 });   // 越出左上
+        expect(game.movePlayerTo.mock.calls[0][0].x).toBeCloseTo(-B, 5);
+        expect(game.movePlayerTo.mock.calls[0][0].z).toBeCloseTo(-B, 5);
+        P.onMiniMapClick.call(game, { clientX: 400, clientY: 90 });    // 越出右下
+        expect(game.movePlayerTo.mock.calls[1][0].x).toBeCloseTo(B, 5);
+        expect(game.movePlayerTo.mock.calls[1][0].z).toBeCloseTo(B, 5);
+    });
+
+    it('战斗中点击长条不移动', () => {
+        game.transientState.battle.inBattle = true;
+        P.onMiniMapClick.call(game, { clientX: 100, clientY: 32 });
+        expect(game.movePlayerTo).not.toHaveBeenCalled();
+    });
+
+    it('highlightMiniMapBoss 设置高亮名并强制重绘', () => {
+        P.__drawCalls.length = 0;
+        P.highlightMiniMapBoss.call(game, '麒麟');
+        expect(game._minimapHighlightName).toBe('麒麟');
+        expect(P.__drawCalls.length).toBeGreaterThan(0);
+        P.highlightMiniMapBoss.call(game, null);
+        expect(game._minimapHighlightName).toBeNull();
+    });
+});
+
+describe('卷轴地图 · restoreMapScene（退出战斗）', () => {
+    const P = loadMap();
+    let game;
+    // 和沙箱 BABYLON.Vector3 等价的最小向量（clone/copyFrom）
+    class Vec3 { constructor(x, y, z) { this.x = x; this.y = y; this.z = z; } clone() { return new Vec3(this.x, this.y, this.z); } copyFrom(v) { this.x = v.x; this.y = v.y; this.z = v.z; return this; } }
+    beforeEach(() => {
+        game = withMapMethods(createMockGame(), P);
+        game.metadata = {
+            enemyTypes: ENEMY_TYPES,
+            mapEnemyMapping: { 'xianxia-mountain': ENEMY_TYPES.map(e => e.name) },
+            mapEnemyZones: { 'xianxia-mountain': [['雪原狼', '冰原熊'], ['山精', '山魈'], ['神雕', '麒麟']] },
+            mapBackgrounds: [{ type: 'xianxia-mountain', name: '仙侠山峰' }],
+            mapRealmRequirements: { 'xianxia-mountain': { realm: 0 } }
+        };
+        game.persistentState = { currentBackgroundIndex: 0, player: { level: 1, realm: { currentRealm: 0 } } };
+        game.calculateTotalLevel = () => 1;
+        game.calculateEnemyCombatPower = () => 1;
+        game.calculatePlayerCombatPower = () => 1;
+        game.getEnemyCategory = () => null;
+        game.updateMapBackground = () => {};
+        game.clearBattleStates = vi.fn();
+        game.clearEnemyInfo = vi.fn();
+        // initMap3DScene 的 mock：模拟 qmap 同步创建一个新的 player 壳（位置 0,0,0）
+        game.initMap3DScene = vi.fn(() => { game.battle3D = { PLAYER_BOUNDARY: 117, SKY_SIZE: 10, player: { position: new Vec3(0, 0, 0) }, enemies: [] }; });
+        game.initMap3DScene();
+        P.generateMiniMap.call(game);
+    });
+
+    it('每只怪有唯一 uid', () => {
+        const ms = game.transientState.sceneMonsters;
+        expect(new Set(ms.map(m => m.uid)).size).toBe(ms.length);
+    });
+
+    it('击败一只怪后只移除那一只，同段的其它怪保留', () => {
+        game.battle3D.player.position.x = 40;
+        P.saveMapState.call(game);
+        const saved = game.mapState.sceneMonsters.length;
+        const cell = game.transientState.sceneMonsters.filter(m => m.zone === 1);   // 同段的几只怪
+        const victim = cell[0];
+        victim.hp = 0;
+        game.transientState.enemy = victim;
+        game.transientState.battle.inBattle = true;
+
+        P.restoreMapScene.call(game);
+
+        expect(game.transientState.battle.inBattle).toBe(false);
+        const after = game.transientState.sceneMonsters;
+        expect(after.length).toBe(saved - 1);
+        expect(after.some(m => m.uid === victim.uid)).toBe(false);
+        expect(after.some(m => m.uid === cell[1].uid)).toBe(true);
+    });
+
+    it('打空一段后退出战斗：不整图刷新，其它段原样；跨段时才刷该段', () => {
+        P.saveMapState.call(game);
+        game.transientState.sceneMonsters = game.transientState.sceneMonsters.filter(m => m.zone !== 2);
+        game.mapState.sceneMonsters = JSON.parse(JSON.stringify(game.transientState.sceneMonsters));
+        const victim = game.transientState.sceneMonsters[0];
+        victim.hp = 0;
+        game.transientState.enemy = victim;
+        const spy = vi.spyOn(game, 'generateMiniMap');
+
+        P.restoreMapScene.call(game);
+
+        expect(spy).not.toHaveBeenCalled();   // 退出战斗不整图刷新
+        expect(game.transientState.sceneMonsters.some(m => m.zone === 2)).toBe(false);
+        // 玩家跨到右段 → 右段刷出来
+        expect(P.refreshZoneIfEmpty.call(game, 2)).toBe(true);
+        expect(game.transientState.sceneMonsters.filter(m => m.zone === 2).length).toBe(8);
+    });
+
+    it('全图打空后退出战斗：也不整图刷新（等跨段）', () => {
+        P.saveMapState.call(game);
+        game.transientState.sceneMonsters = game.transientState.sceneMonsters.slice(0, 1);
+        game.mapState.sceneMonsters = JSON.parse(JSON.stringify(game.transientState.sceneMonsters));
+        const victim = game.transientState.sceneMonsters[0];
+        victim.hp = 0;
+        game.transientState.enemy = victim;
+        const spy = vi.spyOn(game, 'generateMiniMap');
+
+        P.restoreMapScene.call(game);
+
+        expect(spy).not.toHaveBeenCalled();
+        expect(game.transientState.sceneMonsters.length).toBe(0);
+        expect(P.refreshZoneIfEmpty.call(game, 1)).toBe(true);
+        expect(game.transientState.sceneMonsters.filter(m => m.zone === 1).length).toBe(8);
+    });
+
+    it('玩家位置在 initMap3DScene 之后同步恢复（不走 setTimeout）', () => {
+        game.battle3D.player.position.x = 77; game.battle3D.player.position.z = -30;
+        P.saveMapState.call(game);
+        game.transientState.enemy = null;   // 没打死怪（逃跑）
+        game.initMap3DScene.mockClear();
+        P.restoreMapScene.call(game);
+        // initMap3DScene 的 mock 把 player 放回 (0,0,0)，restore 应立刻覆盖成保存的位置
+        expect(game.initMap3DScene).toHaveBeenCalledTimes(1);
+        expect(game.battle3D.player.position.x).toBe(77);
+        expect(game.battle3D.player.position.z).toBe(-30);
+        expect(P.__pendingTimers.length).toBe(0);   // 不靠延迟回调
+    });
+
+    it('没有 uid 的老怪（任务 BOSS/老存档）退回 cellIndex 过滤', () => {
+        P.saveMapState.call(game);
+        const victim = game.transientState.sceneMonsters[0];
+        delete victim.uid;
+        victim.hp = 0;
+        game.transientState.enemy = victim;
+        P.restoreMapScene.call(game);
+        expect(game.transientState.sceneMonsters.some(m => m.cellIndex === victim.cellIndex)).toBe(false);
+    });
+});
+
+describe('卷轴地图 · onMapChanged（切图重建场景）', () => {
+    const P = loadMap();
+    let game;
+    class Vec3 { constructor(x, y, z) { this.x = x; this.y = y; this.z = z; } clone() { return new Vec3(this.x, this.y, this.z); } copyFrom(v) { this.x = v.x; this.y = v.y; this.z = v.z; return this; } }
+    beforeEach(() => {
+        game = withMapMethods(createMockGame(), P);
+        game.isMoving = true;
+        game.battle3D = { player: { position: new Vec3(88, 0, -40) }, enemies: [] };
+        // mock 的 initMap3DScene 保留传入的坐标（模拟"重建了场景但没人把玩家放回出生点"），坐标归零只能靠 onMapChanged 自己
+        game.initMap3DScene = vi.fn(() => { game.battle3D = { player: { position: game.battle3D.player.position.clone() }, enemies: [] }; });
+    });
+
+    it('重建场景（卷轴背景/怪物立绘按地图类型加载，不重建会显示旧地图）', () => {
+        P.onMapChanged.call(game);
+        expect(game.initMap3DScene).toHaveBeenCalledTimes(1);
+    });
+
+    it('玩家回到新地图出生点（左段入口），不带着旧地图的坐标', () => {
+        P.onMapChanged.call(game);
+        expect(game.battle3D.player.position.x).toBe(P.getSpawnX.call(game));
+        expect(game.battle3D.player.position.x).toBeLessThan(-39);
+        expect(game.battle3D.player.position.z).toBe(0);
+    });
+
+    it('停止移动（旧地图的点击目的地在新地图没有意义）', () => {
+        P.onMapChanged.call(game);
+        expect(game.isMoving).toBe(false);
+    });
+
+    it('没有 initMap3DScene（逻辑层单独跑）时不报错', () => {
+        delete game.initMap3DScene;
+        expect(() => P.onMapChanged.call(game)).not.toThrow();
+    });
+
+    it('travelToMap 在 generateMiniMap 之后调用 onMapChanged（契约）', () => {
+        const src = readFileSync(new URL('../../game.js', import.meta.url), 'utf8');
+        const body = src.slice(src.indexOf('travelToMap(targetMapType'), src.indexOf('getAvailableMaps()'));
+        expect(body).toMatch(/this\.generateMiniMap\(\);[\s\S]*?this\.onMapChanged\(\)/);
+    });
+});
+
+describe('卷轴地图 · 碰撞按屏幕距离（z 方向被压缩 14×，欧氏距离会误判）', () => {
+    const P = loadMap();
+    let game;
+    const confirmBtn = P.__confirmBtn;
+    beforeEach(() => {
+        game = withMapMethods(createMockGame(), P);
+        game.showAttackConfirmation = vi.fn();
+        game.showEnemyInfo = vi.fn();
+        game.clearEnemyInfo = vi.fn();
+        // 模拟 qmap 建好场景后的壳：x 26.26 px/单位，z 方向 234 单位 → 438px（walk 带 0.38×1152）
+        game.battle3D = {
+            _qmap: true, PLAYER_BOUNDARY: 117, GROUND_Y: 0,
+            pxPerUnitX: 26.26, pxPerUnitZ: 438 / 234,
+            COLLISION_THRESHOLD: 8.4, DETECTION_RANGE: 26.3,
+            player: { position: { x: 0, y: 0, z: 0 } },
+            obstacles: []
+        };
+    });
+
+    it('_dist：qmap 时按屏幕像素算（x、z 各自换算）再除回 x 单位尺度；没有 qmap 换算参数时退回欧氏距离', () => {
+        // x 差 1 单位 = 26.26px；z 差 1 单位 = 1.87px。斜向 (3, 4)：像素 = hypot(78.8, 7.5)，换回 x 单位 = hypot(3, 4 × 1.87 / 26.26) ≈ 3.01
+        // 欧氏距离是 5 —— z 方向被高估了 14 倍
+        expect(P._dist.call(game, 0, 0, 3, 4)).toBeCloseTo(Math.hypot(3, 4 * (438 / 234) / 26.26), 5);
+        expect(P._dist.call(game, 0, 0, 3, 4)).toBeLessThan(3.1);
+        delete game.battle3D.pxPerUnitX;
+        expect(P._dist.call(game, 0, 0, 3, 4)).toBe(5);
+    });
+
+    it('玩家站在下排怪的正前方（屏幕上贴着，z 差 55 单位）：算碰撞，能点攻击', () => {
+        const monster = { name: '雪原狼', position: { x: 0.5, z: 60 }, hp: 10, maxHp: 10 };
+        game.transientState.sceneMonsters = [monster];
+        game.battle3D.player.position = { x: 0, y: 0, z: 0 };   // 屏幕 y 差 = 55 × 1.87 ≈ 103px ≈ 角色高 276px 的 0.37 → 贴着
+        P.checkSceneMonsterCollision.call(game);
+        expect(game.showAttackConfirmation).toHaveBeenCalledWith(monster);
+        expect(confirmBtn.classList.remove).toHaveBeenCalled();
+    });
+
+    it('玩家站在怪正上方很远（z 差 234 单位 = 整条 walk 带 = 438px）：在感知内（690px）但不在碰撞内（220px），不弹攻击按钮', () => {
+        game.transientState.sceneMonsters = [{ name: '雪原狼', position: { x: 0, z: 117 }, hp: 10, maxHp: 10 }];
+        game.battle3D.player.position = { x: 0, y: 0, z: -117 };
+        P.checkSceneMonsterCollision.call(game);
+        expect(game.showAttackConfirmation).toHaveBeenCalledTimes(1);
+        expect(confirmBtn.classList.remove).not.toHaveBeenCalled();
+    });
+
+    it('玩家站在怪上方、x 偏半个屏幕（x 差 40 单位 = 1050px）：超出感知范围，清掉敌人信息', () => {
+        game.transientState.sceneMonsters = [{ name: '雪原狼', position: { x: 0, z: 0 }, hp: 10, maxHp: 10 }];
+        game.battle3D.player.position = { x: -40, y: 0, z: 0 };
+        P.checkSceneMonsterCollision.call(game);
+        expect(game.showAttackConfirmation).not.toHaveBeenCalled();
+        expect(game.clearEnemyInfo).toHaveBeenCalled();
+    });
+
+    it('障碍推挤 = 脚底椭圆：走进怪立绘（x 差 1 单位）被挡住；走到怪身后（z 差 30 单位 ≈ 56px，屏幕上还在立绘里，但已是"脚底之外"）能走——立绘是竖长的，身后要能站人', () => {
+        game.battle3D.obstacles = [{ x: 0, z: 0, radius: 2.2, type: 'enemy', height: 0 }];   // 普通怪：10.5 × 0.6 × 0.35
+        game.battle3D.player.position = { x: -10, y: 0, z: 0 };
+        expect(P.checkCollision.call(game, -1, 0)).not.toBeNull();     // 26px < (2.2 + 0.5) × 26.26 = 71px
+        expect(P.checkCollision.call(game, 0, 15)).not.toBeNull();     // 28px × 2.2 = 61px < 71px（踩到脚底）
+        expect(P.checkCollision.call(game, 0, 30)).toBeNull();         // 56px（屏幕上仍在立绘里）× 2.2 = 123px > 71px → 身后能站
+        expect(P.checkCollision.call(game, 0, 70)).toBeNull();         // 130px × 2.2 = 285px > 71px
+    });
+
+    it('寻路从怪左边绕到右边：绕行只到"脚底"外（z 偏移 ≤ 25 单位），不会绕到屏幕最上/最下（不放大 z 时两排障碍会连成一堵墙）', () => {
+        // 真实布局：上排 z=-30、下排 z=+30，x 间距 6.2；玩家沿 z=0（两排正中间）从左往右穿过去
+        game.battle3D.obstacles = [
+            { x: 0, z: -30, radius: 2.2 }, { x: 6.2, z: 30, radius: 2.2 }, { x: 12.4, z: -30, radius: 2.2 }, { x: 18.6, z: 30, radius: 2.2 },
+        ];
+        game.battle3D.player.position = { x: -15, y: 0, z: 0 };
+        const path = P.findPath.call(game, -15, 0, 30, 0);
+        expect(path.length).toBeGreaterThan(2);                        // 不是回退直线
+        // 路径上每个点都不在任何障碍里
+        for (const p of path) expect(P.checkCollision.call(game, p.x, p.z)).toBeNull();
+        // 绕行幅度：z=0 本身就在两排怪的"脚底"之外（|z| 30 × 2.2 > 半径），应该是直线或小幅绕行
+        expect(Math.max(...path.map(p => Math.abs(p.z)))).toBeLessThanOrEqual(25);
+    });
+});
+
+describe('任务 BOSS 强制召唤（forceSpawnQuestBoss）', () => {
+    const P = loadMap();
+    let game;
+    beforeEach(() => {
+        game = withMapMethods(createMockGame(), P);
+        game.metadata = { enemyTypes: ENEMY_TYPES };
+        game.calculateTotalLevel = () => 10;
+        game.getEnemyCategory = () => 'QUAD';
+        game.mainQuestSystem = {
+            getCurrentQuestDef: () => ({ id: 'q1', name: '测试任务' }),
+            getCurrentQuestState: () => ({ completed: false, objectives: [{ type: 'kill_boss', targetBoss: '麒麟', current: 0 }] })
+        };
+        // 模拟 qmap 壳：createEnemyGroup 自己会把敌人条目 push 进 battle3D.enemies 并按立绘半径注册障碍
+        game.battle3D = {
+            _qmap: true, scene: {}, PLAYER_BOUNDARY: 117,
+            player: { position: { x: 0, y: 0, z: 0 } },
+            enemies: [], obstacles: [],
+        };
+        game.createEnemyGroup = vi.fn((info) => {
+            game.battle3D.enemies.push({ model: {}, info, active: true, healthBar: { isVisible: true } });
+            game.registerObstacle(info.position.x, info.position.z, 4.64, 'enemy', !!info.isFlying, info.position.y || 0);
+            return game.battle3D.enemies[game.battle3D.enemies.length - 1].model;
+        });
+        game.createHealthBar = vi.fn(() => ({ scaling: {}, position: {}, isVisible: false }));
+    });
+
+    it('召唤后 battle3D.enemies / obstacles 各只多 1 条（以前 createEnemyGroup 已注册，forceSpawnQuestBoss 又用 0.6 半径重复注册一次）', () => {
+        expect(P.forceSpawnQuestBoss.call(game)).toBe(true);
+        expect(game.battle3D.enemies).toHaveLength(1);
+        expect(game.battle3D.enemies[0].info.name).toBe('BOSS麒麟');
+        expect(game.battle3D.enemies[0].info.questBoss).toBe(true);
+        expect(game.battle3D.obstacles).toHaveLength(1);
+        expect(game.battle3D.obstacles[0].radius).toBe(4.64);   // 用的是 createEnemyGroup（qmap）按立绘算的半径
+        expect(game.createHealthBar).not.toHaveBeenCalled();   // 血条由 qmap 容器自带，不再另造 Babylon 血条
+        expect(game.transientState.sceneMonsters).toHaveLength(1);
+    });
+
+    it('没有 kill_boss 目标 / 任务已完成 → false，不生成任何东西', () => {
+        game.mainQuestSystem.getCurrentQuestState = () => ({ completed: false, objectives: [{ type: 'kill', target: '雪原狼', current: 0 }] });
+        expect(P.forceSpawnQuestBoss.call(game)).toBe(false);
+        game.mainQuestSystem.getCurrentQuestState = () => ({ completed: true, objectives: [] });
+        expect(P.forceSpawnQuestBoss.call(game)).toBe(false);
+        expect(game.battle3D.enemies).toHaveLength(0);
+        expect(game.battle3D.obstacles).toHaveLength(0);
+    });
+
+    it('该 BOSS 已在场景里 → 不重复召唤，只高亮', () => {
+        game.transientState.sceneMonsters.push({ name: 'BOSS麒麟', isBoss: true });
+        game.highlightMiniMapBoss = vi.fn();
+        expect(P.forceSpawnQuestBoss.call(game)).toBe(true);
+        expect(game.createEnemyGroup).not.toHaveBeenCalled();
+        expect(game.highlightMiniMapBoss).toHaveBeenCalledWith('麒麟');
+    });
+});

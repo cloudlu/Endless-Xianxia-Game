@@ -296,6 +296,13 @@ class EndlessCultivationGame {
         
         // 延迟执行需要map.js的方法
         setTimeout(() => {
+            // 当前地图索引兜底（loadGame 已迁移；这里是未登录 / 迁移未执行的兜底），必须先于 generateMiniMap / initMap3DScene
+            if (typeof window !== 'undefined' && window.SaveMigration) {
+                window.SaveMigration.ensureMapState(this.persistentState, this.metadata && this.metadata.mapBackgrounds);
+            } else if (this.persistentState.currentBackgroundIndex === undefined) {
+                this.persistentState.currentBackgroundIndex = 0; // 默认山峰（武者起始地图）
+            }
+
             // 只有在没有保存的场景怪物数据时才生成新的
             if (typeof this.generateMiniMap === 'function') {
                 this.generateMiniMap();
@@ -307,15 +314,12 @@ class EndlessCultivationGame {
             }
             
             // 更新 UI 和绑定事件
-            if (this.persistentState.currentBackgroundIndex === undefined) {
-                this.persistentState.currentBackgroundIndex = 0; // 默认山峰（武者起始地图）
-            }
             this.updateMapBackground(); // 设置初始地图背景
             this.updateCharacterBodyImage();
             this.updateUI();
             this.updateAdminControls(); // 根据用户角色更新管理控制按钮
             this.bindEvents();
-            // 渲染VIP充值和仙玉商店UI（充值码异步加载后渲染）
+            // 渲染VIP充值和仙玉商店UI（价目表异步加载后渲染）
             this.vipSystem.loadRechargeCodes().then(() => {
                 this.renderRechargePackages();
             });
@@ -719,6 +723,8 @@ class EndlessCultivationGame {
         this.persistentState.currentBackgroundIndex = targetIndex;
         this.updateMapBackground();
         this.generateMiniMap();
+        // 卷轴场景（背景/怪物立绘/镜头）按地图类型加载，切图后要重建；玩家回到新地图出生点
+        if (typeof this.onMapChanged === 'function') this.onMapChanged();
 
         const mapInfo = this.metadata.mapBackgrounds[targetIndex];
 
@@ -1810,6 +1816,13 @@ class EndlessCultivationGame {
         bindEvent('#close-mini-map-btn', 'click', () => {
             this.toggleMiniMapPopup(false);
         });
+        // 小地图长条：点击走到对应位置；打开时强制重绘（隐藏期间跳过了绘制）
+        bindEvent('#minimap-canvas', 'click', (e) => {
+            this.onMiniMapClick(e);
+        });
+        bindEvent('#toggle-mini-map-btn', 'click', () => {
+            this.renderMiniMap(true);
+        });
         
         // 装备相关按钮
         bindEvent('#equip-item-btn', 'click', () => {
@@ -2191,59 +2204,7 @@ class EndlessCultivationGame {
             }
         });
     }
-    
 
-
-
-
-    // 隐藏敌人血条
-    hideEnemyHealthBars() {
-        if (!this.battle3D || !this.battle3D.enemies) return;
-
-        // 隐藏所有预生成敌人的血条
-        for (const enemy of this.battle3D.enemies) {
-            if (enemy.active && enemy.healthBar) {
-                enemy.healthBar.isVisible = false;
-            }
-        }
-
-        // 隐藏当前战斗的敌人血条
-        if (this.battle3D.enemyHealthBar) {
-            this.battle3D.enemyHealthBar.isVisible = false;
-        }
-
-        // 隐藏Boss的灵力条
-        if (this.battle3D.enemyEnergyBar) {
-            this.battle3D.enemyEnergyBar.isVisible = false;
-        }
-    }    
-    
-    // 保存当前UI布局状态
-    saveUILayout() {
-        // 保存UI元素的显示状态（不保存人物属性卡片，因为它始终显示）
-        this.uiState = {
-            resourceGrid: document.querySelector('[class*="grid-cols-3"]') ? document.querySelector('[class*="grid-cols-3"]').style.display : 'grid',
-            afkSection: document.querySelector('[class*="grid-cols-3"]') ? document.querySelector('[class*="grid-cols-3"]').style.display : 'grid'
-        };
-    }
-    
-    // 切换到战斗UI布局
-    switchToBattleUILayout() {
-        // 保留人物属性卡片显示
-        // 隐藏资源栏和挂机区域
-        const resourceBars = document.querySelector('[class*="grid-cols-3"]');
-        if (resourceBars) {
-            resourceBars.style.display = 'none';
-        }
-        
-        // 调整3D战斗场景容器大小
-        const battle3DContainer = document.getElementById('map-3d-container');
-        if (battle3DContainer) {
-            battle3DContainer.style.height = '600px';
-            battle3DContainer.style.width = '100%';
-        }
-    }
-    
     // 显示玩家被击败的动画（倒地效果）
     showPlayerDefeatedAnimation() {
         if (!this.battle3D || !this.battle3D.player) return;
@@ -4046,9 +4007,9 @@ class EndlessCultivationGame {
                 const info = this.vipSystem.getVIPInfo();
                 vipDisplay.textContent = level > 0 ? `VIP${level}·${info.label}` : '普通修士';
             }
-            // 隐藏所有密码输入框
-            document.querySelectorAll('.recharge-password-group').forEach(el => el.classList.add('hidden'));
-            document.querySelectorAll('.recharge-message').forEach(el => { el.textContent = ''; el.classList.add('hidden'); });
+            this.renderRechargePackages();
+            const msgEl = document.getElementById('recharge-message');
+            if (msgEl) { msgEl.textContent = ''; msgEl.classList.add('hidden'); }
             modal.classList.remove('hidden');
         }
     }
@@ -4058,63 +4019,57 @@ class EndlessCultivationGame {
         if (modal) modal.classList.add('hidden');
     }
 
-    // 点击充值套餐，展开密码输入
-    selectRechargePackage(index) {
-        const codes = this.vipSystem.getRechargeCodes();
-        if (!codes[index]) return;
-
-        // 隐藏所有密码输入框
-        document.querySelectorAll('.recharge-password-group').forEach(el => el.classList.add('hidden'));
-        document.querySelectorAll('.recharge-message').forEach(el => { el.textContent = ''; el.classList.add('hidden'); });
-
-        // 显示对应的密码输入框
-        const group = document.getElementById(`recharge-pw-${index}`);
-        if (group) {
-            group.classList.remove('hidden');
-            const input = group.querySelector('input');
-            if (input) { input.value = ''; input.focus(); }
-        }
-    }
-
-    // 确认充值
-    async confirmRecharge(index) {
-        const group = document.getElementById(`recharge-pw-${index}`);
-        if (!group) return;
-
-        const input = group.querySelector('input');
-        const msgEl = document.getElementById(`recharge-msg-${index}`);
+    // 兑换卡密（一张卡密对应一个档位，只能用一次；档位由服务端按卡密决定）
+    async confirmRecharge() {
+        const input = document.getElementById('recharge-code-input');
+        const btn = document.getElementById('recharge-submit-btn');
+        const msgEl = document.getElementById('recharge-message');
         if (!input || !msgEl) return;
 
-        const result = await this.vipSystem.recharge(input.value.trim());
-        msgEl.classList.remove('hidden');
+        const code = input.value.trim();
+        if (!code) {
+            msgEl.textContent = '请输入充值卡密';
+            msgEl.className = 'recharge-message text-red-400 text-sm mt-2';
+            return;
+        }
+        if (btn && btn.disabled) return;   // 请求进行中，防重复点击
+        if (btn) btn.disabled = true;
 
-        if (result.success) {
-            msgEl.textContent = result.message;
-            msgEl.className = 'recharge-message text-green-400 text-xs mt-1';
+        try {
+            const result = await this.vipSystem.recharge(code);
+            msgEl.classList.remove('hidden');
 
-            // 更新余额显示
-            const jadeDisplay = document.getElementById('recharge-jade-balance');
-            if (jadeDisplay) jadeDisplay.textContent = result.totalJade || this.persistentState.resources.jade;
-            const vipDisplay = document.getElementById('recharge-vip-level');
-            if (vipDisplay) {
-                const level = this.persistentState.vip?.level || 0;
-                const info = this.vipSystem.getVIPInfo();
-                vipDisplay.textContent = level > 0 ? `VIP${level}·${info.label}` : '普通修士';
+            if (result.success) {
+                msgEl.textContent = result.message;
+                msgEl.className = 'recharge-message text-green-400 text-sm mt-2';
+                input.value = '';
+
+                // 更新余额显示
+                const jadeDisplay = document.getElementById('recharge-jade-balance');
+                if (jadeDisplay) jadeDisplay.textContent = result.totalJade || this.persistentState.resources.jade;
+                const vipDisplay = document.getElementById('recharge-vip-level');
+                if (vipDisplay) {
+                    const level = this.persistentState.vip?.level || 0;
+                    const info = this.vipSystem.getVIPInfo();
+                    vipDisplay.textContent = level > 0 ? `VIP${level}·${info.label}` : '普通修士';
+                }
+
+                // ✅ 触发充值成功事件
+                if (typeof window !== 'undefined' && window.eventManager) {
+                    window.eventManager.emit('recharge:success', {
+                        jade: result.totalJade || this.persistentState.resources.jade,
+                        vipLevel: this.persistentState.vip?.level || 0,
+                        timestamp: Date.now()
+                    });
+                }
+
+                this.addBattleLog(result.message);
+            } else {
+                msgEl.textContent = result.message;
+                msgEl.className = 'recharge-message text-red-400 text-sm mt-2';
             }
-
-            // ✅ 触发充值成功事件
-            if (typeof window !== 'undefined' && window.eventManager) {
-                window.eventManager.emit('recharge:success', {
-                    jade: result.totalJade || this.persistentState.resources.jade,
-                    vipLevel: this.persistentState.vip?.level || 0,
-                    timestamp: Date.now()
-                });
-            }
-
-            this.addBattleLog(result.message);
-        } else {
-            msgEl.textContent = result.message;
-            msgEl.className = 'recharge-message text-red-400 text-xs mt-1';
+        } finally {
+            if (btn) btn.disabled = false;
         }
     }
 
@@ -4599,27 +4554,18 @@ class EndlessCultivationGame {
         }
     }
 
-    // 渲染充值套餐卡片
+    // 渲染价目表（只展示，不含卡密；兑换走上方统一输入框）
     renderRechargePackages() {
         const container = document.getElementById('recharge-packages');
         if (!container) return;
 
-        container.innerHTML = this.vipSystem.getRechargeCodes().map((pkg, index) => `
-            <div class="bg-gradient-to-br from-yellow-900/30 to-yellow-800/20 border border-yellow-500/30 rounded-lg p-3">
-                <div class="flex items-center justify-between mb-2">
-                    <span class="text-yellow-300 font-bold text-sm">${pkg.label}</span>
-                    <span class="text-purple-300 font-bold text-lg">${pkg.jade}仙玉</span>
-                </div>
-                <button class="w-full py-1.5 rounded bg-gradient-to-r from-yellow-600 to-yellow-500 text-black font-medium text-xs hover:opacity-80 transition-opacity" onclick="game.selectRechargePackage(${index})">
-                    立即充值
-                </button>
-                <div id="recharge-pw-${index}" class="recharge-password-group mt-2 hidden">
-                    <input type="text" placeholder="请输入充值码" class="w-full px-2 py-1 rounded bg-black/40 border border-yellow-500/30 text-white text-xs mb-1 focus:outline-none focus:border-yellow-400">
-                    <button class="w-full py-1 rounded bg-gradient-to-r from-green-600 to-green-500 text-white text-xs hover:opacity-80" onclick="game.confirmRecharge(${index})">确认</button>
-                </div>
-                <div id="recharge-msg-${index}" class="recharge-message hidden text-xs mt-1"></div>
+        const packages = this.vipSystem.getRechargeCodes();
+        container.innerHTML = packages.length ? packages.map((pkg) => `
+            <div class="bg-gradient-to-br from-yellow-900/30 to-yellow-800/20 border border-yellow-500/30 rounded-lg p-3 flex items-center justify-between">
+                <span class="text-yellow-300 font-bold text-sm">${pkg.label}</span>
+                <span class="text-purple-300 font-bold text-lg">${pkg.jade}仙玉</span>
             </div>
-        `).join('');
+        `).join('') : '<div class="col-span-2 text-light/50 text-xs py-2">暂无套餐信息</div>';
     }
 
     // 渲染仙玉商店商品
@@ -5049,6 +4995,16 @@ class EndlessCultivationGame {
                         // 先加载 metadata（初始化需要从 metadata 读取配置）
                         await this.fetchGameMetadata();
 
+                        // 存档迁移（老存档）：当前地图索引（缺字段 / 地图列表调整后越界）、
+                        // 早期版本写进存档顶层的战斗临时状态（battle / enemy / mapEnemyMapping，现在没人读）。
+                        // 必须在 generateMiniMap / initMap3DScene 之前，卷轴地图按这个索引取背景和怪物
+                        if (typeof window !== 'undefined' && window.SaveMigration) {
+                            window.SaveMigration.ensureMapState(this.persistentState, this.metadata.mapBackgrounds);
+                            window.SaveMigration.pruneTransientKeys(this.persistentState);
+                        } else if (this.persistentState.currentBackgroundIndex === undefined) {
+                            this.persistentState.currentBackgroundIndex = 0;
+                        }
+
                         // 检查是否是新玩家，需要初始化
                         if (this.persistentState.player?.isNewPlayer) {
                             console.log('检测到新玩家，开始初始化游戏状态...');
@@ -5408,6 +5364,8 @@ class EndlessCultivationGame {
 
         if (typeof window !== 'undefined' && window.SaveMigration) {
             window.SaveMigration.normalizePlayerInventory(player);
+            // 怪物改名（图鉴 key / 剧情 key）迁移，幂等
+            window.SaveMigration.migrateEnemyNames(this.persistentState);
             return;
         }
 

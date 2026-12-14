@@ -362,8 +362,8 @@ const gameMetadata = {
         },
         // 峡谷地图敌人 (Realm 3)
         {
-            name: "峡谷之风",
-            id: "canyon_wind",
+            name: "风灵",
+            id: "wind_spirit",
             baseHp: 130,
             baseAttack: 25,
             baseDefense: 6,
@@ -518,8 +518,8 @@ const gameMetadata = {
             image: "https://neeko-copilot.bytedance.net/api/text2image?prompt=cartoon%20lake%20monster%2C%20chinese%20mythology%20style%2C%20cute%20style%2C%20simple%20background&size=512x512"
         },
         {
-            name: "湖龙王",
-            id: "lake_dragon_king",
+            name: "碧湖龙王",
+            id: "jade_lake_king",
             baseHp: 116,
             baseAttack: 61,
             baseDefense: 26,
@@ -533,8 +533,8 @@ const gameMetadata = {
         },
         // 洞穴地图敌人 (Realm 5)
         {
-            name: "暗影蝙蝠",
-            id: "shadow_bat",
+            name: "影魔仔",
+            id: "shadow_imp",
             baseHp: 370,
             baseAttack: 54,
             baseDefense: 17,
@@ -547,8 +547,8 @@ const gameMetadata = {
             image: "https://neeko-copilot.bytedance.net/api/text2image?prompt=cartoon%20shadow%20bat%2C%20chinese%20mythology%20style%2C%20cute%20style%2C%20simple%20background&size=512x512"
         },
         {
-            name: "地下蠕虫",
-            id: "underground_worm",
+            name: "钻地怪",
+            id: "burrower",
             baseHp: 490,
             baseAttack: 67,
             baseDefense: 27,
@@ -1038,6 +1038,48 @@ const gameMetadata = {
             image: "https://neeko-copilot.bytedance.net/api/text2image?prompt=cartoon%20cave%20ghost%2C%20chinese%20xianxia%20style%2C%20cute%20style%2C%20simple%20background&size=512x512"
         },
         {
+            name: "钟乳怪",
+            id: "stalactite_monster",
+            baseHp: 95,
+            baseAttack: 44,
+            baseDefense: 12,
+            baseSpeed: 5,
+            baseAccuracy: 86,
+            baseDodge: 4,
+            expMultiplier: 1.8,
+            resourceMultiplier: 1.35,
+            icon: "fa-mountain",
+            image: "https://neeko-copilot.bytedance.net/api/text2image?prompt=cartoon%20stalactite%20monster%2C%20chinese%20xianxia%20style%2C%20cute%20style%2C%20simple%20background&size=512x512"
+        },
+        {
+            name: "萤石精",
+            id: "fluorite_spirit",
+            baseHp: 85,
+            baseAttack: 46,
+            baseDefense: 9,
+            baseSpeed: 7,
+            baseAccuracy: 88,
+            baseDodge: 8,
+            expMultiplier: 1.8,
+            resourceMultiplier: 1.35,
+            icon: "fa-gem",
+            image: "https://neeko-copilot.bytedance.net/api/text2image?prompt=cartoon%20fluorite%20crystal%20spirit%2C%20chinese%20xianxia%20style%2C%20cute%20style%2C%20simple%20background&size=512x512"
+        },
+        {
+            name: "泥浆怪",
+            id: "mud_monster",
+            baseHp: 130,
+            baseAttack: 40,
+            baseDefense: 13,
+            baseSpeed: 6,
+            baseAccuracy: 85,
+            baseDodge: 5,
+            expMultiplier: 1.9,
+            resourceMultiplier: 1.4,
+            icon: "fa-tint",
+            image: "https://neeko-copilot.bytedance.net/api/text2image?prompt=cartoon%20mud%20monster%2C%20chinese%20xianxia%20style%2C%20cute%20style%2C%20simple%20background&size=512x512"
+        },
+        {
             name: "熔岩巨兽",
             id: "lava_behemoth",
             baseHp: 420,
@@ -1052,8 +1094,8 @@ const gameMetadata = {
             image: "https://neeko-copilot.bytedance.net/api/text2image?prompt=cartoon%20lava%20beast%2C%20chinese%20xianxia%20style%2C%20cute%20style%2C%20simple%20background&size=512x512"
         },
         {
-            name: "凤凰",
-            id: "phoenix",
+            name: "彩羽凰",
+            id: "plume_phoenix",
             baseHp: 124,
             baseAttack: 52,
             baseDefense: 12,
@@ -1530,6 +1572,20 @@ const gameMetadata = {
             image: "https://neeko-copilot.bytedance.net/api/text2image?prompt=cartoon%20canyon%20lizard%2C%20chinese%20xianxia%20style%2C%20cute%20style%2C%20simple%20background&size=512x512"
         },
         {
+            name: "裂石兽",
+            id: "crack_stone_beast",
+            baseHp: 105,
+            baseAttack: 50,
+            baseDefense: 14,
+            baseSpeed: 6,
+            baseAccuracy: 87,
+            baseDodge: 5,
+            expMultiplier: 1.9,
+            resourceMultiplier: 1.4,
+            icon: "fa-mountain",
+            image: "https://neeko-copilot.bytedance.net/api/text2image?prompt=cartoon%20cracked%20stone%20beast%2C%20chinese%20xianxia%20style%2C%20cute%20style%2C%20simple%20background&size=512x512"
+        },
+        {
             name: "鹰王",
             id: "eagle_king",
             baseHp: 100,
@@ -1550,13 +1606,69 @@ const gameMetadata = {
         "xianxia-mountain": ["雪原狼", "冰原熊", "山妖", "岩怪", "神雕", "石精", "山魈", "山精", "冰霜巨人", "麒麟"],
         "xianxia-beach": ["鱼精", "蟹将", "虾兵", "鲛人", "贝壳精", "海马精", "海妖", "海怪", "龙王"],
         "xianxia-plains": ["草原狼", "野牛精", "鹰妖", "草原巨兽", "草原狮", "游侠", "风狼", "花豹", "草原之王"],
-        "xianxia-canyon": ["峡谷巨鹰", "石巨人", "峡谷之风", "岩怪", "峡谷蜥蜴", "鹰王", "秃鹫", "岩蛇", "峡谷领主"],
+        "xianxia-canyon": ["峡谷巨鹰", "石巨人", "风灵", "裂石兽", "峡谷蜥蜴", "鹰王", "秃鹫", "岩蛇", "峡谷领主"],
         "xianxia-desert": ["沙妖", "蝎精", "蛇怪", "沙漠巨蜥", "沙虫", "沙暴魔", "土妖", "仙人掌精", "沙漠之王"],
-        "xianxia-lake": ["水怪", "蛟蛇", "龟妖", "鲤鱼精", "水仙", "淡水鲛人", "湖妖", "湖怪", "湖龙王"],
+        "xianxia-lake": ["水怪", "蛟蛇", "龟妖", "鲤鱼精", "水仙", "淡水鲛人", "湖妖", "湖怪", "碧湖龙王"],
         "xianxia-forest": ["树精", "花妖", "狐仙", "鹿灵", "木怪", "藤蔓怪", "森林蜘蛛", "百花仙子", "妖狐王", "森林守护者"],
-        "xianxia-volcano": ["火灵", "熔岩史莱姆", "火焰精", "熔岩巨兽", "火凤凰", "凤凰", "火山领主"],
-        "xianxia-cave": ["洞穴蝙蝠", "蜘蛛精", "蚯蚓怪", "洞穴幽灵", "土妖", "岩怪", "石精", "暗影蝙蝠", "地下蠕虫"],
+        "xianxia-volcano": ["火灵", "熔岩史莱姆", "火焰精", "熔岩巨兽", "火凤凰", "彩羽凰", "火山领主"],
+        "xianxia-cave": ["洞穴蝙蝠", "蜘蛛精", "蚯蚓怪", "洞穴幽灵", "泥浆怪", "钟乳怪", "萤石精", "影魔仔", "钻地怪"],
         "xianxia-heaven": ["天女", "仙鹤", "云兽", "雷兽", "风神", "天将", "仙人", "元始天尊"]
+    },
+    // 卷轴地图的种族分区：[左段(出生点·最弱), 中段, 右段(BOSS 区)]，每段是 mapEnemyMapping 的子集。
+    // 玩家从左段最左的入口出生（第 1 段画的就是村口/桥/洞口），左段右侧 SPAWN_CLEAR_X 内不放怪。
+    // 体现"按种族/种类聚居"的生态：越往右越危险，BOSS 只从右段种族里出。
+    // 未配置的地图由 map.js 按 mapEnemyMapping 顺序自动三等分。
+    mapEnemyZones: {
+        "xianxia-mountain": [
+            ["雪原狼", "冰原熊"],                    // 左段·雪原：野兽
+            ["山精", "山魈", "山妖", "岩怪", "石精"],  // 中段·湖畔/瀑布：地灵
+            ["神雕", "麒麟", "冰霜巨人"]               // 右段·山门：守护兽
+        ],
+        "xianxia-forest": [
+            ["树精", "花妖", "鹿灵", "木怪"],                      // 左段·小桥头·小妖
+            ["狐仙", "藤蔓怪", "森林蜘蛛"],                         // 中段·大树·精怪
+            ["百花仙子", "妖狐王", "森林守护者"]                      // 右段·树根拱门·守护兽
+        ],
+        "xianxia-lake": [
+            ["水仙", "湖怪", "鲤鱼精", "淡水鲛人"],                   // 左段·石桥·水族
+            ["水怪", "龟妖", "湖妖"],                            // 中段·九曲桥·湖妖
+            ["蛟蛇", "碧湖龙王"]                                // 右段·湖心拱门·龙王
+        ],
+        "xianxia-desert": [
+            ["沙虫", "蛇怪", "仙人掌精", "土妖"],                    // 左段·水井·沙虫
+            ["蝎精", "沙暴魔", "沙漠巨蜥"],                         // 中段·石柱·蝎怪
+            ["沙妖", "沙漠之王"]                                // 右段·神殿·沙王
+        ],
+        "xianxia-cave": [
+            ["洞穴蝙蝠", "蜘蛛精", "蚯蚓怪", "洞穴幽灵"],                // 左段·洞口·小怪
+            ["泥浆怪", "钟乳怪", "萤石精", "钻地怪"],                  // 中段·水晶·地灵
+            ["影魔仔"]                                       // 右段·祭坛·影魔
+        ],
+        "xianxia-heaven": [
+            ["仙鹤", "天女", "云兽", "雷兽"],                      // 左段·云桥·仙禽
+            ["风神", "天将", "仙人"],                            // 中段·仙殿·仙官
+            ["元始天尊"]                                      // 右段·天门·天尊
+        ],
+        "xianxia-volcano": [
+            ["火灵", "熔岩史莱姆", "火焰精"],                        // 左段·熔岩窟·火灵
+            ["熔岩巨兽", "彩羽凰"],                               // 中段·熔岩河·巨兽
+            ["火凤凰", "火山领主"]                               // 右段·魔像熔殿·领主
+        ],
+        "xianxia-beach": [
+            ["鱼精", "虾兵", "蟹将"],                            // 左段·小船·虾兵
+            ["贝壳精", "海马精", "鲛人"],                          // 中段·码头·海族
+            ["海妖", "海怪", "龙王"]                            // 右段·珊瑚拱门·龙王
+        ],
+        "xianxia-plains": [
+            ["草原狼", "鹰妖", "野牛精"],                          // 左段·帐篷·野兽
+            ["游侠", "草原狮", "花豹", "风狼"],                     // 中段·图腾柱·猛兽
+            ["草原巨兽", "草原之王"]                              // 右段·兽骨图腾·兽王
+        ],
+        "xianxia-canyon": [
+            ["峡谷蜥蜴", "秃鹫", "岩蛇", "峡谷巨鹰"],                  // 左段·谷口·爬虫
+            ["风灵", "裂石兽", "石巨人"],                          // 中段·石柱·石兽
+            ["鹰王", "峡谷领主"]                                // 右段·崖顶·鹰王
+        ]
     },
 
     // 地图境界需求（替代旧的 mapLevelRanges）- 按线性路线配置
@@ -2455,7 +2567,7 @@ const gameMetadata = {
             name: '元婴回复系',
             realmRequired: 4,
             type: 'recovery',
-            baseDisplayName: '凤凰涅槃',
+            baseDisplayName: '彩羽凰涅槃',
             baseImageId: 19,
             baseSoundUrl: 'https://assets.mixkit.co/active_storage/sfx/2570/2570-preview.mp3',
             baseEffectColor: { r: 0.8, g: 1, b: 0.8 },
@@ -3146,153 +3258,43 @@ const gameMetadata = {
     mapBackgrounds: [
         {
             "type": "xianxia-mountain",
-            "name": "仙侠山峰",
-            "skyColor": 8900331,
-            "groundColor": 9127187,
-            "fogColor": 8900331,
-            "fogNear": 10,
-            "fogFar": 50,
-            "features": [
-                "mountains",
-                "clouds",
-                "ancient temples"
-            ],
-            "imageUrl": "Images/map-background-1.jpg"
+            "name": "仙侠山峰"
         },
         {
             "type": "xianxia-forest",
-            "name": "仙侠森林",
-            "skyColor": 5081343,
-            "groundColor": 2263842,
-            "fogColor": 5081343,
-            "fogNear": 10,
-            "fogFar": 50,
-            "features": [
-                "ancient trees",
-                "magical creatures",
-                "spirit stones"
-            ],
-            "imageUrl": "Images/map-background-2.jpg"
+            "name": "仙侠森林"
         },
         {
             "type": "xianxia-lake",
-            "name": "仙侠湖泊",
-            "skyColor": 26316,
-            "groundColor": 39423,
-            "fogColor": 26316,
-            "fogNear": 10,
-            "fogFar": 50,
-            "features": [
-                "crystal clear water",
-                "lotus flowers",
-                "water spirits"
-            ],
-            "imageUrl": "Images/map-background-3.jpg"
+            "name": "仙侠湖泊"
         },
         {
             "type": "xianxia-desert",
-            "name": "仙侠沙漠",
-            "skyColor": 16764006,
-            "groundColor": 16764006,
-            "fogColor": 16764006,
-            "fogNear": 10,
-            "fogFar": 50,
-            "features": [
-                "ancient ruins",
-                "sand dunes",
-                "mirages"
-            ],
-            "imageUrl": "Images/map-background-4.jpg"
+            "name": "仙侠沙漠"
         },
         {
             "type": "xianxia-cave",
-            "name": "仙侠洞穴",
-            "skyColor": 3355443,
-            "groundColor": 6710886,
-            "fogColor": 3355443,
-            "fogNear": 5,
-            "fogFar": 20,
-            "features": [
-                "spirit crystals",
-                "ancient inscriptions",
-                "magical beasts"
-            ],
-            "imageUrl": "Images/map-background-5.jpg"
+            "name": "仙侠洞穴"
         },
         {
             "type": "xianxia-heaven",
-            "name": "仙侠仙境",
-            "skyColor": 8900331,
-            "groundColor": 16777215,
-            "fogColor": 8900331,
-            "fogNear": 10,
-            "fogFar": 50,
-            "features": [
-                "floating islands",
-                "celestial palaces",
-                "divine beasts"
-            ],
-            "imageUrl": "Images/map-background-6.jpg"
+            "name": "仙侠仙境"
         },
         {
             "type": "xianxia-volcano",
-            "name": "仙侠火山",
-            "skyColor": 16737843,
-            "groundColor": 9127187,
-            "fogColor": 16737843,
-            "fogNear": 10,
-            "fogFar": 50,
-            "features": [
-                "magical lava",
-                "fire spirits",
-                "ancient fire temples"
-            ],
-            "imageUrl": "Images/map-background-7.jpg"
+            "name": "仙侠火山"
         },
         {
             "type": "xianxia-beach",
-            "name": "仙侠海滩",
-            "skyColor": 8900331,
-            "groundColor": 16777164,
-            "fogColor": 8900331,
-            "fogNear": 10,
-            "fogFar": 50,
-            "features": [
-                "spiritStonesen sand",
-                "magical pearls",
-                "sea spirits"
-            ],
-            "imageUrl": "Images/map-background-8.jpg"
+            "name": "仙侠海滩"
         },
         {
             "type": "xianxia-plains",
-            "name": "仙侠平原",
-            "skyColor": 8900331,
-            "groundColor": 9498256,
-            "fogColor": 8900331,
-            "fogNear": 10,
-            "fogFar": 50,
-            "features": [
-                "ancient battlefields",
-                "spirit herbs",
-                "wandering cultivators"
-            ],
-            "imageUrl": "Images/map-background-9.jpg"
+            "name": "仙侠平原"
         },
         {
             "type": "xianxia-canyon",
-            "name": "仙侠峡谷",
-            "skyColor": 8900331,
-            "groundColor": 9127187,
-            "fogColor": 8900331,
-            "fogNear": 10,
-            "fogFar": 50,
-            "features": [
-                "deep gorges",
-                "ancient bridges",
-                "wind spirits"
-            ],
-            "imageUrl": "Images/map-background-10.jpg"
+            "name": "仙侠峡谷"
         }
     ],
 
@@ -3370,7 +3372,7 @@ const gameMetadata = {
             {   // 元婴境 (realm 4)
                 name: '元婴',
                 maps: ['xianxia-lake', 'xianxia-forest', 'xianxia-volcano'],
-                bossPool: ['湖龙王', '妖狐王', '火山领主'],
+                bossPool: ['碧湖龙王', '妖狐王', '火山领主'],
                 primaryResource: 'spiritStones',
                 secondaryResource: 'iron',
                 crystalUnlockStage: 1,
@@ -3380,7 +3382,7 @@ const gameMetadata = {
             {   // 化神境 (realm 5)
                 name: '化神',
                 maps: ['xianxia-cave', 'xianxia-heaven'],
-                bossPool: ['地下蠕虫', '麒麟', '元始天尊'],
+                bossPool: ['钻地怪', '麒麟', '元始天尊'],
                 primaryResource: 'spiritStones',
                 secondaryResource: 'iron',
                 crystalUnlockStage: 1,
@@ -3976,7 +3978,7 @@ const gameMetadata = {
                 name: '对抗大妖',
                 description: '与强大的妖兽战斗，击败湖龙王',
                 objectives: [
-                    { type: 'kill_boss', targetBoss: '湖龙王' }
+                    { type: 'kill_boss', targetBoss: '碧湖龙王' }
                 ],
                 rewards: { exp: 830, spiritStones: 580, skillPoints: 2 },
                 storyTrigger: 'realm4_Q4',
@@ -4080,7 +4082,7 @@ const gameMetadata = {
                 name: '对抗天道',
                 description: '与控制世界的力量对抗，击败地下蠕虫',
                 objectives: [
-                    { type: 'kill_boss', targetBoss: '地下蠕虫' }
+                    { type: 'kill_boss', targetBoss: '钻地怪' }
                 ],
                 rewards: { exp: 960, spiritStones: 650 },
                 storyTrigger: 'realm5_Q3',

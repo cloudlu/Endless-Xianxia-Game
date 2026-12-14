@@ -617,7 +617,10 @@ EndlessCultivationGame.prototype.playSkillAttackAnimation = function(isLuckyStri
         const elapsed = Date.now() - startTime;
         const progress = Math.min(elapsed / animationDuration, 1);
 
-        player.rotation.y = Math.PI / 2 + progress * Math.PI * 2;
+        // 纸片人不适合绕 Y 轴自转（侧面会消失）；改为冲向敌人时身体前倾，视觉效果更自然。
+        // 几何体回退模型也适用同样的倾斜。
+        player.rotation.y = Math.PI / 2;
+        player.rotation.z = -Math.sin(progress * Math.PI) * 0.45;
         player.position.x = originalX + Math.sin(progress * Math.PI) * attackRange;
 
         // 技能特效（30%-70%进度）
@@ -660,6 +663,7 @@ EndlessCultivationGame.prototype.playSkillAttackAnimation = function(isLuckyStri
             requestAnimationFrame(animateSkill);
         } else {
             player.rotation.y = Math.PI / 2;
+            player.rotation.z = 0;
             player.position.x = originalX;
             this.battle3D.isAttacking = false;
             if (endCallback) endCallback();

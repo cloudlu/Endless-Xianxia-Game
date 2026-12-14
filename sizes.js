@@ -1,71 +1,9 @@
 // 尺寸常量模块 (sizes.js)
-// 统一的3D场景尺寸系统
+// 战斗场景（Babylon）的敌人/血条尺寸，以及地图坐标基准（SKY_SIZE → GROUND_Y / PLAYER_BOUNDARY）。
+// 探险地图已是 2D 卷轴（qmap.js），3D 地形/树木/建筑/边界障碍的尺寸常量已删除。
 // 基准：玩家高度约2单位 ≈ 1.7米，1单位 ≈ 0.85米
 
 const SIZES = {
-    // ========== 基础单位 ==========
-    UNIT: 1,
-
-    // ========== 树木尺寸 ==========
-    // 真实高度: 5-12米
-    TREE_TRUNK_HEIGHT_MIN: 5,
-    TREE_TRUNK_HEIGHT_MAX: 10,
-    TREE_TRUNK_RADIUS_MIN: 0.3,
-    TREE_TRUNK_RADIUS_MAX: 0.6,
-    TREE_CROWN_SIZE_MIN: 3,
-    TREE_CROWN_SIZE_MAX: 6,
-
-    // ========== 岩石尺寸 ==========
-    // 真实高度: 0.5-2米
-    ROCK_SIZE_MIN: 1,
-    ROCK_SIZE_MAX: 3,
-
-    // ========== 草丛尺寸 ==========
-    // 真实高度: 0.3-0.8米
-    GRASS_HEIGHT_MIN: 0.6,
-    GRASS_HEIGHT_MAX: 1.2,
-
-    // ========== 灵石尺寸 ==========
-    SPIRIT_STONE_SIZE_MIN: 1,
-    SPIRIT_STONE_SIZE_MAX: 2,
-
-    // ========== 灵草尺寸 ==========
-    HERB_HEIGHT_MIN: 0.8,
-    HERB_HEIGHT_MAX: 1.5,
-
-    // ========== 建筑尺寸 ==========
-    // 小屋
-    HOUSE_WIDTH_MIN: 6,
-    HOUSE_WIDTH_MAX: 10,
-    HOUSE_HEIGHT_MIN: 4,
-    HOUSE_HEIGHT_MAX: 6,
-    HOUSE_ROOF_HEIGHT: 3,
-    DOOR_WIDTH: 1.2,
-    DOOR_HEIGHT: 2.4,
-
-    // 草庐
-    HUT_DIAMETER: 5,
-    HUT_HEIGHT: 4,
-    HUT_ROOF_HEIGHT: 3,
-
-    // 石碑
-    STELE_WIDTH: 1.5,
-    STELE_HEIGHT_MIN: 3,
-    STELE_HEIGHT_MAX: 5,
-
-    // ========== 边界障碍物尺寸 ==========
-    // 边界树木（更大更显眼）
-    BOUNDARY_TREE_HEIGHT_MIN: 8,
-    BOUNDARY_TREE_HEIGHT_MAX: 15,
-    BOUNDARY_TREE_CROWN_MIN: 5,
-    BOUNDARY_TREE_CROWN_MAX: 10,
-    BOUNDARY_TREE_RADIUS_MIN: 0.4,
-    BOUNDARY_TREE_RADIUS_MAX: 0.8,
-
-    // 边界岩石
-    BOUNDARY_ROCK_SIZE_MIN: 3,
-    BOUNDARY_ROCK_SIZE_MAX: 6,
-
     // ========== 敌人基准尺寸（普通级 = 1倍）==========
     // 精英 = 基准 × 1.25，Boss = 基准 × 1.5
     // ========== 四足兽类（狼、熊、豹、狮、牛、鹿）==========
@@ -105,7 +43,6 @@ const SIZES = {
     AQUA_BODY_LENGTH: 1.4,
     AQUA_HEAD_SIZE: 0.4,
     AQUA_FIN_WIDTH: 0.8,       // 鳍/爪展幅
-    AQUA_SHELL_RADIUS: 0.7,    // 龟壳半径
     AQUA_EYE_SIZE: 0.06,
 
     // ========== 人形类（人、仙、将、天女、游侠）==========
@@ -159,50 +96,29 @@ const SIZES = {
     // 玩家总高度约2单位
     PLAYER_HEIGHT: 2,
 
-    // ========== 地图场景尺寸 ==========
-    SKY_SIZE: 250,                // 天空盒/地面尺寸（唯一基准值，其他距离从此派生）
-    // 注意：以下距离值在文件末尾从 SKY_SIZE 派生计算
-    // GROUND_Y, PLAYER_BOUNDARY, BOUNDARY_RADIUS, TREE_DISTRIBUTION_RADIUS 等
-    PLAYER_HEIGHT_OFFSET: 1.1,    // 玩家相对地面的高度偏移（角色身高，不随地图缩放）
+    // ========== 地图坐标基准 ==========
+    SKY_SIZE: 250,                // 唯一基准值；GROUND_Y / PLAYER_BOUNDARY 在文件末尾从此派生
 
-    // ========== 移动速度 ==========
-    WALK_SPEED: 0.1,              // 键盘步行速度
-    RUN_SPEED: 0.25,              // 键盘跑步速度（2.5倍）
+    // ========== 移动速度（qmap 键盘用；点击速度由立绘高度与 pxPerUnit 推导） ==========
     FLY_SPEED: 0.5,               // 键盘飞行速度（5倍）
-    FLY_VERTICAL_SPEED: 0.5,      // 飞行垂直升降速度
-    WALK_CLICK_SPEED: 2.0,        // 鼠标点击步行速度
-    RUN_CLICK_SPEED: 5.0,         // 鼠标点击跑步速度
-    FLY_CLICK_SPEED: 10.0,        // 鼠标点击飞行速度
     DOUBLE_CLICK_THRESHOLD: 300,  // 双击检测阈值（毫秒）
 
     // ========== 碰撞检测 ==========
     COLLISION_THRESHOLD: 1.0,     // 敌人碰撞触发距离
     DETECTION_RANGE: 5.0,         // 敌人信息显示范围
 
-    // ========== 边界障碍物 ==========
-    // BOUNDARY_RADIUS 在文件末尾从 SKY_SIZE 派生
-    BOUNDARY_OBSTACLE_COUNT: 40,  // 外环障碍物数量（密度，不随距离缩放）
-    BOUNDARY_INNER_COUNT: 28,     // 内环障碍物数量
-
-    // ========== 场景生成 ==========
-    TREE_COUNT_MIN: 20,           // 树木数量范围（密度）
-    TREE_COUNT_MAX: 30,
-
     // ========== 背包系统 ==========
     MAX_INVENTORY_SIZE: 400,      // 背包最大容量（格）- 每种装备类型50格 × 8类型
     INVENTORY_PAGE_SIZE: 50,      // 每页显示物品数量
 };
 
-// ========== 从 SKY_SIZE 派生距离值 ==========
-// 只需修改 SKY_SIZE 一个值，所有距离自动等比缩放
+// ========== 从 SKY_SIZE 派生 ==========
+// SKY_SIZE 是 3D 时代的天空盒尺寸，现在是地图坐标的唯一基准：GROUND_Y（地面 y）和 PLAYER_BOUNDARY（可行走半宽，
+// qmap 用它换算像素/单位）都从它派生。改 SKY_SIZE 等比缩放整张地图。
 (function() {
     const S = SIZES.SKY_SIZE;
     SIZES.GROUND_Y = -S / 10;
     SIZES.PLAYER_BOUNDARY = Math.round(S * 0.47);
-    SIZES.BOUNDARY_RADIUS = Math.round(S * 0.48);
-    SIZES.TREE_DISTRIBUTION_RADIUS = Math.round(S * 0.36);
-    SIZES.TREE_MIN_SPAWN_DIST = Math.max(5, Math.round(S * 0.03));
-    SIZES.TREE_MIN_CENTER_DIST = Math.max(1, Math.round(S * 0.01));
 })();
 
 // 获取敌人血条Y高度（按类别）

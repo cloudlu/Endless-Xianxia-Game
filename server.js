@@ -7,6 +7,7 @@ import cors from 'cors';
 import { fileURLToPath } from 'url';
 import bcrypt from 'bcrypt';
 import AuthPolicy from './src/core/AuthPolicy.js';
+import RechargeCodes from './src/server/RechargeCodes.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -264,7 +265,10 @@ app.post('/api/register', authLimiter, async (req, res) => {
         if (!isValidPassword(password)) {
             return res.status(400).json({ error: '密码长度需为 6-128 位' });
         }
-        if (gender !== 'male' && gender !== 'female') {
+        // 性别：前端登录页提交 '男'/'女'（game.js 也按中文判断），老玩家存档里也是中文。
+        // 同时兼容 'male'/'female'（API 调用方/测试脚本），统一归一化为中文存储。
+        const normalizedGender = gender === 'male' ? '男' : (gender === 'female' ? '女' : gender);
+        if (normalizedGender !== '男' && normalizedGender !== '女') {
             return res.status(400).json({ error: 'Invalid gender' });
         }
 
@@ -281,7 +285,7 @@ app.post('/api/register', authLimiter, async (req, res) => {
         // 创建新用户
         const userData = {
             password: hashedPassword,
-            gender: gender,
+            gender: normalizedGender,
             role: 'player'
         };
 
@@ -297,12 +301,12 @@ app.post('/api/register', authLimiter, async (req, res) => {
 
         // 创建初始游戏存档
         const saveFilePath = resolveUserFile(SAVE_DIR, username);
-        const initialGameState = createInitialGameState(username, gender);
+        const initialGameState = createInitialGameState(username, normalizedGender);
         fs.writeFileSync(saveFilePath, JSON.stringify(initialGameState, null, 2));
         console.log(`Created initial save file for user: ${username}`);
 
         // 生成token
-        const token = issueToken(username, gender, 'player');
+        const token = issueToken(username, normalizedGender, 'player');
 
         res.json({
             success: true,
@@ -310,7 +314,7 @@ app.post('/api/register', authLimiter, async (req, res) => {
             user: {
                 username: username,
                 userId: username,
-                gender: gender,
+                gender: normalizedGender,
                 role: 'player'
             }
         });
@@ -562,45 +566,50 @@ app.get('/api/metadata', verifyToken, (req, res) => {
     }
 });
 
-// 加载充值码配置
-const RECHARGE_CODES_PATH = path.join(__dirname, 'config', 'vipcode.json');
-let rechargeCodes = [];
-if (fs.existsSync(RECHARGE_CODES_PATH)) {
+// 充值卡密（一次性、全局唯一）。按 DATA_ROOT 定位：真实部署 DATA_ROOT = 仓库根 → config/vipcode.json；
+// 自动化测试 DATA_ROOT 指到临时目录 → 测试自己放卡密文件，不会碰真实卡密、也不会把 usedBy 写进真实文件。
+const RECHARGE_CODES_PATH = path.join(DATA_ROOT, 'config', 'vipcode.json');
+// 迁移旧格式（7 个公开固定码 + "每用户一次"）时，把老玩家在存档里记录过的码标为已用，
+// 否则他们手里的旧码能再用一次。只扫一次；文件已是新格式则 RechargeCodes 忽略这个参数。
+function collectLegacyRedemptions() {
+    const map = {};
     try {
-        rechargeCodes = JSON.parse(fs.readFileSync(RECHARGE_CODES_PATH, 'utf8'));
-        console.log(`[充值] 已加载${rechargeCodes.length}个充值码`);
-    } catch (e) {
-        console.error('[充值] 充值码加载失败:', e);
-    }
-} else {
-    console.warn('[充值] 未找到充值码配置文件:', RECHARGE_CODES_PATH);
+        for (const f of fs.readdirSync(SAVE_DIR)) {
+            if (!f.endsWith('.json')) continue;
+            try {
+                const s = JSON.parse(fs.readFileSync(path.join(SAVE_DIR, f), 'utf8'));
+                const codes = s?.vip?.redeemedCodes;
+                const name = s?.user?.username || f.slice(0, -5);
+                if (Array.isArray(codes) && codes.length) map[name] = codes;
+            } catch (_) { /* 单个存档坏了不影响其它 */ }
+        }
+    } catch (_) { /* saves/ 还不存在 */ }
+    return map;
+}
+const rechargeCodes = new RechargeCodes(RECHARGE_CODES_PATH, { legacyRedemptions: collectLegacyRedemptions() });
+{
+    const st = rechargeCodes.stats();
+    console.log(`[充值] 卡密 ${st.total} 张（可用 ${st.available}，已用 ${st.used}）${fs.existsSync(RECHARGE_CODES_PATH) ? '' : '  ⚠ 未找到 ' + RECHARGE_CODES_PATH}`);
 }
 
-// 充值套餐列表接口（不包含密码）
+// 充值套餐列表接口（价目表，不含卡密）
 app.get('/api/recharge/packages', verifyToken, (req, res) => {
     try {
-        const packages = rechargeCodes.map(r => ({ jade: r.jade, label: r.label }));
-        res.json({ success: true, packages });
+        res.json({ success: true, packages: rechargeCodes.listPackages() });
     } catch (error) {
         res.status(500).json({ success: false, message: '获取套餐失败' });
     }
 });
 
-// 充值验证接口
+// 充值验证接口（卡密一次性、全局唯一；全程同步，同一张卡的并发请求天然串行）
 app.post('/api/recharge', verifyToken, rechargeLimiter, (req, res) => {
     try {
         const { code } = req.body;
         if (!code || typeof code !== 'string') {
-            return res.status(400).json({ success: false, message: '请输入充值码' });
+            return res.status(400).json({ success: false, message: '请输入充值卡密' });
         }
 
-        const upperCode = code.trim().toUpperCase();
-        const found = rechargeCodes.find(r => r.code === upperCode);
-        if (!found) {
-            return res.json({ success: false, message: '充值码无效！' });
-        }
-
-        // 读取用户存档并增加仙玉（路径只由 token 中的 username 推导）
+        // 读取用户存档（路径只由 token 中的 username 推导）
         const username = req.user.username;
         const saveFilePath = resolveUserFile(SAVE_DIR, username);
         if (!fs.existsSync(saveFilePath)) {
@@ -608,21 +617,22 @@ app.post('/api/recharge', verifyToken, rechargeLimiter, (req, res) => {
         }
 
         const gameState = JSON.parse(fs.readFileSync(saveFilePath, 'utf8'));
-
-        // 初始化仙玉和VIP字段
         if (!gameState.resources) gameState.resources = {};
         if (gameState.resources.jade === undefined) gameState.resources.jade = 0;
         if (!gameState.vip) gameState.vip = { level: 0, totalRecharged: 0 };
-        // 防重复兑换：记录该用户已使用的充值码（每用户每档位仅可使用一次）
-        if (!Array.isArray(gameState.vip.redeemedCodes)) gameState.vip.redeemedCodes = [];
-        if (gameState.vip.redeemedCodes.includes(upperCode)) {
-            return res.json({ success: false, message: '该档位充值码已使用，无法重复兑换' });
+        if (typeof gameState.vip.totalRecharged !== 'number') gameState.vip.totalRecharged = 0;
+
+        const r = rechargeCodes.redeem(code, username);
+        if (!r.ok) {
+            return res.json({ success: false, message: r.reason === 'used' ? '该卡密已被使用' : '卡密无效' });
         }
 
         // 增加仙玉
-        gameState.resources.jade += found.jade;
-        gameState.vip.totalRecharged += found.jade;
-        gameState.vip.redeemedCodes.push(upperCode);
+        gameState.resources.jade += r.jade;
+        gameState.vip.totalRecharged += r.jade;
+        // 历史字段：客户端老代码会读；保留兑换记录（按时间），不再用于判断
+        if (!Array.isArray(gameState.vip.redeemedCodes)) gameState.vip.redeemedCodes = [];
+        gameState.vip.redeemedCodes.push(code.trim().toUpperCase());
 
         // 重新计算VIP等级
         let newLevel = 0;
@@ -657,10 +667,10 @@ app.post('/api/recharge', verifyToken, rechargeLimiter, (req, res) => {
         // 构建响应
         const response = {
             success: true,
-            jade: found.jade,
+            jade: r.jade,
             totalJade: gameState.resources.jade,
-            message: `充值成功！获得${found.jade}仙玉`,
-            label: found.label,
+            message: `${r.label} 充值成功！获得${r.jade}仙玉`,
+            label: r.label,
             vipLevel: newLevel,
             vipLeveledUp: newLevel > oldLevel
         };
@@ -684,6 +694,8 @@ app.post('/api/recharge', verifyToken, rechargeLimiter, (req, res) => {
 //   GET /saves/<name>.json   → 泄露任意玩家存档
 // 页面实际只需要：根目录的 *.html / *.js、src/（纯前端模块）、以及 assets / Images / lib / models 四个目录。
 // 其余路径（config、data、users、saves、docs、tests、.git、.idea、.claude…）一律 404。
+// src/server/ 是服务端模块（RechargeCodes 等），虽然不含密钥，也不该对外暴露。
+app.use('/src/server', (req, res) => { res.status(404).json({ error: 'Not found' }); });
 const STATIC_DIRS = ['assets', 'Images', 'lib', 'models', 'src'].forEach(dir => {
     app.use(`/${dir}`, express.static(path.join(__dirname, dir), { index: false }));
 });

@@ -66,3 +66,149 @@ describe('SaveMigration.normalizePlayerInventory() - 背包结构统一', () => 
         expect(SaveMigration.normalizePlayerInventory(null)).toBe(null);
     });
 });
+
+describe('SaveMigration.migrateEnemyNames() - 怪物改名迁移', () => {
+    it('图鉴 key：裸名 / BOSS前缀 / _elite 后缀 都映射到新名', () => {
+        const ps = {
+            collection: { enemies: ['湖龙王', 'BOSS湖龙王', '湖龙王_elite', '地下蠕虫', '火凤凰', '雪原狼'] },
+            mainStory: null
+        };
+        SaveMigration.migrateEnemyNames(ps);
+        expect(ps.collection.enemies).toEqual(['碧湖龙王', 'BOSS碧湖龙王', '碧湖龙王_elite', '钻地怪', '火凤凰', '雪原狼']);
+    });
+
+    it('"凤凰" 改名不会误伤 "火凤凰"（子串）', () => {
+        expect(SaveMigration.migrateEnemyKey('火凤凰')).toBe('火凤凰');
+        expect(SaveMigration.migrateEnemyKey('BOSS火凤凰')).toBe('BOSS火凤凰');
+        expect(SaveMigration.migrateEnemyKey('火凤凰_elite')).toBe('火凤凰_elite');
+        expect(SaveMigration.migrateEnemyKey('凤凰')).toBe('彩羽凰');
+        expect(SaveMigration.migrateEnemyKey('BOSS凤凰')).toBe('BOSS彩羽凰');
+    });
+
+    it('剧情 key：viewedScenes / currentScene 里的 r4_boss_xxx 映射', () => {
+        const ps = { mainStory: { viewedScenes: ['r4_boss_湖龙王', '4_chapter_start', 'r5_boss_地下蠕虫'], currentScene: 'r4_boss_湖龙王' } };
+        SaveMigration.migrateEnemyNames(ps);
+        expect(ps.mainStory.viewedScenes).toEqual(['r4_boss_碧湖龙王', '4_chapter_start', 'r5_boss_钻地怪']);
+        expect(ps.mainStory.currentScene).toBe('r4_boss_碧湖龙王');
+    });
+
+    it('迁移后新旧 key 同时存在时去重；幂等（二次执行结果不变）', () => {
+        const ps = { collection: { enemies: ['湖龙王', '碧湖龙王'] }, mainStory: { viewedScenes: ['r4_boss_湖龙王', 'r4_boss_碧湖龙王'] } };
+        SaveMigration.migrateEnemyNames(ps);
+        expect(ps.collection.enemies).toEqual(['碧湖龙王']);
+        expect(ps.mainStory.viewedScenes).toEqual(['r4_boss_碧湖龙王']);
+        const snap = JSON.stringify(ps);
+        SaveMigration.migrateEnemyNames(ps);
+        expect(JSON.stringify(ps)).toBe(snap);
+    });
+
+    it('异常输入不抛错', () => {
+        expect(() => SaveMigration.migrateEnemyNames(null)).not.toThrow();
+        expect(SaveMigration.migrateEnemyNames(null)).toBe(null);
+        expect(() => SaveMigration.migrateEnemyNames({})).not.toThrow();
+        expect(SaveMigration.migrateEnemyKey(undefined)).toBe(undefined);
+    });
+});
+
+describe('SaveMigration.ensureMapState() - 当前地图索引迁移', () => {
+    const MAPS = [{ type: 'a' }, { type: 'b' }, { type: 'c' }];
+
+    it('存档缺少 currentBackgroundIndex（老账号）→ 补 0', () => {
+        const ps = {};
+        SaveMigration.ensureMapState(ps, MAPS);
+        expect(ps.currentBackgroundIndex).toBe(0);
+    });
+
+    it('合法索引保持不变', () => {
+        for (const i of [0, 1, 2]) {
+            const ps = { currentBackgroundIndex: i };
+            SaveMigration.ensureMapState(ps, MAPS);
+            expect(ps.currentBackgroundIndex).toBe(i);
+        }
+    });
+
+    it('越界 / 负数 / 非整数 / 非数字 → 回退 0（地图被删或存档损坏时不崩溃）', () => {
+        for (const bad of [3, 99, -1, 1.5, NaN, '1', null, undefined]) {
+            const ps = { currentBackgroundIndex: bad };
+            SaveMigration.ensureMapState(ps, MAPS);
+            expect(ps.currentBackgroundIndex, `bad=${String(bad)}`).toBe(0);
+        }
+    });
+
+    it('幂等：二次执行结果不变', () => {
+        const ps = { currentBackgroundIndex: 2 };
+        SaveMigration.ensureMapState(ps, MAPS);
+        const snap = JSON.stringify(ps);
+        SaveMigration.ensureMapState(ps, MAPS);
+        expect(JSON.stringify(ps)).toBe(snap);
+    });
+
+    it('异常输入不抛错', () => {
+        expect(() => SaveMigration.ensureMapState(null, MAPS)).not.toThrow();
+        expect(SaveMigration.ensureMapState(null, MAPS)).toBe(null);
+        expect(SaveMigration.ensureMapState({}, undefined).currentBackgroundIndex).toBe(0);
+    });
+});
+
+describe('SaveMigration.sanitizeCollection() - 图鉴脏数据清理', () => {
+    it('清掉非字符串条目（null / undefined / 数字 / 对象），进度计数不再虚高', () => {
+        const ps = { collection: { enemies: ['雪原狼', null, '山精', undefined, 3, { a: 1 }, 'BOSS雪原狼'] } };
+        SaveMigration.sanitizeCollection(ps);
+        expect(ps.collection.enemies).toEqual(['雪原狼', '山精', 'BOSS雪原狼']);
+    });
+
+    it('清掉空串 / 纯空白条目', () => {
+        const ps = { collection: { enemies: ['', '  ', '山妖'] } };
+        SaveMigration.sanitizeCollection(ps);
+        expect(ps.collection.enemies).toEqual(['山妖']);
+    });
+
+    it('去重（历史路径可能重复 push）', () => {
+        const ps = { collection: { enemies: ['雪原狼', '雪原狼', '山精'] } };
+        SaveMigration.sanitizeCollection(ps);
+        expect(ps.collection.enemies).toEqual(['雪原狼', '山精']);
+    });
+
+    it('collection 缺失 / enemies 不是数组 / 异常输入：不抛错、不改形状', () => {
+        expect(() => SaveMigration.sanitizeCollection(null)).not.toThrow();
+        expect(SaveMigration.sanitizeCollection(null)).toBe(null);
+        expect(() => SaveMigration.sanitizeCollection({})).not.toThrow();
+        expect(SaveMigration.sanitizeCollection({})).toEqual({});
+        const noArr = { collection: { enemies: 'oops' } };
+        SaveMigration.sanitizeCollection(noArr);
+        expect(noArr.collection.enemies).toBe('oops');
+    });
+
+    it('幂等：二次执行结果不变；已经是干净的存档不动', () => {
+        const ps = { collection: { enemies: ['雪原狼', '山精_elite', 'BOSS山妖'] } };
+        const snap = JSON.stringify(ps);
+        SaveMigration.sanitizeCollection(ps);
+        expect(JSON.stringify(ps)).toBe(snap);
+    });
+});
+
+describe('SaveMigration.pruneTransientKeys() - 存档里的临时状态残留', () => {
+    it('清掉早期版本写进存档的 battle / enemy / mapEnemyMapping（现在没有任何代码读它们）', () => {
+        const ps = { player: { hp: 1 }, battle: { inBattle: false, battleLog: ['a'] }, enemy: { name: 'BOSS雪原狼' }, mapEnemyMapping: { a: [] }, currentBackgroundIndex: 0 };
+        const out = SaveMigration.pruneTransientKeys(ps);
+        expect(out).toBe(ps);
+        expect(Object.keys(ps).sort()).toEqual(['currentBackgroundIndex', 'player']);
+    });
+
+    it('不碰同名但嵌套在 player 里的字段（player.enemy 之类不归这里管）', () => {
+        const ps = { player: { enemy: 'x', battle: 1 } };
+        SaveMigration.pruneTransientKeys(ps);
+        expect(ps.player).toEqual({ enemy: 'x', battle: 1 });
+    });
+
+    it('已经是干净的存档不动；幂等；异常输入不抛错', () => {
+        const ps = { player: {}, resources: {} };
+        const snap = JSON.stringify(ps);
+        SaveMigration.pruneTransientKeys(ps);
+        SaveMigration.pruneTransientKeys(ps);
+        expect(JSON.stringify(ps)).toBe(snap);
+        expect(() => SaveMigration.pruneTransientKeys(null)).not.toThrow();
+        expect(SaveMigration.pruneTransientKeys(null)).toBe(null);
+        expect(() => SaveMigration.pruneTransientKeys('str')).not.toThrow();
+    });
+});

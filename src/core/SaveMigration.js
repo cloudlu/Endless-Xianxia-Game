@@ -55,6 +55,121 @@ class SaveMigration {
     static _asObject(value) {
         return (value && typeof value === 'object' && !Array.isArray(value)) ? value : {};
     }
+
+    /**
+     * 怪物改名表（旧名 → 新名）。图鉴 key 用名字（baseName / BOSS名 / 名_elite），剧情 key 含 BOSS 名，
+     * 改名后老存档里的旧 key 要映射到新 key，否则图鉴格子变未解锁、剧情重播。
+     * 只增不改：以后再改名往这里加一行即可。
+     */
+    static ENEMY_RENAMES = {
+        '暗影蝙蝠': '影魔仔',
+        '地下蠕虫': '钻地怪',
+        '凤凰': '彩羽凰',
+        '湖龙王': '碧湖龙王',
+        '峡谷之风': '风灵'
+    };
+
+    /**
+     * 把图鉴 key / 剧情 key 里的旧怪名换成新怪名（幂等）
+     * @param {string} key
+     * @returns {string}
+     */
+    static migrateEnemyKey(key) {
+        if (typeof key !== 'string') return key;
+        for (const [oldName, newName] of Object.entries(SaveMigration.ENEMY_RENAMES)) {
+            // 完整匹配（可能是裸名、BOSS前缀、_elite 后缀、剧情 key 的 r4_boss_xxx 前缀）
+            if (key === oldName || key === 'BOSS' + oldName || key === oldName + '_elite' || key.endsWith('_boss_' + oldName)) {
+                return key.replace(oldName, newName);
+            }
+        }
+        return key;
+    }
+
+    /**
+     * 迁移存档里的图鉴与剧情进度（就地修改）
+     *   collection.enemies       图鉴 key 数组
+     *   mainStory.viewedScenes   已看剧情场景 id 数组（含 r4_boss_xxx）
+     *   mainStory.currentScene   正在播放的剧情 id
+     * @param {Object} persistentState
+     * @returns {Object} 同一个 persistentState
+     */
+    static migrateEnemyNames(persistentState) {
+        if (!persistentState || typeof persistentState !== 'object') return persistentState;
+
+        const enemies = persistentState.collection && persistentState.collection.enemies;
+        if (Array.isArray(enemies)) {
+            persistentState.collection.enemies = [...new Set(enemies.map(SaveMigration.migrateEnemyKey))];
+        }
+
+        const ms = persistentState.mainStory;
+        if (ms && typeof ms === 'object') {
+            if (Array.isArray(ms.viewedScenes)) {
+                ms.viewedScenes = [...new Set(ms.viewedScenes.map(SaveMigration.migrateEnemyKey))];
+            }
+            if (typeof ms.currentScene === 'string') ms.currentScene = SaveMigration.migrateEnemyKey(ms.currentScene);
+        }
+
+        return persistentState;
+    }
+
+    /**
+     * 保证存档里有合法的 currentBackgroundIndex（就地修改，幂等）。
+     * 老账号的存档可能没有这个字段；地图列表调整后旧索引也可能越界。
+     * 卷轴地图（qmap）按这个索引取地图类型来加载背景 / 怪物，缺了会在 initMap3DScene 崩溃。
+     * @param {Object} persistentState
+     * @param {Array} [mapBackgrounds] - metadata.mapBackgrounds；缺省时只校验是非负整数
+     * @returns {Object} 同一个 persistentState
+     */
+    static ensureMapState(persistentState, mapBackgrounds) {
+        if (!persistentState || typeof persistentState !== 'object') return persistentState;
+
+        const idx = persistentState.currentBackgroundIndex;
+        const isNonNegInt = Number.isInteger(idx) && idx >= 0;
+        const inRange = isNonNegInt && (!Array.isArray(mapBackgrounds) || idx < mapBackgrounds.length);
+        if (!inRange) {
+            if (idx !== undefined) {
+                console.warn('[SaveMigration] currentBackgroundIndex 非法，已回退到 0:', idx);
+            }
+            persistentState.currentBackgroundIndex = 0;
+        }
+
+        return persistentState;
+    }
+
+    /**
+     * 清理图鉴里的脏条目（就地修改，幂等）。
+     * 老存档的 collection.enemies 里混过 null / undefined / 重复项（早期写入路径的遗留），
+     * 这些条目不对应任何格子，但会被 getEnemyProgress 直接按 length 计数 → 进度虚高。
+     * 只清理"明显不是合法 key"的条目；图鉴 key 是名字，不在这里按 metadata 过滤（怪物改名走 migrateEnemyNames）。
+     * @param {Object} persistentState
+     * @returns {Object} 同一个 persistentState
+     */
+    static sanitizeCollection(persistentState) {
+        if (!persistentState || typeof persistentState !== 'object') return persistentState;
+        const enemies = persistentState.collection && persistentState.collection.enemies;
+        if (!Array.isArray(enemies)) return persistentState;
+
+        persistentState.collection.enemies = [...new Set(enemies.filter(k => typeof k === 'string' && k.trim() !== ''))];
+        return persistentState;
+    }
+
+    /**
+     * 早期版本把战斗临时状态写进了存档顶层（battle / enemy / mapEnemyMapping），
+     * 后来重构到 transientState / metadata，但老存档里残留的 key 会随每次保存原样搬回去，永远清不掉。
+     * 现在没有任何代码读 persistentState 上的这几个 key，直接删除（就地修改，幂等）。
+     * 只删顶层：player 里的同名字段不归这里管。
+     * @param {Object} persistentState
+     * @returns {Object} 同一个 persistentState
+     */
+    static TRANSIENT_LEFTOVER_KEYS = ['battle', 'enemy', 'mapEnemyMapping'];
+
+    static pruneTransientKeys(persistentState) {
+        if (!persistentState || typeof persistentState !== 'object') return persistentState;
+        for (const k of SaveMigration.TRANSIENT_LEFTOVER_KEYS) {
+            if (Object.prototype.hasOwnProperty.call(persistentState, k)) delete persistentState[k];
+        }
+        return persistentState;
+    }
 }
 
 if (typeof window !== 'undefined') window.SaveMigration = SaveMigration;

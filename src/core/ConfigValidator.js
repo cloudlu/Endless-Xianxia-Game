@@ -57,6 +57,21 @@ class ConfigValidator {
                 for (const n of names) checkNameRef(n, `mapEnemyMapping["${mapId}"]`);
             }
         }
+        // 2b. mapEnemyZones（卷轴种族分区）：必须是 3 段，且每个名字都在该地图的 mapEnemyMapping 里
+        if (metadata.mapEnemyZones && typeof metadata.mapEnemyZones === 'object') {
+            for (const [mapId, zones] of Object.entries(metadata.mapEnemyZones)) {
+                if (!Array.isArray(zones)) { errors.push(`mapEnemyZones["${mapId}"] 不是数组`); continue; }
+                if (zones.length !== 3) errors.push(`mapEnemyZones["${mapId}"] 应为 3 段（左/中/右），实际 ${zones.length}`);
+                const mapSet = new Set(metadata.mapEnemyMapping?.[mapId] || []);
+                zones.forEach((names, zi) => {
+                    if (!Array.isArray(names) || !names.length) { errors.push(`mapEnemyZones["${mapId}"][${zi}] 为空`); return; }
+                    for (const n of names) {
+                        checkNameRef(n, `mapEnemyZones["${mapId}"][${zi}]`);
+                        if (!mapSet.has(n)) errors.push(`mapEnemyZones["${mapId}"][${zi}] 的 "${n}" 不在该地图的 mapEnemyMapping 里`);
+                    }
+                });
+            }
+        }
         // 3. dungeons.enemy_types（普通敌人必须存在）；boss_type 可能是特殊 Boss 名，缺失只告警
         if (metadata.dungeons && typeof metadata.dungeons === 'object') {
             for (const [did, d] of Object.entries(metadata.dungeons)) {

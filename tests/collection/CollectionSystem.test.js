@@ -20,6 +20,15 @@ describe('CollectionSystem', () => {
     // ==================== 敌人图鉴测试 ====================
 
     describe('敌人图鉴', () => {
+        describe('init() - 旧存档兼容', () => {
+            it('清掉图鉴里的脏条目（null 等），进度计数不虚高', () => {
+                game.persistentState.collection.enemies.push('雪原狼', null, undefined);
+                collectionSystem.init();
+                expect(game.persistentState.collection.enemies).toEqual(['雪原狼']);
+                expect(collectionSystem.getEnemyProgress().unlocked).toBe(1);
+            });
+        });
+
         describe('recordEnemy() - 记录敌人', () => {
             it('应该记录普通敌人', () => {
                 const enemy = createTestEnemy({

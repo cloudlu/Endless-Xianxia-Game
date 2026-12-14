@@ -1,7 +1,7 @@
 // 敌人模型模块 (enemy-models.js)
-// 包含所有敌人3D模型的创建逻辑
-// 根据敌人名称自动识别动物类别，创建对应外形
-// 敌人类型缩放：普通=1倍，精英=2倍，Boss=3倍
+// Babylon 3D 敌人模型：按类别（四足/蛇虫/飞行/水生/植物/岩石/幽灵/人形）用几何体拼装，供战斗场景与宠物使用。
+// 探险地图的敌人已是 2D 立绘（qmap.js），不再走这里。
+// 敌人类型缩放（SIZES.ENEMY_SCALE_*）：普通 1×，精英 1.25×，Boss 1.5×
 
 // 根据敌人名称识别动物类别
 EndlessCultivationGame.prototype.getEnemyCategory = function(enemyName) {
@@ -21,82 +21,6 @@ EndlessCultivationGame.prototype.getEnemyCategory = function(enemyName) {
         }
     }
     return 'HUMANOID'; // 默认人形
-};
-
-// 根据类别和类型缩放创建敌人组（探险场景）
-EndlessCultivationGame.prototype.createEnemyGroup = function(enemyInfo) {
-    if (!this.battle3D || !this.battle3D.scene) return;
-
-    const scene = this.battle3D.scene;
-    const GROUND_Y = this.battle3D.GROUND_Y;
-    const enemyName = String(enemyInfo.name || '');
-    const isBoss = enemyName.startsWith('BOSS') || enemyInfo.isBoss;
-    const isElite = enemyName.startsWith('精英') || enemyInfo.isElite;
-
-    // 确定缩放倍率
-    const scale = isBoss ? SIZES.ENEMY_SCALE_BOSS : (isElite ? SIZES.ENEMY_SCALE_ELITE : SIZES.ENEMY_SCALE_NORMAL);
-
-    // 识别动物类别
-    const category = this.getEnemyCategory(enemyName);
-
-    // 根据敌人名称关键词匹配颜色
-    const colorMap = [
-        { keywords: ['狼', '豹', '狮'], r: 0.5, g: 0.5, b: 0.55 },
-        { keywords: ['熊', '牛'], r: 0.45, g: 0.28, b: 0.15 },
-        { keywords: ['蛇', '蜥', '虫', '蠕'], r: 0.25, g: 0.6, b: 0.2 },
-        { keywords: ['火', '熔岩', '凤凰'], r: 0.9, g: 0.3, b: 0.1 },
-        { keywords: ['冰', '雪', '霜'], r: 0.6, g: 0.82, b: 0.95 },
-        { keywords: ['龙', '麒麟'], r: 0.35, g: 0.15, b: 0.55 },
-        { keywords: ['树', '花', '藤', '木'], r: 0.2, g: 0.5, b: 0.15 },
-        { keywords: ['水', '蛟', '鲛', '鱼', '蟹', '虾', '龟'], r: 0.15, g: 0.4, b: 0.7 },
-        { keywords: ['沙', '沙漠'], r: 0.85, g: 0.75, b: 0.55 },
-        { keywords: ['石', '岩', '山'], r: 0.55, g: 0.52, b: 0.48 },
-        { keywords: ['蝙蝠', '幽灵', '暗影', '洞'], r: 0.3, g: 0.2, b: 0.4 },
-        { keywords: ['仙', '天', '云', '鹤'], r: 0.9, g: 0.85, b: 0.95 },
-        { keywords: ['妖', '精', '怪', '魔'], r: 0.6, g: 0.2, b: 0.3 },
-    ];
-    let bodyColor = { r: 0.45, g: 0.5, b: 0.55 }; // 默认灰蓝色
-    for (const entry of colorMap) {
-        if (entry.keywords.some(kw => enemyName.includes(kw))) {
-            bodyColor = entry;
-            break;
-        }
-    }
-
-    // Boss/精英覆盖颜色
-    let color;
-    if (isBoss) {
-        color = new BABYLON.Color3(0.8, 0.2, 0.8);  // 紫红色
-    } else if (isElite) {
-        color = new BABYLON.Color3(0.9, 0.75, 0.1);  // 金色
-    } else {
-        color = new BABYLON.Color3(bodyColor.r, bodyColor.g, bodyColor.b);
-    }
-
-    const material = new BABYLON.StandardMaterial("enemyMaterial_" + Date.now(), scene);
-    material.diffuseColor = color;
-    material.specularColor = new BABYLON.Color3(0.1, 0.1, 0.1);
-    material.specularPower = 32;
-    if (isBoss) {
-        material.emissiveColor = new BABYLON.Color3(0.2, 0.05, 0.2); // Boss发光
-    } else if (isElite) {
-        material.emissiveColor = new BABYLON.Color3(0.15, 0.12, 0.02);
-    }
-
-    const enemyGroup = new BABYLON.TransformNode("enemyGroup", scene);
-
-    // 根据动物类别创建不同外形
-    this.buildEnemyByCategory(enemyGroup, category, material, scene);
-
-    // 应用类型缩放
-    enemyGroup.scaling.setAll(scale);
-
-    enemyGroup.position.x = enemyInfo.position.x;
-    enemyGroup.position.z = enemyInfo.position.z;
-    enemyGroup.position.y = (enemyInfo.isFlying && enemyInfo.position.y) ?
-        GROUND_Y + enemyInfo.position.y : GROUND_Y;
-
-    return enemyGroup;
 };
 
 // 根据动物类别构建敌人外形
@@ -587,44 +511,3 @@ EndlessCultivationGame.prototype.replaceEnemyInBattle = function(newEnemy) {
     console.log(`✅ 敌人已替换为: ${newEnemy.name} (Lv.${newEnemy.level})`);
 };
 
-/**
- * 清理战斗场景（用于退出副本）
- */
-EndlessCultivationGame.prototype.cleanupBattleScene = function() {
-    if (!this.battle3D) return;
-
-    // 停止渲染循环
-    if (this.battle3D.engine) {
-        this.battle3D.engine.stopRenderLoop();
-    }
-
-    // 清理粒子系统
-    if (this.battle3D.particleSystems) {
-        this.battle3D.particleSystems.forEach(ps => {
-            if (ps && ps.dispose) {
-                ps.dispose();
-            }
-        });
-        this.battle3D.particleSystems = [];
-    }
-
-    // 清理场景
-    if (this.battle3D.scene) {
-        this.battle3D.scene.dispose();
-        this.battle3D.scene = null;
-    }
-
-    // 清理引擎
-    if (this.battle3D.engine) {
-        this.battle3D.engine.dispose();
-        this.battle3D.engine = null;
-    }
-
-    // 重置状态
-    this.battle3D.isSceneReady = false;
-    this.battle3D.isAttacking = false;
-    this.battle3D.player = null;
-    this.battle3D.enemy = null;
-
-    console.log('✅ 战斗场景已清理');
-};

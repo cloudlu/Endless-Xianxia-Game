@@ -1,0 +1,76 @@
+# Q 版美术资源一键处理：发现 Images/qstyle 里的原图 → 抠图 → 缩放 → WebP
+#
+# 用法（在项目根目录）：
+#   python scripts/art/build_assets.py            # 处理全部原图（角色 + 怪物）
+#   python scripts/art/build_assets.py male-5     # 只处理指定的（可不带扩展名）
+#   python scripts/art/build_assets.py --maps snow forest   # 处理地图三段
+#
+# 依赖：Pillow、numpy   （pip install -r scripts/art/requirements.txt）
+# 原图命名：male-{1..5} / female-{1..5} / enemy-{拼音}，jpg 或 png 均可
+# 输出：同名 -cut.png（中间产物）和 -cut.webp（游戏加载）
+# 不带参数 = 增量模式：只处理"原图比 -cut.webp 新"的，旧图不重复跑
+import glob
+import os
+import subprocess
+import sys
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+SRC = "Images/qstyle"
+PREFIXES = ("male-", "female-", "enemy-")
+
+
+def discover(names=None):
+    """返回 {不带扩展名的名字: 路径}，排除已处理的 -cut 文件。
+    names 可带可不带前缀（'enemy-xuelang' 和 'xuelang' 都行）。
+    不指定 names 时只挑"原图比 -cut.webp 新"的（增量：没改过的旧图不重复处理）。"""
+    found = {}
+    for p in glob.glob(os.path.join(SRC, "*")):
+        base = os.path.splitext(os.path.basename(p))[0]
+        ext = os.path.splitext(p)[1].lower()
+        if ext not in (".png", ".jpg", ".jpeg") or base.endswith("-cut"):
+            continue
+        if not base.startswith(PREFIXES):
+            continue
+        if names:
+            if base not in names and not any(base.endswith("-" + n) or base == n for n in names):
+                continue
+        else:
+            # 增量：已有 -cut.webp 且不比原图旧 → 跳过
+            out = os.path.join(SRC, f"{base}-cut.webp")
+            if os.path.exists(out) and os.path.getmtime(out) >= os.path.getmtime(p):
+                continue
+        found[base] = p
+    return found
+
+
+def run(script, *args):
+    cmd = [sys.executable, os.path.join(HERE, script), *args]
+    r = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", errors="replace")
+    if r.returncode != 0:
+        print(f"!! {script} 失败:\n{r.stderr}")
+    return r.returncode == 0
+
+
+def main(argv):
+    if "--maps" in argv:
+        themes = argv[argv.index("--maps") + 1:]
+        return run("process_maps.py", *themes)
+    names = [a for a in argv if not a.startswith("--")]
+    files = discover(names)
+    if not files:
+        print(f"没有找到待处理的原图（{SRC} 下 {PREFIXES} 开头的 jpg/png）")
+        return 1
+    cuts = []
+    for base, src in sorted(files.items()):
+        dst = os.path.join(SRC, f"{base}-cut.png")
+        if run("chroma_green.py", src, dst):
+            cuts.append(dst)
+    if cuts:
+        run("shrink_png.py", *cuts)
+        run("to_webp.py", *cuts)
+    print(f"完成 {len(cuts)} 张")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))
