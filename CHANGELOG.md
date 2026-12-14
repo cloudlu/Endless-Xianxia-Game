@@ -52,6 +52,7 @@
 - **JSON 错误响应** —— 畸形/超限请求统一 JSON，不再返回带堆栈的 HTML 错误页；请求体上限 2MB（存档已 60KB+）。
 
 ### 修复
+- 🔴 **一次性卡密迁移漏标：老玩家手里的 7 个旧固定码又能再用一次** —— 真实 `config/vipcode.json` 曾被一个没有回填逻辑的实例迁移成了新格式，之后新代码看到"已是新格式"就跳过回填，亮亮存档里记录过的 `VIP6 … VIP648` 全部处于未用状态。改为用文件里的显式标记 `legacyBackfill` 控制回填：没有标记就按存档 `vip.redeemedCodes` 回填一次（只动还没被兑换的卡，不覆盖真实兑换记录）然后打标记；迁移旧格式时同样打标记。对真实数据的副本验证：正好补标 7 张 → 亮亮，19 张已用新卡不动，第二次启动不再变更。启动日志打印回填数量。**需要重启服务端才会生效。**
 - 🟡 **任务 BOSS 召唤在地图上重复注册（`forceSpawnQuestBoss`）** —— Babylon 时代的残留：先调 `createEnemyGroup`（qmap 版已经把敌人条目 push 进 `battle3D.enemies` 并按立绘半径注册障碍），然后自己又 push 一条 `enemies`、用固定 0.6 半径再注册一个障碍、另造一个挂不上的孤儿血条。多出的障碍直到下次重建场景才清掉。改为只调 `createEnemyGroup`；新增 `tests/map/scrollLayout.test.js`「任务 BOSS 强制召唤」3 例，已反向验证（退回重复注册 → 红）。
 - 🟡 **`game-metadata.js` 的 3D 地图字段无人读取** —— `mapBackgrounds` 只用 `type`/`name`，`imageUrl`（指向已删除的 `Images/map-background-*.jpg`）和 `skyColor/groundColor/fogColor/fogNear/fogFar/features` 是 Babylon 时代读的，卷轴地图的素材由 `qmap.js MAP_ART` 按地图 `type` 索引。字段与 27 张旧底图一并删除（`map-background-*` 含 6 面旧天空盒、`ground_texture_grass.jpg`），ConfigValidator 真实元数据零错误。
 - 🔴 **进副本偶次崩溃（`this._scene.getUniqueId is not a function`）** —— `dungeon.js` 用 `battle3D.isSceneReady` 判断"Babylon 战斗场景已建好、可复用"，但 qmap 的 2D 地图壳也带 `isSceneReady=true`。第一次进副本（地图壳还没 ready）走 `createBattleScene` 没事，之后每次都拿地图壳去建 Babylon 网格而崩——表现为"偶次"。判断加 `!battle3D._qmap`，地图壳一律走 `createBattleScene`（它会先卸掉 qmap 再建战斗场景）。

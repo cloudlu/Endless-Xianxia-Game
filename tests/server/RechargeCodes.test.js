@@ -22,24 +22,24 @@ describe('RechargeCodes · 加载', () => {
         const f = tmpFile({ packages: [{ jade: 60, label: '6元档' }], codes: { A: { jade: 60, label: '6元档' }, B: { jade: 6480, label: '648元档', usedBy: 'u1', usedAt: 't' } } });
         const rc = new RechargeCodes(f);
         expect(rc.listPackages()).toEqual([{ jade: 60, label: '6元档' }]);
-        expect(rc.stats()).toEqual({ total: 2, used: 1, available: 1 });
+        expect(rc.stats()).toEqual({ total: 2, used: 1, available: 1, legacyBackfilled: 0 });
     });
 
     it('旧格式（数组：7 个公开固定码）自动迁移：每个码变成一张一次性卡，packages 去重', () => {
         const f = tmpFile([{ code: 'VIP60', jade: 60, label: '6元档' }, { code: 'VIP648', jade: 6480, label: '648元档' }]);
         const rc = new RechargeCodes(f);
         expect(rc.listPackages()).toEqual([{ jade: 60, label: '6元档' }, { jade: 6480, label: '648元档' }]);
-        expect(rc.stats()).toEqual({ total: 2, used: 0, available: 2 });
+        expect(rc.stats()).toEqual({ total: 2, used: 0, available: 2, legacyBackfilled: 0 });
         // 迁移结果落盘
         const saved = JSON.parse(fs.readFileSync(f, 'utf8'));
         expect(saved.packages.length).toBe(2);
         expect(saved.codes.VIP60).toEqual({ jade: 60, label: '6元档', usedBy: null, usedAt: null });
-        expect(saved.migratedFromLegacy).toBe(true);
+        expect(saved.legacyBackfill).toBe(true);   // 迁移 + 回填一步到位，之后启动不再回填
     });
 
     it('文件不存在：空（不报错）', () => {
         const rc = new RechargeCodes(path.join(os.tmpdir(), 'no-such-dir-xyz', 'vipcode.json'));
-        expect(rc.stats()).toEqual({ total: 0, used: 0, available: 0 });
+        expect(rc.stats()).toEqual({ total: 0, used: 0, available: 0, legacyBackfilled: 0 });
         expect(rc.redeem('ANY', 'u')).toMatchObject({ ok: false, reason: 'invalid' });
     });
 
@@ -103,6 +103,7 @@ describe('RechargeCodes · 老玩家已用过的固定码回填', () => {
         expect(rc.redeem('VIP648', '亮亮')).toEqual({ ok: false, reason: 'used' });   // 全局唯一：被萌萌用过了
         const saved = JSON.parse(fs.readFileSync(f, 'utf8'));
         expect(saved.codes.VIP648.usedBy).toBe('萌萌');
+        expect(rc.stats().legacyBackfilled).toBe(1);   // 启动日志会打印这个数
     });
 
     it('早期"每用户一次"允许多个存档记录同一个码 → 回填时第一个算，其余作废（仍然全局唯一）', () => {
@@ -112,10 +113,32 @@ describe('RechargeCodes · 老玩家已用过的固定码回填', () => {
         expect(JSON.parse(fs.readFileSync(f, 'utf8')).codes.VIP60.usedBy).toBe('a');
     });
 
-    it('已是新格式的文件不做回填（只迁移一次）', () => {
+    it('回填只做一次，用文件里的显式标记 legacyBackfill 控制（不是"只要文件是新格式就跳过"）', () => {
+        // 真实事故：config/vipcode.json 曾被一个没有回填逻辑的实例迁移成了新格式，
+        // 之后新代码看到"新格式"就跳过回填 → 老玩家手里的 7 个旧码又能再用一次。
         const f = tmpFile({ packages: [{ jade: 60, label: '6元档' }], codes: { X: { jade: 60, label: '6元档' } } });
         const rc = new RechargeCodes(f, { legacyRedemptions: { u: ['X'] } });
-        expect(rc.redeem('X', 'anyone')).toMatchObject({ ok: true });
+        expect(rc.redeem('X', 'anyone')).toEqual({ ok: false, reason: 'used' });
+        expect(JSON.parse(fs.readFileSync(f, 'utf8')).legacyBackfill).toBe(true);
+
+        // 已标记：之后启动不再回填（新生成的卡与存档里的旧记录无关，不能被误标）
+        const rc2 = new RechargeCodes(f, { legacyRedemptions: { someone: ['X'] } });
+        expect(JSON.parse(fs.readFileSync(f, 'utf8')).codes.X.usedBy).toBe('u');
+    });
+
+    it('回填不覆盖已有的兑换记录；只动存档里记录过的码', () => {
+        const f = tmpFile({ packages: [], codes: { A: { jade: 1, label: 'a', usedBy: 'real', usedAt: 't' }, B: { jade: 1, label: 'b' }, C: { jade: 1, label: 'c' } } });
+        const rc = new RechargeCodes(f, { legacyRedemptions: { u: ['A', 'B', 'NOT-EXIST'] } });
+        const saved = JSON.parse(fs.readFileSync(f, 'utf8')).codes;
+        expect(saved.A.usedBy).toBe('real');
+        expect(saved.B.usedBy).toBe('u');
+        expect(saved.C.usedBy).toBeNull();
+    });
+
+    it('迁移旧格式时同时打上标记（迁移 + 回填一步到位，之后不再回填）', () => {
+        const f = tmpFile([{ code: 'VIP60', jade: 60, label: '6元档' }]);
+        new RechargeCodes(f, { legacyRedemptions: { a: ['VIP60'] } });
+        expect(JSON.parse(fs.readFileSync(f, 'utf8')).legacyBackfill).toBe(true);
     });
 });
 

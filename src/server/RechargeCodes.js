@@ -38,8 +38,8 @@ class RechargeCodes {
      * @param {string} file          卡密文件路径
      * @param {object} [opts]
      * @param {Record<string, string[]>} [opts.legacyRedemptions]
-     *        仅迁移旧格式时用：{ 用户名: [存档里记录过的旧码] }，把老玩家已经用过的码标为已用。
-     *        server 启动时扫一遍 saves/ 构造；文件已是新格式则忽略（只迁移一次）。
+     *        { 用户名: [存档里记录过的旧码] }，把老玩家已经用过的码标为已用。server 启动时扫一遍 saves/ 构造。
+     *        文件里没有 legacyBackfill 标记时才回填（迁移旧格式、或修复曾被无回填逻辑的实例迁移过的文件），回填后打标记。
      */
     constructor(file, opts = {}) {
         this.file = file;
@@ -73,11 +73,21 @@ class RechargeCodes {
         if (Array.isArray(raw)) {
             this._data = this._migrateLegacy(raw);
             this._write();
-        } else {
-            this._data = {
-                packages: Array.isArray(raw.packages) ? raw.packages.filter(p => p && Number.isFinite(p.jade) && p.label) : [],
-                codes: (raw.codes && typeof raw.codes === 'object' && !Array.isArray(raw.codes)) ? raw.codes : {},
-            };
+            return;
+        }
+        this._data = {
+            packages: Array.isArray(raw.packages) ? raw.packages.filter(p => p && Number.isFinite(p.jade) && p.label) : [],
+            // 手写 / 早期版本的卡可能缺 usedBy / usedAt → 补成 null（stats / redeem 都按 usedBy 判断是否已用）
+            codes: Object.fromEntries(Object.entries(
+                (raw.codes && typeof raw.codes === 'object' && !Array.isArray(raw.codes)) ? raw.codes : {}
+            ).map(([k, c]) => [k, { ...emptyCard(c?.jade, c?.label), ...c, usedBy: c?.usedBy || null, usedAt: c?.usedAt || null }])),
+            legacyBackfill: raw.legacyBackfill === true,
+        };
+        // 新格式但还没回填过（真实事故：文件曾被一个没有回填逻辑的实例迁移成新格式，老玩家的旧码就能再用一次）
+        if (!this._data.legacyBackfill) {
+            this._backfillLegacy();
+            this._data.legacyBackfill = true;
+            this._write();
         }
     }
 
@@ -92,19 +102,31 @@ class RechargeCodes {
             codes[key] = emptyCard(r.jade, r.label || `${r.jade}仙玉`);
             if (!packages.some(p => p.jade === r.jade)) packages.push({ jade: r.jade, label: r.label || `${r.jade}仙玉` });
         }
+        this._data = { packages, codes };
+        this._backfillLegacy();
+        return { ...this._data, legacyBackfill: true };
+    }
+
+    // 把存档里 vip.redeemedCodes 记录过的旧码标为已用。只动还没被兑换的卡（已有的兑换记录是真实收钱，不能改）。
+    // 一个码只能属于一个人；多个存档都记录了（早期"每用户一次"允许）→ 第一个算，其余作废。
+    _backfillLegacy() {
         const redemptions = this.opts.legacyRedemptions;
-        if (redemptions && typeof redemptions === 'object') {
-            const taken = new Set();   // 一个码只能属于一个人；多个存档都记录了（早期"每用户一次"允许）→ 第一个算，其余作废
-            for (const [u, list2] of Object.entries(redemptions)) {
-                for (const c of (Array.isArray(list2) ? list2 : [])) {
-                    const key = normalizeCode(c);
-                    if (!codes[key] || taken.has(key)) continue;
-                    codes[key] = { ...codes[key], usedBy: u, usedAt: new Date().toISOString() };
-                    taken.add(key);
-                }
+        if (!redemptions || typeof redemptions !== 'object') return 0;
+        const taken = new Set(Object.entries(this._data.codes).filter(([, c]) => c.usedBy).map(([k]) => k));
+        let n = 0;
+        for (const [user, list] of Object.entries(redemptions)) {
+            if (!Array.isArray(list)) continue;
+            for (const c of list) {
+                const key = normalizeCode(c);
+                const card = this._data.codes[key];
+                if (!card || taken.has(key)) continue;
+                this._data.codes[key] = { ...card, usedBy: user, usedAt: new Date().toISOString() };
+                taken.add(key);
+                n++;
             }
         }
-        return { packages, codes, migratedFromLegacy: true };
+        this._backfilled = (this._backfilled || 0) + n;   // 启动日志用（stats 每次 _reload 会重建 _data，所以挂在实例上）
+        return n;
     }
 
     listPackages() {
@@ -116,7 +138,7 @@ class RechargeCodes {
         this._reload();
         const all = Object.values(this._data.codes);
         const used = all.filter(c => c.usedBy).length;
-        return { total: all.length, used, available: all.length - used };
+        return { total: all.length, used, available: all.length - used, legacyBackfilled: this._backfilled || 0 };
     }
 
     /**

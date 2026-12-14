@@ -590,6 +590,7 @@ const rechargeCodes = new RechargeCodes(RECHARGE_CODES_PATH, { legacyRedemptions
 {
     const st = rechargeCodes.stats();
     console.log(`[充值] 卡密 ${st.total} 张（可用 ${st.available}，已用 ${st.used}）${fs.existsSync(RECHARGE_CODES_PATH) ? '' : '  ⚠ 未找到 ' + RECHARGE_CODES_PATH}`);
+    if (st.legacyBackfilled > 0) console.log(`[充值] 旧固定码回填：${st.legacyBackfilled} 张按存档记录标为已用（只做一次）`);
 }
 
 // 充值套餐列表接口（价目表，不含卡密）
