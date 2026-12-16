@@ -6,6 +6,8 @@
 // ==================== 刷新系统 ====================
 
 // 刷新敌人分布和地图
+// 旧接口：现在只做数据层刷新。画面要跟着换的话用 refreshSceneEnemies（否则地图上还是旧怪的立绘，
+// 而碰撞 / 遭遇按新数据算：打死一只渲染体永远删不掉，玩家会以为"怪没打死"）
 EndlessCultivationGame.prototype.refreshEnemies = function() {
     console.log('刷新敌人分布...');
 
@@ -19,6 +21,31 @@ EndlessCultivationGame.prototype.refreshEnemies = function() {
     this.updateUI();
 
     this.addBattleLog('敌人分布已刷新！');
+};
+
+// "刷新敌人"按钮：重新布点 + 重建卷轴场景，玩家留在原地。
+// 之前只调 generateMiniMap：sceneMonsters 换成了新 24 只，但 qmap 的渲染体（按旧 info 建的）一个没动——
+// 画面还是旧怪、碰撞按新坐标算，打到一只怪时 scene.remove(model) 按 info 查不到旧渲染体 → 怎么打都"还在"。
+EndlessCultivationGame.prototype.refreshSceneEnemies = function() {
+    const b3d = this.battle3D;
+    // 地图场景：有 player 壳且不是战斗场景（战斗壳带 _b2d；地图壳带 _qmap，但旧 mock 可能没有，所以按 _b2d 排除）
+    const inMapScene = !!(b3d && b3d.player && b3d.player.position && !b3d._b2d);
+    const px = inMapScene ? b3d.player.position.x : 0;
+    const pz = inMapScene ? b3d.player.position.z : 0;
+    this.isMoving = false;
+
+    this.generateMiniMap();
+    if (typeof this.initMap3DScene === 'function') this.initMap3DScene();   // 重建：旧渲染体随旧场景一起销毁
+
+    // 玩家回到刷新前站的位置（initMap3DScene 会把新壳放在出生点）
+    const nb = this.battle3D;
+    if (inMapScene && nb && nb.player && nb.player.position) {
+        nb.player.position.x = px;
+        nb.player.position.z = pz;
+    }
+    if (typeof this.updateUI === 'function') this.updateUI();
+    const currentMap = this.metadata && this.metadata.mapBackgrounds && this.metadata.mapBackgrounds[this.persistentState.currentBackgroundIndex];
+    this.addBattleLog(`刷新了${currentMap ? currentMap.name : '当前地图'}的敌人！`);
 };
 
 // ==================== 敌人信息区域 ====================

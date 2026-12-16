@@ -583,7 +583,8 @@
 
     P._b2dAddPet = function (b3d, petInfo, tex) {
         const st = b3d._b2dState;
-        const a = this._b2dAddActor(b3d, 'pet', tex, { home: st.petHome, facing: 1, sizeMul: 0.62, artUrl: B2D.petUrl(petInfo), barColor: 0x66bb6a, energyColor: 0x42a5f5, barWidth: 90, tooltip: 'pet' });
+        // 血条颜色和玩家 / 敌人一致（红色）：之前是绿色，看起来像另一个阵营
+        const a = this._b2dAddActor(b3d, 'pet', tex, { home: st.petHome, facing: 1, sizeMul: 0.62, artUrl: B2D.petUrl(petInfo), barColor: 0xff5252, energyColor: 0x42a5f5, barWidth: 90, tooltip: 'pet' });
         a.info = petInfo;
         if (!tex) {
             // 没立绘：品质色光团兜底（表情 + 外圈），功能不受影响

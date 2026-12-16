@@ -13,7 +13,7 @@ import { createMockGame } from '../utils/TestHelper.js';
 const SRC = readFileSync(new URL('../../map.js', import.meta.url), 'utf8');
 
 // generateMiniMap 用到的、map.js 原型上的纯逻辑方法（不碰渲染库/DOM）
-const MAP_METHODS = ['generateMiniMap', '_placeZoneMonsters', 'getZoneBounds', '_mapBoundary', 'getSpawnX', '_recordMapZone', 'refreshZoneIfEmpty', 'createEnemyDistribution', 'createEnemy', 'getEnemyZonePool', 'renderMiniMap', 'onMiniMapClick', 'highlightMiniMapBoss', 'saveMapState', 'restoreMapScene', 'onMapChanged', '_dist', 'checkSceneMonsterCollision', 'checkCollision', 'findPath', 'forceSpawnQuestBoss', 'registerObstacle'];
+const MAP_METHODS = ['generateMiniMap', '_placeZoneMonsters', 'getZoneBounds', '_mapBoundary', 'getSpawnX', '_recordMapZone', 'refreshZoneIfEmpty', 'refreshSceneEnemies', 'createEnemyDistribution', 'createEnemy', 'getEnemyZonePool', 'renderMiniMap', 'onMiniMapClick', 'highlightMiniMapBoss', 'saveMapState', 'restoreMapScene', 'onMapChanged', '_dist', 'checkSceneMonsterCollision', 'checkCollision', 'findPath', 'forceSpawnQuestBoss', 'registerObstacle'];
 
 const ENEMY_TYPES = ['雪原狼', '冰原熊', '山精', '山魈', '山妖', '岩怪', '石精', '神雕', '麒麟', '冰霜巨人']
     .map((name, i) => ({ name, id: 'e' + i, baseHp: 10, baseAttack: 1, baseDefense: 1, baseSpeed: 1, baseLuck: 1, expMultiplier: 1, resourceMultiplier: 1, icon: 'fa-skull' }));
@@ -628,6 +628,18 @@ describe('卷轴地图 · onMapChanged（切图重建场景）', () => {
     class Vec3 { constructor(x, y, z) { this.x = x; this.y = y; this.z = z; } clone() { return new Vec3(this.x, this.y, this.z); } copyFrom(v) { this.x = v.x; this.y = v.y; this.z = v.z; return this; } }
     beforeEach(() => {
         game = withMapMethods(createMockGame(), P);
+        game.metadata = {
+            enemyTypes: ENEMY_TYPES,
+            mapBackgrounds: [{ type: 'xianxia-mountain', name: '仙侠山峰' }, { type: 'xianxia-beach', name: '仙侠海滩' }],
+            mapRealmRequirements: {},
+            mapEnemyMapping: { 'xianxia-mountain': ENEMY_TYPES.map(e => e.name) },
+            mapEnemyZones: { 'xianxia-mountain': [['雪原狼', '冰原熊', '山精'], ['山魈', '山妖', '岩怪', '石精'], ['神雕', '麒麟', '冰霜巨人']] }
+        };
+        game.calculateTotalLevel = () => 1;
+        game.calculateEnemyCombatPower = () => 1;
+        game.calculatePlayerCombatPower = () => 1;
+        game.updateMapBackground = () => {};
+        game.persistentState.currentBackgroundIndex = 0;
         game.isMoving = true;
         game.battle3D = { player: { position: new Vec3(88, 0, -40) }, enemies: [] };
         // mock 的 initMap3DScene 保留传入的坐标（模拟"重建了场景但没人把玩家放回出生点"），坐标归零只能靠 onMapChanged 自己
@@ -654,6 +666,34 @@ describe('卷轴地图 · onMapChanged（切图重建场景）', () => {
     it('没有 initMap3DScene（逻辑层单独跑）时不报错', () => {
         delete game.initMap3DScene;
         expect(() => P.onMapChanged.call(game)).not.toThrow();
+    });
+
+    it('refreshSceneEnemies（"刷新敌人"按钮）：重新布点后重建场景，旧渲染体不残留；玩家留在原地（不回出生点）', () => {
+        const oldX = 42, oldZ = -15;
+        game.isMoving = true;
+        game.battle3D.player.position.x = oldX; game.battle3D.player.position.z = oldZ;
+        // 真实 initMap3DScene 会建一个新壳放在出生点（左段村口 −108）：mock 模拟这个行为
+        game.initMap3DScene = vi.fn(() => { game.battle3D = { player: { position: new Vec3(P.getSpawnX.call(game), 0, 0) }, enemies: [] }; });
+        game.transientState.sceneMonsters = [];
+        P.generateMiniMap.call(game);                                   // 先有一批怪（真实情况：登录时已布好）
+        const before = game.transientState.sceneMonsters.map(m => m.uid).join(',');
+        P.refreshSceneEnemies.call(game);
+        expect(game.initMap3DScene).toHaveBeenCalledTimes(1);              // 必须重建（之前只换数据，画面还是旧怪 → 打死一只渲染体永远删不掉）
+        expect(game.transientState.sceneMonsters.map(m => m.uid).join(',')).not.toBe(before);   // 新怪（uid 递增）
+        // 重建后玩家回到原来的位置，而不是出生点
+        expect(game.battle3D.player.position.x).toBe(oldX);
+        expect(game.battle3D.player.position.z).toBe(oldZ);
+        expect(game.isMoving).toBe(false);
+        // 没场景（逻辑层单独跑）时只布点，不报错
+        delete game.initMap3DScene;
+        expect(() => P.refreshSceneEnemies.call(game)).not.toThrow();
+    });
+
+    it('"刷新敌人"按钮绑定到 refreshSceneEnemies（契约：不能只调 generateMiniMap）', () => {
+        const src = readFileSync(new URL('../../game.js', import.meta.url), 'utf8');
+        const body = src.slice(src.indexOf("bindEvent('#refresh-enemy-btn'"), src.indexOf("bindEvent('#spawn-quest-boss-btn'"));
+        expect(body).toContain('this.refreshSceneEnemies()');
+        expect(body).not.toMatch(/this\.generateMiniMap\(\)/);
     });
 
     it('travelToMap 在 generateMiniMap 之后调用 onMapChanged（契约）', () => {

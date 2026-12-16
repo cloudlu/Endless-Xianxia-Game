@@ -2114,11 +2114,8 @@ class EndlessCultivationGame {
 
         // 刷新敌人按钮
         bindEvent('#refresh-enemy-btn', 'click', () => {
-            // 不再随机切换地图，只刷新当前地图的敌人
-            this.generateMiniMap();
-            const currentMap = this.metadata.mapBackgrounds[this.persistentState.currentBackgroundIndex];
-            this.addBattleLog(`刷新了${currentMap ? currentMap.name : '当前地图'}的敌人！`);
-            this.updateUI();
+            // 重新布点 + 重建卷轴场景（只调 generateMiniMap 的话画面还是旧怪，打不死）
+            this.refreshSceneEnemies();
         });
 
         // 召唤任务Boss按钮

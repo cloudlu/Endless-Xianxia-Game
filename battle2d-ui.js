@@ -74,6 +74,11 @@
     };
 
     P.showEnergyChange = function (target, amount) {
+        // HUD 顶栏蓝条靠 UIManager 监听 battle:energy 刷新——之前没人发这个事件，战斗中顶栏蓝条永远不动。
+        // 放在场景守卫之前：顶栏不依赖战斗场景
+        if (typeof eventManager !== 'undefined' && eventManager) {
+            eventManager.emit('battle:energy', { target, amount: Math.floor(amount), timestamp: Date.now() });
+        }
         const b3d = this.battle3D;
         if (!b3d || !b3d._b2d || !b3d.scene) return;
         const pos = anchorPos(this, target, 12);

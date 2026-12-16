@@ -732,6 +732,32 @@ describe('battle2d-ui · 伤害数字 / 灵力 / 闪避 / tooltip', () => {
         expect(emitted[0][1]).toMatchObject({ amount: 9, type: 'red' });
     });
 
+    it('灵宠血条颜色和玩家 / 敌人一致（红色）：之前灵宠是绿色，像另一个阵营', async () => {
+        const { game, b3d, st } = await setup({}, { pets: [{ typeId: 'spirit_fox', level: 5, quality: 1, name: '灵狐', hp: 30, maxHp: 30, attack: 5 }] });
+        const pet = b3d.pet;
+        expect(pet).toBeTruthy();
+        const a = st.actors.get(pet);
+        expect(a.bar.color).toBe(st.actors.get(b3d.player).bar.color);
+        expect(a.bar.color).toBe(st.actors.get(b3d.enemy).bar.color);
+        expect(a.bar.color).toBe(0xff5252);
+    });
+
+    it('灵力变化触发 battle:energy 事件（HUD 顶栏蓝条靠它刷新；之前从没人发 → 战斗中顶栏蓝条永远不动），场景没就绪也发', async () => {
+        const { game, b3d, sandbox } = await setup();
+        const emitted = [];
+        sandbox.eventManager = { emit: (ev, d) => emitted.push([ev, d]) };
+        game.showEnergyChange(b3d.player, -20);
+        game.showEnergyChange(b3d.player, 5);
+        expect(emitted.map(e => e[0])).toEqual(['battle:energy', 'battle:energy']);
+        expect(emitted[0][1]).toMatchObject({ amount: -20 });
+        expect(emitted[1][1]).toMatchObject({ amount: 5 });
+        // 场景销毁后（battle3D 为空）仍然发：HUD 不依赖战斗场景
+        emitted.length = 0;
+        game.battle3D = null;
+        game.showEnergyChange(null, -3);
+        expect(emitted[0][0]).toBe('battle:energy');
+    });
+
     it('飘字锚点在头顶（血条之上），不在躯干上；角色冲出去时跟着走', async () => {
         const { game, b3d, els } = await setup();
         const st = b3d._b2dState;
