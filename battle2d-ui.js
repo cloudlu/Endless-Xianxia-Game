@@ -118,7 +118,7 @@
             currentHp = this.persistentState.player.hp;
             maxHp = stats.maxHp;
             const energy = this.persistentState.player.energy || 0;
-            extra = `<div class="border-t border-white/30 pt-2 mt-2"><div class="text-blue-300 font-semibold">🔮 灵力: ${Math.floor(energy)} / ${Math.floor(stats.maxEnergy || 100)}</div></div>`;
+            extra = `<div class="border-t border-line/20 pt-2 mt-2"><div class="text-blue-300 font-semibold">🔮 灵力: ${Math.floor(energy)} / ${Math.floor(stats.maxEnergy || 100)}</div></div>`;
         } else if (type === 'pet') {
             const pet = this.transientState.pets && this.transientState.pets[0];
             stats = pet ? {
@@ -128,7 +128,7 @@
             name = pet ? `${pet.name} (${pet.qualityName || '凡品'})` : '宠物';
             currentHp = pet ? pet.hp || 0 : 0;
             maxHp = pet ? pet.maxHp || 0 : 0;
-            if (pet) extra = `<div class="border-t border-white/30 pt-2 mt-2"><div class="text-blue-300">⚡ 能量: ${Math.floor(pet.energy || 0)} / ${pet.maxEnergy || 100}</div></div>`;
+            if (pet) extra = `<div class="border-t border-line/20 pt-2 mt-2"><div class="text-blue-300">⚡ 能量: ${Math.floor(pet.energy || 0)} / ${pet.maxEnergy || 100}</div></div>`;
         } else {
             stats = this.getEnemyActualStats();
             const enemy = this.transientState.enemy;
@@ -140,7 +140,7 @@
         const pct = (v) => ((v || 0) * 100).toFixed(1);
         const tooltip = document.createElement('div');
         tooltip.id = 'battle-tooltip';
-        tooltip.className = 'fixed z-[9999] bg-dark/95 border-2 border-accent rounded-lg p-4 text-sm text-white shadow-2xl pointer-events-none';
+        tooltip.className = 'fixed z-[9999] bg-dark/95 border-2 border-accent rounded-lg p-4 text-sm text-ink shadow-2xl pointer-events-none';
         tooltip.style.left = '50%';
         tooltip.style.top = '50%';
         tooltip.style.transform = 'translate(-50%, -50%)';
@@ -153,7 +153,7 @@
                 <div class="text-green-400">🛡️ 防御力: ${Math.floor(stats.defense)}</div>
                 <div class="text-yellow-400">💨 速度: ${Math.floor(stats.speed)}</div>
                 <div class="text-purple-400">🍀 幸运: ${Math.floor(stats.luck)}</div>
-                <div class="border-t border-white/30 pt-2 mt-3">
+                <div class="border-t border-line/20 pt-2 mt-3">
                     <div>🎯 命中率: ${pct(stats.accuracy)}%</div>
                     <div>🌀 闪避率: ${pct(stats.dodgeRate)}%</div>
                     <div>💥 暴击率: ${pct(stats.criticalRate)}%</div>
@@ -294,7 +294,7 @@
 
             // 技能名称和境界
             const nameLine = document.createElement('div');
-            nameLine.className = 'text-sm font-medium text-white';
+            nameLine.className = 'text-sm font-medium text-ink';
             const skillDisplayName = skill.displayName || skill.name;
             nameLine.innerHTML = `<span class="text-accent">[${skill.realmName}]</span> ${skillDisplayName} <span class="text-light/60">Lv.${skill.level}</span>`;
             leftInfo.appendChild(nameLine);

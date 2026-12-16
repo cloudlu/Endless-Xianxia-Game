@@ -4,39 +4,90 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>登录 - 无尽修仙</title>
-    <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Ccircle cx='8' cy='8' r='7' fill='%230f0f1a'/%3E%3Ccircle cx='8' cy='8' r='5' fill='%234a9eff'/%3E%3Cpath d='M8 3v10M3 8h10' stroke='%23ffffff' stroke-width='1' stroke-linecap='round'/%3E%3C/svg%3E">
+    <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Ccircle cx='8' cy='8' r='7' fill='%233D2B2B'/%3E%3Ccircle cx='8' cy='8' r='5' fill='%232FB5B0'/%3E%3Cpath d='M8 3v10M3 8h10' stroke='%23FFF8EC' stroke-width='1' stroke-linecap='round'/%3E%3C/svg%3E">
+    <!-- 本地中文圆体（与 index.html 同一套，见其注释） -->
+    <link rel="preload" href="lib/fonts/RHR-CN-Regular.woff2" as="font" type="font/woff2" crossorigin>
+    <link rel="preload" href="lib/fonts/RHR-CN-Bold.woff2" as="font" type="font/woff2" crossorigin>
+    <style>
+        @font-face {
+            font-family: 'Resource Han Rounded CN';
+            src: url('lib/fonts/RHR-CN-Regular.woff2') format('woff2');
+            font-weight: 400;
+            font-style: normal;
+            font-display: swap;
+        }
+        @font-face {
+            font-family: 'Resource Han Rounded CN';
+            src: url('lib/fonts/RHR-CN-Bold.woff2') format('woff2');
+            font-weight: 700;
+            font-style: normal;
+            font-display: swap;
+        }
+    </style>
     <!-- Tailwind CSS（Play CDN 运行时，已本地化到 lib/；同步脚本 scripts/fetch-vendor-assets.mjs） -->
     <script src="lib/tailwindcss-play.js"></script>
     <!-- Font Awesome 6（本地） -->
     <link href="lib/font-awesome/css/all.min.css" rel="stylesheet">
-    <!-- 统一的 Tailwind 配置 - 水墨仙侠风格 -->
+    <!-- 统一的 Tailwind 配置 - Q 版仙侠「暖纸卷轴」（与 index.html 同一套 token，v2.0，2026-12） -->
     <script>
         tailwind.config = {
             theme: {
                 extend: {
                     colors: {
-                        // 主色调 - 仙气青
-                        primary: '#4a9eff',
-                        secondary: '#3b82f6',
-                        accent: '#60a5fa',
-                        // 金色系 - 境界/重要信息
-                        gold: '#ffd700',
-                        'gold-dark': '#b8860b',
-                        // 灵气色 - 灵力/能量
-                        spirit: '#7c3aed',
-                        'spirit-light': '#a78bfa',
-                        // 生命色
-                        life: '#10b981',
-                        // 背景色 - 深邃水墨
-                        dark: '#0f0f1a',
-                        'dark-card': 'rgba(20, 20, 35, 0.9)',
-                        light: '#f1f5f9',
-                        success: '#10b981',
-                        danger: '#ef4444',
-                        warning: '#f59e0b'
+                        paper: '#FFF8EC',
+                        'paper-2': '#FDF1DC',
+                        'paper-3': '#F5E3C6',
+                        ink: '#3D2B2B',
+                        'ink-soft': '#7A6560',
+                        'ink-faint': '#B3A29A',
+                        line: '#3D2B2B',
+                        primary: '#2FB5B0',
+                        secondary: '#259C98',
+                        accent: '#4FC9C4',
+                        gold: '#F6B73C',
+                        'gold-dark': '#C98A1B',
+                        spirit: '#7C6BE8',
+                        'spirit-light': '#A79BF0',
+                        life: '#4CC38A',
+                        success: '#4CC38A',
+                        dark: '#FFF8EC',
+                        'dark-card': '#FFFFFF',
+                        light: '#3D2B2B',
+                        danger: '#EF5F6B',
+                        warning: '#F59E0B',
+                        // 调色板浅档翻转（与 index.html 同，说明见彼处）
+                        red: { 50: '#fef2f2', 100: '#fee2e2', 200: '#ad1e1e', 300: '#bd2222', 400: '#cc2727', 500: '#ef4444', 600: '#dc2626', 700: '#b91c1c', 800: '#991b1b', 900: '#7f1d1d' },
+                        orange: { 50: '#fff7ed', 100: '#ffedd5', 200: '#b53f0f', 300: '#c74a0f', 400: '#d9540f', 500: '#f97316', 600: '#ea580c', 700: '#c2410c', 800: '#9a3412', 900: '#7c2d12' },
+                        amber: { 50: '#fffbeb', 100: '#fef3c7', 200: '#a84f0c', 300: '#b95f0c', 400: '#c96f0a', 500: '#f59e0b', 600: '#d97706', 700: '#b45309', 800: '#92400e', 900: '#78350f' },
+                        yellow: { 50: '#fefce8', 100: '#fef9c3', 200: '#975d0b', 300: '#aa6f0a', 400: '#bc8108', 500: '#eab308', 600: '#ca8a04', 700: '#a16207', 800: '#854d0e', 900: '#713f12' },
+                        lime: { 50: '#f7fee7', 100: '#ecfccb', 200: '#4b7412', 300: '#568611', 400: '#619710', 500: '#84cc16', 600: '#65a30d', 700: '#4d7c0f', 800: '#3f6212', 900: '#365314' },
+                        green: { 50: '#f0fdf4', 100: '#dcfce7', 200: '#19783b', 300: '#1a8842', 400: '#1a9747', 500: '#22c55e', 600: '#16a34a', 700: '#15803d', 800: '#166534', 900: '#14532d' },
+                        emerald: { 50: '#ecfdf5', 100: '#d1fae5', 200: '#0a7053', 300: '#0b7e5b', 400: '#0b8b63', 500: '#10b981', 600: '#059669', 700: '#047857', 800: '#065f46', 900: '#064e3b' },
+                        teal: { 50: '#f0fdfa', 100: '#ccfbf1', 200: '#146f67', 300: '#137c73', 400: '#128a7f', 500: '#14b8a6', 600: '#0d9488', 700: '#0f766e', 800: '#115e59', 900: '#134e4a' },
+                        cyan: { 50: '#ecfeff', 100: '#cffafe', 200: '#136d86', 300: '#107a95', 400: '#0d87a5', 500: '#06b6d4', 600: '#0891b2', 700: '#0e7490', 800: '#155e75', 900: '#164e63' },
+                        sky: { 50: '#f0f9ff', 100: '#e0f2fe', 200: '#096395', 300: '#096fa6', 400: '#087bb7', 500: '#0ea5e9', 600: '#0284c7', 700: '#0369a1', 800: '#075985', 900: '#0c4a6e' },
+                        blue: { 50: '#eff6ff', 100: '#dbeafe', 200: '#204bc7', 300: '#2454d0', 400: '#275dd8', 500: '#3b82f6', 600: '#2563eb', 700: '#1d4ed8', 800: '#1e40af', 900: '#1e3a8a' },
+                        indigo: { 50: '#eef2ff', 100: '#e0e7ff', 200: '#4237ba', 300: '#483dc7', 400: '#4d43d2', 500: '#6366f1', 600: '#4f46e5', 700: '#4338ca', 800: '#3730a3', 900: '#312e81' },
+                        violet: { 50: '#f5f3ff', 100: '#ede9fe', 200: '#6828c8', 300: '#6f30d1', 400: '#7639da', 500: '#8b5cf6', 600: '#7c3aed', 700: '#6d28d9', 800: '#5b21b6', 900: '#4c1d95' },
+                        purple: { 50: '#faf5ff', 100: '#f3e8ff', 200: '#7823be', 300: '#812bca', 400: '#8a32d7', 500: '#a855f7', 600: '#9333ea', 700: '#7e22ce', 800: '#6b21a8', 900: '#581c87' },
+                        fuchsia: { 50: '#fdf4ff', 100: '#fae8ff', 200: '#981ea2', 300: '#a522b2', 400: '#b327c2', 500: '#d946ef', 600: '#c026d3', 700: '#a21caf', 800: '#86198f', 900: '#701a75' },
+                        pink: { 50: '#fdf2f8', 100: '#fce7f3', 200: '#b11a58', 300: '#bf2164', 400: '#cb276f', 500: '#ec4899', 600: '#db2777', 700: '#be185d', 800: '#9d174d', 900: '#831843' },
+                        rose: { 50: '#fff1f2', 100: '#ffe4e6', 200: '#b1153a', 300: '#c11a40', 400: '#d11e45', 500: '#f43f5e', 600: '#e11d48', 700: '#be123c', 800: '#9f1239', 900: '#881337' },
+                        gray: { 50: '#f9fafb', 100: '#f3f4f6', 200: '#D9CCC4', 300: '#B3A29A', 400: '#7A6560', 500: '#5C4A47', 600: '#4A3A38', 700: '#3D2B2B', 800: '#2E2020', 900: '#1F1515' },
+                        slate: { 50: '#f8fafc', 100: '#f1f5f9', 200: '#343f51', 300: '#3d485a', 400: '#465163', 500: '#64748b', 600: '#475569', 700: '#334155', 800: '#1e293b', 900: '#0f172a' }
                     },
                     fontFamily: {
-                        game: ['Arial', 'sans-serif']
+                        game: ['Resource Han Rounded CN', 'PingFang SC', 'Microsoft YaHei', 'Noto Sans SC', 'Arial', 'sans-serif']
+                    },
+                    borderRadius: {
+                        'q': '1rem',
+                        'q-lg': '1.25rem'
+                    },
+                    boxShadow: {
+                        'q-sm': '0 2px 0 0 #3D2B2B',
+                        'q': '0 4px 0 0 #3D2B2B, 0 8px 16px rgba(61, 43, 43, 0.18)',
+                        'q-lg': '0 6px 0 0 #3D2B2B, 0 14px 28px rgba(61, 43, 43, 0.22)',
+                        'q-hover': '0 7px 0 0 #3D2B2B, 0 16px 30px rgba(61, 43, 43, 0.25)'
                     }
                 }
             }
@@ -45,27 +96,30 @@
     <style type="text/tailwindcss">
         @layer utilities {
             .text-shadow {
-                text-shadow: 1px 1px 2px rgba(0, 0, 0, 0.5);
+                text-shadow: 1px 1px 2px rgba(61, 43, 43, 0.25);
             }
             .bg-glass {
-                background: rgba(255, 255, 255, 0.1);
+                background: rgba(255, 248, 236, 0.7);
                 backdrop-filter: blur(10px);
                 -webkit-backdrop-filter: blur(10px);
             }
             .border-glass {
-                border: 1px solid rgba(255, 255, 255, 0.2);
+                border: 1px solid rgba(61, 43, 43, 0.15);
             }
         }
     </style>
     <style>
         body {
-            background-color: #0f0f1a;
+            color: #3D2B2B;
+            background-color: #FFF8EC;
             background-image:
-                linear-gradient(rgba(0, 0, 0, 0.7), rgba(0, 0, 0, 0.7)),
-                url('Images/login.png');
+                radial-gradient(ellipse at 20% 30%, rgba(47, 181, 176, 0.18), transparent 55%),
+                radial-gradient(ellipse at 80% 70%, rgba(246, 183, 60, 0.18), transparent 55%),
+                linear-gradient(180deg, #FFF8EC 0%, #FDF1DC 100%);
             background-size: cover;
             background-position: center;
             background-attachment: fixed;
+            color-scheme: light;
         }
         .login-container {
             min-height: 100vh;
@@ -75,40 +129,44 @@
         }
         .login-card {
             transition: all 0.3s ease;
+            box-shadow: 0 4px 0 0 #3D2B2B, 0 8px 16px rgba(61, 43, 43, 0.18);
         }
         .login-card:hover {
             transform: translateY(-5px);
-            box-shadow: 0 10px 40px rgba(74, 158, 255, 0.3);
+            box-shadow: 0 7px 0 0 #3D2B2B, 0 16px 30px rgba(61, 43, 43, 0.25);
         }
         .form-input {
             transition: all 0.3s ease;
         }
         .form-input:focus {
-            border-color: #4a9eff;
-            box-shadow: 0 0 0 3px rgba(74, 158, 255, 0.2);
+            border-color: #2FB5B0;
+            box-shadow: 0 0 0 3px rgba(47, 181, 176, 0.2);
         }
         .tab-button {
             transition: all 0.3s ease;
         }
         .tab-button.active {
-            border-bottom: 2px solid #4a9eff;
-            color: #4a9eff;
+            border-bottom: 2px solid #2FB5B0;
+            color: #259C98;
         }
+        /* Q 版主按钮：青色实底 + 墨色字 + 硬阴影（与游戏内 .btn-primary 同语言） */
         .btn-login {
-            background: linear-gradient(135deg, #4a9eff, #3b82f6);
+            background: linear-gradient(135deg, #4FC9C4, #2FB5B0);
+            box-shadow: 0 4px 0 0 #3D2B2B;
             transition: all 0.3s ease;
         }
         .btn-login:hover {
             transform: translateY(-2px);
-            box-shadow: 0 4px 15px rgba(74, 158, 255, 0.4);
+            box-shadow: 0 6px 0 0 #3D2B2B, 0 10px 20px rgba(47, 181, 176, 0.25);
         }
         .btn-register {
-            background: linear-gradient(135deg, #7c3aed, #a78bfa);
+            background: linear-gradient(135deg, #A79BF0, #7C6BE8);
+            box-shadow: 0 4px 0 0 #3D2B2B;
             transition: all 0.3s ease;
         }
         .btn-register:hover {
             transform: translateY(-2px);
-            box-shadow: 0 4px 15px rgba(124, 58, 237, 0.4);
+            box-shadow: 0 6px 0 0 #3D2B2B, 0 10px 20px rgba(124, 107, 232, 0.25);
         }
         .logo-icon {
             animation: pulse 2s infinite;
@@ -157,7 +215,7 @@
                     </label>
                     <input type="password" id="login-password" class="form-input w-full bg-dark/50 border border-primary/30 rounded-lg px-4 py-2.5 text-light placeholder-light/30 focus:outline-none" placeholder="请输入密码">
                 </div>
-                <button id="login-submit" class="btn-login w-full text-white font-medium py-3 px-4 rounded-lg shadow-lg flex items-center justify-center gap-2">
+                <button id="login-submit" class="btn-login w-full text-ink font-medium py-3 px-4 rounded-lg shadow-lg flex items-center justify-center gap-2">
                     <i class="fa fa-sign-in"></i> 登录游戏
                 </button>
             </div>

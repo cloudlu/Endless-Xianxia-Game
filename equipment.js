@@ -400,32 +400,34 @@ class EquipmentSystem {
     }
     
     // 根据稀有度和类型获取装备颜色
+    // 根据稀有度和类型获取装备颜色（品质色 = Tailwind 类名；*-400 档已在 tailwind.config 翻转为暖纸可读的深度，
+    // 这里的 color hex 与之保持一致，供 style.borderColor 等非 class 场景使用）
     getEquipmentColor(rarity, type = 'text') {
         const colorMap = {
             white: {
-                text: 'text-gray-400',
-                border: 'border-gray-400',
-                color: '#9ca3af'
+                text: 'text-ink-soft',
+                border: 'border-line/40',
+                color: '#7A6560'
             },
             blue: {
                 text: 'text-blue-400',
                 border: 'border-blue-400',
-                color: '#60a5fa'
+                color: '#275dd8'
             },
             purple: {
                 text: 'text-purple-400',
                 border: 'border-purple-400',
-                color: '#a78bfa'
+                color: '#8a32d7'
             },
             gold: {
                 text: 'text-yellow-400',
                 border: 'border-yellow-400',
-                color: '#fbbf24'
+                color: '#bc8108'
             },
             rainbow: {
                 text: 'text-pink-400',
                 border: 'border-pink-400',
-                color: '#f87171'
+                color: '#cb276f'
             }
         };
 
@@ -717,7 +719,7 @@ class EquipmentSystem {
             const refineWeaponNameModal = document.getElementById('refine-weapon-name-modal');
             if (refineWeaponNameModal) {
                 refineWeaponNameModal.textContent = '无';
-                refineWeaponNameModal.className = 'text-sm font-medium text-white';
+                refineWeaponNameModal.className = 'text-sm font-medium text-ink';
             }
 
             const refineWeaponLevelModal = document.getElementById('refine-weapon-level-modal');
@@ -1030,7 +1032,7 @@ class EquipmentSystem {
         const comparisonHtml = this.generateStatsComparisonHtml(oldStats, newStats);
 
         const modalHtml = `
-            <div id="refresh-confirm-modal" class="fixed inset-0 bg-black/70 flex items-center justify-center z-50">
+            <div id="refresh-confirm-modal" class="fixed inset-0 bg-ink/40 flex items-center justify-center z-50">
                 <div class="bg-dark border border-glass rounded-xl p-6 max-w-lg w-full mx-4">
                     <h3 class="text-xl font-bold text-accent mb-2 text-center">装备属性刷新预览</h3>
                     <div class="text-center text-sm text-light/70 mb-3">${this.getSlotDisplayName(slot)} · ${oldName} → ${newName}</div>
@@ -1053,7 +1055,7 @@ class EquipmentSystem {
                         <button id="cancel-refresh-btn" class="flex-1 bg-dark border border-glass rounded-lg px-4 py-2 text-light hover:bg-dark/80 transition-all flex items-center justify-center">
                             <i class="fa fa-times mr-2"></i> 取消
                         </button>
-                        <button id="confirm-refresh-btn" class="flex-1 bg-success rounded-lg px-4 py-2 text-white font-medium hover:bg-success/80 transition-all flex items-center justify-center">
+                        <button id="confirm-refresh-btn" class="flex-1 bg-success rounded-lg px-4 py-2 text-ink font-medium hover:bg-success/80 transition-all flex items-center justify-center">
                             <i class="fa fa-check mr-2"></i> 确认刷新
                         </button>
                     </div>

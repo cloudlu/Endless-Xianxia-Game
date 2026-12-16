@@ -236,7 +236,7 @@ try {
     if (!enemy.inBattle) throw new Fail('did not enter battle');
 
     await page.waitForSelector('#attack-btn', { timeout: 15000 });
-    await page.waitForFunction(() => window.game.battle3D && window.game.battle3D.player && window.game.battle3D.enemy && !window.game.battle3D.isAttacking, null, { timeout: 15000 });
+    await page.waitForFunction(() => window.game.battleScene && window.game.battleScene.player && window.game.battleScene.enemy && !window.game.battleScene.isAttacking, null, { timeout: 15000 });
     log('battle scene ready');
     await dismissStory(page, 'after entering battle');
 
@@ -247,7 +247,7 @@ try {
         g.__smoke = { damageOnPlayer: 0, playerDefeated: 0, enemyDefeated: 0 };
         const origShowDamage = g.showDamage.bind(g);
         g.showDamage = function (target, amount, type) {
-            if (target === g.battle3D?.player) g.__smoke.damageOnPlayer++;
+            if (target === g.battleScene?.player) g.__smoke.damageOnPlayer++;
             return origShowDamage(target, amount, type);
         };
         const origPD = g.playerDefeated.bind(g);
@@ -288,7 +288,7 @@ try {
         await page.click('#attack-btn');
 
         // 一回合结束的可靠信号：战斗日志新增了「玩家行动」+「敌人行动」两行（命中/闪避/免疫都有日志）。
-        // 不用 battle3D.isAttacking 做判据：玩家动画结束时它被置 false，紧接着敌人反击动画同步置回 true，轮询采样不到。
+        // 不用 battleScene.isAttacking 做判据：玩家动画结束时它被置 false，紧接着敌人反击动画同步置回 true，轮询采样不到。
         try {
             await page.waitForFunction(n => (document.getElementById('battle-log-content')?.innerText || '').split('\n').filter(Boolean).length >= n + 2, before.logLines, { timeout: 6000 });
         } catch {
@@ -296,7 +296,7 @@ try {
             // 玩家一击秒杀敌人时不会有敌人行动行，属于正常结束
             if (s.inBattle && s.p > 0 && s.e > 0) throw new Fail(`round ${i + 1}: enemy did not act (log lines stuck at ${before.logLines})`);
         }
-        await page.waitForFunction(() => window.game.battle3D && window.game.battle3D.isAttacking === false, null, { timeout: 6000 }).catch(() => {});
+        await page.waitForFunction(() => window.game.battleScene && window.game.battleScene.isAttacking === false, null, { timeout: 6000 }).catch(() => {});
         await sleep(250);
 
         const s = await page.evaluate(() => ({
@@ -387,7 +387,7 @@ try {
                     const logEl = document.getElementById('battle-log-content');
                     return {
                         inBattle: g?.transientState?.battle,
-                        isAttacking: g?.battle3D?.isAttacking,
+                        isAttacking: g?.battleScene?.isAttacking,
                         player: g && { hp: g.persistentState.player.hp, level: g.persistentState.player.level, attack: g.persistentState.player.attack, accuracy: g.persistentState.player.accuracy },
                         enemy: g?.transientState?.enemy,
                         attackBtn: !!document.getElementById('attack-btn'),

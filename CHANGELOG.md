@@ -7,7 +7,17 @@
 
 ## [Unreleased] - 2026-12
 
+### 变更
+- 🎨 **UI Q 版化 L1：Token 层（「暖纸卷轴」v2.0）**。地图 / 战斗场景已是 Q 版，UI 从深色玻璃拟态改为与立绘同语言的暖纸风。`index.html` + `login.html` 的 `tailwind.config` 重写为单一来源色板：纸底 `paper/2/3`、墨色 `ink/soft/faint`、`line`、主色青 `primary/secondary/accent`、`gold/gold-dark`、`spirit`、`life`、`danger`；旧名 `dark`→纸底、`dark-card`→纯白、`light`→墨色（209+24+85 处旧 class 自动翻转）。新增 `rounded-q/q-lg`、`shadow-q-sm/q/q-lg/q-hover`（贴纸硬阴影）。**Tailwind 调色板 200/300/400 档重定向为同色相 700/650/600 深度**（Play CDN `extend.colors` 为深合并，已验证单档覆盖不影响 500+），一次性解决约 180 处 `text-*-400` 浅字在暖纸上不可读的问题；`gray` 整族换暖棕灰。
+- 🔤 **本地中文圆体**：资源圆体 Resource Han Rounded CN（SIL OFL）子集 woff2（Regular 400 / Bold 700，各 ≈ 0.7MB）放 `lib/fonts/`，`@font-face` + `preload`，`font-display: swap`；字体栈 `'Resource Han Rounded CN','PingFang SC','Microsoft YaHei',…`。子集 = 源码全部字符 + 标点/符号 + GB2312 一级字兜底，生成方法见 `development.md`「字体」。
+- 🧹 **源码级文字可读性迁移**（脚本一次性，按 class 属性 / 字符串字面量内的底色语义判断）：`text-white` 134 处 → `text-ink/soft/faint`（饱和底上的 34 处保留白字；`bg-accent`/`success`/`gold`/`from-yellow-*` 浅底改墨字）；`hover:text-white` 21 → `hover:text-ink`；`bg-black/70~80` 弹窗遮罩 21 → `bg-ink/40`，HUD 浮层 `bg-black/30~60` 51 → `bg-paper/80~95`，战斗弹窗实底 / 剧情覆盖层 → `bg-paper`；`bg-gray-700` / `hover:bg-gray-600` 次级按钮与轨道 → `paper-3` / `ink/10`，`from-gray-600 to-gray-500` 取消类按钮 → `paper-2` + 墨描边，`text-gray-*` → 墨色层级；`bg-white/5~20` → `paper-2/3`，`border-white/*` → `line/20`。tooltip 改纸白 + 墨描边 + 硬阴影；`.quality-*` 独立类与 `getEquipmentColor` 的 hex 同步为暖纸可读版；`UIManager` 敌人卡片深底 → 类型淡 tint（`*-100`）；nav 旧硬编码 `via-[#1a1a2e]` 渐变 → 纸底。
+- `login.html` 从独立旧蓝色主题同步为同一套 Q 版 token（青色登录按钮墨字、紫色注册按钮白字、硬阴影卡片、暖纸渐变底）。
+- 🧪 **修复 `scripts/smoke-browser.mjs` 过时句柄**（`6326412` 把 `this.battle3D` 改名为 `this.battleScene` 时漏改）：9 处 `game.battle3D` → `game.battleScene`，否则 `waitForFunction` 永远超时、smoke 一直 FAIL。修复后 12 回合 / 护盾吸收 + 破碎分支全覆盖 PASS，且确认字体走本站无外网请求。
+
 ### 文档
+- 📚 `docs/ui/design.md` v2.0：配色方案与设计语言（色板表 / 色阶翻转 / 形状语言 / 字体 / 迁移规则表），旧配色留作对照；`development.md` 新增「字体：圆体子集如何生成 / 更新」与 `lib/fonts/`。
+
+### 文档（2026-12 早期）
 - 📚 **文档归并（40 → 20 份）**：删除 `docs/refactor/` 全部 13 份过程性报告、`docs/guides/next-steps.md`（Babylon 规划）、`docs/architectures/`、`docs/designs/resource-system-redesign.md`、`systems/skill-table.md`（手抄的 imageId 表）、`wuzhe-equipment-list.md`（240 件装备名枚举）、`assets/audio/USAGE_GUIDE.md`（与 audio-system.md 重复）；`dungeon-system.md` + `dungeon-system-v2.md` + `dungeon-difficulty.md` → [`systems/dungeon.md`](docs/systems/dungeon.md)（按代码现状重写，含第 4 个副本「悟道秘境」）；`EVENT_MANAGER_USAGE.md` + `EVENT_MANAGER_DESIGN.md` + `EVENT_DRIVEN_UPDATES.md` + `UI_UPDATE_REFACTOR_PROGRESS.md` → [`guides/event-system.md`](docs/guides/event-system.md)（含真实事件表与死监听清单）；`character-system.md` + `ai-art-prompts.md` → [`art.md`](docs/art.md)；`vip-system.md` 重写为现行一次性卡密机制；新增 [`guides/combat-architecture.md`](docs/guides/combat-architecture.md)（替代 10 份互相矛盾的迁移报告）；`map-system.md` 新增「2D 卷轴呈现层」一节并删掉三段「原设计（已废弃）」；`security.md` 411 → ~130 行（删方案对比与已修复问题）；`main-story.md` 按现状重写（110 个场景、7 种任务模板、存档结构）；`balance.md` 删掉 1000 行已落地的分析报告；`TESTING.md` 按真实目录重写；`README.md` / `index.md` / `TODO.md` / `development.md` / `contributing.md` / `ui/design.md` 同步。修正 9 处死链。
 - 新增 `docs/开发流程.md`（从「最后防线」项目适配：六步法、SOLID 检查、≤250/300 行体量、文档同步硬要求、禁忌清单、严重/重要/次要分级）。
 

@@ -458,7 +458,7 @@ class PetSystem {
         if (!container) return;
 
         if (!pets.owned || pets.owned.length === 0) {
-            container.innerHTML = '<p class="text-gray-400 text-sm text-center py-4">还没有灵兽，通过主线任务或灵石商店获取</p>';
+            container.innerHTML = '<p class="text-ink-soft text-sm text-center py-4">还没有灵兽，通过主线任务或灵石商店获取</p>';
             if (this._preview) this._preview.clear();
             return;
         }
@@ -467,7 +467,7 @@ class PetSystem {
         // 背景：深青绿渐变 + 淡云纹色块（和地图 / 战斗的 Q 版国风同色系；纯黑底和立绘的粗描边平涂不搭）
         let html = `<div id="pet-preview-container" class="w-full h-48 rounded-lg mb-3 overflow-hidden relative border border-green-500/20" style="background:linear-gradient(180deg,#1d3a3a 0%,#16302e 55%,#0f2422 100%)">
             <canvas id="pet-preview-canvas" class="w-full h-full"></canvas>
-            <div id="pet-preview-label" class="absolute bottom-1 left-2 text-xs text-gray-300 drop-shadow">点击灵兽卡片预览</div>
+            <div id="pet-preview-label" class="absolute bottom-1 left-2 text-xs text-ink-soft drop-shadow">点击灵兽卡片预览</div>
         </div>`;
 
         html += '<div class="space-y-2">';
@@ -478,27 +478,27 @@ class PetSystem {
             const qualityInfo = PetSystem.QUALITIES[pet.quality || 0];
 
             html += `
-            <div class="pet-card flex items-center justify-between p-2 rounded cursor-pointer hover:bg-gray-700/50 transition-colors ${isActive ? 'bg-green-900/40 border border-green-500/50' : 'bg-gray-800/50 border border-gray-700/50'}"
+            <div class="pet-card flex items-center justify-between p-2 rounded cursor-pointer hover:bg-paper-3 transition-colors ${isActive ? 'bg-green-900/40 border border-green-500/50' : 'bg-paper-2 border border-line/30'}"
                  data-pet-id="${pet.instanceId}"
                  onclick="game.petSystem.showPetPreview(game.persistentState.player.pets.owned.find(p=>p.instanceId==='${pet.instanceId}'))">
                 <div class="flex-1">
                     <div class="flex items-center gap-2">
-                        <span class="font-bold ${isActive ? 'text-green-400' : 'text-gray-200'} text-sm">${pet.name}</span>
+                        <span class="font-bold ${isActive ? 'text-green-400' : 'text-ink'} text-sm">${pet.name}</span>
                         <span class="text-xs px-1 rounded" style="background:${qualityInfo.color}22; color:${qualityInfo.color}">${qualityInfo.name}</span>
-                        <span class="text-xs text-gray-500">Lv.${pet.level}</span>
+                        <span class="text-xs text-ink-soft">Lv.${pet.level}</span>
                         ${isActive ? '<span class="text-xs text-green-500">[出战]</span>' : ''}
                     </div>
-                    <div class="text-xs text-gray-500 mt-0.5">
+                    <div class="text-xs text-ink-soft mt-0.5">
                         HP:${stats.hp} 攻:${stats.attack} 防:${stats.defense} 速:${stats.speed} 暴击:${stats.critRate.toFixed(1)}%
                     </div>
-                    <div class="w-full h-1 bg-gray-700 rounded mt-1">
+                    <div class="w-full h-1 bg-paper-3 rounded mt-1">
                         <div class="h-full bg-blue-500 rounded" style="width:${pet.maxExp > 0 ? (pet.exp / pet.maxExp * 100) : 0}%"></div>
                     </div>
-                    <div class="text-xs text-gray-600">EXP: ${pet.exp}/${pet.maxExp}</div>
+                    <div class="text-xs text-ink">EXP: ${pet.exp}/${pet.maxExp}</div>
                 </div>
                 <div class="ml-2 flex gap-1">
                     ${isActive
-                        ? `<button onclick="game.petSystem.setActivePet(null); game.petSystem.renderPetManagementPanel();" class="text-xs px-2 py-1 bg-gray-600 rounded hover:bg-gray-500">休息</button>`
+                        ? `<button onclick="game.petSystem.setActivePet(null); game.petSystem.renderPetManagementPanel();" class="text-xs px-2 py-1 bg-paper-2 rounded hover:bg-paper-3">休息</button>`
                         : `<button onclick="game.petSystem.setActivePet('${pet.instanceId}'); game.petSystem.renderPetManagementPanel();" class="text-xs px-2 py-1 bg-green-700 rounded hover:bg-green-600">出战</button>
                            <button onclick="game.petSystem._handleFeed('${pet.instanceId}')" class="text-xs px-2 py-1 bg-blue-700 rounded hover:bg-blue-600">喂食</button>
                            <button onclick="game.petSystem._handleRelease('${pet.instanceId}')" class="text-xs px-2 py-1 bg-red-800 rounded hover:bg-red-700">放生</button>`

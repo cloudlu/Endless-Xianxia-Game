@@ -43,7 +43,7 @@ class AffinitySystem {
         if (value >= 8)  return { name: '挚友',     level: 4, color: 'text-orange-400' };
         if (value >= 5)  return { name: '信任',     level: 3, color: 'text-yellow-400' };
         if (value >= 2)  return { name: '相识',     level: 2, color: 'text-green-400' };
-        return { name: '陌生', level: 1, color: 'text-white/40' };
+        return { name: '陌生', level: 1, color: 'text-ink-faint' };
     }
 
     getCharacterTier(character) {
@@ -67,20 +67,20 @@ class AffinitySystem {
             const desc = chars[name]?.description || '';
 
             html += `
-                <div class="bg-white/5 rounded-lg p-3 border border-white/10">
+                <div class="bg-paper-2 rounded-lg p-3 border border-line/20">
                     <div class="flex items-center justify-between mb-1">
-                        <span class="text-white/90 text-sm font-medium">${name}</span>
-                        <span class="text-xs ${tier.color}">${tier.name} <span class="text-white/40">(${val})</span></span>
+                        <span class="text-ink text-sm font-medium">${name}</span>
+                        <span class="text-xs ${tier.color}">${tier.name} <span class="text-ink-faint">(${val})</span></span>
                     </div>
-                    <div class="h-1.5 bg-white/10 rounded overflow-hidden">
+                    <div class="h-1.5 bg-paper-2 rounded overflow-hidden">
                         <div class="h-full bg-gradient-to-r from-gold/60 to-gold rounded transition-all" style="width:${pct}%"></div>
                     </div>
-                    ${desc ? `<div class="text-white/40 text-xs mt-1 leading-snug">${desc}</div>` : ''}
+                    ${desc ? `<div class="text-ink-faint text-xs mt-1 leading-snug">${desc}</div>` : ''}
                 </div>
             `;
         }
         html += '</div>';
-        html += '<div class="text-white/30 text-xs mt-3 text-center">通过剧情选择与互动提升关系等级</div>';
+        html += '<div class="text-ink-faint text-xs mt-3 text-center">通过剧情选择与互动提升关系等级</div>';
 
         container.innerHTML = html;
     }

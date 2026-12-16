@@ -37,10 +37,11 @@ http://localhost:3002
 
 ### 核心文件
 
-- `index.html` - 游戏主页面
+- `index.html` - 游戏主页面（含 `tailwind.config`：Q 版「暖纸卷轴」色板 / 字体 / 圆角 / 硬阴影的唯一来源，`login.html` 同步一份）
 - `login.html` - 登录注册页面
 - `game.js` - 游戏核心逻辑
 - `server.js` - 后端服务器
+- `lib/fonts/` - 本地圆体子集 woff2（资源圆体，Regular / Bold）
 
 ### 模块文件
 
@@ -236,6 +237,22 @@ game.updateUI()
 
 ### 存档问题
 检查 `saves/` 目录权限。
+
+### 字体：圆体子集如何生成 / 更新
+UI 字体是 **资源圆体 Resource Han Rounded CN**（SIL OFL 1.1），只打包用到的字形：
+`lib/fonts/RHR-CN-Regular.woff2` / `RHR-CN-Bold.woff2`（各 ≈ 0.7MB，`@font-face` 在 `index.html` / `login.html` 头部，`font-display: swap`）。
+子集 = **源码全部字符**（HTML/JS/JSON/MD，覆盖所有静态文案与剧情）+ ASCII / 拉丁补充 / 通用标点 / CJK 标点 / 全角字符 / 箭头与制表符 + **GB2312 一级字 3755 个兜底**（玩家名等动态文本）。
+当新增了含生僻字的文案（例如新剧情、新装备名）且浏览器里显示为系统字体「穿帮」时，重新生成：
+
+```powershell
+# 1) 下载 RHR-CN-<版本>.7z（https://github.com/CyanoHao/Resource-Han-Rounded/releases），7z 解出 Regular / Bold 两个 ttf
+# 2) 收集字符集（临时脚本，思路同上；常用字用 Python 标准库 gb2312 编解码器遍历 0xB0A1–0xD7F9 即可，不必下载字表）
+# 3) 子集化（fonttools + brotli）
+pyftsubset ResourceHanRoundedCN-Regular.ttf --text-file=charset.txt --flavor=woff2 --layout-features='*' --no-hinting --desubroutinize --name-IDs='*' --notdef-outline --output-file=lib/fonts/RHR-CN-Regular.woff2
+# 4) 用 fontTools 检查 family / weight / 样本字符覆盖，然后 npm run test:smoke 看页面实际渲染
+```
+
+字体文件走 `lib/fonts/`（和 `lib/tailwindcss-play.js` 一样本地化，零外网依赖；smoke 测试会把任何非本站请求判为回归）。
 
 ## 代码规范
 

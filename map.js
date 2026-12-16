@@ -217,7 +217,7 @@ EndlessCultivationGame.prototype.ENEMY_INFO_DEFAULTS = {
     speed: '?',
     luck: '?',
     combatPower: '?',
-    icon: 'fa fa-question text-base text-gray-400'
+    icon: 'fa fa-question text-base text-ink-soft'
 };
 
 // 清空敌人信息并隐藏攻击按钮（恢复到默认状态）

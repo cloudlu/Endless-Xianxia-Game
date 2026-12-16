@@ -210,27 +210,28 @@ class UIManager {
             const hpPercent = Math.max(0, (enemy.hp / enemy.maxHp) * 100);
             const isBoss = enemy.isBoss;
             const isElite = enemy.isElite;
-            const borderClass = isDead ? 'border-gray-600/30 opacity-40' :
+            const borderClass = isDead ? 'border-line/20 opacity-40' :
                                 isSelected ? 'border-green-400 ring-2 ring-green-400/50' :
                                 isBoss ? 'border-purple-400/60' :
                                 isElite ? 'border-yellow-400/60' :
                                 'border-red-400/40';
-            const bgClass = isDead ? 'bg-gray-900/80' :
-                           isBoss ? 'bg-purple-900/80' :
-                           isElite ? 'bg-yellow-900/80' :
-                           'bg-red-900/60';
+            // Q 版敌人卡片：类型淡色底（100 档为浅 tint，暖纸上墨字可读），死亡 = 纸底 + 半透明
+            const bgClass = isDead ? 'bg-paper-2' :
+                           isBoss ? 'bg-purple-100' :
+                           isElite ? 'bg-yellow-100' :
+                           'bg-red-100';
 
             html += `
             <div class="enemy-card flex-shrink-0 w-36 ${bgClass} backdrop-blur-sm rounded-lg px-3 py-2 border-2 ${borderClass} cursor-pointer transition-all hover:scale-105 ${isDead ? 'pointer-events-none' : ''}"
                  onclick="window.game && window.game.selectTarget(${i})" data-enemy-index="${i}">
-                <div class="text-xs font-bold truncate ${isDead ? 'text-gray-500 line-through' : 'text-white'}">
+                <div class="text-xs font-bold truncate ${isDead ? 'text-ink-soft line-through' : 'text-ink'}">
                     ${isBoss ? '<i class="fa fa-star text-purple-400 mr-1"></i>' : ''}${isElite ? '<i class="fa fa-diamond text-yellow-400 mr-1"></i>' : ''}${enemy.name}
                 </div>
-                <div class="text-xs text-gray-300">Lv.${enemy.level || '?'}</div>
-                <div class="w-full h-2 bg-gray-700 rounded-full mt-1 overflow-hidden">
+                <div class="text-xs text-ink-soft">Lv.${enemy.level || '?'}</div>
+                <div class="w-full h-2 bg-paper-3 rounded-full mt-1 overflow-hidden">
                     <div class="h-full rounded-full transition-all ${hpPercent > 50 ? 'bg-green-500' : hpPercent > 25 ? 'bg-yellow-500' : 'bg-red-500'}" style="width:${hpPercent}%"></div>
                 </div>
-                <div class="text-xs text-gray-400 mt-0.5">${Math.max(0, Math.floor(enemy.hp))}/${enemy.maxHp}</div>
+                <div class="text-xs text-ink-soft mt-0.5">${Math.max(0, Math.floor(enemy.hp))}/${enemy.maxHp}</div>
                 ${enemy.skills && enemy.skills.length > 0 ? `<div class="text-xs text-purple-300 mt-0.5"><i class="fa fa-bolt"></i> ${enemy.energy || 0}/${enemy.maxEnergy || 0}</div>` : ''}
                 ${isSelected && !isDead ? '<div class="text-xs text-green-400 font-bold mt-0.5">▸ 目标</div>' : ''}
             </div>`;

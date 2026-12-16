@@ -216,7 +216,7 @@ endlessWinter/
 ├── 📂 docs/                   # 项目文档（系统 / 指南 / 开发流程 / 测试）
 ├── 📂 Images/                 # 游戏图片（装备/角色/技能图标；Images/qstyle/ 为 Q 版立绘与地图分段）
 ├── 📂 assets/                 # 静态资源（音效、剧情人物立绘）
-├── 📂 lib/                    # 第三方库（PixiJS、Tailwind、Font Awesome，均本地化）
+├── 📂 lib/                    # 第三方库（PixiJS、Tailwind、Font Awesome，均本地化）；lib/fonts/ 为圆体子集（资源圆体，OFL）
 │
 ├── 📂 saves/  📂 users/       # 运行时数据（已 gitignore）
 ├── 📂 config/  📂 data/       # 配置与 token（已 gitignore）

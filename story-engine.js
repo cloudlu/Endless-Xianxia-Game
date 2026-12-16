@@ -121,7 +121,7 @@ class StoryEngine {
         if (page.choices && page.choices.length > 0) {
             choicesEl.classList.remove('hidden');
             choicesEl.innerHTML = page.choices.map((c, i) =>
-                `<button class="story-choice-btn w-full text-left px-4 py-3 bg-white/5 hover:bg-gold/15 border border-gold/30 hover:border-gold/60 rounded-lg text-white/90 transition-colors text-sm" data-index="${i}">${c.text}</button>`
+                `<button class="story-choice-btn w-full text-left px-4 py-3 bg-white/5 hover:bg-gold/15 border border-gold/30 hover:border-gold/60 rounded-lg text-ink transition-colors text-sm" data-index="${i}">${c.text}</button>`
             ).join('');
 
             choicesEl.querySelectorAll('.story-choice-btn').forEach(btn => {

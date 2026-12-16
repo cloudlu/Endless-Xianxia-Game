@@ -1035,7 +1035,7 @@ class EndlessCultivationGame {
         // 创建临时模态框
         let modal = document.createElement('div');
         modal.id = 'temp-map-modal';
-        modal.className = 'fixed inset-0 bg-black/85 flex items-center justify-center z-50';
+        modal.className = 'fixed inset-0 bg-ink/40 flex items-center justify-center z-50';
         modal.innerHTML = `
             <div class="relative bg-dark-card rounded-xl p-5 w-[95vw] max-w-5xl mx-4 max-h-[90vh] overflow-auto border border-primary/30 backdrop-blur-sm shadow-2xl">
                 <!-- 装饰性背景 -->
@@ -1047,7 +1047,7 @@ class EndlessCultivationGame {
                 <div class="text-center mb-4 relative z-10">
                     <div class="flex items-center justify-center gap-3 mb-2">
                         <div class="w-10 h-10 rounded-lg bg-gradient-to-br from-primary to-accent flex items-center justify-center shadow-lg shadow-primary/40">
-                            <i class="fa fa-globe text-white text-lg"></i>
+                            <i class="fa fa-globe text-ink text-lg"></i>
                         </div>
                         <h2 class="text-2xl font-bold bg-gradient-to-r from-primary to-spirit-light bg-clip-text text-transparent">修仙世界</h2>
                     </div>
@@ -1059,7 +1059,7 @@ class EndlessCultivationGame {
                 </div>
                 <!-- 关闭按钮 -->
                 <button onclick="document.getElementById('temp-map-modal').remove()"
-                    class="relative z-10 mt-4 w-full px-4 py-2.5 rounded-lg bg-gradient-to-r from-gray-600 to-gray-500 text-white font-medium hover:opacity-80 transition-all hover:shadow-lg hover:shadow-gray-500/30 flex items-center justify-center gap-2">
+                    class="relative z-10 mt-4 w-full px-4 py-2.5 rounded-lg bg-paper-2 to-gray-500 text-white font-medium hover:opacity-80 transition-all hover:shadow-lg hover:shadow-gray-500/30 flex items-center justify-center gap-2">
                     <i class="fa fa-times"></i> 关闭地图
                 </button>
             </div>
@@ -1876,12 +1876,12 @@ class EndlessCultivationGame {
                 if (tab.id === activeId) {
                     contentEl.classList.remove('hidden');
                     btnEl.classList.add('text-gold', 'border-b-2', 'border-gold', 'font-medium');
-                    btnEl.classList.remove('text-white/50');
+                    btnEl.classList.remove('text-ink-faint');
                     try { tab.onShow?.(); } catch (e) { console.warn('tab onShow error', e); }
                 } else {
                     contentEl.classList.add('hidden');
                     btnEl.classList.remove('text-gold', 'border-b-2', 'border-gold', 'font-medium');
-                    btnEl.classList.add('text-white/50');
+                    btnEl.classList.add('text-ink-faint');
                 }
             }
         };
@@ -2565,7 +2565,7 @@ class EndlessCultivationGame {
             if (!content) return;
 
             const tooltip = document.createElement('div');
-            tooltip.className = 'fixed z-[9999] bg-dark/95 border border-accent/50 rounded-lg px-3 py-2 text-xs text-white shadow-xl backdrop-blur-sm max-w-xs';
+            tooltip.className = 'fixed z-[9999] bg-dark/95 border border-accent/50 rounded-lg px-3 py-2 text-xs text-ink shadow-xl backdrop-blur-sm max-w-xs';
             tooltip.id = 'custom-stat-tooltip';
             tooltip.innerHTML = content;
             tooltip.style.pointerEvents = 'none';
@@ -2713,7 +2713,7 @@ class EndlessCultivationGame {
         const unit = isPercentage ? '%' : '';
 
         const lines = [];
-        lines.push(`<div class="flex justify-between gap-4"><span class="text-light/60">基础</span><span class="text-white font-medium">${formatValue(stat.base)}${unit}</span></div>`);
+        lines.push(`<div class="flex justify-between gap-4"><span class="text-light/60">基础</span><span class="text-ink font-medium">${formatValue(stat.base)}${unit}</span></div>`);
 
         if (stat.equipment > 0) {
             lines.push(`<div class="flex justify-between gap-4"><span class="text-light/60">装备</span><span class="text-accent">+${formatValue(stat.equipment)}${unit}</span></div>`);
@@ -2737,8 +2737,8 @@ class EndlessCultivationGame {
             lines.push(`<div class="flex justify-between gap-4"><span class="text-light/60">VIP</span><span class="text-gold">+${formatValue(stat.vip)}${unit}</span></div>`);
         }
 
-        lines.push(`<div class="border-t border-white/10 my-1"></div>`);
-        lines.push(`<div class="flex justify-between gap-4"><span class="text-light/70 font-medium">最终</span><span class="text-white font-bold">${formatValue(stat.final)}${unit}</span></div>`);
+        lines.push(`<div class="border-t border-line/20 my-1"></div>`);
+        lines.push(`<div class="flex justify-between gap-4"><span class="text-light/70 font-medium">最终</span><span class="text-ink font-bold">${formatValue(stat.final)}${unit}</span></div>`);
 
         return lines.join('');
     }
@@ -2952,7 +2952,7 @@ class EndlessCultivationGame {
 
         // 创建标题
         const title = document.createElement('div');
-        title.className = 'text-center text-white/60 text-sm mb-1';
+        title.className = 'text-center text-ink-faint text-sm mb-1';
         title.textContent = '⚔ 战力';
 
         // 创建数字显示
@@ -3613,9 +3613,7 @@ class EndlessCultivationGame {
                                 width: 120px; height: 120px; left: -12px; top: -12px;"></div>
 
                     <!-- 节点本体 -->
-                    <div class="w-24 h-24 rounded-full border-4 flex items-center justify-center relative ${
-                        isUnlocked
-                            ? 'border-purple bg-purple/30'
+                    <div class="w-24 h-24 rounded-full border-4 flex items-center justify-center relative ${ isUnlocked ? 'border-purple bg-purple/30'
                             : 'border-light/20 bg-dark/50'
                     } ${canUpgrade.canUpgrade ? 'ring-2 ring-yellow/50 ring-offset-2 ring-offset-dark' : ''}">
                         ${isUnlocked
@@ -3628,9 +3626,7 @@ class EndlessCultivationGame {
                     </div>
 
                     <!-- 等级标签 -->
-                    <div class="absolute left-1/2 transform -translate-x-1/2 px-4 py-2 rounded-lg text-base font-bold shadow-lg z-10 ${
-                        isUnlocked
-                            ? 'bg-purple/90 text-white'
+                    <div class="absolute left-1/2 transform -translate-x-1/2 px-4 py-2 rounded-lg text-base font-bold shadow-lg z-10 ${ isUnlocked ? 'bg-purple/90 text-ink'
                             : 'bg-dark/90 text-light/50'
                     }" style="bottom: -28px;">
                         Lv.${currentLevel}/${maxLevel}
@@ -4130,17 +4126,17 @@ class EndlessCultivationGame {
         if (enemyTabBtn) {
             enemyTabBtn.className = tab === 'enemy'
                 ? 'px-4 py-1.5 rounded-lg text-xs font-medium bg-blue-600 text-white'
-                : 'px-4 py-1.5 rounded-lg text-xs font-medium text-gray-400 hover:text-white';
+                : 'px-4 py-1.5 rounded-lg text-xs font-medium text-ink-soft hover:text-ink';
         }
         if (equipTabBtn) {
             equipTabBtn.className = tab === 'equipment'
                 ? 'px-4 py-1.5 rounded-lg text-xs font-medium bg-blue-600 text-white'
-                : 'px-4 py-1.5 rounded-lg text-xs font-medium text-gray-400 hover:text-white';
+                : 'px-4 py-1.5 rounded-lg text-xs font-medium text-ink-soft hover:text-ink';
         }
         if (petTabBtn) {
             petTabBtn.className = tab === 'pet'
                 ? 'px-4 py-1.5 rounded-lg text-xs font-medium bg-green-600 text-white'
-                : 'px-4 py-1.5 rounded-lg text-xs font-medium text-gray-400 hover:text-white';
+                : 'px-4 py-1.5 rounded-lg text-xs font-medium text-ink-soft hover:text-ink';
         }
 
         // 总进度
@@ -4156,11 +4152,11 @@ class EndlessCultivationGame {
         // 添加说明面板（只在首次渲染时显示）
         let helpHtml = `
             <div class="bg-gradient-to-r from-indigo-900/30 to-purple-900/30 rounded-lg p-3 mb-4 border border-indigo-500/20">
-                <div class="text-xs text-white/70 mb-1">
+                <div class="text-xs text-ink-soft mb-1">
                     <i class="fa fa-info-circle text-indigo-400 mr-1"></i>
                     <strong>图鉴系统</strong>
                 </div>
-                <ul class="text-xs text-white/50 space-y-0.5 ml-4">
+                <ul class="text-xs text-ink-faint space-y-0.5 ml-4">
                     <li>• <span class="text-yellow-300">敌人图鉴</span>：收集各地图敌人，全解锁获得经验和资源奖励</li>
                     <li>• <span class="text-purple-300">装备图鉴</span>：收集各境界品质装备，全解锁获得保底装备箱</li>
                     <li>• <span class="text-green-300">灵兽图鉴</span>：收集各品质灵兽，全品质收集获得仙玉和突破石</li>
@@ -4218,13 +4214,13 @@ class EndlessCultivationGame {
                     sum + cat.enemyKeys.filter(k => collection.enemies.includes(k)).length, 0);
                 const realmTotal = realmCats.reduce((sum, cat) => sum + cat.enemyKeys.length, 0);
 
-                subtabsHtml += `<button onclick="game.renderCollection('enemy', ${i})" class="px-3 py-1 rounded text-xs ${isActive ? 'bg-indigo-600 text-white' : 'bg-gray-700 text-gray-300 hover:bg-gray-600'}">
+                subtabsHtml += `<button onclick="game.renderCollection('enemy', ${i})" class="px-3 py-1 rounded text-xs ${isActive ? 'bg-indigo-600 text-white' : 'bg-paper-3 text-ink-soft hover:bg-ink/10'}">
                     ${realm.name}境 (${realmUnlocked}/${realmTotal})
                 </button>`;
             }
             // 副本Tab
             const isDungeonActive = selectedRealmIdx === dungeonIdx;
-            subtabsHtml += `<button onclick="game.renderCollection('enemy', ${dungeonIdx})" class="px-3 py-1 rounded text-xs ${isDungeonActive ? 'bg-orange-600 text-white' : 'bg-gray-700 text-gray-300 hover:bg-gray-600'}">
+            subtabsHtml += `<button onclick="game.renderCollection('enemy', ${dungeonIdx})" class="px-3 py-1 rounded text-xs ${isDungeonActive ? 'bg-orange-600 text-white' : 'bg-paper-3 text-ink-soft hover:bg-ink/10'}">
                 副本 (${dungeonUnlocked}/${dungeonTotal})
             </button>`;
             subtabsHtml += '</div>';
@@ -4248,7 +4244,7 @@ class EndlessCultivationGame {
                         ? '<span class="text-green-400 text-xs">✅奖励已领</span>'
                         : allComplete
                         ? '<span class="text-yellow-300 text-xs cursor-help" title="奖励：经验+2500，灵木+100">🎉可领取</span>'
-                        : '<span class="text-white/30 text-xs" title="全解锁奖励：经验+2500，灵木+100">🎁经验+2500</span>';
+                        : '<span class="text-ink-faint text-xs" title="全解锁奖励：经验+2500，灵木+100">🎁经验+2500</span>';
 
                     html += `<div class="mb-4">
                         <div class="flex items-center justify-between mb-2 px-2">
@@ -4270,8 +4266,8 @@ class EndlessCultivationGame {
                             icon = '👤';
                             displayName = key;
                         }
-                        const bgClass = isUnlocked ? 'bg-green-900/30 border-green-500/30' : 'bg-gray-800/50 border-gray-700/30';
-                        const textClass = isUnlocked ? 'text-green-400' : 'text-gray-600';
+                        const bgClass = isUnlocked ? 'bg-green-900/30 border-green-500/30' : 'bg-paper-2 border-line/20';
+                        const textClass = isUnlocked ? 'text-green-400' : 'text-ink-faint';
                         html += `<div class="${bgClass} border rounded p-1.5 text-center">
                             <div class="text-sm">${icon}</div>
                             <div class="${textClass} text-xs truncate">${displayName}</div>
@@ -4281,7 +4277,7 @@ class EndlessCultivationGame {
                     html += '</div></div>';
                 }
             } else {
-                html += '<div class="text-center text-gray-500 py-8">暂无副本数据</div>';
+                html += '<div class="text-center text-ink-soft py-8">暂无副本数据</div>';
             }
         } else {
             // 地图境界内容
@@ -4299,7 +4295,7 @@ class EndlessCultivationGame {
                         ? '<span class="text-green-400 text-xs">✅奖励已领</span>'
                         : allComplete
                         ? '<span class="text-yellow-300 text-xs cursor-help" title="奖励：经验+2500，灵木+100">🎉可领取</span>'
-                        : '<span class="text-white/30 text-xs" title="全解锁奖励：经验+2500，灵木+100">🎁经验+2500</span>';
+                        : '<span class="text-ink-faint text-xs" title="全解锁奖励：经验+2500，灵木+100">🎁经验+2500</span>';
 
                     html += `<div class="mb-4">
                         <div class="flex items-center justify-between mb-2 px-2">
@@ -4321,8 +4317,8 @@ class EndlessCultivationGame {
                             icon = '👤';
                             displayName = key;
                         }
-                        const bgClass = isUnlocked ? 'bg-green-900/30 border-green-500/30' : 'bg-gray-800/50 border-gray-700/30';
-                        const textClass = isUnlocked ? 'text-green-400' : 'text-gray-600';
+                        const bgClass = isUnlocked ? 'bg-green-900/30 border-green-500/30' : 'bg-paper-2 border-line/20';
+                        const textClass = isUnlocked ? 'text-green-400' : 'text-ink-faint';
                         html += `<div class="${bgClass} border rounded p-1.5 text-center">
                             <div class="text-sm">${icon}</div>
                             <div class="${textClass} text-xs truncate">${displayName}</div>
@@ -4332,7 +4328,7 @@ class EndlessCultivationGame {
                     html += '</div></div>';
                 }
             } else {
-                html += '<div class="text-center text-gray-500 py-8">该境界暂无地图</div>';
+                html += '<div class="text-center text-ink-soft py-8">该境界暂无地图</div>';
             }
         }
 
@@ -4348,7 +4344,7 @@ class EndlessCultivationGame {
         const rarities = this.metadata.equipmentRarities || [];
 
         const rarityColors = {
-            white: { bg: 'bg-gray-600', text: 'text-gray-200' },
+            white: { bg: 'bg-paper-2', text: 'text-ink' },
             blue: { bg: 'bg-blue-600', text: 'text-blue-200' },
             purple: { bg: 'bg-purple-600', text: 'text-purple-200' },
             gold: { bg: 'bg-yellow-600', text: 'text-yellow-200' },
@@ -4364,7 +4360,7 @@ class EndlessCultivationGame {
             for (let i = 0; i < realmConfig.length; i++) {
                 const realm = realmConfig[i];
                 const isActive = i === selectedRealmIdx;
-                subtabsHtml += `<button onclick="game.renderCollection('equipment', ${i}, ${selectedRarityIdx})" class="px-3 py-1 rounded text-xs ${isActive ? 'bg-indigo-600 text-white' : 'bg-gray-700 text-gray-300 hover:bg-gray-600'}">
+                subtabsHtml += `<button onclick="game.renderCollection('equipment', ${i}, ${selectedRarityIdx})" class="px-3 py-1 rounded text-xs ${isActive ? 'bg-indigo-600 text-white' : 'bg-paper-3 text-ink-soft hover:bg-ink/10'}">
                     ${realm.name}境
                 </button>`;
             }
@@ -4376,7 +4372,7 @@ class EndlessCultivationGame {
                 const rarity = rarities[i];
                 const isActive = i === selectedRarityIdx;
                 const colors = rarityColors[rarity.name] || rarityColors.white;
-                subtabsHtml += `<button onclick="game.renderCollection('equipment', ${selectedRealmIdx}, ${i})" class="px-3 py-1 rounded text-xs ${isActive ? colors.bg + ' text-white' : 'bg-gray-700 text-gray-300 hover:bg-gray-600'}">
+                subtabsHtml += `<button onclick="game.renderCollection('equipment', ${selectedRealmIdx}, ${i})" class="px-3 py-1 rounded text-xs ${isActive ? colors.bg + ' text-ink' : 'bg-paper-3 text-ink-soft hover:bg-ink/10'}">
                     ${rarity.displayName}
                 </button>`;
             }
@@ -4388,7 +4384,7 @@ class EndlessCultivationGame {
         // 当前选中境界+品质的装备
         const currentRarity = rarities[selectedRarityIdx];
         if (!currentRarity) {
-            container.innerHTML = '<div class="text-center text-gray-500 py-8">无数据</div>';
+            container.innerHTML = '<div class="text-center text-ink-soft py-8">无数据</div>';
             return;
         }
 
@@ -4407,13 +4403,13 @@ class EndlessCultivationGame {
         const progressPercent = total > 0 ? (unlocked / total * 100) : 0;
         html += `<div class="px-2 mb-3">
             <div class="flex items-center justify-between mb-1">
-                <span class="${rarityColors[currentRarity.name]?.text || 'text-gray-300'} text-sm font-medium">
+                <span class="${rarityColors[currentRarity.name]?.text || 'text-ink-soft'} text-sm font-medium">
                     ${realmConfig[selectedRealmIdx]?.name || ''}境 · ${currentRarity.displayName}品质 (${unlocked}/${total})
                 </span>
-                ${rewarded ? '<span class="text-green-400 text-xs">✅奖励已领</span>' : allComplete ? '<span class="text-yellow-300 text-xs cursor-help" title="奖励：保底该品质装备箱×1">🎉可领取</span>' : `<span class="text-white/30 text-xs cursor-help" title="全解锁奖励：保底${currentRarity.displayName}装备箱×1">🎁${currentRarity.displayName}装备</span>`}
+                ${rewarded ? '<span class="text-green-400 text-xs">✅奖励已领</span>' : allComplete ? '<span class="text-yellow-300 text-xs cursor-help" title="奖励：保底该品质装备箱×1">🎉可领取</span>' : `<span class="text-ink-faint text-xs cursor-help" title="全解锁奖励：保底${currentRarity.displayName}装备箱×1">🎁${currentRarity.displayName}装备</span>`}
             </div>
-            <div class="w-full h-2 bg-gray-700 rounded-full overflow-hidden">
-                <div class="h-full ${rarityColors[currentRarity.name]?.bg || 'bg-gray-500'}" style="width: ${progressPercent}%"></div>
+            <div class="w-full h-2 bg-paper-3 rounded-full overflow-hidden">
+                <div class="h-full ${rarityColors[currentRarity.name]?.bg || 'bg-paper-3'}" style="width: ${progressPercent}%"></div>
             </div>
         </div>`;
 
@@ -4429,8 +4425,8 @@ class EndlessCultivationGame {
             const typeName = slotConfig[template.type]?.name || template.type;
             const typeIcon = slotConfig[template.type]?.fallbackIcon || 'fa-box';
 
-            html += `<div class="bg-black/20 rounded p-2">
-                <div class="text-gray-400 text-xs mb-2 flex items-center gap-1">
+            html += `<div class="bg-paper/80 rounded p-2">
+                <div class="text-ink-soft text-xs mb-2 flex items-center gap-1">
                     <i class="fa ${typeIcon}"></i> ${typeName}
                 </div>
                 <div class="grid grid-cols-3 gap-1">`;
@@ -4439,8 +4435,8 @@ class EndlessCultivationGame {
                 // ✅ 修改key格式，包含境界索引：${realmIdx}_${type}_${rarity}_${suffix}
                 const key = `${selectedRealmIdx}_${template.type}_${currentRarity.name}_${suffix}`;
                 const isUnlocked = collection.equipmentTypes.includes(key);
-                const bgClass = isUnlocked ? 'bg-green-900/30 border-green-500/30' : 'bg-gray-800/30 border-gray-700/20';
-                const textClass = isUnlocked ? 'text-green-400' : 'text-gray-600';
+                const bgClass = isUnlocked ? 'bg-green-900/30 border-green-500/30' : 'bg-paper-2 border-line/20';
+                const textClass = isUnlocked ? 'text-green-400' : 'text-ink-faint';
 
                 html += `<div class="${bgClass} border rounded px-2 py-1.5 text-center">
                     <div class="${textClass} text-xs">${suffix}</div>
@@ -4471,10 +4467,10 @@ class EndlessCultivationGame {
             <div class="flex items-center justify-between mb-1">
                 <span class="text-green-300 text-sm font-medium">灵兽图鉴 (${petProgress.unlocked}/${petProgress.total})</span>
             </div>
-            <div class="w-full h-2 bg-gray-700 rounded-full overflow-hidden">
+            <div class="w-full h-2 bg-paper-3 rounded-full overflow-hidden">
                 <div class="h-full bg-green-500" style="width: ${progressPercent}%"></div>
             </div>
-            <div class="text-xs text-gray-500 mt-1">收集同一灵兽的全部品质可获得仙玉+200、突破石+10</div>
+            <div class="text-xs text-ink-soft mt-1">收集同一灵兽的全部品质可获得仙玉+200、突破石+10</div>
         </div>`;
 
         html += '<div class="space-y-3 px-2">';
@@ -4485,9 +4481,9 @@ class EndlessCultivationGame {
             const rewardKey = `pet_all_${petType.id}`;
             const rewarded = collection.rewardedCategories.includes(rewardKey);
 
-            html += `<div class="bg-black/20 rounded-lg p-3 border ${allCollected ? 'border-green-500/30' : 'border-gray-700/20'}">
+            html += `<div class="bg-paper/80 rounded-lg p-3 border ${allCollected ? 'border-green-500/30' : 'border-line/20'}">
                 <div class="flex items-center justify-between mb-2">
-                    <span class="font-medium ${allCollected ? 'text-green-400' : 'text-gray-200'} text-sm">${petType.name}</span>
+                    <span class="font-medium ${allCollected ? 'text-green-400' : 'text-ink'} text-sm">${petType.name}</span>
                     ${allCollected ? (rewarded ? '<span class="text-green-400 text-xs">✅奖励已领</span>' : '<span class="text-yellow-300 text-xs">🎉可领取</span>') : ''}
                 </div>
                 <div class="grid grid-cols-4 gap-2">`;
@@ -4497,12 +4493,12 @@ class EndlessCultivationGame {
                 const key = `${petType.id}_${q}`;
                 const unlocked = collection.pets.includes(key);
 
-                html += `<div class="rounded-lg p-2 text-center border ${unlocked ? 'border-green-500/30 bg-green-900/20' : 'border-gray-700/20 bg-gray-800/20'}">
+                html += `<div class="rounded-lg p-2 text-center border ${unlocked ? 'border-green-500/30 bg-green-900/20' : 'border-line/20 bg-paper-2'}">
                     <div class="text-xs font-medium" style="color: ${unlocked ? qi.color : '#4b5563'}">${qi.name}</div>
-                    <div class="text-xs text-gray-600 mt-0.5">${qi.multiplier}x</div>
+                    <div class="text-xs text-ink mt-0.5">${qi.multiplier}x</div>
                     ${unlocked
                         ? `<div class="text-xs text-green-500 mt-0.5">已获得</div>`
-                        : `<div class="text-xs text-gray-600 mt-0.5">???</div>`
+                        : `<div class="text-xs text-ink mt-0.5">???</div>`
                     }
                 </div>`;
             }
@@ -4891,7 +4887,7 @@ class EndlessCultivationGame {
         const typeName = this.metadata.equipmentSlotConfig?.[equipment.type]?.name || '装备';
 
         const modalHtml = `
-            <div id="equipment-obtain-modal" class="fixed inset-0 bg-black/70 flex items-center justify-center z-50">
+            <div id="equipment-obtain-modal" class="fixed inset-0 bg-ink/40 flex items-center justify-center z-50">
                 <div class="bg-dark border border-glass rounded-xl p-6 max-w-md w-full mx-4">
                     <h3 class="text-xl font-bold text-accent mb-4 text-center">
                         <i class="fa fa-gift mr-2"></i> ${boxName}
@@ -4912,7 +4908,7 @@ class EndlessCultivationGame {
                         点击确认后将自动装备或放入背包
                     </div>
 
-                    <button id="confirm-equipment-obtain" class="w-full bg-accent hover:bg-accent/80 rounded-lg px-4 py-2 text-white font-medium transition-all flex items-center justify-center">
+                    <button id="confirm-equipment-obtain" class="w-full bg-accent hover:bg-accent/80 rounded-lg px-4 py-2 text-ink font-medium transition-all flex items-center justify-center">
                         <i class="fa fa-check mr-2"></i> 确认
                     </button>
                 </div>
@@ -6238,7 +6234,7 @@ class EndlessCultivationGame {
 
             // 创建密码输入模态框
             const modalHtml = `
-                <div id="password-modal" class="fixed inset-0 bg-black/70 flex items-center justify-center z-50">
+                <div id="password-modal" class="fixed inset-0 bg-ink/40 flex items-center justify-center z-50">
                     <div class="bg-dark border border-glass rounded-xl p-6 max-w-md w-full">
                         <h3 class="text-xl font-bold text-accent mb-4">确认注销账号</h3>
                         <p class="text-light mb-4">请输入密码以确认注销账号：</p>
@@ -6641,7 +6637,7 @@ class EndlessCultivationGame {
         const slotName = this.equipmentSystem.getSlotDisplayName(newItem.type);
 
         const overlay = document.createElement('div');
-        overlay.className = 'fixed inset-0 bg-black/60 flex items-center justify-center z-[200]';
+        overlay.className = 'fixed inset-0 bg-ink/40 flex items-center justify-center z-[200]';
         overlay.innerHTML = `
             <div class="bg-dark-card border border-gold/40 rounded-xl p-5 max-w-sm w-full mx-4 shadow-2xl">
                 <h3 class="text-gold font-bold text-base mb-3 text-center">
@@ -6649,24 +6645,24 @@ class EndlessCultivationGame {
                 </h3>
                 <div class="grid grid-cols-2 gap-3 mb-4">
                     ${currentItem ? `
-                    <div class="bg-black/40 rounded-lg p-3 border border-red-500/30">
+                    <div class="bg-paper/80 rounded-lg p-3 border border-red-500/30">
                         <div class="text-xs text-red-400 mb-1">当前装备</div>
                         <div class="text-sm ${curColor} font-bold mb-1">${currentItem.name}</div>
-                        <div class="text-xs text-white/70">精炼: +${currentItem.refineLevel || 0}</div>
-                        <div class="text-xs text-white/70">${curStats}</div>
+                        <div class="text-xs text-ink-soft">精炼: +${currentItem.refineLevel || 0}</div>
+                        <div class="text-xs text-ink-soft">${curStats}</div>
                         <div class="text-xs text-gold mt-1">⚔ 战力: ${currentItemPower}</div>
                     </div>
                     ` : `
-                    <div class="bg-black/40 rounded-lg p-3 border border-gray-500/30">
-                        <div class="text-xs text-gray-400 mb-1">当前装备</div>
-                        <div class="text-sm text-gray-500 font-bold mb-1">无装备</div>
+                    <div class="bg-paper/80 rounded-lg p-3 border border-line/20">
+                        <div class="text-xs text-ink-soft mb-1">当前装备</div>
+                        <div class="text-sm text-ink-soft font-bold mb-1">无装备</div>
                     </div>
                     `}
-                    <div class="bg-black/40 rounded-lg p-3 border border-green-500/30">
+                    <div class="bg-paper/80 rounded-lg p-3 border border-green-500/30">
                         <div class="text-xs text-green-400 mb-1">新装备</div>
                         <div class="text-sm ${newColor} font-bold mb-1">${newItem.name}</div>
-                        <div class="text-xs text-white/70">精炼: +${newItem.refineLevel || 0}</div>
-                        <div class="text-xs text-white/70">${newStats}</div>
+                        <div class="text-xs text-ink-soft">精炼: +${newItem.refineLevel || 0}</div>
+                        <div class="text-xs text-ink-soft">${newStats}</div>
                         <div class="text-xs text-gold mt-1">⚔ 战力: ${newItemPower}</div>
                     </div>
                 </div>
@@ -6675,7 +6671,7 @@ class EndlessCultivationGame {
                     新装备战力更高，推荐替换${currentItem ? '' : '装备'}
                 </p>
                 <div class="flex gap-3">
-                    <button id="equip-replace-cancel" class="flex-1 px-3 py-2 rounded-lg bg-gray-700 hover:bg-gray-600 text-white text-sm transition-colors">
+                    <button id="equip-replace-cancel" class="flex-1 px-3 py-2 rounded-lg bg-paper-3 hover:bg-ink/10 text-ink text-sm transition-colors">
                         放入背包
                     </button>
                     <button id="equip-replace-confirm" class="flex-1 px-3 py-2 rounded-lg bg-gradient-to-r from-gold-dark to-gold hover:opacity-80 text-black text-sm font-bold transition-colors">
@@ -6724,25 +6720,25 @@ class EndlessCultivationGame {
         const slotName = this.equipmentSystem.getSlotDisplayName(newItem.type);
 
         const overlay = document.createElement('div');
-        overlay.className = 'fixed inset-0 bg-black/60 flex items-center justify-center z-[200]';
+        overlay.className = 'fixed inset-0 bg-ink/40 flex items-center justify-center z-[200]';
         overlay.innerHTML = `
             <div class="bg-dark-card border border-gold/40 rounded-xl p-5 max-w-sm w-full mx-4 shadow-2xl">
                 <h3 class="text-gold font-bold text-base mb-3 text-center">
                     <i class="fa fa-arrow-up mr-1"></i> 发现潜力更高的${slotName}
                 </h3>
                 <div class="grid grid-cols-2 gap-3 mb-4">
-                    <div class="bg-black/40 rounded-lg p-3 border border-red-500/30">
+                    <div class="bg-paper/80 rounded-lg p-3 border border-red-500/30">
                         <div class="text-xs text-red-400 mb-1">当前装备</div>
                         <div class="text-sm ${curColor} font-bold mb-1">${currentItem.name}</div>
-                        <div class="text-xs text-white/70">精炼: +${currentItem.refineLevel || 0}</div>
-                        <div class="text-xs text-white/70">${curStats}</div>
+                        <div class="text-xs text-ink-soft">精炼: +${currentItem.refineLevel || 0}</div>
+                        <div class="text-xs text-ink-soft">${curStats}</div>
                         <div class="text-xs text-gold mt-1">⚔ 战力: ${currentItemPower}</div>
                     </div>
-                    <div class="bg-black/40 rounded-lg p-3 border border-green-500/30">
+                    <div class="bg-paper/80 rounded-lg p-3 border border-green-500/30">
                         <div class="text-xs text-green-400 mb-1">新装备</div>
                         <div class="text-sm ${newColor} font-bold mb-1">${newItem.name}</div>
-                        <div class="text-xs text-white/70">精炼: +${newItem.refineLevel || 0}</div>
-                        <div class="text-xs text-white/70">${newStats}</div>
+                        <div class="text-xs text-ink-soft">精炼: +${newItem.refineLevel || 0}</div>
+                        <div class="text-xs text-ink-soft">${newStats}</div>
                         <div class="text-xs text-gold mt-1">⚔ 战力: ${newItemPower}</div>
                     </div>
                 </div>
@@ -6751,7 +6747,7 @@ class EndlessCultivationGame {
                     新装备基础属性更好，精炼后可超越当前装备
                 </p>
                 <div class="flex gap-3">
-                    <button id="equip-upgrade-cancel" class="flex-1 px-3 py-2 rounded-lg bg-gray-700 hover:bg-gray-600 text-white text-sm transition-colors">
+                    <button id="equip-upgrade-cancel" class="flex-1 px-3 py-2 rounded-lg bg-paper-3 hover:bg-ink/10 text-ink text-sm transition-colors">
                         放入背包
                     </button>
                     <button id="equip-upgrade-confirm" class="flex-1 px-3 py-2 rounded-lg bg-gradient-to-r from-gold-dark to-gold hover:opacity-80 text-black text-sm font-bold transition-colors">
@@ -7167,7 +7163,7 @@ class EndlessCultivationGame {
         infoDiv.innerHTML = `
             <div class="mb-3">
                 <span class="text-light/60">装备：</span>
-                <span class="text-white font-medium">${itemName}</span>
+                <span class="text-ink font-medium">${itemName}</span>
             </div>
             <div class="bg-dark/30 rounded p-3 mb-3">
                 <p class="text-sm text-light/70 mb-2">分解可获得：</p>
@@ -7480,7 +7476,7 @@ class EndlessCultivationGame {
         itemElement.dataset.index = index;
 
         // 物品品质颜色
-        const rarityColor = item.type === 'consumable' ? 'text-white' : this.equipmentSystem.getEquipmentColorClass(item);
+        const rarityColor = item.type === 'consumable' ? 'text-ink' : this.equipmentSystem.getEquipmentColorClass(item);
 
         // 消耗品显示图片
         if (item.type === 'consumable') {
@@ -7519,7 +7515,7 @@ class EndlessCultivationGame {
 
             // 创建提示框
             const tooltip = document.createElement('div');
-            tooltip.className = 'absolute z-50 bg-dark/90 border border-accent/50 rounded p-2 text-xs text-white shadow-lg';
+            tooltip.className = 'absolute z-50 bg-dark/90 border border-accent/50 rounded p-2 text-xs text-ink shadow-lg';
             tooltip.style.left = `${e.pageX + 10}px`;
             tooltip.style.top = `${e.pageY + 10}px`;
             tooltip.style.pointerEvents = 'none';
@@ -7927,8 +7923,8 @@ class EndlessCultivationGame {
                 <div class="flex items-center gap-3">
                     <i class="fa ${iconMap[dungeonId]} ${colorMap[dungeonId]} text-3xl"></i>
                     <div>
-                        <h3 class="text-xl font-bold text-white">${dungeon.name}</h3>
-                        <p class="text-sm text-gray-400">${dungeon.description}</p>
+                        <h3 class="text-xl font-bold text-ink">${dungeon.name}</h3>
+                        <p class="text-sm text-ink-soft">${dungeon.description}</p>
                     </div>
                 </div>
             </div>
@@ -7937,7 +7933,7 @@ class EndlessCultivationGame {
                 ${this.createDifficultyButtons(dungeonId, dungeon)}
             </div>
 
-            <div class="dungeon-info mt-4 text-xs text-gray-400">
+            <div class="dungeon-info mt-4 text-xs text-ink-soft">
                 <p>VIP特权: VIP1可扫荡</p>
             </div>
         `;
@@ -7975,8 +7971,7 @@ class EndlessCultivationGame {
 
             html += `
                 <div class="difficulty-row flex gap-2">
-                    <button class="flex-1 dungeon-btn bg-gradient-to-r ${difficultyColors[diff]} text-white py-2 px-4 rounded-lg font-bold
-                        ${isLocked || !hasRemaining ? 'opacity-50 cursor-not-allowed' : 'hover:scale-105 transition-transform'}"
+                    <button class="flex-1 dungeon-btn bg-gradient-to-r ${difficultyColors[diff]} text-white py-2 px-4 rounded-lg font-bold ${isLocked || !hasRemaining ? 'opacity-50 cursor-not-allowed' : 'hover:scale-105 transition-transform'}"
                         data-dungeon="${dungeonId}"
                         data-difficulty="${diff}"
                         ${isLocked || !hasRemaining ? 'disabled' : ''}>
@@ -7987,8 +7982,7 @@ class EndlessCultivationGame {
                         ${isLocked ? `<div class="text-xs">Lv.${config.level_req}解锁</div>` : ''}
                     </button>
                     ${canSweep && hasCleared ? `
-                        <button class="sweep-btn bg-gradient-to-r from-purple-600 to-purple-500 text-white py-2 px-4 rounded-lg font-bold
-                            ${!hasRemaining ? 'opacity-50 cursor-not-allowed' : 'hover:scale-105 transition-transform'}"
+                        <button class="sweep-btn bg-gradient-to-r from-purple-600 to-purple-500 text-white py-2 px-4 rounded-lg font-bold ${!hasRemaining ? 'opacity-50 cursor-not-allowed' : 'hover:scale-105 transition-transform'}"
                             data-dungeon="${dungeonId}"
                             data-difficulty="${diff}"
                             ${!hasRemaining ? 'disabled' : ''}>

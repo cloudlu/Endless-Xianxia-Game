@@ -1,10 +1,10 @@
 # UI 界面设计文档
 
-**最后更新**: 2026-12-16
+**最后更新**: 2026-12-16（v2.0 Q 版改版）
 
 ## 概述
 
-极简主界面 + 详情弹框的设计模式，让玩家专注于游戏内容。
+极简主界面 + 详情弹框的设计模式，让玩家专注于游戏内容。**v2.0 起 UI 与 Q 版地图 / 战斗场景统一为「暖纸卷轴」风格**（见下文配色方案与设计语言）。
 
 ---
 
@@ -106,7 +106,65 @@
 
 ---
 
-## 配色方案
+## 配色方案与设计语言（v2.0 Q 版「暖纸卷轴」）
+
+**原则**：地图与战斗场景已是 Q 版（厚深棕描边 + 平涂糖果色 + 高亮水彩），UI 必须和它同语言——**暖纸底 + 墨色字 + 糖果色强调 + 贴纸式硬阴影**，而不是旧版的深色玻璃拟态。
+
+### 色板（`index.html` / `login.html` 的 `tailwind.config`，单一来源）
+
+| 语义 | Token | 值 | 来源 / 用途 |
+|------|-------|-----|------------|
+| 纸底三层 | `paper` / `paper-2` / `paper-3` | `#FFF8EC` / `#FDF1DC` / `#F5E3C6` | 页面 → 面板 → 凹陷层（输入框、进度轨道） |
+| 墨色三级 | `ink` / `ink-soft` / `ink-faint` | `#3D2B2B` / `#7A6560` / `#B3A29A` | 正文 / 次要 / 占位、禁用 |
+| 描边 | `line` | `#3D2B2B` | 与立绘描边同色；分隔线用 `line/20` |
+| 主色 | `primary` / `secondary` / `accent` | `#2FB5B0` / `#259C98` / `#4FC9C4` | 男主腰带青；`accent`、`success` 偏浅 → 上面用墨字 |
+| 金 | `gold` / `gold-dark` | `#F6B73C` / `#C98A1B` | 境界、突破、重要按钮（金底配墨字） |
+| 灵力 | `spirit` / `spirit-light` | `#7C6BE8` / `#A79BF0` | 灵力条、技能树（紫底配白字） |
+| 生命 / 成功 | `life` / `success` | `#4CC38A` | HP 条、成功按钮 |
+| 危险 | `danger` | `#EF5F6B` | 红点、删除、敌人 HP（珊瑚红而非正红） |
+
+**旧名保留但语义翻转**（旧 class 不用改）：`dark` → 纸底 `#FFF8EC`，`dark-card` → 纯白 `#FFFFFF`，`light` → 墨色 `#3D2B2B`。
+
+### Tailwind 调色板浅档翻转
+
+旧 UI 大量用 `text-*-200/300/400` 当「深底上的可读字色」（约 180 处：`text-yellow-400` 金装名、`text-purple-400` 紫装名、`text-green-400` 加成数值……）。暖纸上这些浅色对比度只有 1.5–2.5:1，所以 `tailwind.config` 把每个色族的 **200 / 300 / 400 重定向到同色相的 700 / 650 / 600 深度**（向墨色偏 10% 统一色温）；`50 / 100`（淡 tint 底）与 `500–900`（按钮实底）不变。`gray` 整族换成墨色系暖棕灰。
+
+> Play CDN 的 `theme.extend.colors` 是**深合并**（已验证 `yellow.400` 单档覆盖不影响 `yellow.500`），所以可以只写需要改的档。
+
+### 形状语言
+
+- 圆角：面板 `rounded-q-lg`(1.25rem)，按钮/标签 `rounded-q`(1rem) 或胶囊 `rounded-full`；输入框 `rounded-lg`
+- 描边：面板/按钮 **2px 实线墨色**（`border-2 border-ink`），面板内分隔 `border-line/20`
+- 硬阴影（`shadow-q-sm` / `q` / `q-lg` / `q-hover`）：`0 Npx 0 0 #3D2B2B` —— 底边实色 + 一层柔和投影；按钮按下 `translate-y-[2px]` + 阴影变短
+- 主按钮：青色实底 + 墨字；次级按钮：`paper-2` 底 + 墨描边 + 墨字；危险按钮：`danger` 底 + 白字；金色按钮：金底 + 墨字
+- 遮罩：`bg-ink/40`（墨色半透明，不再是冷黑）；剧情覆盖层、战斗弹窗为纸底实色
+
+### 字体
+
+**资源圆体 Resource Han Rounded CN**（SIL OFL 1.1），本地 woff2 子集（Regular 400 / Bold 700，各 ≈ 0.7MB），栈：`'Resource Han Rounded CN','PingFang SC','Microsoft YaHei','Noto Sans SC',Arial`。`@font-face` 用 `font-display: swap`，弱网先渲染系统字体不阻塞。子集生成见 `docs/guides/development.md`「字体子集」。
+
+### 文字可读性规则（源码级，已通过脚本一次性迁移）
+
+| 旧写法 | 新写法 | 条件 |
+|--------|--------|------|
+| `text-white` | `text-ink` | 同一 class 属性内**无**饱和底（`bg-gradient`/`bg-primary`/`bg-*-NNN`） |
+| `text-white/70~80` / `/30~60` | `text-ink-soft` / `text-ink-faint` | 同上 |
+| `text-white` | 保留 | 同一 class 内有饱和底；**但** `bg-accent` / `bg-success` / `bg-gold` / `from-yellow-*`（浅底）→ `text-ink` |
+| `hover:text-white` | 保留 | 同 class 有 `hover:bg-*-NNN`；否则 `hover:text-ink` |
+| `bg-black/70~80`（`fixed inset-0`） | `bg-ink/40` | 弹窗遮罩 |
+| `bg-black/30~60`（HUD 浮层） | `bg-paper/80~95` | 敌人面板、日志、HUD 按钮 |
+| `bg-black`（实底）/ `bg-black/85`（剧情） | `bg-paper` | 战斗弹窗、剧情覆盖层 |
+| `bg-gray-700` / `hover:bg-gray-600` | `bg-paper-3` / `hover:bg-ink/10` | 次级按钮、进度轨道、未选中 tab |
+| `from-gray-600 to-gray-500` 渐变按钮 | `bg-paper-2 border-2 border-ink` | 取消 / 退出类按钮 |
+| `text-gray-200~600` | `text-ink` / `text-ink-soft` / `text-ink-faint` | — |
+| `bg-white/5~10` / `hover:bg-white/10` | `bg-paper-2` / `hover:bg-paper-3` | 凹陷层；饱和底上的 `bg-white/20` 徽章保留 |
+| `border-white/10~30` | `border-line/20` | 分隔线 |
+
+品质色仍走 `equipment.js getEquipmentColor`（`text-gray-400` / `blue-400` / `purple-400` / `yellow-400` / `pink-400`），经色阶翻转后在暖纸上可读；`color` hex 与 class 保持一致供 `style.borderColor` 使用。
+
+---
+
+## 旧版配色（v1.x，已废弃，留作对照）
 
 | 元素 | 颜色 |
 |------|------|
@@ -155,6 +213,7 @@
 | v1.18 | 2026-03-10 | 极简主界面重构，人物详情弹框设计 |
 | v1.20 | 2026-03-10 | 模态框统一美化，修复多个UI问题：世界地图/技能树/背包样式优化，修复裤子装备合成、技能图片显示问题 |
 | v1.21 | 2026-12-16 | 同步 2026-12 的 2D 迁移：探索地图改为 2D 卷轴 + 卷轴长条小地图；新增战斗弹窗设计（2D 立绘 / 血条残影 / 飘字锚点 / 氛围层）；顶栏蓝条即时刷新 |
+| v2.0 | 2026-12-16 | **L1 Q 版 Token 层**：配色改为「暖纸卷轴」（纸底 / 墨色 / 糖果强调），`dark`/`light` 旧名语义翻转；Tailwind 调色板 200–400 档重定向为深色（暖纸可读）；本地资源圆体子集；形状语言（`rounded-q*` / `shadow-q-*` 硬阴影）；源码级 `text-white`/`bg-black`/`gray`/`white-alpha` → 语义 token 迁移；tooltip / 品质色 / login.html 同步。**L2（进行中）**：顶栏收成 40px 状态条 + 底部 Q 版 dock；敌人面板改为头顶标签 + 悬停卡；日志默认收起；攻击按钮移到右下操作区 |
 
 ### v1.20 详细更新说明
 
