@@ -1,0 +1,498 @@
+// battle2d-ui.js — 2D 战斗的文字叠层（伤害数字 / 灵力变化 / 闪避文字）+ 角色 tooltip
+//
+// 文字仍是 HTML 元素（字体描边 / 发光用 text-shadow 效果最好），挂在 #battle-modal-3d-container（position: relative）上，
+// 坐标直接用画布局部像素（角色壳的 position.x / 身高），不再需要 3D → 屏幕投影。
+// 接口签名与原 battle3d.js 完全一致（combatlogic.js / game.js 零改动）。
+(function () {
+    'use strict';
+    if (typeof EndlessCultivationGame === 'undefined' || typeof PIXI === 'undefined' || !window.__B2D) return;
+    const P = EndlessCultivationGame.prototype;
+    const B2D = window.__B2D;
+
+    function container() { return document.getElementById('battle-modal-3d-container'); }
+
+    // 文字飘动：向上 100px + 渐隐；暴击先放大再缩小（与原实现一致的时长）
+    function floatText(game, el, pos, type) {
+        const box = container();
+        if (!box) return;
+        box.appendChild(el);
+        el.style.left = `${pos.x}px`;
+        el.style.top = `${pos.y}px`;
+        const duration = type === 'crit' ? 1500 : type === 'dodge' ? 800 : type === 'energy' ? 1000 : 1000;
+        const startTime = Date.now();
+        const step = () => {
+            const progress = Math.min((Date.now() - startTime) / duration, 1);
+            if (type === 'crit') {
+                const scale = 1 + Math.sin(progress * Math.PI) * 0.3;
+                el.style.transform = `translate(-50%, -${50 + progress * 100}%) scale(${scale})`;
+            } else {
+                el.style.transform = `translate(-50%, -${50 + progress * 100}%)`;
+            }
+            el.style.opacity = String(1 - progress);
+            if (progress < 1) { if (box.contains(el)) requestAnimationFrame(step); }
+            else if (box.contains(el)) box.removeChild(el);
+        };
+        requestAnimationFrame(step);
+    }
+
+    // 文字锚点：目标躯干上方（血条之上），加一点随机横向偏移避免重叠。
+    // target 既可能是角色壳（battle3D.enemy 等），也可能是裸坐标 {x,y,z}，resolvePos 两种都认
+    function anchorPos(game, target, jitter) {
+        const pos = B2D.resolvePos(game, target);
+        if (!pos) return null;
+        const j = jitter === undefined ? 20 : jitter;
+        return { x: pos.x + (Math.random() * 2 - 1) * j, y: pos.y - 40 - Math.random() * 16 };
+    }
+
+    const STYLES = {
+        crit: (v) => `font-size:42px;font-weight:bold;color:#ff6600;text-shadow:0 0 10px #ff0000,0 0 20px #ff6600,2px 2px 4px rgba(0,0,0,.8);`,
+        red: (v) => `font-size:24px;font-weight:bold;color:#ff4d4d;text-shadow:2px 2px 4px rgba(0,0,0,.8);`,
+        green: (v) => `font-size:24px;font-weight:bold;color:#4caf50;text-shadow:2px 2px 4px rgba(0,0,0,.8);`,
+        white: (v) => `font-size:24px;font-weight:bold;color:#fff;text-shadow:2px 2px 4px rgba(0,0,0,.8);`
+    };
+
+    P.showDamage = function (target, amount, type = 'red') {
+        if (typeof eventManager !== 'undefined' && eventManager) {
+            eventManager.emit('battle:damage', { target, amount: Math.floor(amount), type, timestamp: Date.now() });
+        }
+        const b3d = this.battle3D;
+        if (!b3d || !b3d._b2d || !b3d.scene) return;
+        const pos = anchorPos(this, target);
+        if (!pos) return;
+        const el = document.createElement('div');
+        el.className = 'absolute pointer-events-none select-none whitespace-nowrap';
+        el.style.cssText = 'position:absolute;z-index:9999;font-family:"Microsoft YaHei","PingFang SC",sans-serif;';
+        const v = Math.floor(amount);
+        const kind = type === 'crit' ? 'crit' : type === 'green' ? 'green' : type === 'red' ? 'red' : 'white';
+        el.style.cssText += STYLES[kind](v);
+        el.textContent = kind === 'crit' ? '💥' + v : kind === 'red' ? '-' + v : kind === 'green' ? '+' + v : String(v);
+        floatText(this, el, pos, kind === 'crit' ? 'crit' : 'dmg');
+    };
+
+    P.showEnergyChange = function (target, amount) {
+        const b3d = this.battle3D;
+        if (!b3d || !b3d._b2d || !b3d.scene) return;
+        const pos = anchorPos(this, target, 12);
+        if (!pos) return;
+        const el = document.createElement('div');
+        el.className = 'absolute pointer-events-none select-none whitespace-nowrap';
+        el.style.cssText = `position:absolute;z-index:9999;font-size:20px;font-weight:bold;font-family:"Microsoft YaHei","PingFang SC",sans-serif;color:${amount < 0 ? '#64b5f6' : '#4fc3f7'};text-shadow:2px 2px 4px rgba(0,0,0,.8);`;
+        el.textContent = (amount < 0 ? '' : '+') + Math.floor(amount) + ' 灵力';
+        // 灵力文字从角色脚下往上飘（和伤害数字错开位置）
+        pos.y += 60;
+        floatText(this, el, pos, 'energy');
+    };
+
+    P.showDodge = function (target, text) {
+        const b3d = this.battle3D;
+        if (!b3d || !b3d._b2d || !b3d.scene) return;
+        const pos = anchorPos(this, target, 0);
+        if (!pos) return;
+        const el = document.createElement('div');
+        el.className = 'absolute pointer-events-none select-none whitespace-nowrap';
+        el.style.cssText = 'position:absolute;z-index:9999;font-size:28px;font-weight:bold;font-family:"Microsoft YaHei","PingFang SC",sans-serif;color:#fff;text-shadow:0 0 8px rgba(144,202,249,.9),2px 2px 4px rgba(0,0,0,.8);';
+        el.textContent = text || '闪避！';
+        floatText(this, el, pos, 'dodge');
+    };
+
+    // ==================== Tooltip（鼠标悬停角色） ====================
+
+    P.showBattleTooltip = function (type) {
+        this.hideBattleTooltip();
+        const b3d = this.battle3D;
+        if (!b3d || !b3d._b2d) return;
+
+        let stats, name, currentHp, maxHp, extra = '';
+        if (type === 'player') {
+            stats = this.getActualStats();
+            name = (this._user && this._user.username) || '玩家';
+            currentHp = this.persistentState.player.hp;
+            maxHp = stats.maxHp;
+            const energy = this.persistentState.player.energy || 0;
+            extra = `<div class="border-t border-white/30 pt-2 mt-2"><div class="text-blue-300 font-semibold">🔮 灵力: ${Math.floor(energy)} / ${Math.floor(stats.maxEnergy || 100)}</div></div>`;
+        } else if (type === 'pet') {
+            const pet = this.transientState.pets && this.transientState.pets[0];
+            stats = pet ? {
+                attack: pet.attack, defense: pet.defense, speed: pet.speed, luck: 0, accuracy: 1, dodgeRate: 0,
+                criticalRate: (pet.criticalRate || 0) / 100, critDamage: ((pet.critDamage || 1.5) - 1) * 100, tenacity: 0
+            } : { attack: 0, defense: 0, speed: 0, luck: 0, accuracy: 1, dodgeRate: 0, criticalRate: 0, critDamage: 0, tenacity: 0 };
+            name = pet ? `${pet.name} (${pet.qualityName || '凡品'})` : '宠物';
+            currentHp = pet ? pet.hp || 0 : 0;
+            maxHp = pet ? pet.maxHp || 0 : 0;
+            if (pet) extra = `<div class="border-t border-white/30 pt-2 mt-2"><div class="text-blue-300">⚡ 能量: ${Math.floor(pet.energy || 0)} / ${pet.maxEnergy || 100}</div></div>`;
+        } else {
+            stats = this.getEnemyActualStats();
+            const enemy = this.transientState.enemy;
+            name = (enemy && enemy.name) || '敌人';
+            currentHp = (enemy && enemy.hp) || 0;
+            maxHp = (enemy && enemy.maxHp) || stats.maxHp;
+        }
+        stats = stats || { attack: 0, defense: 0, speed: 0, luck: 0, accuracy: 0, dodgeRate: 0, criticalRate: 0, critDamage: 0, tenacity: 0 };
+        const pct = (v) => ((v || 0) * 100).toFixed(1);
+        const tooltip = document.createElement('div');
+        tooltip.id = 'battle-tooltip';
+        tooltip.className = 'fixed z-[9999] bg-dark/95 border-2 border-accent rounded-lg p-4 text-sm text-white shadow-2xl pointer-events-none';
+        tooltip.style.left = '50%';
+        tooltip.style.top = '50%';
+        tooltip.style.transform = 'translate(-50%, -50%)';
+        tooltip.style.minWidth = '280px';
+        tooltip.innerHTML = `
+            <div class="font-bold text-lg mb-3 text-accent border-b-2 border-accent/50 pb-2">${name}</div>
+            <div class="space-y-2">
+                <div class="text-red-400 font-semibold">❤️ HP: ${Math.floor(currentHp)} / ${Math.floor(maxHp)}</div>
+                <div class="text-blue-400">⚡ 攻击力: ${Math.floor(stats.attack)}</div>
+                <div class="text-green-400">🛡️ 防御力: ${Math.floor(stats.defense)}</div>
+                <div class="text-yellow-400">💨 速度: ${Math.floor(stats.speed)}</div>
+                <div class="text-purple-400">🍀 幸运: ${Math.floor(stats.luck)}</div>
+                <div class="border-t border-white/30 pt-2 mt-3">
+                    <div>🎯 命中率: ${pct(stats.accuracy)}%</div>
+                    <div>🌀 闪避率: ${pct(stats.dodgeRate)}%</div>
+                    <div>💥 暴击率: ${pct(stats.criticalRate)}%</div>
+                    <div>⚡ 暴击伤害: ${((1.5 + (stats.critDamage || 0) / 100) * 100).toFixed(0)}%</div>
+                    <div>💪 韧性: ${pct(stats.tenacity)}%</div>
+                </div>
+                ${extra}
+            </div>`;
+        document.body.appendChild(tooltip);
+    };
+
+    P.hideBattleTooltip = function () {
+        const tooltip = document.getElementById('battle-tooltip');
+        if (tooltip) tooltip.remove();
+    };
+
+    // ==================== 战斗技能按钮（HTML 层，与渲染方式无关；原 battle3d.js 内联在 createBattleScene 末尾） ====================
+
+    const SKILL_TYPES = [
+        { type: 'attack', icon: 'skill-1.jpg', defaultName: '攻击技能' },
+        { type: 'defense', icon: 'skill-4.jpg', defaultName: '防御技能' },
+        { type: 'recovery', icon: 'skill-3.jpg', defaultName: '恢复技能' },
+        { type: 'special', icon: 'skill-2.jpg', defaultName: '特殊技能' }
+    ];
+    const SKILL_TYPE_NAME = { attack: '攻击', defense: '防御', recovery: '恢复', special: '特殊' };
+
+    // 玩家当前装备且已学习的技能（等级 > 0）；没有返回 null。
+    // 注意不检查境界：useSkill() 只看等级，这里若按境界隐藏会变成"按钮灰着但左键能用"
+    B2D.equippedSkill = function (game, skillType) {
+        const ps = game.persistentState && game.persistentState.player;
+        const equippedSkillId = ps && ps.skills && ps.skills.equipped && ps.skills.equipped[skillType];
+        if (!equippedSkillId || !game.metadata) return null;
+        const skillTree = (game.metadata.realmSkills || []).find(tree => tree.id === equippedSkillId);
+        if (!skillTree) return null;
+        const skillLevel = (ps.skills.levels && ps.skills.levels[equippedSkillId]) || 0;
+        if (skillLevel <= 0) return null;
+        return { skill: skillTree.levels[skillLevel - 1], skillTree: skillTree };
+    };
+
+    function skillIcon(skill, skillTree, skillType) {
+        if (skill && skill.imageId) return `Images/skill-${skill.imageId}.jpg`;
+        if (skillTree && skillTree.baseImageId) return `Images/skill-${skillTree.baseImageId}.jpg`;
+        const cfg = SKILL_TYPES.find(c => c.type === skillType);
+        return `Images/${cfg ? cfg.icon : 'skill-1.jpg'}`;
+    }
+
+    // 生成普通攻击 + 4 类技能按钮（createBattleScene 就绪后调用）
+    P._b2dBuildSkillButtons = function () {
+        const attackSkillsContainer = document.getElementById('attack-skills');
+        if (!attackSkillsContainer) { console.error('attack-skills container not found'); return; }
+        if (!this.persistentState.player || !this.persistentState.player.skills) return;
+
+        // 清空现有按钮
+        attackSkillsContainer.innerHTML = '';
+
+        // 创建普通攻击按钮
+        const attackButton = document.createElement('button');
+        attackButton.id = 'attack-btn';
+        attackButton.className = 'btn-primary bg-primary hover:bg-primary/80 w-12 h-12 rounded-full flex items-center justify-center shadow-md hover:shadow-lg transition-all relative';
+        attackButton.setAttribute('data-tooltip', '对敌人进行普通攻击，不消耗灵力');
+        attackButton.innerHTML = '<img src="Images/skill-0.jpg" alt="普通攻击" class="w-full h-full object-cover rounded-full">';
+        attackButton.addEventListener('click', () => this.attackEnemy());
+        attackSkillsContainer.appendChild(attackButton);
+
+        // 为每种类型生成一个技能按钮
+        for (const cfg of SKILL_TYPES) {
+            const skillType = cfg.type;
+            const eq = B2D.equippedSkill(this, skillType);
+            const skill = eq && eq.skill, skillTree = eq && eq.skillTree;
+
+            const skillButton = document.createElement('button');
+            skillButton.className = 'btn-primary bg-accent hover:bg-accent/80 w-12 h-12 rounded-full flex items-center justify-center shadow-md hover:shadow-lg transition-all relative';
+            skillButton.setAttribute('data-skill-type', skillType);
+
+            if (skill && skillTree) {
+                const realmName = (this.metadata.realmConfig && this.metadata.realmConfig[skillTree.realmRequired] && this.metadata.realmConfig[skillTree.realmRequired].name) || '未知境界';
+                const skillDisplayName = skillTree.baseDisplayName || skill.displayName || skill.name;
+                skillButton.setAttribute('data-tooltip', `${skillDisplayName}: ${skill.description || ''}，消耗${skill.energyCost}灵力，${realmName} (右键切换)`);
+                skillButton.innerHTML = `<img src="${skillIcon(skill, skillTree, skillType)}" alt="${skillDisplayName}" class="w-full h-full object-cover rounded-full">`;
+            } else {
+                skillButton.setAttribute('data-tooltip', `${cfg.defaultName}（未装备）- 点击或右键选择技能`);
+                skillButton.innerHTML = `<img src="Images/${cfg.icon}" alt="${cfg.defaultName}" class="w-full h-full object-cover rounded-full opacity-50">`;
+            }
+
+            // 左键点击 - 使用技能（或提示选择技能）
+            skillButton.addEventListener('click', (e) => {
+                if (skill) this.useSkill(skillType);
+                else this.showSkillSelectionMenu(skillType, e);
+            });
+            // 右键点击 - 显示技能选择菜单
+            skillButton.addEventListener('contextmenu', (e) => {
+                e.preventDefault();
+                this.showSkillSelectionMenu(skillType, e);
+            });
+
+            attackSkillsContainer.appendChild(skillButton);
+        }
+    };
+
+    // 技能选择菜单（右键 / 未装备时左键）：列出该类型全部可用技能，点选即装备
+    P.showSkillSelectionMenu = function (skillType, event) {
+        // 移除已存在的菜单
+        const existingMenu = document.getElementById('skill-selection-menu');
+        if (existingMenu) existingMenu.remove();
+
+        // 获取该类型的所有可用技能
+        const availableSkills = this.realmSkillSystem.getAvailableSkillsByType(skillType);
+        if (availableSkills.length === 0) {
+            this.addBattleLog(`没有可用的${SKILL_TYPE_NAME[skillType] || skillType}技能！`);
+            return;
+        }
+
+        // 创建菜单容器
+        const menu = document.createElement('div');
+        menu.id = 'skill-selection-menu';
+        menu.className = 'fixed bg-dark/95 border border-accent/50 rounded-lg shadow-xl p-3 z-50 max-h-96 overflow-y-auto';
+        menu.style.visibility = 'hidden';
+        menu.style.position = 'fixed';
+
+        // 标题
+        const title = document.createElement('div');
+        title.className = 'text-sm font-bold text-accent mb-2 border-b border-accent/30 pb-2';
+        title.textContent = `选择${SKILL_TYPE_NAME[skillType] || skillType}技能`;
+        menu.appendChild(title);
+
+        // 当前装备的技能ID
+        const currentEquippedId = this.persistentState.player.skills.equipped?.[skillType];
+
+        // 技能列表
+        availableSkills.forEach(skill => {
+            const skillItem = document.createElement('div');
+            skillItem.className = `cursor-pointer p-2 rounded hover:bg-accent/20 transition-colors mb-1 ${skill.skillTreeId === currentEquippedId ? 'bg-accent/30 border border-accent' : ''}`;
+
+            const skillInfo = document.createElement('div');
+            skillInfo.className = 'flex items-center justify-between';
+            const leftInfo = document.createElement('div');
+            leftInfo.className = 'flex-1';
+
+            // 技能名称和境界
+            const nameLine = document.createElement('div');
+            nameLine.className = 'text-sm font-medium text-white';
+            const skillDisplayName = skill.displayName || skill.name;
+            nameLine.innerHTML = `<span class="text-accent">[${skill.realmName}]</span> ${skillDisplayName} <span class="text-light/60">Lv.${skill.level}</span>`;
+            leftInfo.appendChild(nameLine);
+
+            if (skill.description) {
+                const descLine = document.createElement('div');
+                descLine.className = 'text-xs text-light/70 mt-1';
+                descLine.textContent = skill.description;
+                leftInfo.appendChild(descLine);
+            }
+
+            // 消耗和效果
+            const statsLine = document.createElement('div');
+            statsLine.className = 'text-xs text-light/60 mt-1';
+            statsLine.textContent = `消耗${skill.energyCost}灵力`;
+            if (skill.damageMultiplier) statsLine.textContent += ` | ${skill.damageMultiplier}x伤害`;
+            if (skill.defenseBonus) statsLine.textContent += ` | 减伤${Math.round(skill.defenseBonus * 100)}%`;
+            if (skill.healPercentage) statsLine.textContent += ` | 恢复${Math.round(skill.healPercentage * 100)}%HP`;
+            if (skill.dodgeBonus) statsLine.textContent += ` | +${Math.round(skill.dodgeBonus * 100)}%闪避`;
+            if (skill.criticalBonus) statsLine.textContent += ` | +${Math.round(skill.criticalBonus * 100)}%暴击`;
+            leftInfo.appendChild(statsLine);
+            skillInfo.appendChild(leftInfo);
+
+            // 当前装备标识
+            if (skill.skillTreeId === currentEquippedId) {
+                const equippedBadge = document.createElement('div');
+                equippedBadge.className = 'text-xs text-accent ml-2';
+                equippedBadge.textContent = '已装备';
+                skillInfo.appendChild(equippedBadge);
+            }
+            skillItem.appendChild(skillInfo);
+
+            // 点击选择技能
+            skillItem.addEventListener('click', () => {
+                if (!this.persistentState.player.skills.equipped) {
+                    this.persistentState.player.skills.equipped = { attack: null, defense: null, recovery: null, special: null };
+                }
+                this.persistentState.player.skills.equipped[skillType] = skill.skillTreeId;
+                this.addBattleLog(`装备了技能: ${skillDisplayName}`);
+                menu.remove();
+                this.updateBattleSkillButtons();
+            });
+
+            menu.appendChild(skillItem);
+        });
+
+        // 先将菜单添加到DOM以计算尺寸
+        document.body.appendChild(menu);
+
+        // 智能定位：优先向右、向上展开，超出视口则收回
+        const menuRect = menu.getBoundingClientRect();
+        const viewportWidth = window.innerWidth;
+        const viewportHeight = window.innerHeight;
+        const padding = 10;
+        let left = event.clientX;
+        let top = event.clientY;
+        if (left + menuRect.width + padding > viewportWidth) left = viewportWidth - menuRect.width - padding;
+        if (left < padding) left = padding;
+        const spaceAbove = event.clientY - padding;
+        const spaceBelow = viewportHeight - event.clientY - padding;
+        if (spaceAbove >= menuRect.height || spaceAbove > spaceBelow) {
+            top = event.clientY - menuRect.height;
+            if (top < padding) top = padding;
+        } else {
+            top = event.clientY + padding;
+            if (top + menuRect.height + padding > viewportHeight) top = viewportHeight - menuRect.height - padding;
+        }
+        menu.style.left = `${left}px`;
+        menu.style.top = `${top}px`;
+        menu.style.visibility = 'visible';
+
+        // 点击其他地方关闭菜单
+        setTimeout(() => {
+            document.addEventListener('click', function closeMenu(e) {
+                if (!menu.contains(e.target)) {
+                    menu.remove();
+                    document.removeEventListener('click', closeMenu);
+                }
+            });
+        }, 100);
+    };
+
+    // 更新战斗技能按钮（切换装备后只刷新按钮，不重建场景）
+    P.updateBattleSkillButtons = function () {
+        const attackSkillsContainer = document.getElementById('attack-skills');
+        if (!attackSkillsContainer) return;
+        const skillButtons = attackSkillsContainer.querySelectorAll('button[data-skill-type]');
+        skillButtons.forEach(button => {
+            const skillType = button.getAttribute('data-skill-type');
+            const eq = B2D.equippedSkill(this, skillType);
+            if (eq) {
+                const { skill, skillTree } = eq;
+                const realmName = (this.metadata.realmConfig && this.metadata.realmConfig[skillTree.realmRequired] && this.metadata.realmConfig[skillTree.realmRequired].name) || '未知境界';
+                const skillDisplayName = skill.displayName || skill.name;
+                button.setAttribute('data-tooltip', `${skillDisplayName}: ${skill.description || ''}，消耗${skill.energyCost}灵力，${realmName} (右键切换)`);
+                button.innerHTML = `<img src="${skillIcon(skill, skillTree, skillType)}" alt="${skillDisplayName}" class="w-full h-full object-cover">`;
+                button.classList.remove('opacity-50');
+            } else {
+                const cfg = SKILL_TYPES.find(c => c.type === skillType) || SKILL_TYPES[0];
+                button.setAttribute('data-tooltip', `${cfg.defaultName}（未装备）- 点击或右键选择技能`);
+                button.innerHTML = `<img src="Images/${cfg.icon}" alt="${cfg.defaultName}" class="w-full h-full object-cover opacity-50">`;
+            }
+        });
+    };
+
+    // ==================== 灵宠面板预览（替换原 Babylon 的 ModelPreview） ====================
+    // 接口与原 ModelPreview 一致：init(canvasId) / show(config) / showGeometry(config) / clear() / dispose()
+    // 立绘：Images/qstyle/pet-{typeId}-{stage}-cut.webp；没有立绘就用品质色光团兜底。上下浮动 + 品质光圈。
+
+    class PetPreview2D {
+        constructor() { this.app = null; this.canvas = null; this.root = null; this._current = null; this._ready = Promise.resolve(); }
+
+        init(canvasId) {
+            const canvas = document.getElementById(canvasId);
+            if (!canvas) { console.error('[PetPreview2D] 找不到 canvas #' + canvasId); return; }
+            this.canvas = canvas;
+            const app = new PIXI.Application();
+            this.app = app;
+            this._ready = app.init({ canvas, resizeTo: canvas.parentElement, backgroundAlpha: 0, antialias: true }).then(() => {
+                this.root = new PIXI.Container();
+                app.stage.addChild(this.root);
+                this._t0 = performance.now();
+                app.ticker.add(() => this._tick());
+            });
+        }
+
+        _tick() {
+            if (!this.root || !this._current) return;
+            const t = (performance.now() - this._t0) * 0.001;
+            const { sprite, aura, baseY } = this._current;
+            sprite.y = baseY + Math.sin(t * 2.2) * 8;          // 上下浮动
+            if (aura) { aura.rotation = t * 0.8; aura.alpha = 0.75 + Math.sin(t * 3) * 0.2; }   // 光圈缓慢旋转呼吸
+        }
+
+        _clearCurrent() {
+            if (!this.root) return;
+            // 先摘下来再销毁（destroy 会把节点从父容器移除，顺序反了会操作已销毁的节点）
+            const list = this.root.removeChildren();
+            list.forEach(c => { try { c.destroy({ children: true }); } catch (_) { /* ignore */ } });
+            this._current = null;
+        }
+
+        // 通用：按纹理（可空）+ 品质 + 颜色显示一只灵宠
+        _showSprite(tex, quality, color) {
+            this._clearCurrent();
+            const W = this.app.renderer.width, H = this.app.renderer.height;
+            const ground = H * 0.86;
+            const h = Math.min(H * 0.82, 520);
+            let sprite;
+            if (tex) {
+                sprite = new PIXI.Sprite(tex);
+                sprite.anchor.set(0.5, 1);
+                const k = h / tex.height;
+                sprite.scale.set(k, k);
+            } else {
+                // 光团兜底（和战斗里的一致）
+                const col = B2D.toHex(color, 0x4caf50);
+                const g = new PIXI.Graphics();
+                g.circle(0, -110, 100).fill({ color: col, alpha: 0.9 });
+                g.circle(-30, -136, 20).fill(0xffffff).circle(-30, -136, 9).fill(0x222222);
+                g.circle(30, -136, 20).fill(0xffffff).circle(30, -136, 9).fill(0x222222);
+                g.moveTo(-22, -88).quadraticCurveTo(0, -66, 22, -88).stroke({ width: 6, color: 0x222222 });
+                g.circle(0, -110, 108).stroke({ width: 8, color: 0xffffff, alpha: 0.5 });
+                sprite = g;
+            }
+            sprite.x = W / 2; sprite.y = ground;
+            // 地面阴影
+            const shadow = new PIXI.Graphics();
+            shadow.ellipse(W / 2, ground + 6, h * 0.22, h * 0.05).fill({ color: 0x000000, alpha: 0.35 });
+            // 品质光圈
+            let aura = null;
+            if (quality >= 1) {
+                const col = quality >= 3 ? 0xffd54f : quality === 2 ? 0x64b5f6 : 0x81c784;
+                aura = new PIXI.Graphics();
+                aura.ellipse(0, 0, h * 0.26, h * 0.07).stroke({ width: 4, color: col, alpha: 0.9 });
+                aura.ellipse(0, 0, h * 0.32, h * 0.09).stroke({ width: 2, color: col, alpha: 0.4 });
+                aura.x = W / 2; aura.y = ground + 6;
+            }
+            this.root.addChild(...[shadow, aura, sprite].filter(Boolean));
+            this._current = { sprite, aura, baseY: ground };
+        }
+
+        show(config) {
+            const { typeId, quality = 0, color, evolveLevels, level } = config || {};
+            this._ready.then(() => {
+                if (!this.app) return;
+                // 立绘 URL：优先显式 url，否则按 typeId + 进化阶段拼（阶段 = level 达到的最大 evolveLevels 下标 + 1）
+                const url = config.url || (typeId ? `Images/qstyle/pet-${typeId}-${B2D.stageOf(level, evolveLevels)}-cut.webp` : null);
+                if (!url) { this._showSprite(null, quality, color); return; }
+                B2D.loadTex(url).then(tex => {
+                    if (!this.app) return;
+                    this._showSprite(tex, quality, color);
+                });
+            });
+        }
+
+        showGeometry(config) {
+            this._ready.then(() => { if (this.app) this._showSprite(null, (config && config.quality) || 0, config && config.color); });
+        }
+
+        clear() { this._clearCurrent(); }
+
+        dispose() {
+            this._clearCurrent();
+            if (this.app) { try { this.app.destroy(true, { children: true }); } catch (_) { /* ignore */ } this.app = null; }
+            this.root = null;
+        }
+    }
+    window.PetPreview2D = PetPreview2D;
+})();

@@ -1,23 +1,29 @@
 // qmap.js — 2D Q 版地图渲染层（PixiJS）
-// 替换 map.js / models.js / enemy-models.js 中的 Babylon 地图渲染方法；逻辑层零改动。
+// 替换原 Babylon 地图渲染方法；逻辑层零改动。
 //
 // 设计要点：
 //   1. 保持 this.battle3D 的字段形状：player.position.{x,y,z}（带 clone/add/copyFrom）、engine.dispose 等
 //   2. 坐标系沿用 3D 语义：x 横向、z 纵深、y 高度；渲染层把 (x, z) 映射到卷轴像素
 //   3. Pixi Application 是页面级单例；initMap3DScene 只重建 mapLayer
 //   4. 10 张地图的 Q 版资源在 MAP_ART 登记；未登记的地图用 MAP_ART_FALLBACK 兜底 + console.warn
-//   5. 战斗场景仍由 battle3d.js（Babylon）负责
+//   5. 战斗场景由 battle2d*.js（同样是 PixiJS）负责；两边的资源表（MAP_ART / ENEMY_ART）通过
+//      window.__qmapMapArt / window.__qmapEnemyArt 共享，不在两处维护
 (function () {
     'use strict';
     if (typeof EndlessCultivationGame === 'undefined' || typeof PIXI === 'undefined') return;
 
     const P = EndlessCultivationGame.prototype;
 
-    // 血条方法被 Babylon 战斗场景（battle3d.js / models.js）共用：地图场景走 qmap 版本，战斗场景委托回原实现
-    const BABYLON_IMPL = {};
+    // 血条方法被 2D 战斗场景（battle2d.js）共用：地图场景走 qmap 版本，战斗场景委托回 battle2d 实现。
+    // 脚本顺序：battle2d*.js 在 qmap.js 之前加载，这里直接捕获它们的实现。
+    const BATTLE_IMPL = {};
     ['createHealthBar', 'createHealthBars', 'updateHealthBars'].forEach(name => {
-        BABYLON_IMPL[name] = P[name];
+        BATTLE_IMPL[name] = P[name];
     });
+
+    // 供 battle2d.js 复用的资源表（同一份真相源，不在两处维护）
+    window.__qmapMapArt = null;    // 文件末尾赋值
+    window.__qmapEnemyArt = null;
 
     // ==================== 资源表 ====================
 
@@ -1037,20 +1043,20 @@
     };
 
     // ==================== 血条 ====================
-    // 以下三个方法在战斗场景里被 battle3d.js / models.js 调用，必须委托回 Babylon 实现
+    // 以下三个方法在战斗场景里被 battle2d*.js / combatlogic.js 调用，必须委托回 battle2d 实现
 
     P.createHealthBar = function (color) {
-        if (!isQmap(this)) return BABYLON_IMPL.createHealthBar ? BABYLON_IMPL.createHealthBar.apply(this, arguments) : null;
+        if (!isQmap(this)) return BATTLE_IMPL.createHealthBar ? BATTLE_IMPL.createHealthBar.apply(this, arguments) : null;
         return makeBarShell(color || 0xff0000, 90);
     };
 
     P.createHealthBars = function () {
-        if (!isQmap(this)) return BABYLON_IMPL.createHealthBars && BABYLON_IMPL.createHealthBars.apply(this, arguments);
+        if (!isQmap(this)) return BATTLE_IMPL.createHealthBars && BATTLE_IMPL.createHealthBars.apply(this, arguments);
         // 地图上玩家不显示血条；敌人血条已挂在各自容器上
     };
 
     P.updateHealthBars = function () {
-        if (!isQmap(this)) return BABYLON_IMPL.updateHealthBars && BABYLON_IMPL.updateHealthBars.apply(this, arguments);
+        if (!isQmap(this)) return BATTLE_IMPL.updateHealthBars && BATTLE_IMPL.updateHealthBars.apply(this, arguments);
         for (const [, e] of state.enemies) {
             if (!e.info) continue;
             const r = e.info.maxHp > 0 ? e.info.hp / e.info.maxHp : 0;
@@ -1131,5 +1137,9 @@
         this.movementMode = this.isFlying ? 'fly' : 'walk';
         this.flyKeys = { q: false, e: false };
     };
+
+    // 资源表共享给 battle2d*.js（背景取所在地图那一段底图；怪物立绘按 id 查）
+    window.__qmapMapArt = MAP_ART;
+    window.__qmapEnemyArt = ENEMY_ART;
 
 })();

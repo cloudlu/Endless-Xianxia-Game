@@ -176,7 +176,7 @@ if (this.persistentState.player.shieldValue > 0) {
 this.playSkillAttackAnimation(isLuckyStrike, skillEffectColor, () => {
     this.showDamage(this.battle3D.enemy, playerDamage, 'crit');
     this.cameraShake(0.1, 280);
-    this.lightFlash(3.5, 220, new BABYLON.Color3(1.0, 0.7, 0.5));
+    this.lightFlash(3.5, 220, { r: 1.0, g: 0.7, b: 0.5 });
     this.createCriticalHitEffect(position, 'red');
     this.createSkillBurstEffect(position, elementType);
 });

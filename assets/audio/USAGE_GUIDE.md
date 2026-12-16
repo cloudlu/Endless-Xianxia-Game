@@ -142,7 +142,7 @@ if (playerCrit) {
     // 暴击
     this.audioSystem.playSound('critical-explosion-sound', 0.9, 600);
     this.cameraShake(0.08, 250);
-    this.lightFlash(3.0, 200, new BABYLON.Color3(1.0, 0.9, 0.6));
+    this.lightFlash(3.0, 200, { r: 1.0, g: 0.9, b: 0.6 });
 } else {
     // 普通命中
     this.audioSystem.playSound('hit-impact-sound', 0.7, 200);

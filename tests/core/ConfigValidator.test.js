@@ -14,6 +14,24 @@ describe('ConfigValidator · 真实 game-metadata.js', () => {
             zones.forEach((z, i) => expect(z.length, `${mapId}[${i}]`).toBeGreaterThan(0));
         }
     });
+
+    it('飞行怪清单与设计一致（数据驱动：enemyTypes.flying，BOSS 按种族判定不特殊对待）', () => {
+        const flying = realMetadata.enemyTypes.filter(e => e.flying === true).map(e => e.name).sort();
+        // 飞禽 / 凤凰 / 幽灵 / 飘在空中的精灵 / 仙境的全部（天上的一切）/ 旋风（沙暴魔）
+        const expected = [
+            '神雕', '麒麟', '百花仙子', '水仙',
+            '洞穴幽灵', '影魔仔',
+            '天女', '仙鹤', '云兽', '雷兽', '风神', '天将', '仙人', '元始天尊',
+            '火灵', '火凤凰', '彩羽凰',
+            '鹰妖', '峡谷巨鹰', '风灵', '鹰王', '秃鹫',
+            '沙暴魔',
+            // 不在地图上、只在副本里出现的
+            '风魔', '矿工幽灵', '花仙子'
+        ].sort();
+        expect(flying).toEqual(expected);
+        // 其余全部显式 false（ConfigValidator 另有"必须是布尔"的规则）
+        expect(realMetadata.enemyTypes.every(e => e.flying === true || e.flying === false)).toBe(true);
+    });
 });
 
 describe('ConfigValidator', () => {
@@ -27,8 +45,8 @@ describe('ConfigValidator', () => {
 
     const goodMetadata = () => ({
         enemyTypes: [
-            { name: '雪原狼', baseHp: 28, baseAttack: 7, baseDefense: 2, baseSpeed: 12 },
-            { name: '冰原熊', baseHp: 48, baseAttack: 11, baseDefense: 4, baseSpeed: 8 }
+            { name: '雪原狼', baseHp: 28, baseAttack: 7, baseDefense: 2, baseSpeed: 12, flying: false },
+            { name: '冰原熊', baseHp: 48, baseAttack: 11, baseDefense: 4, baseSpeed: 8, flying: false }
         ],
         mapEnemyMapping: { 'm1': ['雪原狼', '冰原熊'] },
         dungeons: { 'd1': { enemy_types: ['雪原狼'], boss_type: '冰原熊' } },
@@ -59,6 +77,24 @@ describe('ConfigValidator', () => {
         m.mapEnemyMapping['m2'] = ['雪原狼', '不存在的怪'];
         const { errors } = ConfigValidator.validate(m, {});
         expect(errors.some(e => e.includes('不存在的怪') && e.includes('mapEnemyMapping'))).toBe(true);
+    });
+
+    describe('enemyTypes.flying（飞行怪，数据驱动；取代按名字猜的 getEnemyCategory）', () => {
+        it('缺少 flying 字段报错（新加怪必须显式标 true / false，防漏标后永不悬浮、还会挡路）', () => {
+            const m = goodMetadata();
+            delete m.enemyTypes[0].flying;
+            const { errors } = ConfigValidator.validate(m, {});
+            expect(errors.some(e => e.includes('雪原狼') && e.includes('flying'))).toBe(true);
+        });
+
+        it('flying 不是布尔值报错', () => {
+            for (const bad of ['true', 1, null, 'yes']) {
+                const m = goodMetadata();
+                m.enemyTypes[1].flying = bad;
+                const { errors } = ConfigValidator.validate(m, {});
+                expect(errors.some(e => e.includes('冰原熊') && e.includes('flying')), `flying=${JSON.stringify(bad)}`).toBe(true);
+            }
+        });
     });
 
     describe('mapEnemyZones（卷轴种族分区）', () => {

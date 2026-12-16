@@ -1,6 +1,6 @@
 // 尺寸常量模块 (sizes.js)
-// 战斗场景（Babylon）的敌人/血条尺寸，以及地图坐标基准（SKY_SIZE → GROUND_Y / PLAYER_BOUNDARY）。
-// 探险地图已是 2D 卷轴（qmap.js），3D 地形/树木/建筑/边界障碍的尺寸常量已删除。
+// 战斗场景（battle2d.js，2D）的敌人/血条尺寸，以及地图坐标基准（SKY_SIZE → GROUND_Y / PLAYER_BOUNDARY）。
+// 探险地图已是 2D 卷轴（qmap.js），战斗场景也已是 2D 立绘（battle2d.js）；3D 地形/树木/建筑/边界障碍的尺寸常量已删除。
 // 基准：玩家高度约2单位 ≈ 1.7米，1单位 ≈ 0.85米
 
 const SIZES = {

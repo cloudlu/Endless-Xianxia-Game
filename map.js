@@ -1,20 +1,7 @@
 // 探险场景模块 (map.js)
 // 探险地图的逻辑层：怪物分布（卷轴营地布局）、寻路/移动、碰撞检测、场景状态保存与恢复。
 // 2D Q 版渲染（PixiJS）在 qmap.js 里，它覆盖了本模块的 initMap3DScene / animateMap3D / handleXxx 等呈现方法。
-// ⚠️ 注意：这个文件只负责探险场景，不包含任何战斗相关代码
-// ⚠️ 仍依赖全局 BABYLON.Vector3（onMiniMapClick / movePlayerTo 的距离计算）——战斗场景还在用 Babylon，
-//    等战斗也迁到 PixiJS 后一起换成 qmap.js 的 Vec3。
-
-// 为后续创建锥形网格提供辅助方法
-EndlessCultivationGame.prototype.createConeMesh = function(name, options, scene) {
-    const coneOptions = {
-        diameterTop: options.diameter ? options.diameter * 0.2 : 0.2,
-        diameterBottom: options.diameter || 1,
-        height: options.height || 1,
-        tessellation: options.tessellation || 8
-    };
-    return BABYLON.MeshBuilder.CreateCylinder(name, coneOptions, scene);
-};
+// ⚠️ 注意：这个文件只负责探险场景，不包含任何战斗相关代码（战斗场景在 battle2d*.js）。
 
 // ==================== 刷新系统 ====================
 
@@ -396,7 +383,7 @@ const SPAWN_X = -108;
 // 出生点右侧的缓冲带宽度：这之内不放怪，新手有起步空间，第一只怪在 ≈ 2 个立绘宽之外
 const SPAWN_CLEAR_X = 12;
 
-// 当前地图的边界（±x / ±z，单位）。优先 battle3D.PLAYER_BOUNDARY（qmap / Babylon 壳都提供），回退 SIZES；
+// 当前地图的边界（±x / ±z，单位）。优先 battle3D.PLAYER_BOUNDARY（qmap / battle2d 壳都提供），回退 SIZES；
 // 注意要逐级回退：battle3D 存在但没有 PLAYER_BOUNDARY 时也要退到 SIZES，否则算出 NaN。
 EndlessCultivationGame.prototype._mapBoundary = function(boundary) {
     const B = boundary ?? (this.battle3D && this.battle3D.PLAYER_BOUNDARY) ?? SIZES.PLAYER_BOUNDARY;
@@ -652,7 +639,7 @@ EndlessCultivationGame.prototype.onMiniMapClick = function(e) {
     const x = fx * B * 2 - B;
     // 点击处对应 renderMiniMap 的 zToY：y = H/2-2 + (z/B)*(H/2-14)
     const z = Math.max(-1, Math.min(1, (fy * 128 - 64 + 2) / (64 - 14))) * B;
-    if (this.movePlayerTo) this.movePlayerTo(new BABYLON.Vector3(x, SIZES.GROUND_Y, z), 'walk');
+    if (this.movePlayerTo) this.movePlayerTo({ x, y: SIZES.GROUND_Y, z }, 'walk');
     setTimeout(() => this.checkSceneMonsterCollision && this.checkSceneMonsterCollision(), 0);
 };
 
@@ -740,9 +727,8 @@ EndlessCultivationGame.prototype.createEnemy = function(enemyDistribution, enemy
     const finalSpeed = Math.floor((baseSpeed + (enemyLevel - 1) * baseSpeed * 0.2) * (1 + bonus));
     const finalLuck = Math.floor((baseLuck + (enemyLevel - 1) * baseLuck * 0.2) * (1 + bonus));
 
-    // 检测飞行敌人（鸟类和幽灵类）
-    const category = this.getEnemyCategory ? this.getEnemyCategory(selectedEnemyType.name) : null;
-    const isFlyingEnemy = category === 'BIRD' || category === 'GHOST';
+    // 飞行怪：数据驱动（enemyTypes[].flying）。飞行怪有悬浮高度、不挡路（玩家飞起来才能撞到）、2D 战斗里悬浮。
+    const isFlyingEnemy = selectedEnemyType.flying === true;
     const flyHeight = isFlyingEnemy ?
         SIZES.BIRD_MIN_HEIGHT + Math.random() * (SIZES.BIRD_MAX_HEIGHT - SIZES.BIRD_MIN_HEIGHT) : 0;
 
@@ -967,8 +953,8 @@ EndlessCultivationGame.prototype.movePlayerTo = function(targetPos, onArrival, f
     targetPos.x = Math.max(-boundary, Math.min(boundary, targetPos.x));
     targetPos.z = Math.max(-boundary, Math.min(boundary, targetPos.z));
 
-    // 计算移动距离
-    const distance = BABYLON.Vector3.Distance(playerPos, new BABYLON.Vector3(targetPos.x, playerPos.y, targetPos.z));
+    // 计算移动距离（三维欧氏距离，与原 Babylon.Vector3.Distance 一致）
+    const distance = Math.hypot(targetPos.x - playerPos.x, targetPos.y - playerPos.y, targetPos.z - playerPos.z);
 
     // 如果距离太近，直接完成
     if (distance <= 0.3) {
@@ -1160,9 +1146,8 @@ EndlessCultivationGame.prototype.forceSpawnQuestBoss = function() {
     const finalSpeed = Math.floor((baseSpeed + (enemyLevel - 1) * baseSpeed * 0.2) * (1 + bonus));
     const finalLuck = Math.floor((baseLuck + (enemyLevel - 1) * baseLuck * 0.2) * (1 + bonus));
 
-    // 飞行检测
-    const category = this.getEnemyCategory ? this.getEnemyCategory(selectedEnemyType.name) : null;
-    const isFlyingEnemy = category === 'BIRD' || category === 'GHOST';
+    // 飞行怪：数据驱动（enemyTypes[].flying），BOSS 也不特殊对待（按种族）
+    const isFlyingEnemy = selectedEnemyType.flying === true;
     const flyHeight = isFlyingEnemy ?
         SIZES.BIRD_MIN_HEIGHT + Math.random() * (SIZES.BIRD_MAX_HEIGHT - SIZES.BIRD_MIN_HEIGHT) : 0;
 

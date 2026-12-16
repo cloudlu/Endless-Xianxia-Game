@@ -6,7 +6,7 @@
 ![License](https://img.shields.io/badge/license-MIT-green.svg)
 ![Platform](https://img.shields.io/badge/platform-Web-orange.svg)
 
-**一个基于 Babylon.js 的 3D 修仙战斗网页游戏**
+**一个基于 PixiJS 的 2D Q 版国风修仙放置网页游戏**
 
 [功能特性](#功能特性) • [快速开始](#快速开始) • [系统说明](#系统说明) • [技术架构](#技术架构)
 
@@ -32,13 +32,13 @@
 
 ## 🎮 项目简介
 
-**无尽修仙 (Endless Cultivation)** 是一款以修仙为题材的 3D 网页游戏。玩家从"武者境"开始修炼，通过战斗、升级技能、装备强化等方式不断提升境界，最终达到"化神境"的巅峰。
+**无尽修仙 (Endless Cultivation)** 是一款以修仙为题材的 2D Q 版国风放置网页游戏。玩家从"武者境"开始修炼，通过战斗、升级技能、装备强化等方式不断提升境界，最终达到"化神境"的巅峰。
 
 ### 核心玩法
 - 🗡️ **回合制战斗**：策略性的技能释放和战斗系统
 - 🎯 **技能树系统**：6大境界 × 4系技能树 = 24个技能树，96个技能等级
 - ⚔️ **装备系统**：武器、护甲、头盔、下裳、靴子、灵宝、法器、护符共8种装备
-- 🗺️ **3D地图探索**：基于 Babylon.js 的3D场景，实时战斗
+- 🗺️ **2D 卷轴地图探索**：PixiJS 绘制的 2.5D 横版卷轴（10 张地图 × 3 段手绘风场景），2.5 头身 Q 版立绘，实时战斗
 - 💾 **云端存档**：基于 Node.js 的后端服务，支持用户注册、登录、存档
 
 ---
@@ -54,7 +54,7 @@
 
 ### 战斗系统
 - ✅ 回合制战斗机制
-- ✅ 3D 战斗场景
+- ✅ 2D Q 版战斗场景（PixiJS 立绘 + 程序化动效）
 - ✅ 技能特效与音效
 - ✅ 自动战斗模式
 - ✅ 战斗日志记录
@@ -81,7 +81,7 @@
 - ✅ 资源交易与购买
 
 ### 地图系统
-- ✅ 3D 地图场景
+- ✅ 2D 卷轴地图探索（10 张地图 × 3 段）
 - ✅ 7x7 小地图显示（43+ 敌人/地图）
 - ✅ 怪物生成与分布
 - ✅ 区域探索
@@ -98,7 +98,7 @@
 
 ### 养成与经济系统
 - ✅ 副本系统（多难度波次，含精英/BOSS）[dungeon.js](dungeon.js)
-- ✅ 宠物/灵兽系统（3D 预览、战斗展示）[petSystem.js](petSystem.js)
+- ✅ 宠物/灵兽系统（2D 立绘预览、战斗展示、3 段进化）[petSystem.js](petSystem.js)
 - ✅ 图鉴/收藏系统（怪物、装备、宠物收集）[collectionSystem.js](collectionSystem.js)
 - ✅ 装备图鉴记录（击败敌人自动入册）
 - ✅ VIP 与充值系统 [vipSystem.js](vipSystem.js)
@@ -113,7 +113,7 @@
 - **HTML5** - 页面结构
 - **CSS3** - 样式设计
 - **JavaScript (ES6+)** - 游戏逻辑
-- **Babylon.js** - 3D 渲染引擎
+- **PixiJS 8** - 2D 渲染引擎（地图卷轴 + 战斗场景 + 灵宠预览）
 - **Tailwind CSS** - UI 框架
 - **Font Awesome** - 图标库
 
@@ -184,8 +184,9 @@ endlessWinter/
 │
 ├── 🎮 game.js                 # 游戏核心逻辑（主类，~8700 行）
 ├── ⚔️ combatlogic.js          # 战斗应用/UI 层（调用 CombatEngine）
-├── 🎨 battle3d.js             # 3D 战斗场景（Babylon.js，~4000 行）
-├── 🗺️ map.js                  # 3D 地图探索系统
+├── 🎨 battle2d.js / battle2d-fx.js / battle2d-ui.js  # 2D Q 版战斗场景（PixiJS；句柄仍叫 this.battle3D，逻辑层零改动）
+├── 🗺️ map.js                  # 探险地图逻辑层（怪物分布 / 寻路 / 碰撞）
+├── 🖼️ qmap.js                 # 2D Q 版卷轴地图渲染层（PixiJS，覆盖 map.js 的呈现方法）
 ├── 🎯 realmSkillSystem.js     # 境界技能系统
 ├── ⚙️ equipment.js            # 装备系统
 ├── 🏯 dungeon.js              # 副本系统
@@ -198,8 +199,7 @@ endlessWinter/
 ├── 🎬 story-engine.js         # 剧情播放引擎（打字机/分支/立绘）
 ├── 📖 story-data.js           # 剧情数据（从 metadata 抽离）
 ├── 🎭 story-beat-engine.js    # 任务间叙事节拍引擎
-├── 🖼️ model-preview.js        # 通用 3D 模型预览组件
-├── 🎨 models.js / enemy-models.js / sizes.js  # 3D 模型与尺寸
+├── 📐 sizes.js                # 角色/血条尺寸与地图坐标基准
 ├── 🔊 audio.js / audio-synthesizer.js         # 音效与合成
 ├── 👑 vipSystem.js            # VIP 系统
 ├── 📊 game-metadata.js        # 游戏元数据（技能/装备/敌人配置）
@@ -212,10 +212,9 @@ endlessWinter/
 │
 ├── 📂 tests/                  # Vitest 测试套件（328 用例）
 ├── 📂 docs/                   # 项目文档（含 docs/refactor 重构记录）
-├── 📂 Images/                 # 游戏图片（装备/角色/技能图标）
-├── 📂 assets/                 # 静态资源（纹理、角色立绘）
-├── 📂 models/                 # 3D 模型（.glb）
-├── 📂 lib/                    # 第三方库（Babylon.js、draco 解码器）
+├── 📂 Images/                 # 游戏图片（装备/角色/技能图标；Images/qstyle/ 为 Q 版立绘与地图分段）
+├── 📂 assets/                 # 静态资源（音效、剧情人物立绘）
+├── 📂 lib/                    # 第三方库（PixiJS、Tailwind、Font Awesome，均本地化）
 │
 ├── 📂 saves/  📂 users/       # 运行时数据（已 gitignore）
 ├── 📂 config/  📂 data/       # 配置与 token（已 gitignore）
@@ -305,9 +304,9 @@ endlessWinter/
 - **快速战斗**：跳过动画，快速结算
 
 #### 战斗场景
-- 3D 实时渲染场景
-- 角色模型与动作
-- 技能特效与粒子效果
+- 2D Q 版立绘 + 程序化动画（冲刺 / 受击 / 倒地 / 飞行怪悬浮）
+- 多敌人扇形站位、血条 / 灵力条 / 防御护盾
+- 程序化技能特效（PIXI.Graphics）+ 镜头震动 / 闪光 + 伤害数字叠层
 - 血条与状态显示
 
 ---
@@ -393,7 +392,7 @@ src/combat/CombatEngine.js  纯函数层：伤害/命中/暴击计算，无副�
 ### 已知技术债
 - `game.js` 仍是 ~8400 行的「上帝类」，是后续拆分的重点
 - 后端用 JSON 文件存储，存在并发写入风险，不可横向扩展
-- 大体积 3D 模型（如 75MB 原始 glb）已 gitignore，应改用 Git LFS 或 CDN
+- 立绘/地图原图（png/jpg）已 gitignore，只提交 webp；大文件若再多应改用 Git LFS 或 CDN
 - 战斗确定性（种子化 RNG）、暴击/minDamage 公式不对称等见 [docs/systems/balance-review-2026-07.md](docs/systems/balance-review-2026-07.md)
 
 ---
@@ -462,6 +461,23 @@ Response: { success: true }
 GET /api/load
 Headers: { Authorization: "Bearer <token>" }
 Response: { success: true, gameState }
+```
+
+#### 充值卡密
+```
+GET  /api/recharge/packages   Headers: { Authorization: "Bearer <token>" }
+POST /api/recharge            Headers: { Authorization: "Bearer <token>" }
+                              Body: { code: "ABCD-EFGH" }
+                              Response: { success, jade, totalJade, message, vipLevel, vipLeveledUp }
+```
+卡密一次性、全局唯一（每张只能兑换一次，不分用户），文件 `config/vipcode.json`（按 `DATA_ROOT` 定位）。管理只走命令行、不暴露 HTTP 接口：
+
+```bash
+node scripts/recharge-codes.mjs gen   --jade 60,360,6480 --count 3   # 按档位批量生成（每档 3 张）
+node scripts/recharge-codes.mjs list                                 # 用量（按档位分组）
+node scripts/recharge-codes.mjs list --unused                        # 只列未用的卡
+node scripts/recharge-codes.mjs revoke ABCD-EFGH                    # 作废未用的卡
+node scripts/recharge-codes.mjs revoke ABCD-EFGH --used             # 撤销已用卡：恢复为可用；存档需按提示手动回滚
 ```
 
 ---
@@ -538,10 +554,10 @@ CMD ["node", "server.js"]
 2. 依赖是否安装完成（`npm install`）
 3. 端口 3002 是否被占用
 
-### Q: 3D 场景无法显示？
+### Q: 地图 / 战斗场景无法显示？
 **A**: 
-1. 检查浏览器是否支持 WebGL
-2. 更新显卡驱动
+1. 检查浏览器是否支持 WebGL（PixiJS 默认走 WebGL 渲染器）
+2. 确认 `lib/pixi.min.js` 能正常加载（网络面板 200）
 3. 尝试其他浏览器（Chrome、Firefox）
 
 ### Q: 存档丢失？
@@ -608,7 +624,7 @@ CMD ["node", "server.js"]
 
 ## 🙏 致谢
 
-- [Babylon.js](https://www.babylonjs.com/) - 强大的 3D 引擎
+- [PixiJS](https://pixijs.com/) - 高性能 2D 渲染引擎
 - [Tailwind CSS](https://tailwindcss.com/) - 实用的 CSS 框架
 - [Express.js](https://expressjs.com/) - 灵活的 Node.js 框架
 - 所有贡献者和玩家

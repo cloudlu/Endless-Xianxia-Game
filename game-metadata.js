@@ -216,7 +216,8 @@ const gameMetadata = {
             expMultiplier: 1,
             resourceMultiplier: 1,
             icon: "fa-skull",
-            image: "https://neeko-copilot.bytedance.net/api/text2image?prompt=cartoon%20snow%20wolf%2C%20cute%20style%2C%20winter%20theme%2C%20simple%20background&size=512x512"
+            image: "https://neeko-copilot.bytedance.net/api/text2image?prompt=cartoon%20snow%20wolf%2C%20cute%20style%2C%20winter%20theme%2C%20simple%20background&size=512x512",
+            flying: false
         },
         {
             name: "冰原熊",
@@ -230,7 +231,8 @@ const gameMetadata = {
             expMultiplier: 1.5,
             resourceMultiplier: 1.2,
             icon: "fa-paw",
-            image: "https://neeko-copilot.bytedance.net/api/text2image?prompt=cartoon%20ice%20bear%2C%20cute%20style%2C%20winter%20theme%2C%20simple%20background&size=512x512"
+            image: "https://neeko-copilot.bytedance.net/api/text2image?prompt=cartoon%20ice%20bear%2C%20cute%20style%2C%20winter%20theme%2C%20simple%20background&size=512x512",
+            flying: false
         },
         {
             name: "冰霜巨人",
@@ -244,7 +246,8 @@ const gameMetadata = {
             expMultiplier: 2,
             resourceMultiplier: 1.5,
             icon: "fa-user",
-            image: "https://neeko-copilot.bytedance.net/api/text2image?prompt=cartoon%20frost%20giant%2C%20cute%20style%2C%20winter%20theme%2C%20simple%20background&size=512x512"
+            image: "https://neeko-copilot.bytedance.net/api/text2image?prompt=cartoon%20frost%20giant%2C%20cute%20style%2C%20winter%20theme%2C%20simple%20background&size=512x512",
+            flying: false
         },
         {
             name: "妖狐王",
@@ -258,7 +261,8 @@ const gameMetadata = {
             expMultiplier: 2.3,
             resourceMultiplier: 1.55,
             icon: "fa-cat",
-            image: "https://neeko-copilot.bytedance.net/api/text2image?prompt=cartoon%20fox%20king%2C%20chinese%20xianxia%20style%2C%20cute%20style%2C%20simple%20background&size=512x512"
+            image: "https://neeko-copilot.bytedance.net/api/text2image?prompt=cartoon%20fox%20king%2C%20chinese%20xianxia%20style%2C%20cute%20style%2C%20simple%20background&size=512x512",
+            flying: false
         },
         // 海滩地图敌人 (Realm 1)
         {
@@ -273,7 +277,8 @@ const gameMetadata = {
             expMultiplier: 1.6,
             resourceMultiplier: 1.25,
             icon: "fa-grip-lines",
-            image: "https://neeko-copilot.bytedance.net/api/text2image?prompt=cartoon%20crab%20general%2C%20chinese%20mythology%20style%2C%20cute%20style%2C%20simple%20background&size=512x512"
+            image: "https://neeko-copilot.bytedance.net/api/text2image?prompt=cartoon%20crab%20general%2C%20chinese%20mythology%20style%2C%20cute%20style%2C%20simple%20background&size=512x512",
+            flying: false
         },
         {
             name: "虾兵",
@@ -287,7 +292,8 @@ const gameMetadata = {
             expMultiplier: 1.5,
             resourceMultiplier: 1.2,
             icon: "fa-shrimp",
-            image: "https://neeko-copilot.bytedance.net/api/text2image?prompt=cartoon%20shrimp%20soldier%2C%20chinese%20mythology%20style%2C%20cute%20style%2C%20simple%20background&size=512x512"
+            image: "https://neeko-copilot.bytedance.net/api/text2image?prompt=cartoon%20shrimp%20soldier%2C%20chinese%20mythology%20style%2C%20cute%20style%2C%20simple%20background&size=512x512",
+            flying: false
         },
         {
             name: "贝壳精",
@@ -301,7 +307,8 @@ const gameMetadata = {
             expMultiplier: 1.5,
             resourceMultiplier: 1.2,
             icon: "fa-circle",
-            image: "https://neeko-copilot.bytedance.net/api/text2image?prompt=cartoon%20shell%20spirit%2C%20chinese%20mythology%20style%2C%20cute%20style%2C%20simple%20background&size=512x512"
+            image: "https://neeko-copilot.bytedance.net/api/text2image?prompt=cartoon%20shell%20spirit%2C%20chinese%20mythology%20style%2C%20cute%20style%2C%20simple%20background&size=512x512",
+            flying: false
         },
         {
             name: "海马精",
@@ -315,7 +322,8 @@ const gameMetadata = {
             expMultiplier: 2.0,
             resourceMultiplier: 1.4,
             icon: "fa-horse",
-            image: "https://neeko-copilot.bytedance.net/api/text2image?prompt=cartoon%20seahorse%20spirit%2C%20chinese%20mythology%20style%2C%20cute%20style%2C%20simple%20background&size=512x512"
+            image: "https://neeko-copilot.bytedance.net/api/text2image?prompt=cartoon%20seahorse%20spirit%2C%20chinese%20mythology%20style%2C%20cute%20style%2C%20simple%20background&size=512x512",
+            flying: false
         },
         // 平原地图敌人 (Realm 2)
         {
@@ -330,7 +338,8 @@ const gameMetadata = {
             expMultiplier: 2.0,
             resourceMultiplier: 1.4,
             icon: "fa-cat",
-            image: "https://neeko-copilot.bytedance.net/api/text2image?prompt=cartoon%20grassland%20lion%2C%20chinese%20mythology%20style%2C%20cute%20style%2C%20simple%20background&size=512x512"
+            image: "https://neeko-copilot.bytedance.net/api/text2image?prompt=cartoon%20grassland%20lion%2C%20chinese%20mythology%20style%2C%20cute%20style%2C%20simple%20background&size=512x512",
+            flying: false
         },
         {
             name: "花豹",
@@ -344,7 +353,8 @@ const gameMetadata = {
             expMultiplier: 2.2,
             resourceMultiplier: 1.5,
             icon: "fa-paw",
-            image: "https://neeko-copilot.bytedance.net/api/text2image?prompt=cartoon%20leopard%2C%20chinese%20mythology%20style%2C%20cute%20style%2C%20simple%20background&size=512x512"
+            image: "https://neeko-copilot.bytedance.net/api/text2image?prompt=cartoon%20leopard%2C%20chinese%20mythology%20style%2C%20cute%20style%2C%20simple%20background&size=512x512",
+            flying: false
         },
         {
             name: "草原之王",
@@ -358,7 +368,8 @@ const gameMetadata = {
             expMultiplier: 3.5,
             resourceMultiplier: 2.5,
             icon: "fa-crown",
-            image: "https://neeko-copilot.bytedance.net/api/text2image?prompt=cartoon%20king%20of%20grassland%2C%20chinese%20mythology%20style%2C%20cute%20style%2C%20simple%20background&size=512x512"
+            image: "https://neeko-copilot.bytedance.net/api/text2image?prompt=cartoon%20king%20of%20grassland%2C%20chinese%20mythology%20style%2C%20cute%20style%2C%20simple%20background&size=512x512",
+            flying: false
         },
         // 峡谷地图敌人 (Realm 3)
         {
@@ -373,7 +384,8 @@ const gameMetadata = {
             expMultiplier: 2.4,
             resourceMultiplier: 1.6,
             icon: "fa-wind",
-            image: "https://neeko-copilot.bytedance.net/api/text2image?prompt=cartoon%20canyon%20wind%20spirit%2C%20chinese%20mythology%20style%2C%20cute%20style%2C%20simple%20background&size=512x512"
+            image: "https://neeko-copilot.bytedance.net/api/text2image?prompt=cartoon%20canyon%20wind%20spirit%2C%20chinese%20mythology%20style%2C%20cute%20style%2C%20simple%20background&size=512x512",
+            flying: true
         },
         {
             name: "秃鹫",
@@ -387,7 +399,8 @@ const gameMetadata = {
             expMultiplier: 2.3,
             resourceMultiplier: 1.55,
             icon: "fa-dove",
-            image: "https://neeko-copilot.bytedance.net/api/text2image?prompt=cartoon%20vulture%2C%20chinese%20mythology%20style%2C%20cute%20style%2C%20simple%20background&size=512x512"
+            image: "https://neeko-copilot.bytedance.net/api/text2image?prompt=cartoon%20vulture%2C%20chinese%20mythology%20style%2C%20cute%20style%2C%20simple%20background&size=512x512",
+            flying: true
         },
         {
             name: "岩蛇",
@@ -401,7 +414,8 @@ const gameMetadata = {
             expMultiplier: 2.5,
             resourceMultiplier: 1.7,
             icon: "fa-strikethrough",
-            image: "https://neeko-copilot.bytedance.net/api/text2image?prompt=cartoon%20rock%20snake%2C%20chinese%20mythology%20style%2C%20cute%20style%2C%20simple%20background&size=512x512"
+            image: "https://neeko-copilot.bytedance.net/api/text2image?prompt=cartoon%20rock%20snake%2C%20chinese%20mythology%20style%2C%20cute%20style%2C%20simple%20background&size=512x512",
+            flying: false
         },
         {
             name: "峡谷领主",
@@ -415,7 +429,8 @@ const gameMetadata = {
             expMultiplier: 4.0,
             resourceMultiplier: 3.0,
             icon: "fa-chess-king",
-            image: "https://neeko-copilot.bytedance.net/api/text2image?prompt=cartoon%20canyon%20lord%2C%20chinese%20mythology%20style%2C%20cute%20style%2C%20simple%20background&size=512x512"
+            image: "https://neeko-copilot.bytedance.net/api/text2image?prompt=cartoon%20canyon%20lord%2C%20chinese%20mythology%20style%2C%20cute%20style%2C%20simple%20background&size=512x512",
+            flying: false
         },
         // 沙漠地图敌人 (Realm 3)
         {
@@ -430,7 +445,8 @@ const gameMetadata = {
             expMultiplier: 3.2,
             resourceMultiplier: 2.2,
             icon: "fa-tornado",
-            image: "https://neeko-copilot.bytedance.net/api/text2image?prompt=cartoon%20sandstorm%20demon%2C%20chinese%20mythology%20style%2C%20cute%20style%2C%20simple%20background&size=512x512"
+            image: "https://neeko-copilot.bytedance.net/api/text2image?prompt=cartoon%20sandstorm%20demon%2C%20chinese%20mythology%20style%2C%20cute%20style%2C%20simple%20background&size=512x512",
+            flying: true
         },
         {
             name: "仙人掌精",
@@ -444,7 +460,8 @@ const gameMetadata = {
             expMultiplier: 2.8,
             resourceMultiplier: 1.9,
             icon: "fa-tree",
-            image: "https://neeko-copilot.bytedance.net/api/text2image?prompt=cartoon%20cactus%20spirit%2C%20chinese%20mythology%20style%2C%20cute%20style%2C%20simple%20background&size=512x512"
+            image: "https://neeko-copilot.bytedance.net/api/text2image?prompt=cartoon%20cactus%20spirit%2C%20chinese%20mythology%20style%2C%20cute%20style%2C%20simple%20background&size=512x512",
+            flying: false
         },
         {
             name: "沙漠之王",
@@ -458,7 +475,8 @@ const gameMetadata = {
             expMultiplier: 4.2,
             resourceMultiplier: 3.2,
             icon: "fa-crown",
-            image: "https://neeko-copilot.bytedance.net/api/text2image?prompt=cartoon%20king%20of%20desert%2C%20chinese%20mythology%20style%2C%20cute%20style%2C%20simple%20background&size=512x512"
+            image: "https://neeko-copilot.bytedance.net/api/text2image?prompt=cartoon%20king%20of%20desert%2C%20chinese%20mythology%20style%2C%20cute%20style%2C%20simple%20background&size=512x512",
+            flying: false
         },
         // 湖泊地图敌人 (Realm 4)
         {
@@ -473,7 +491,8 @@ const gameMetadata = {
             expMultiplier: 2.6,
             resourceMultiplier: 1.8,
             icon: "fa-fish",
-            image: "https://neeko-copilot.bytedance.net/api/text2image?prompt=cartoon%20carp%20spirit%2C%20chinese%20mythology%20style%2C%20cute%20style%2C%20simple%20background&size=512x512"
+            image: "https://neeko-copilot.bytedance.net/api/text2image?prompt=cartoon%20carp%20spirit%2C%20chinese%20mythology%20style%2C%20cute%20style%2C%20simple%20background&size=512x512",
+            flying: false
         },
         {
             name: "淡水鲛人",
@@ -487,7 +506,8 @@ const gameMetadata = {
             expMultiplier: 3.8,
             resourceMultiplier: 2.6,
             icon: "fa-swimmer",
-            image: "https://neeko-copilot.bytedance.net/api/text2image?prompt=cartoon%20mermaid%2C%20chinese%20mythology%20style%2C%20cute%20style%2C%20simple%20background&size=512x512"
+            image: "https://neeko-copilot.bytedance.net/api/text2image?prompt=cartoon%20mermaid%2C%20chinese%20mythology%20style%2C%20cute%20style%2C%20simple%20background&size=512x512",
+            flying: false
         },
         {
             name: "湖妖",
@@ -501,7 +521,8 @@ const gameMetadata = {
             expMultiplier: 4.2,
             resourceMultiplier: 2.9,
             icon: "fa-water",
-            image: "https://neeko-copilot.bytedance.net/api/text2image?prompt=cartoon%20lake%20demon%2C%20chinese%20mythology%20style%2C%20cute%20style%2C%20simple%20background&size=512x512"
+            image: "https://neeko-copilot.bytedance.net/api/text2image?prompt=cartoon%20lake%20demon%2C%20chinese%20mythology%20style%2C%20cute%20style%2C%20simple%20background&size=512x512",
+            flying: false
         },
         {
             name: "湖怪",
@@ -515,7 +536,8 @@ const gameMetadata = {
             expMultiplier: 5.5,
             resourceMultiplier: 4.0,
             icon: "fa-dragon",
-            image: "https://neeko-copilot.bytedance.net/api/text2image?prompt=cartoon%20lake%20monster%2C%20chinese%20mythology%20style%2C%20cute%20style%2C%20simple%20background&size=512x512"
+            image: "https://neeko-copilot.bytedance.net/api/text2image?prompt=cartoon%20lake%20monster%2C%20chinese%20mythology%20style%2C%20cute%20style%2C%20simple%20background&size=512x512",
+            flying: false
         },
         {
             name: "碧湖龙王",
@@ -529,7 +551,8 @@ const gameMetadata = {
             expMultiplier: 6.5,
             resourceMultiplier: 5.0,
             icon: "fa-crown",
-            image: "https://neeko-copilot.bytedance.net/api/text2image?prompt=cartoon%20lake%20dragon%20king%2C%20chinese%20mythology%20style%2C%20cute%20style%2C%20simple%20background&size=512x512"
+            image: "https://neeko-copilot.bytedance.net/api/text2image?prompt=cartoon%20lake%20dragon%20king%2C%20chinese%20mythology%20style%2C%20cute%20style%2C%20simple%20background&size=512x512",
+            flying: false
         },
         // 洞穴地图敌人 (Realm 5)
         {
@@ -544,7 +567,8 @@ const gameMetadata = {
             expMultiplier: 4.5,
             resourceMultiplier: 3.2,
             icon: "fa-moon",
-            image: "https://neeko-copilot.bytedance.net/api/text2image?prompt=cartoon%20shadow%20bat%2C%20chinese%20mythology%20style%2C%20cute%20style%2C%20simple%20background&size=512x512"
+            image: "https://neeko-copilot.bytedance.net/api/text2image?prompt=cartoon%20shadow%20bat%2C%20chinese%20mythology%20style%2C%20cute%20style%2C%20simple%20background&size=512x512",
+            flying: true
         },
         {
             name: "钻地怪",
@@ -558,7 +582,8 @@ const gameMetadata = {
             expMultiplier: 5.8,
             resourceMultiplier: 4.2,
             icon: "fa-worm",
-            image: "https://neeko-copilot.bytedance.net/api/text2image?prompt=cartoon%20underground%20worm%2C%20chinese%20mythology%20style%2C%20cute%20style%2C%20simple%20background&size=512x512"
+            image: "https://neeko-copilot.bytedance.net/api/text2image?prompt=cartoon%20underground%20worm%2C%20chinese%20mythology%20style%2C%20cute%20style%2C%20simple%20background&size=512x512",
+            flying: false
         },
         // 仙境地图敌人 (Realm 5)
         {
@@ -573,7 +598,8 @@ const gameMetadata = {
             expMultiplier: 5.2,
             resourceMultiplier: 3.8,
             icon: "fa-cloud",
-            image: "https://neeko-copilot.bytedance.net/api/text2image?prompt=cartoon%20cloud%20beast%2C%20chinese%20mythology%20style%2C%20cute%20style%2C%20simple%20background&size=512x512"
+            image: "https://neeko-copilot.bytedance.net/api/text2image?prompt=cartoon%20cloud%20beast%2C%20chinese%20mythology%20style%2C%20cute%20style%2C%20simple%20background&size=512x512",
+            flying: true
         },
         {
             name: "山精",
@@ -587,7 +613,8 @@ const gameMetadata = {
             expMultiplier: 1.8,
             resourceMultiplier: 1.3,
             icon: "fa-tree",
-            image: "https://neeko-copilot.bytedance.net/api/text2image?prompt=cartoon%20mountain%20spirit%2C%20chinese%20xianxia%20style%2C%20cute%20style%2C%20simple%20background&size=512x512"
+            image: "https://neeko-copilot.bytedance.net/api/text2image?prompt=cartoon%20mountain%20spirit%2C%20chinese%20xianxia%20style%2C%20cute%20style%2C%20simple%20background&size=512x512",
+            flying: false
         },
         {
             name: "水怪",
@@ -601,7 +628,8 @@ const gameMetadata = {
             expMultiplier: 1.7,
             resourceMultiplier: 1.28,
             icon: "fa-tint",
-            image: "https://neeko-copilot.bytedance.net/api/text2image?prompt=cartoon%20water%20monster%2C%20chinese%20xianxia%20style%2C%20cute%20style%2C%20simple%20background&size=512x512"
+            image: "https://neeko-copilot.bytedance.net/api/text2image?prompt=cartoon%20water%20monster%2C%20chinese%20xianxia%20style%2C%20cute%20style%2C%20simple%20background&size=512x512",
+            flying: false
         },
         {
             name: "火灵",
@@ -615,7 +643,8 @@ const gameMetadata = {
             expMultiplier: 1.4,
             resourceMultiplier: 1.15,
             icon: "fa-fire",
-            image: "https://neeko-copilot.bytedance.net/api/text2image?prompt=cartoon%20fire%20spirit%2C%20chinese%20xianxia%20style%2C%20cute%20style%2C%20simple%20background&size=512x512"
+            image: "https://neeko-copilot.bytedance.net/api/text2image?prompt=cartoon%20fire%20spirit%2C%20chinese%20xianxia%20style%2C%20cute%20style%2C%20simple%20background&size=512x512",
+            flying: true
         },
         {
             name: "土妖",
@@ -629,7 +658,8 @@ const gameMetadata = {
             expMultiplier: 2.3,
             resourceMultiplier: 1.65,
             icon: "fa-mountain",
-            image: "https://neeko-copilot.bytedance.net/api/text2image?prompt=cartoon%20earth%20demon%2C%20chinese%20xianxia%20style%2C%20cute%20style%2C%20simple%20background&size=512x512"
+            image: "https://neeko-copilot.bytedance.net/api/text2image?prompt=cartoon%20earth%20demon%2C%20chinese%20xianxia%20style%2C%20cute%20style%2C%20simple%20background&size=512x512",
+            flying: false
         },
         {
             name: "风魔",
@@ -643,7 +673,8 @@ const gameMetadata = {
             expMultiplier: 1.7,
             resourceMultiplier: 1.3,
             icon: "fa-wind",
-            image: "https://neeko-copilot.bytedance.net/api/text2image?prompt=cartoon%20wind%20demon%2C%20chinese%20xianxia%20style%2C%20cute%20style%2C%20simple%20background&size=512x512"
+            image: "https://neeko-copilot.bytedance.net/api/text2image?prompt=cartoon%20wind%20demon%2C%20chinese%20xianxia%20style%2C%20cute%20style%2C%20simple%20background&size=512x512",
+            flying: true
         },
         {
             name: "雷兽",
@@ -657,7 +688,8 @@ const gameMetadata = {
             expMultiplier: 2.0,
             resourceMultiplier: 1.4,
             icon: "fa-bolt",
-            image: "https://neeko-copilot.bytedance.net/api/text2image?prompt=cartoon%20thunder%20beast%2C%20chinese%20xianxia%20style%2C%20cute%20style%2C%20simple%20background&size=512x512"
+            image: "https://neeko-copilot.bytedance.net/api/text2image?prompt=cartoon%20thunder%20beast%2C%20chinese%20xianxia%20style%2C%20cute%20style%2C%20simple%20background&size=512x512",
+            flying: true
         },
         {
             name: "山妖",
@@ -671,7 +703,8 @@ const gameMetadata = {
             expMultiplier: 1.7,
             resourceMultiplier: 1.3,
             icon: "fa-mountain",
-            image: "https://neeko-copilot.bytedance.net/api/text2image?prompt=cartoon%20mountain%20demon%2C%20chinese%20xianxia%20style%2C%20cute%20style%2C%20simple%20background&size=512x512"
+            image: "https://neeko-copilot.bytedance.net/api/text2image?prompt=cartoon%20mountain%20demon%2C%20chinese%20xianxia%20style%2C%20cute%20style%2C%20simple%20background&size=512x512",
+            flying: false
         },
         {
             name: "岩怪",
@@ -685,7 +718,8 @@ const gameMetadata = {
             expMultiplier: 1.9,
             resourceMultiplier: 1.4,
             icon: "fa-mountain",
-            image: "https://neeko-copilot.bytedance.net/api/text2image?prompt=cartoon%20rock%20golem%2C%20chinese%20xianxia%20style%2C%20cute%20style%2C%20simple%20background&size=512x512"
+            image: "https://neeko-copilot.bytedance.net/api/text2image?prompt=cartoon%20rock%20golem%2C%20chinese%20xianxia%20style%2C%20cute%20style%2C%20simple%20background&size=512x512",
+            flying: false
         },
         {
             name: "神雕",
@@ -699,7 +733,8 @@ const gameMetadata = {
             expMultiplier: 1.6,
             resourceMultiplier: 1.2,
             icon: "fa-dove",
-            image: "https://neeko-copilot.bytedance.net/api/text2image?prompt=cartoon%20celestial%20eagle%2C%20chinese%20xianxia%20style%2C%20cute%20style%2C%20simple%20background&size=512x512"
+            image: "https://neeko-copilot.bytedance.net/api/text2image?prompt=cartoon%20celestial%20eagle%2C%20chinese%20xianxia%20style%2C%20cute%20style%2C%20simple%20background&size=512x512",
+            flying: true
         },
         {
             name: "石精",
@@ -713,7 +748,8 @@ const gameMetadata = {
             expMultiplier: 1.8,
             resourceMultiplier: 1.35,
             icon: "fa-mountain",
-            image: "https://neeko-copilot.bytedance.net/api/text2image?prompt=cartoon%20stone%20spirit%2C%20chinese%20xianxia%20style%2C%20cute%20style%2C%20simple%20background&size=512x512"
+            image: "https://neeko-copilot.bytedance.net/api/text2image?prompt=cartoon%20stone%20spirit%2C%20chinese%20xianxia%20style%2C%20cute%20style%2C%20simple%20background&size=512x512",
+            flying: false
         },
         {
             name: "山魈",
@@ -727,7 +763,8 @@ const gameMetadata = {
             expMultiplier: 1.75,
             resourceMultiplier: 1.3,
             icon: "fa-user",
-            image: "https://neeko-copilot.bytedance.net/api/text2image?prompt=cartoon%20mountain%20spirit%20monkey%2C%20chinese%20xianxia%20style%2C%20cute%20style%2C%20simple%20background&size=512x512"
+            image: "https://neeko-copilot.bytedance.net/api/text2image?prompt=cartoon%20mountain%20spirit%20monkey%2C%20chinese%20xianxia%20style%2C%20cute%20style%2C%20simple%20background&size=512x512",
+            flying: false
         },
         {
             name: "树精",
@@ -741,7 +778,8 @@ const gameMetadata = {
             expMultiplier: 1.8,
             resourceMultiplier: 1.3,
             icon: "fa-tree",
-            image: "https://neeko-copilot.bytedance.net/api/text2image?prompt=cartoon%20tree%20spirit%2C%20chinese%20xianxia%20style%2C%20cute%20style%2C%20simple%20background&size=512x512"
+            image: "https://neeko-copilot.bytedance.net/api/text2image?prompt=cartoon%20tree%20spirit%2C%20chinese%20xianxia%20style%2C%20cute%20style%2C%20simple%20background&size=512x512",
+            flying: false
         },
         {
             name: "花妖",
@@ -755,7 +793,8 @@ const gameMetadata = {
             expMultiplier: 1.5,
             resourceMultiplier: 1.15,
             icon: "fa-leaf",
-            image: "https://neeko-copilot.bytedance.net/api/text2image?prompt=cartoon%20flower%20spirit%2C%20chinese%20xianxia%20style%2C%20cute%20style%2C%20simple%20background&size=512x512"
+            image: "https://neeko-copilot.bytedance.net/api/text2image?prompt=cartoon%20flower%20spirit%2C%20chinese%20xianxia%20style%2C%20cute%20style%2C%20simple%20background&size=512x512",
+            flying: false
         },
         {
             name: "狐仙",
@@ -769,7 +808,8 @@ const gameMetadata = {
             expMultiplier: 1.6,
             resourceMultiplier: 1.2,
             icon: "fa-cat",
-            image: "https://neeko-copilot.bytedance.net/api/text2image?prompt=cartoon%20fox%20fairy%2C%20chinese%20xianxia%20style%2C%20cute%20style%2C%20simple%20background&size=512x512"
+            image: "https://neeko-copilot.bytedance.net/api/text2image?prompt=cartoon%20fox%20fairy%2C%20chinese%20xianxia%20style%2C%20cute%20style%2C%20simple%20background&size=512x512",
+            flying: false
         },
         {
             name: "鹿灵",
@@ -783,7 +823,8 @@ const gameMetadata = {
             expMultiplier: 1.6,
             resourceMultiplier: 1.2,
             icon: "fa-paw",
-            image: "https://neeko-copilot.bytedance.net/api/text2image?prompt=cartoon%20deer%20spirit%2C%20chinese%20xianxia%20style%2C%20cute%20style%2C%20simple%20background&size=512x512"
+            image: "https://neeko-copilot.bytedance.net/api/text2image?prompt=cartoon%20deer%20spirit%2C%20chinese%20xianxia%20style%2C%20cute%20style%2C%20simple%20background&size=512x512",
+            flying: false
         },
         {
             name: "木怪",
@@ -797,7 +838,8 @@ const gameMetadata = {
             expMultiplier: 1.7,
             resourceMultiplier: 1.25,
             icon: "fa-tree",
-            image: "https://neeko-copilot.bytedance.net/api/text2image?prompt=cartoon%20wood%20monster%2C%20chinese%20xianxia%20style%2C%20cute%20style%2C%20simple%20background&size=512x512"
+            image: "https://neeko-copilot.bytedance.net/api/text2image?prompt=cartoon%20wood%20monster%2C%20chinese%20xianxia%20style%2C%20cute%20style%2C%20simple%20background&size=512x512",
+            flying: false
         },
         {
             name: "藤蔓怪",
@@ -811,7 +853,8 @@ const gameMetadata = {
             expMultiplier: 1.6,
             resourceMultiplier: 1.2,
             icon: "fa-leaf",
-            image: "https://neeko-copilot.bytedance.net/api/text2image?prompt=cartoon%20vine%20monster%2C%20chinese%20xianxia%20style%2C%20cute%20style%2C%20simple%20background&size=512x512"
+            image: "https://neeko-copilot.bytedance.net/api/text2image?prompt=cartoon%20vine%20monster%2C%20chinese%20xianxia%20style%2C%20cute%20style%2C%20simple%20background&size=512x512",
+            flying: false
         },
         {
             name: "森林蜘蛛",
@@ -825,7 +868,8 @@ const gameMetadata = {
             expMultiplier: 1.5,
             resourceMultiplier: 1.15,
             icon: "fa-spider",
-            image: "https://neeko-copilot.bytedance.net/api/text2image?prompt=cartoon%20forest%20spider%2C%20chinese%20xianxia%20style%2C%20cute%20style%2C%20simple%20background&size=512x512"
+            image: "https://neeko-copilot.bytedance.net/api/text2image?prompt=cartoon%20forest%20spider%2C%20chinese%20xianxia%20style%2C%20cute%20style%2C%20simple%20background&size=512x512",
+            flying: false
         },
         {
             name: "百花仙子",
@@ -839,7 +883,8 @@ const gameMetadata = {
             expMultiplier: 1.45,
             resourceMultiplier: 1.1,
             icon: "fa-seedling",
-            image: "https://neeko-copilot.bytedance.net/api/text2image?prompt=cartoon%20flower%20fairy%2C%20chinese%20xianxia%20style%2C%20cute%20style%2C%20simple%20background&size=512x512"
+            image: "https://neeko-copilot.bytedance.net/api/text2image?prompt=cartoon%20flower%20fairy%2C%20chinese%20xianxia%20style%2C%20cute%20style%2C%20simple%20background&size=512x512",
+            flying: true
         },
         {
             name: "森林守护者",
@@ -853,7 +898,8 @@ const gameMetadata = {
             expMultiplier: 2.0,
             resourceMultiplier: 1.5,
             icon: "fa-tree-alt",
-            image: "https://neeko-copilot.bytedance.net/api/text2image?prompt=cartoon%20forest%20guardian%2C%20chinese%20xianxia%20style%2C%20cute%20style%2C%20simple%20background&size=512x512"
+            image: "https://neeko-copilot.bytedance.net/api/text2image?prompt=cartoon%20forest%20guardian%2C%20chinese%20xianxia%20style%2C%20cute%20style%2C%20simple%20background&size=512x512",
+            flying: false
         },
         {
             name: "蛟蛇",
@@ -867,7 +913,8 @@ const gameMetadata = {
             expMultiplier: 1.95,
             resourceMultiplier: 1.38,
             icon: "fa-dragon",
-            image: "https://neeko-copilot.bytedance.net/api/text2image?prompt=cartoon%20flood%20dragon%2C%20chinese%20xianxia%20style%2C%20cute%20style%2C%20simple%20background&size=512x512"
+            image: "https://neeko-copilot.bytedance.net/api/text2image?prompt=cartoon%20flood%20dragon%2C%20chinese%20xianxia%20style%2C%20cute%20style%2C%20simple%20background&size=512x512",
+            flying: false
         },
         {
             name: "龟妖",
@@ -881,7 +928,8 @@ const gameMetadata = {
             expMultiplier: 2.0,
             resourceMultiplier: 1.4,
             icon: "fa-tint",
-            image: "https://neeko-copilot.bytedance.net/api/text2image?prompt=cartoon%20turtle%20demon%2C%20chinese%20xianxia%20style%2C%20cute%20style%2C%20simple%20background&size=512x512"
+            image: "https://neeko-copilot.bytedance.net/api/text2image?prompt=cartoon%20turtle%20demon%2C%20chinese%20xianxia%20style%2C%20cute%20style%2C%20simple%20background&size=512x512",
+            flying: false
         },
         {
             name: "鱼精",
@@ -895,7 +943,8 @@ const gameMetadata = {
             expMultiplier: 1.5,
             resourceMultiplier: 1.2,
             icon: "fa-tint",
-            image: "https://neeko-copilot.bytedance.net/api/text2image?prompt=cartoon%20fish%20spirit%2C%20chinese%20xianxia%20style%2C%20cute%20style%2C%20simple%20background&size=512x512"
+            image: "https://neeko-copilot.bytedance.net/api/text2image?prompt=cartoon%20fish%20spirit%2C%20chinese%20xianxia%20style%2C%20cute%20style%2C%20simple%20background&size=512x512",
+            flying: false
         },
         {
             name: "水仙",
@@ -909,7 +958,8 @@ const gameMetadata = {
             expMultiplier: 1.7,
             resourceMultiplier: 1.25,
             icon: "fa-tint",
-            image: "https://neeko-copilot.bytedance.net/api/text2image?prompt=cartoon%20water%20fairy%2C%20chinese%20xianxia%20style%2C%20cute%20style%2C%20simple%20background&size=512x512"
+            image: "https://neeko-copilot.bytedance.net/api/text2image?prompt=cartoon%20water%20fairy%2C%20chinese%20xianxia%20style%2C%20cute%20style%2C%20simple%20background&size=512x512",
+            flying: true
         },
         {
             name: "沙妖",
@@ -923,7 +973,8 @@ const gameMetadata = {
             expMultiplier: 1.65,
             resourceMultiplier: 1.28,
             icon: "fa-mountain",
-            image: "https://neeko-copilot.bytedance.net/api/text2image?prompt=cartoon%20sand%20demon%2C%20chinese%20xianxia%20style%2C%20cute%20style%2C%20simple%20background&size=512x512"
+            image: "https://neeko-copilot.bytedance.net/api/text2image?prompt=cartoon%20sand%20demon%2C%20chinese%20xianxia%20style%2C%20cute%20style%2C%20simple%20background&size=512x512",
+            flying: false
         },
         {
             name: "蝎精",
@@ -937,7 +988,8 @@ const gameMetadata = {
             expMultiplier: 1.75,
             resourceMultiplier: 1.3,
             icon: "fa-bug",
-            image: "https://neeko-copilot.bytedance.net/api/text2image?prompt=cartoon%20scorpion%20demon%2C%20chinese%20xianxia%20style%2C%20cute%20style%2C%20simple%20background&size=512x512"
+            image: "https://neeko-copilot.bytedance.net/api/text2image?prompt=cartoon%20scorpion%20demon%2C%20chinese%20xianxia%20style%2C%20cute%20style%2C%20simple%20background&size=512x512",
+            flying: false
         },
         {
             name: "蛇怪",
@@ -951,7 +1003,8 @@ const gameMetadata = {
             expMultiplier: 1.55,
             resourceMultiplier: 1.2,
             icon: "fa-dragon",
-            image: "https://neeko-copilot.bytedance.net/api/text2image?prompt=cartoon%20snake%20monster%2C%20chinese%20xianxia%20style%2C%20cute%20style%2C%20simple%20background&size=512x512"
+            image: "https://neeko-copilot.bytedance.net/api/text2image?prompt=cartoon%20snake%20monster%2C%20chinese%20xianxia%20style%2C%20cute%20style%2C%20simple%20background&size=512x512",
+            flying: false
         },
         {
             name: "沙漠巨蜥",
@@ -965,7 +1018,8 @@ const gameMetadata = {
             expMultiplier: 1.85,
             resourceMultiplier: 1.35,
             icon: "fa-dragon",
-            image: "https://neeko-copilot.bytedance.net/api/text2image?prompt=cartoon%20desert%20lizard%20giant%2C%20chinese%20xianxia%20style%2C%20cute%20style%2C%20simple%20background&size=512x512"
+            image: "https://neeko-copilot.bytedance.net/api/text2image?prompt=cartoon%20desert%20lizard%20giant%2C%20chinese%20xianxia%20style%2C%20cute%20style%2C%20simple%20background&size=512x512",
+            flying: false
         },
         {
             name: "沙虫",
@@ -979,7 +1033,8 @@ const gameMetadata = {
             expMultiplier: 1.7,
             resourceMultiplier: 1.3,
             icon: "fa-bug",
-            image: "https://neeko-copilot.bytedance.net/api/text2image?prompt=cartoon%20sand%20worm%2C%20chinese%20xianxia%20style%2C%20cute%20style%2C%20simple%20background&size=512x512"
+            image: "https://neeko-copilot.bytedance.net/api/text2image?prompt=cartoon%20sand%20worm%2C%20chinese%20xianxia%20style%2C%20cute%20style%2C%20simple%20background&size=512x512",
+            flying: false
         },
         {
             name: "洞穴蝙蝠",
@@ -993,7 +1048,8 @@ const gameMetadata = {
             expMultiplier: 1.2,
             resourceMultiplier: 1.05,
             icon: "fa-bat",
-            image: "https://neeko-copilot.bytedance.net/api/text2image?prompt=cartoon%20cave%20bat%2C%20chinese%20xianxia%20style%2C%20cute%20style%2C%20simple%20background&size=512x512"
+            image: "https://neeko-copilot.bytedance.net/api/text2image?prompt=cartoon%20cave%20bat%2C%20chinese%20xianxia%20style%2C%20cute%20style%2C%20simple%20background&size=512x512",
+            flying: false
         },
         {
             name: "蜘蛛精",
@@ -1007,7 +1063,8 @@ const gameMetadata = {
             expMultiplier: 1.5,
             resourceMultiplier: 1.15,
             icon: "fa-bug",
-            image: "https://neeko-copilot.bytedance.net/api/text2image?prompt=cartoon%20spider%20demon%2C%20chinese%20xianxia%20style%2C%20cute%20style%2C%20simple%20background&size=512x512"
+            image: "https://neeko-copilot.bytedance.net/api/text2image?prompt=cartoon%20spider%20demon%2C%20chinese%20xianxia%20style%2C%20cute%20style%2C%20simple%20background&size=512x512",
+            flying: false
         },
         {
             name: "蚯蚓怪",
@@ -1021,7 +1078,8 @@ const gameMetadata = {
             expMultiplier: 1.6,
             resourceMultiplier: 1.2,
             icon: "fa-bug",
-            image: "https://neeko-copilot.bytedance.net/api/text2image?prompt=cartoon%20earthworm%20monster%2C%20chinese%20xianxia%20style%2C%20cute%20style%2C%20simple%20background&size=512x512"
+            image: "https://neeko-copilot.bytedance.net/api/text2image?prompt=cartoon%20earthworm%20monster%2C%20chinese%20xianxia%20style%2C%20cute%20style%2C%20simple%20background&size=512x512",
+            flying: false
         },
         {
             name: "洞穴幽灵",
@@ -1035,7 +1093,8 @@ const gameMetadata = {
             expMultiplier: 1.5,
             resourceMultiplier: 1.15,
             icon: "fa-ghost",
-            image: "https://neeko-copilot.bytedance.net/api/text2image?prompt=cartoon%20cave%20ghost%2C%20chinese%20xianxia%20style%2C%20cute%20style%2C%20simple%20background&size=512x512"
+            image: "https://neeko-copilot.bytedance.net/api/text2image?prompt=cartoon%20cave%20ghost%2C%20chinese%20xianxia%20style%2C%20cute%20style%2C%20simple%20background&size=512x512",
+            flying: true
         },
         {
             name: "钟乳怪",
@@ -1049,7 +1108,8 @@ const gameMetadata = {
             expMultiplier: 1.8,
             resourceMultiplier: 1.35,
             icon: "fa-mountain",
-            image: "https://neeko-copilot.bytedance.net/api/text2image?prompt=cartoon%20stalactite%20monster%2C%20chinese%20xianxia%20style%2C%20cute%20style%2C%20simple%20background&size=512x512"
+            image: "https://neeko-copilot.bytedance.net/api/text2image?prompt=cartoon%20stalactite%20monster%2C%20chinese%20xianxia%20style%2C%20cute%20style%2C%20simple%20background&size=512x512",
+            flying: false
         },
         {
             name: "萤石精",
@@ -1063,7 +1123,8 @@ const gameMetadata = {
             expMultiplier: 1.8,
             resourceMultiplier: 1.35,
             icon: "fa-gem",
-            image: "https://neeko-copilot.bytedance.net/api/text2image?prompt=cartoon%20fluorite%20crystal%20spirit%2C%20chinese%20xianxia%20style%2C%20cute%20style%2C%20simple%20background&size=512x512"
+            image: "https://neeko-copilot.bytedance.net/api/text2image?prompt=cartoon%20fluorite%20crystal%20spirit%2C%20chinese%20xianxia%20style%2C%20cute%20style%2C%20simple%20background&size=512x512",
+            flying: false
         },
         {
             name: "泥浆怪",
@@ -1077,7 +1138,8 @@ const gameMetadata = {
             expMultiplier: 1.9,
             resourceMultiplier: 1.4,
             icon: "fa-tint",
-            image: "https://neeko-copilot.bytedance.net/api/text2image?prompt=cartoon%20mud%20monster%2C%20chinese%20xianxia%20style%2C%20cute%20style%2C%20simple%20background&size=512x512"
+            image: "https://neeko-copilot.bytedance.net/api/text2image?prompt=cartoon%20mud%20monster%2C%20chinese%20xianxia%20style%2C%20cute%20style%2C%20simple%20background&size=512x512",
+            flying: false
         },
         {
             name: "熔岩巨兽",
@@ -1091,7 +1153,8 @@ const gameMetadata = {
             expMultiplier: 1.85,
             resourceMultiplier: 1.4,
             icon: "fa-fire",
-            image: "https://neeko-copilot.bytedance.net/api/text2image?prompt=cartoon%20lava%20beast%2C%20chinese%20xianxia%20style%2C%20cute%20style%2C%20simple%20background&size=512x512"
+            image: "https://neeko-copilot.bytedance.net/api/text2image?prompt=cartoon%20lava%20beast%2C%20chinese%20xianxia%20style%2C%20cute%20style%2C%20simple%20background&size=512x512",
+            flying: false
         },
         {
             name: "彩羽凰",
@@ -1105,7 +1168,8 @@ const gameMetadata = {
             expMultiplier: 2.0,
             resourceMultiplier: 1.45,
             icon: "fa-fire",
-            image: "https://neeko-copilot.bytedance.net/api/text2image?prompt=cartoon%20phoenix%2C%20chinese%20xianxia%20style%2C%20cute%20style%2C%20simple%20background&size=512x512"
+            image: "https://neeko-copilot.bytedance.net/api/text2image?prompt=cartoon%20phoenix%2C%20chinese%20xianxia%20style%2C%20cute%20style%2C%20simple%20background&size=512x512",
+            flying: true
         },
         {
             name: "火凤凰",
@@ -1119,7 +1183,8 @@ const gameMetadata = {
             expMultiplier: 2.0,
             resourceMultiplier: 1.45,
             icon: "fa-fire",
-            image: "https://neeko-copilot.bytedance.net/api/text2image?prompt=cartoon%20fire%20phoenix%2C%20chinese%20xianxia%20style%2C%20cute%20style%2C%20simple%20background&size=512x512"
+            image: "https://neeko-copilot.bytedance.net/api/text2image?prompt=cartoon%20fire%20phoenix%2C%20chinese%20xianxia%20style%2C%20cute%20style%2C%20simple%20background&size=512x512",
+            flying: true
         },
         {
             name: "熔岩史莱姆",
@@ -1133,7 +1198,8 @@ const gameMetadata = {
             expMultiplier: 1.35,
             resourceMultiplier: 1.15,
             icon: "fa-circle",
-            image: "https://neeko-copilot.bytedance.net/api/text2image?prompt=cartoon%20lava%20slime%2C%20chinese%20xianxia%20style%2C%20cute%20style%2C%20simple%20background&size=512x512"
+            image: "https://neeko-copilot.bytedance.net/api/text2image?prompt=cartoon%20lava%20slime%2C%20chinese%20xianxia%20style%2C%20cute%20style%2C%20simple%20background&size=512x512",
+            flying: false
         },
         {
             name: "火焰精",
@@ -1147,7 +1213,8 @@ const gameMetadata = {
             expMultiplier: 1.6,
             resourceMultiplier: 1.25,
             icon: "fa-fire-alt",
-            image: "https://neeko-copilot.bytedance.net/api/text2image?prompt=cartoon%20fire%20spirit%2C%20chinese%20xianxia%20style%2C%20cute%20style%2C%20simple%20background&size=512x512"
+            image: "https://neeko-copilot.bytedance.net/api/text2image?prompt=cartoon%20fire%20spirit%2C%20chinese%20xianxia%20style%2C%20cute%20style%2C%20simple%20background&size=512x512",
+            flying: false
         },
         {
             name: "火山领主",
@@ -1161,7 +1228,8 @@ const gameMetadata = {
             expMultiplier: 2.5,
             resourceMultiplier: 1.75,
             icon: "fa-volcano",
-            image: "https://neeko-copilot.bytedance.net/api/text2image?prompt=cartoon%20volcano%20lord%2C%20chinese%20xianxia%20style%2C%20cute%20style%2C%20simple%20background&size=512x512"
+            image: "https://neeko-copilot.bytedance.net/api/text2image?prompt=cartoon%20volcano%20lord%2C%20chinese%20xianxia%20style%2C%20cute%20style%2C%20simple%20background&size=512x512",
+            flying: false
         },
         {
             name: "仙鹤",
@@ -1175,7 +1243,8 @@ const gameMetadata = {
             expMultiplier: 1.65,
             resourceMultiplier: 1.25,
             icon: "fa-dove",
-            image: "https://neeko-copilot.bytedance.net/api/text2image?prompt=cartoon%20celestial%20crane%2C%20chinese%20xianxia%20style%2C%20cute%20style%2C%20simple%20background&size=512x512"
+            image: "https://neeko-copilot.bytedance.net/api/text2image?prompt=cartoon%20celestial%20crane%2C%20chinese%20xianxia%20style%2C%20cute%20style%2C%20simple%20background&size=512x512",
+            flying: true
         },
         {
             name: "麒麟",
@@ -1189,7 +1258,8 @@ const gameMetadata = {
             expMultiplier: 2.1,
             resourceMultiplier: 1.55,
             icon: "fa-dragon",
-            image: "https://neeko-copilot.bytedance.net/api/text2image?prompt=cartoon%20qilin%20mythical%20beast%2C%20chinese%20xianxia%20style%2C%20cute%20style%2C%20simple%20background&size=512x512"
+            image: "https://neeko-copilot.bytedance.net/api/text2image?prompt=cartoon%20qilin%20mythical%20beast%2C%20chinese%20xianxia%20style%2C%20cute%20style%2C%20simple%20background&size=512x512",
+            flying: true
         },
         {
             name: "龙王",
@@ -1203,7 +1273,8 @@ const gameMetadata = {
             expMultiplier: 2.3,
             resourceMultiplier: 1.65,
             icon: "fa-dragon",
-            image: "https://neeko-copilot.bytedance.net/api/text2image?prompt=cartoon%20dragon%20king%2C%20chinese%20xianxia%20style%2C%20cute%20style%2C%20simple%20background&size=512x512"
+            image: "https://neeko-copilot.bytedance.net/api/text2image?prompt=cartoon%20dragon%20king%2C%20chinese%20xianxia%20style%2C%20cute%20style%2C%20simple%20background&size=512x512",
+            flying: false
         },
         {
             name: "风神",
@@ -1217,7 +1288,8 @@ const gameMetadata = {
             expMultiplier: 2.0,
             resourceMultiplier: 1.45,
             icon: "fa-wind",
-            image: "https://neeko-copilot.bytedance.net/api/text2image?prompt=cartoon%20wind%20god%2C%20chinese%20xianxia%20style%2C%20cute%20style%2C%20simple%20background&size=512x512"
+            image: "https://neeko-copilot.bytedance.net/api/text2image?prompt=cartoon%20wind%20god%2C%20chinese%20xianxia%20style%2C%20cute%20style%2C%20simple%20background&size=512x512",
+            flying: true
         },
         {
             name: "天将",
@@ -1231,7 +1303,8 @@ const gameMetadata = {
             expMultiplier: 2.1,
             resourceMultiplier: 1.5,
             icon: "fa-user-shield",
-            image: "https://neeko-copilot.bytedance.net/api/text2image?prompt=cartoon%20celestial%20general%2C%20chinese%20xianxia%20style%2C%20cute%20style%2C%20simple%20background&size=512x512"
+            image: "https://neeko-copilot.bytedance.net/api/text2image?prompt=cartoon%20celestial%20general%2C%20chinese%20xianxia%20style%2C%20cute%20style%2C%20simple%20background&size=512x512",
+            flying: true
         },
         {
             name: "仙人",
@@ -1245,7 +1318,8 @@ const gameMetadata = {
             expMultiplier: 1.95,
             resourceMultiplier: 1.42,
             icon: "fa-user-tie",
-            image: "https://neeko-copilot.bytedance.net/api/text2image?prompt=cartoon%20immortal%20sage%2C%20chinese%20xianxia%20style%2C%20cute%20style%2C%20simple%20background&size=512x512"
+            image: "https://neeko-copilot.bytedance.net/api/text2image?prompt=cartoon%20immortal%20sage%2C%20chinese%20xianxia%20style%2C%20cute%20style%2C%20simple%20background&size=512x512",
+            flying: true
         },
         {
             name: "天女",
@@ -1259,7 +1333,8 @@ const gameMetadata = {
             expMultiplier: 1.75,
             resourceMultiplier: 1.3,
             icon: "fa-feather-alt",
-            image: "https://neeko-copilot.bytedance.net/api/text2image?prompt=cartoon%20celestial%20maiden%2C%20chinese%20xianxia%20style%2C%20cute%20style%2C%20simple%20background&size=512x512"
+            image: "https://neeko-copilot.bytedance.net/api/text2image?prompt=cartoon%20celestial%20maiden%2C%20chinese%20xianxia%20style%2C%20cute%20style%2C%20simple%20background&size=512x512",
+            flying: true
         },
         {
             name: "元始天尊",
@@ -1273,7 +1348,8 @@ const gameMetadata = {
             expMultiplier: 2.8,
             resourceMultiplier: 1.95,
             icon: "fa-crown",
-            image: "https://neeko-copilot.bytedance.net/api/text2image?prompt=cartoon%20primordial%20celestial%20lord%2C%20chinese%20xianxia%20style%2C%20cute%20style%2C%20simple%20background&size=512x512"
+            image: "https://neeko-copilot.bytedance.net/api/text2image?prompt=cartoon%20primordial%20celestial%20lord%2C%20chinese%20xianxia%20style%2C%20cute%20style%2C%20simple%20background&size=512x512",
+            flying: true
         },
         // ========== 副本专用敌人 ==========
         {
@@ -1288,7 +1364,8 @@ const gameMetadata = {
             expMultiplier: 1.5,
             resourceMultiplier: 1.2,
             icon: "fa-gem",
-            image: "https://neeko-copilot.bytedance.net/api/text2image?prompt=cartoon%20ore%20monster%2C%20chinese%20xianxia%20style%2C%20cute%20style%2C%20simple%20background&size=512x512"
+            image: "https://neeko-copilot.bytedance.net/api/text2image?prompt=cartoon%20ore%20monster%2C%20chinese%20xianxia%20style%2C%20cute%20style%2C%20simple%20background&size=512x512",
+            flying: false
         },
         {
             name: "矿工幽灵",
@@ -1302,7 +1379,8 @@ const gameMetadata = {
             expMultiplier: 1.6,
             resourceMultiplier: 1.25,
             icon: "fa-ghost",
-            image: "https://neeko-copilot.bytedance.net/api/text2image?prompt=cartoon%20miner%20ghost%2C%20chinese%20xianxia%20style%2C%20cute%20style%2C%20simple%20background&size=512x512"
+            image: "https://neeko-copilot.bytedance.net/api/text2image?prompt=cartoon%20miner%20ghost%2C%20chinese%20xianxia%20style%2C%20cute%20style%2C%20simple%20background&size=512x512",
+            flying: true
         },
         {
             name: "精英石巨人",
@@ -1316,7 +1394,8 @@ const gameMetadata = {
             expMultiplier: 2.5,
             resourceMultiplier: 1.8,
             icon: "fa-monument",
-            image: "https://neeko-copilot.bytedance.net/api/text2image?prompt=cartoon%20elite%20stone%20golem%2C%20chinese%20xianxia%20style%2C%20cute%20style%2C%20simple%20background&size=512x512"
+            image: "https://neeko-copilot.bytedance.net/api/text2image?prompt=cartoon%20elite%20stone%20golem%2C%20chinese%20xianxia%20style%2C%20cute%20style%2C%20simple%20background&size=512x512",
+            flying: false
         },
         {
             name: "花仙子",
@@ -1330,7 +1409,8 @@ const gameMetadata = {
             expMultiplier: 1.5,
             resourceMultiplier: 1.2,
             icon: "fa-spa",
-            image: "https://neeko-copilot.bytedance.net/api/text2image?prompt=cartoon%20flower%20fairy%2C%20chinese%20xianxia%20style%2C%20cute%20style%2C%20simple%20background&size=512x512"
+            image: "https://neeko-copilot.bytedance.net/api/text2image?prompt=cartoon%20flower%20fairy%2C%20chinese%20xianxia%20style%2C%20cute%20style%2C%20simple%20background&size=512x512",
+            flying: true
         },
         {
             name: "千年树妖",
@@ -1344,7 +1424,8 @@ const gameMetadata = {
             expMultiplier: 2.5,
             resourceMultiplier: 1.8,
             icon: "fa-tree",
-            image: "https://neeko-copilot.bytedance.net/api/text2image?prompt=cartoon%20millennium%20tree%20demon%2C%20chinese%20xianxia%20style%2C%20cute%20style%2C%20simple%20background&size=512x512"
+            image: "https://neeko-copilot.bytedance.net/api/text2image?prompt=cartoon%20millennium%20tree%20demon%2C%20chinese%20xianxia%20style%2C%20cute%20style%2C%20simple%20background&size=512x512",
+            flying: false
         },
         {
             name: "铁甲兽",
@@ -1358,7 +1439,8 @@ const gameMetadata = {
             expMultiplier: 1.6,
             resourceMultiplier: 1.3,
             icon: "fa-dragon",
-            image: "https://neeko-copilot.bytedance.net/api/text2image?prompt=cartoon%20iron%20armored%20beast%2C%20chinese%20xianxia%20style%2C%20cute%20style%2C%20simple%20background&size=512x512"
+            image: "https://neeko-copilot.bytedance.net/api/text2image?prompt=cartoon%20iron%20armored%20beast%2C%20chinese%20xianxia%20style%2C%20cute%20style%2C%20simple%20background&size=512x512",
+            flying: false
         },
         {
             name: "矿石魔",
@@ -1372,7 +1454,8 @@ const gameMetadata = {
             expMultiplier: 1.5,
             resourceMultiplier: 1.25,
             icon: "fa-cube",
-            image: "https://neeko-copilot.bytedance.net/api/text2image?prompt=cartoon%20ore%20demon%2C%20chinese%20xianxia%20style%2C%20cute%20style%2C%20simple%20background&size=512x512"
+            image: "https://neeko-copilot.bytedance.net/api/text2image?prompt=cartoon%20ore%20demon%2C%20chinese%20xianxia%20style%2C%20cute%20style%2C%20simple%20background&size=512x512",
+            flying: false
         },
         {
             name: "熔岩怪",
@@ -1386,7 +1469,8 @@ const gameMetadata = {
             expMultiplier: 1.7,
             resourceMultiplier: 1.35,
             icon: "fa-fire",
-            image: "https://neeko-copilot.bytedance.net/api/text2image?prompt=cartoon%20lava%20monster%2C%20chinese%20xianxia%20style%2C%20cute%20style%2C%20simple%20background&size=512x512"
+            image: "https://neeko-copilot.bytedance.net/api/text2image?prompt=cartoon%20lava%20monster%2C%20chinese%20xianxia%20style%2C%20cute%20style%2C%20simple%20background&size=512x512",
+            flying: false
         },
         {
             name: "熔岩巨人",
@@ -1400,7 +1484,8 @@ const gameMetadata = {
             expMultiplier: 2.8,
             resourceMultiplier: 2.0,
             icon: "fa-fire-alt",
-            image: "https://neeko-copilot.bytedance.net/api/text2image?prompt=cartoon%20lava%20giant%2C%20chinese%20xianxia%20style%2C%20cute%20style%2C%20simple%20background&size=512x512"
+            image: "https://neeko-copilot.bytedance.net/api/text2image?prompt=cartoon%20lava%20giant%2C%20chinese%20xianxia%20style%2C%20cute%20style%2C%20simple%20background&size=512x512",
+            flying: false
         },
         // ========== 以下是原有的敌人 ==========
         {
@@ -1415,7 +1500,8 @@ const gameMetadata = {
             expMultiplier: 1.7,
             resourceMultiplier: 1.3,
             icon: "fa-tint",
-            image: "https://neeko-copilot.bytedance.net/api/text2image?prompt=cartoon%20sea%20demon%2C%20chinese%20xianxia%20style%2C%20cute%20style%2C%20simple%20background&size=512x512"
+            image: "https://neeko-copilot.bytedance.net/api/text2image?prompt=cartoon%20sea%20demon%2C%20chinese%20xianxia%20style%2C%20cute%20style%2C%20simple%20background&size=512x512",
+            flying: false
         },
         {
             name: "海怪",
@@ -1429,7 +1515,8 @@ const gameMetadata = {
             expMultiplier: 1.95,
             resourceMultiplier: 1.4,
             icon: "fa-tint",
-            image: "https://neeko-copilot.bytedance.net/api/text2image?prompt=cartoon%20sea%20monster%2C%20chinese%20xianxia%20style%2C%20cute%20style%2C%20simple%20background&size=512x512"
+            image: "https://neeko-copilot.bytedance.net/api/text2image?prompt=cartoon%20sea%20monster%2C%20chinese%20xianxia%20style%2C%20cute%20style%2C%20simple%20background&size=512x512",
+            flying: false
         },
         {
             name: "鲛人",
@@ -1443,7 +1530,8 @@ const gameMetadata = {
             expMultiplier: 1.65,
             resourceMultiplier: 1.25,
             icon: "fa-user",
-            image: "https://neeko-copilot.bytedance.net/api/text2image?prompt=cartoon%20mermaid%2C%20chinese%20xianxia%20style%2C%20cute%20style%2C%20simple%20background&size=512x512"
+            image: "https://neeko-copilot.bytedance.net/api/text2image?prompt=cartoon%20mermaid%2C%20chinese%20xianxia%20style%2C%20cute%20style%2C%20simple%20background&size=512x512",
+            flying: false
         },
         {
             name: "草原狼",
@@ -1457,7 +1545,8 @@ const gameMetadata = {
             expMultiplier: 1.5,
             resourceMultiplier: 1.2,
             icon: "fa-wolf-pack",
-            image: "https://neeko-copilot.bytedance.net/api/text2image?prompt=cartoon%20grassland%20wolf%2C%20chinese%20xianxia%20style%2C%20cute%20style%2C%20simple%20background&size=512x512"
+            image: "https://neeko-copilot.bytedance.net/api/text2image?prompt=cartoon%20grassland%20wolf%2C%20chinese%20xianxia%20style%2C%20cute%20style%2C%20simple%20background&size=512x512",
+            flying: false
         },
         {
             name: "野牛精",
@@ -1471,7 +1560,8 @@ const gameMetadata = {
             expMultiplier: 1.6,
             resourceMultiplier: 1.25,
             icon: "fa-cow",
-            image: "https://neeko-copilot.bytedance.net/api/text2image?prompt=cartoon%20wild%20bull%20spirit%2C%20chinese%20xianxia%20style%2C%20cute%20style%2C%20simple%20background&size=512x512"
+            image: "https://neeko-copilot.bytedance.net/api/text2image?prompt=cartoon%20wild%20bull%20spirit%2C%20chinese%20xianxia%20style%2C%20cute%20style%2C%20simple%20background&size=512x512",
+            flying: false
         },
         {
             name: "鹰妖",
@@ -1485,7 +1575,8 @@ const gameMetadata = {
             expMultiplier: 1.55,
             resourceMultiplier: 1.2,
             icon: "fa-dove",
-            image: "https://neeko-copilot.bytedance.net/api/text2image?prompt=cartoon%20eagle%20demon%2C%20chinese%20xianxia%20style%2C%20cute%20style%2C%20simple%20background&size=512x512"
+            image: "https://neeko-copilot.bytedance.net/api/text2image?prompt=cartoon%20eagle%20demon%2C%20chinese%20xianxia%20style%2C%20cute%20style%2C%20simple%20background&size=512x512",
+            flying: true
         },
         {
             name: "草原巨兽",
@@ -1499,7 +1590,8 @@ const gameMetadata = {
             expMultiplier: 1.85,
             resourceMultiplier: 1.35,
             icon: "fa-paw",
-            image: "https://neeko-copilot.bytedance.net/api/text2image?prompt=cartoon%20grassland%20giant%20beast%2C%20chinese%20xianxia%20style%2C%20cute%20style%2C%20simple%20background&size=512x512"
+            image: "https://neeko-copilot.bytedance.net/api/text2image?prompt=cartoon%20grassland%20giant%20beast%2C%20chinese%20xianxia%20style%2C%20cute%20style%2C%20simple%20background&size=512x512",
+            flying: false
         },
         {
             name: "风狼",
@@ -1513,7 +1605,8 @@ const gameMetadata = {
             expMultiplier: 1.65,
             resourceMultiplier: 1.25,
             icon: "fa-wolf-pack",
-            image: "https://neeko-copilot.bytedance.net/api/text2image?prompt=cartoon%20wind%20wolf%2C%20chinese%20xianxia%20style%2C%20cute%20style%2C%20simple%20background&size=512x512"
+            image: "https://neeko-copilot.bytedance.net/api/text2image?prompt=cartoon%20wind%20wolf%2C%20chinese%20xianxia%20style%2C%20cute%20style%2C%20simple%20background&size=512x512",
+            flying: false
         },
         {
             name: "游侠",
@@ -1527,7 +1620,8 @@ const gameMetadata = {
             expMultiplier: 1.7,
             resourceMultiplier: 1.3,
             icon: "fa-user",
-            image: "https://neeko-copilot.bytedance.net/api/text2image?prompt=cartoon%20wandering%20swordsman%2C%20chinese%20xianxia%20style%2C%20cute%20style%2C%20simple%20background&size=512x512"
+            image: "https://neeko-copilot.bytedance.net/api/text2image?prompt=cartoon%20wandering%20swordsman%2C%20chinese%20xianxia%20style%2C%20cute%20style%2C%20simple%20background&size=512x512",
+            flying: false
         },
         {
             name: "峡谷巨鹰",
@@ -1541,7 +1635,8 @@ const gameMetadata = {
             expMultiplier: 1.9,
             resourceMultiplier: 1.4,
             icon: "fa-dove",
-            image: "https://neeko-copilot.bytedance.net/api/text2image?prompt=cartoon%20canyon%20giant%20eagle%2C%20chinese%20xianxia%20style%2C%20cute%20style%2C%20simple%20background&size=512x512"
+            image: "https://neeko-copilot.bytedance.net/api/text2image?prompt=cartoon%20canyon%20giant%20eagle%2C%20chinese%20xianxia%20style%2C%20cute%20style%2C%20simple%20background&size=512x512",
+            flying: true
         },
         {
             name: "石巨人",
@@ -1555,7 +1650,8 @@ const gameMetadata = {
             expMultiplier: 2.0,
             resourceMultiplier: 1.45,
             icon: "fa-mountain",
-            image: "https://neeko-copilot.bytedance.net/api/text2image?prompt=cartoon%20stone%20golem%2C%20chinese%20xianxia%20style%2C%20cute%20style%2C%20simple%20background&size=512x512"
+            image: "https://neeko-copilot.bytedance.net/api/text2image?prompt=cartoon%20stone%20golem%2C%20chinese%20xianxia%20style%2C%20cute%20style%2C%20simple%20background&size=512x512",
+            flying: false
         },
         {
             name: "峡谷蜥蜴",
@@ -1569,7 +1665,8 @@ const gameMetadata = {
             expMultiplier: 1.75,
             resourceMultiplier: 1.3,
             icon: "fa-dragon",
-            image: "https://neeko-copilot.bytedance.net/api/text2image?prompt=cartoon%20canyon%20lizard%2C%20chinese%20xianxia%20style%2C%20cute%20style%2C%20simple%20background&size=512x512"
+            image: "https://neeko-copilot.bytedance.net/api/text2image?prompt=cartoon%20canyon%20lizard%2C%20chinese%20xianxia%20style%2C%20cute%20style%2C%20simple%20background&size=512x512",
+            flying: false
         },
         {
             name: "裂石兽",
@@ -1583,7 +1680,8 @@ const gameMetadata = {
             expMultiplier: 1.9,
             resourceMultiplier: 1.4,
             icon: "fa-mountain",
-            image: "https://neeko-copilot.bytedance.net/api/text2image?prompt=cartoon%20cracked%20stone%20beast%2C%20chinese%20xianxia%20style%2C%20cute%20style%2C%20simple%20background&size=512x512"
+            image: "https://neeko-copilot.bytedance.net/api/text2image?prompt=cartoon%20cracked%20stone%20beast%2C%20chinese%20xianxia%20style%2C%20cute%20style%2C%20simple%20background&size=512x512",
+            flying: false
         },
         {
             name: "鹰王",
@@ -1597,7 +1695,8 @@ const gameMetadata = {
             expMultiplier: 2.05,
             resourceMultiplier: 1.5,
             icon: "fa-dove",
-            image: "https://neeko-copilot.bytedance.net/api/text2image?prompt=cartoon%20eagle%20king%2C%20chinese%20xianxia%20style%2C%20cute%20style%2C%20simple%20background&size=512x512"
+            image: "https://neeko-copilot.bytedance.net/api/text2image?prompt=cartoon%20eagle%20king%2C%20chinese%20xianxia%20style%2C%20cute%20style%2C%20simple%20background&size=512x512",
+            flying: true
         }
     ],
     
@@ -2973,8 +3072,7 @@ const gameMetadata = {
             critDamage: 1.5,
             evolutionStages: ['幼狐', '灵狐', '天狐'],
             evolveLevels: [1, 10, 30],
-            color: { r: 0.9, g: 0.7, b: 0.2 },
-            glbPath: 'models/spirit_fox.glb'
+            color: { r: 0.9, g: 0.7, b: 0.2 }
         },
         {
             id: 'mystic_turtle',

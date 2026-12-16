@@ -693,11 +693,11 @@ app.post('/api/recharge', verifyToken, rechargeLimiter, (req, res) => {
 //   GET /data/tokens.json    → 泄露所有在线用户 token（可直接接管账号）
 //   GET /users/<name>.json   → 泄露 bcrypt 密码哈希
 //   GET /saves/<name>.json   → 泄露任意玩家存档
-// 页面实际只需要：根目录的 *.html / *.js、src/（纯前端模块）、以及 assets / Images / lib / models 四个目录。
+// 页面实际只需要：根目录的 *.html / *.js、src/（纯前端模块）、以及 assets / Images / lib 三个目录。
 // 其余路径（config、data、users、saves、docs、tests、.git、.idea、.claude…）一律 404。
 // src/server/ 是服务端模块（RechargeCodes 等），虽然不含密钥，也不该对外暴露。
 app.use('/src/server', (req, res) => { res.status(404).json({ error: 'Not found' }); });
-const STATIC_DIRS = ['assets', 'Images', 'lib', 'models', 'src'].forEach(dir => {
+const STATIC_DIRS = ['assets', 'Images', 'lib', 'src'].forEach(dir => {
     app.use(`/${dir}`, express.static(path.join(__dirname, dir), { index: false }));
 });
 // 根目录只放行 .html / .js，但排除非页面脚本（服务端 / 工具 / 配置文件）

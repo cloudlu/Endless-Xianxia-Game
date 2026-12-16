@@ -50,15 +50,15 @@ try {
         check('GET /login.html → 200', h.status === 200);
         const js = await req('GET', '/game.js');
         check('GET /game.js → 200 javascript', js.status === 200 && /javascript/.test(js.headers.get('content-type') || ''));
-        const bab = await req('GET', '/lib/babylon.cdn.js');
-        check('GET /lib/babylon.cdn.js → 200', bab.status === 200 && bab.text.length > 1_000_000);
+        const pixi = await req('GET', '/lib/pixi.min.js');
+        check('GET /lib/pixi.min.js → 200', pixi.status === 200 && pixi.text.length > 100_000);
         const font = await req('GET', '/lib/font-awesome/webfonts/fa-solid-900.woff2');
         check('GET .woff2 → 200 with font mime', font.status === 200 && /font/.test(font.headers.get('content-type') || ''), font.headers.get('content-type'));
-        const tex = await req('GET', '/assets/textures/flare.png');
-        check('GET /assets/textures/flare.png → 200 image/png', tex.status === 200 && /image\/png/.test(tex.headers.get('content-type') || ''));
+        const tex = await req('GET', '/Images/qstyle/map-snow-1.webp');
+        check('GET /Images/qstyle/map-snow-1.webp → 200 image/webp', tex.status === 200 && /image\/webp/.test(tex.headers.get('content-type') || ''));
         const css = await req('GET', '/lib/font-awesome/css/all.min.css');
         check('GET .css → 200 text/css', css.status === 200 && /text\/css/.test(css.headers.get('content-type') || ''));
-        for (const p of ['/server.js', '/data/tokens.json', '/users/x.json', '/saves/x.json', '/config/vipcode.json', '/src/server/RechargeCodes.js', '/game-metadata.js', '/package.json', '/.git/config', '/lib/../server.js', '/lib/..%2fserver.js']) {
+        for (const p of ['/server.js', '/data/tokens.json', '/users/x.json', '/saves/x.json', '/config/vipcode.json', '/src/server/RechargeCodes.js', '/game-metadata.js', '/package.json', '/.git/config', '/lib/../server.js', '/lib/..%2fserver.js', '/models/x.glb', '/lib/babylon.cdn.js']) {
             const x = await req('GET', p);
             check(`blocked ${p}`, x.status === 404 && x.json?.error === 'Not found', `status ${x.status}`);
         }

@@ -3,8 +3,8 @@ import { describe, it, expect } from 'vitest';
 // 直接验证 STAT_CAPS 语义（不实例化整个 game，避免 DOM/Babylon 依赖）。
 // 逻辑：applyStatCaps 是纯函数，应把超限的百分比属性夹回上限，其他属性不动。
 
-// 复用 game.js 类的静态方法 —— game.js 在 node 环境会因 Babylon 引用而难加载，
-// 因此这里就地镜像同一份极简实现做契约测试，并在注释里指向真实实现位置。
+// 复用 game.js 类的静态方法 —— game.js 是浏览器全局脚本（依赖 DOM / rAF），这里不去 vm 加载整包，
+// 因此就地镜像同一份极简实现做契约测试，并在注释里指向真实实现位置。
 // 真实实现：game.js EndlessCultivationGame.STAT_CAPS / applyStatCaps()
 const STAT_CAPS = { criticalRate: 0.75, dodgeRate: 0.50, accuracy: 0.95, tenacity: 0.60, critDamage: 150 };
 

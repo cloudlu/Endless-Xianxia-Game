@@ -7,8 +7,8 @@ config
 data
 
 # 大体积/临时二进制资产（不应入库，改用 Git LFS 或外部存储）
-models/*_original.glb
-models/*.glb.new
+*.glb
+*.gltf
 
 # 备份文件
 *.backup
@@ -16,7 +16,7 @@ models/*.glb.new
 # AI 美术原始素材：只提交压缩后的 *.webp，原图不入库
 #   Images/raw/           地图分段原图（早期）
 #   Images/qstyle/*.png|jpg   角色/怪物绿幕原图 + 地图原图
-#   Images/portrait/raw/  Babylon 战斗立绘原图
+#   Images/portrait/raw/  早期 3D 时代留下的战斗立绘原图（已无代码引用）
 Images/raw/
 Images/qstyle/*.png
 Images/qstyle/*.jpg

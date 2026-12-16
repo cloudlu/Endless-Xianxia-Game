@@ -388,11 +388,11 @@ class PetSystem {
         if (petPanel) petPanel.classList.add('hidden');
     }
 
-    // ========== 3D预览 ==========
+    // ========== 2D 预览（PixiJS；替换原 Babylon 的 ModelPreview） ==========
 
     _ensurePreview() {
         if (!this._preview) {
-            this._preview = new ModelPreview();
+            this._preview = new PetPreview2D();
             this._preview.init('pet-preview-canvas');
         }
     }
@@ -404,26 +404,18 @@ class PetSystem {
         const petType = this.game.metadata.petTypes?.find(t => t.id === petInstance.typeId);
         const quality = petInstance.quality || 0;
         const color = petType?.color || { r: 0.3, g: 0.7, b: 0.4 };
-        const glbPath = petType?.glbPath;
 
         // 记录当前选中的灵兽
         this._previewPetId = petInstance.instanceId;
 
-        console.log('showPetPreview: typeId=' + petInstance.typeId + ', glbPath=' + glbPath);
-
-        if (glbPath) {
-            this._preview.show({
-                glbPath: glbPath,
-                quality: quality,
-                color: color,
-                scale: 1.0,
-                autoRotate: true
-            });
-        } else {
-            // 无GLB则显示简化几何体
-            console.log('showPetPreview: no GLB, using geometry fallback');
-            this._preview.showGeometry({ color: color, scale: 1.0 });
-        }
+        // 立绘按进化阶段取（evolveLevels = [1, 10, 30] → 1 / 2 / 3 形态）；没有立绘时预览器用品质色光团兜底
+        this._preview.show({
+            typeId: petInstance.typeId,
+            level: petInstance.level,
+            evolveLevels: petType?.evolveLevels,
+            quality: quality,
+            color: color
+        });
 
         // 更新标签
         const label = document.getElementById('pet-preview-label');

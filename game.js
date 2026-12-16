@@ -8278,7 +8278,7 @@ class EndlessCultivationGame {
 
                         // 相机震动和光照闪光
                         this.cameraShake(0.08, 250);
-                        this.lightFlash(3.0, 200, new BABYLON.Color3(1.0, 0.9, 0.6));
+                        this.lightFlash(3.0, 200, { r: 1.0, g: 0.9, b: 0.6 });
                     } else {
                         this.showDamage(this.battle3D.enemy, playerResult.data.damage, 'red');
                     }
@@ -8298,7 +8298,7 @@ class EndlessCultivationGame {
                         
                         // 击杀震动和闪光
                         this.cameraShake(0.12, 400);
-                        this.lightFlash(4.0, 300, new BABYLON.Color3(1.0, 0.95, 0.9));
+                        this.lightFlash(4.0, 300, { r: 1.0, g: 0.95, b: 0.9 });
                         
                         this.enemyDefeated();
                         return;
@@ -8549,16 +8549,16 @@ class EndlessCultivationGame {
 
 };
 
-// 检查Babylon.js是否加载完成
-function checkBabylonJsLoaded() {
-    if (typeof BABYLON !== 'undefined') {
+// 检查渲染库（PixiJS，地图和战斗场景都用它）是否加载完成
+function checkRenderLibLoaded() {
+    if (typeof PIXI !== 'undefined') {
         window.game = new EndlessCultivationGame();
     } else {
-        setTimeout(checkBabylonJsLoaded, 100);
+        setTimeout(checkRenderLibLoaded, 100);
     }
 }
 
 // 初始化游戏
 window.onload = function() {
-    checkBabylonJsLoaded();
+    checkRenderLibLoaded();
 };

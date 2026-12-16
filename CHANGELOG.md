@@ -8,6 +8,13 @@
 ## [Unreleased] - 2026-12
 
 ### 新增
+- ⚔️ **战斗场景改为 2D Q 版（PixiJS v8），Babylon.js 与全部 3D 资源移除** —— 与 2D 卷轴地图同一套画风：`battle2d.js`（场景生命周期 / 演员 / rAF 动画时序 / 多敌人 / 血条 / 护盾）+ `battle2d-fx.js`（攻击 / 暴击 / 技能 / 治疗 / 闪避 / 击杀 / 破盾特效 + 震屏 / 闪光，全部程序化 `PIXI.Graphics`）+ `battle2d-ui.js`（HTML 伤害 / 灵力 / 闪避文字 + tooltip + 技能按钮 + `PetPreview2D`）。`this.battle3D` 句柄形状不变（`player / enemy / battleEnemies[] / pet / engine.dispose() / isSceneReady …`），`combatlogic.js / game.js / dungeon.js` 零改动（仅 `BABYLON.Color3` → `{r,g,b}`）。
+  - 角色立绘直接复用地图的 Q 版资源：玩家 `Images/qstyle/{gender}-{tier}-cut.webp`、怪物 `enemy-*-cut.webp`（`window.__qmapEnemyArt`）、灵宠新增 `pet-{typeId}-{1..3}-cut.webp`（按 `evolveLevels` 取进化阶段，缺图用品质色光团兜底）；没有立绘的敌人（副本专属怪）画"妖兽剪影"兜底。
+  - 身高按画布高度定（普通 0.42H，BOSS 1.55×，精英 1.25×，灵宠 0.7×），与立绘像素无关；飞行怪（`enemyTypes[].flying`，99 种全部配好）抬高 0.4 身高、阴影留在地面。
+  - 背景 = 怪物所在地图那一段的底图（按 `position.x` 三分），弹窗标题 = 地图名；多敌人扇形站位、目标高亮（脚底金圈 + 非目标压暗）、击败后倒下 600ms 再销毁。
+  - 动画用 `requestAnimationFrame + Date.now()` 推进，回调时序与原 3D 版完全一致（命中 ≥45% 进度、结束 100%；灵宠命中 ≥35%）。
+  - 删除：`battle3d.js / models.js / enemy-models.js / model-preview.js`、`lib/babylon*.js`、draco 解码器、`Images/chinese_fantasy_03_-_revisited.zip`、`assets/textures/flare.png`、`Models/`；`server.js` 静态目录去掉 `models`；`STATIC` 黑名单、`fetch-vendor-assets.mjs`、`smoke-browser.mjs`、`e2e-api.mjs` 同步改为 PixiJS。
+- 🎫 **卡密管理增强** —— `recharge-codes.mjs`：`gen --jade 60,360,6480 --count 3` 按档位批量生成；`list` 按档位分组展示用量；`revoke <卡密> --used` **撤销已用卡**（恢复为可用，并打印该玩家存档里需要手动回滚的数值——脚本不改存档）。`RechargeCodes` 新增 `restoreUsed()` / `list()`；**卡密文件 JSON 损坏时拒绝一切写操作**（之前一次 `gen` 就会把损坏的文件覆盖掉，所有未用的卡丢失）。
 - 🎫 **充值改为一次性卡密（全局唯一）** —— 之前是 7 个公开固定码 + "每用户每档位一次"：一个账号 648 档充过一次就永远不能再充 648，VIP 靠累计充值，6480 用完就卡在 8 级（9 级要 10000）上不去。新规则：每张卡密只能被兑换一次（不分用户），面额由卡密自己决定，同档位买几张就能充几次。
   - 服务端 `src/server/RechargeCodes.js`：`config/vipcode.json` 新格式 `{ packages: 价目表, codes: { 卡密: { jade, label, usedBy, usedAt } } }`；兑换记录写回文件（原子写）；每次兑换重读文件，用管理脚本发新卡不用重启服务；全程同步，同一张卡的并发请求天然串行。旧格式（数组）启动时自动迁移：7 个旧码变成 7 张一次性卡，并按存档里的 `vip.redeemedCodes` 把老玩家已经用过的码标为已用（只迁移一次）。卡密文件改按 `DATA_ROOT` 定位，自动化测试不再碰真实卡密。
   - 管理脚本 `scripts/recharge-codes.mjs`（仅命令行）：`gen --jade 6480 --label 648元档 --count 10` 生成（CSPRNG，去掉 0/O/1/I/L 易混字符，格式 `ABCD-EFGH`）、`list [--unused]` 看用量、`revoke <卡密>` 作废未用的卡。服务端日志启动时打印卡密总数 / 可用 / 已用。

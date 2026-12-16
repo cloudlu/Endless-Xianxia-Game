@@ -8,14 +8,14 @@
  * （表现为：玩家永远不会被打死、战斗流程卡住）。
  *
  * 之前的测试只覆盖 mock 出来的 attackEnemy，因此无法发现真实实现里的错误。
- * 本文件直接加载真实的 game.js / battle3d.js 源码并驱动真实回调。
+ * 本文件直接加载真实的 game.js / battle2d.js 源码并驱动真实回调。
  */
 
 import { describe, test, expect, beforeEach, afterEach, vi } from 'vitest';
 import { CombatEngine } from '../../src/combat/CombatEngine.js';
 import { loadRealGame, createGameInstance } from '../utils/loadRealGame.js';
 
-/** 创建一个带真实原型的游戏实例，并打桩所有 3D/特效/UI 相关方法 */
+/** 创建一个带真实原型的游戏实例，并打桩所有特效/UI 相关方法（战斗壳用最小 stub） */
 function createGame(Game) {
     const game = createGameInstance(Game);
 
@@ -31,16 +31,17 @@ function createGame(Game) {
             defenseActive: false, defenseBonusValue: 0, immuneNextAttack: false,
         },
     };
+    // 最小战斗壳：battle2d 的攻击动画只读写 shell.position.x / shell.rotation.z（和原 battle3d 一致）
     game.battle3D = {
-        player: { position: { x: 0, y: 0, z: 0, clone() { return { x: this.x, y: this.y, z: this.z }; } } },
-        enemy: { position: { x: 0, y: 0, z: 0, clone() { return { x: this.x, y: this.y, z: this.z }; } } },
+        player: { position: { x: 0, y: 0, z: 0, clone() { return { x: this.x, y: this.y, z: this.z }; } }, rotation: { x: 0, y: 0, z: 0 } },
+        enemy: { position: { x: 5, y: 0, z: 0, clone() { return { x: this.x, y: this.y, z: this.z }; } }, rotation: { x: 0, y: 0, z: 0 } },
         playerStartX: 0,
         enemyStartX: 5,
         scene: {},
     };
 
     game.combatEngine = CombatEngine;
-    game.audioSystem = { playSound: vi.fn() }; // battle3d.js 动画入口会播放音效
+    game.audioSystem = { playSound: vi.fn() }; // battle2d.js 动画入口会播放音效
     game.combatContextBuilder = {
         build(g) {
             return {
@@ -74,7 +75,6 @@ function createGame(Game) {
     game.playerDefeated = vi.fn();
     game.updateHealthBars = vi.fn();
     game.executePetAttack = vi.fn();
-    game.BABYLON = undefined; // 未走到的分支才用到
 
     return game;
 }

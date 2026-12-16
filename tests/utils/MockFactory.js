@@ -145,31 +145,6 @@ export function createTestDungeon(overrides = {}) {
 }
 
 /**
- * 创建模拟的场景对象（Babylon.js Scene）
- */
-export function createMockScene() {
-  return {
-    meshes: [],
-    particles: [],
-    getMeshByName: (name) => null,
-    createMesh: () => ({ dispose: () => {} }),
-    dispose: () => {}
-  };
-}
-
-/**
- * 创建模拟的相机对象
- */
-export function createMockCamera() {
-  return {
-    position: { x: 0, y: 0, z: 0 },
-    zoomTo: () => {},
-    reset: () => {},
-    shake: () => {}
-  };
-}
-
-/**
  * 等待指定毫秒数（用于测试异步操作）
  */
 export function sleep(ms) {

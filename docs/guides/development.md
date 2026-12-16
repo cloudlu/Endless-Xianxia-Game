@@ -44,14 +44,13 @@ http://localhost:3002
 ### 模块文件
 
 - `combatlogic.js` - 战斗逻辑
-- `battle3d.js` - 3D战斗场景
+- `battle2d.js` / `battle2d-fx.js` / `battle2d-ui.js` - 2D Q 版战斗场景（PixiJS：场景与动画 / 特效 / 文字叠层 + 技能按钮 + 灵宠预览）
+- `qmap.js` - 2D Q 版卷轴地图渲染（PixiJS）
 - `map.js` - 地图系统
 - `realmSkillSystem.js` - 境界技能系统
 - `equipment.js` - 装备系统
 - `audio.js` - 音效系统
 - `game-metadata.js` - 游戏元数据
-- `models.js` - 3D模型创建
-- `enemy-models.js` - 敌人3D模型
 - `sizes.js` - 场景尺寸配置
 - `mainQuest.js` - 主线任务系统
 - `dailyQuest.js` - 每日任务系统

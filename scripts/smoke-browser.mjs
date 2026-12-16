@@ -141,7 +141,7 @@ try {
     const page = await context.newPage();
 
     // ---------- 零外网依赖：页面所有资源必须来自本站 ----------
-    // 第三方库（tailwind / font-awesome / babylon）已本地化到 lib/；任何对非 127.0.0.1 的请求都视为回归
+    // 第三方库（tailwind / font-awesome / pixi）已本地化到 lib/；任何对非 127.0.0.1 的请求都视为回归
     const externalRequests = [];
     await context.route(/^https?:\/\/(?!127\.0\.0\.1|localhost)/, route => {
         externalRequests.push(route.request().url());
@@ -167,7 +167,7 @@ try {
             // 第三方库已本地化，不再对 CDN 错误宽容：任何 console.error 都算失败
             problems.push({ kind: 'console.error', text: t, url: msg.location()?.url });
         }
-        if (msg.type() === 'warning' && /Three|Babylon/i.test(msg.text())) { /* 渲染器 warning 不计 */ }
+        if (msg.type() === 'warning' && /Three|Babylon|PixiJS|WebGL/i.test(msg.text())) { /* 渲染器 warning 不计 */ }
     });
     page.on('requestfailed', req => {
         const u = req.url();
@@ -184,14 +184,14 @@ try {
     await page.goto(`${BASE}/login.html`, { waitUntil: 'domcontentloaded' });
     await page.fill('#login-username', USERNAME);
     await page.fill('#login-password', PASSWORD);
-    // index.html 依赖外网 CDN（tailwind/babylon）；只等 URL 变化，不等 load，避免网络慢导致误报
+    // index.html 依赖本地 lib/（tailwind/pixi）；只等 URL 变化，不等 load，避免网络慢导致误报
     await Promise.all([
         page.waitForURL(/index\.html/, { timeout: 30000, waitUntil: 'commit' }),
         page.click('#login-submit'),
     ]);
     log('logged in → index.html');
 
-    // ---------- 游戏页：等 window.game 与存档加载（BABYLON 脚本就绪后才会 new game） ----------
+    // ---------- 游戏页：等 window.game 与存档加载（PIXI 脚本就绪后才会 new game） ----------
     await page.waitForFunction(() => !!window.game && !!window.game.persistentState, null, { timeout: 60000 });
     // 等服务端存档 load 完成（避免我们后面写的状态被晚到的 loadFromServer 覆盖）
     await page.waitForFunction(() => {
@@ -209,12 +209,12 @@ try {
             level: g.persistentState?.player?.level,
             hp: g.persistentState?.player?.hp,
             realm: g.persistentState?.player?.realm?.currentRealm,
-            babylon: typeof BABYLON !== 'undefined',
+            pixi: typeof PIXI !== 'undefined',
         };
     });
     log('game booted:', JSON.stringify(boot));
     if (!boot.hasAttackMethod || !boot.hasEncounter) throw new Fail('game object missing combat methods');
-    if (!boot.babylon) throw new Fail('BABYLON not loaded');
+    if (!boot.pixi) throw new Fail('PIXI not loaded');
 
     // ---------- 进战斗：走真实的 encounterEnemy → createBattleScene ----------
     const enemy = await page.evaluate((playerLevel) => {

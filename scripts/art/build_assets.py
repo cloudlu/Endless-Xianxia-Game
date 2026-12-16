@@ -6,7 +6,7 @@
 #   python scripts/art/build_assets.py --maps snow forest   # 处理地图三段
 #
 # 依赖：Pillow、numpy   （pip install -r scripts/art/requirements.txt）
-# 原图命名：male-{1..5} / female-{1..5} / enemy-{拼音}，jpg 或 png 均可
+# 原图命名：male-{1..5} / female-{1..5} / enemy-{拼音} / pet-{typeId}-{1..3}，jpg 或 png 均可
 # 输出：同名 -cut.png（中间产物）和 -cut.webp（游戏加载）
 # 不带参数 = 增量模式：只处理"原图比 -cut.webp 新"的，旧图不重复跑
 import glob
@@ -16,7 +16,7 @@ import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 SRC = "Images/qstyle"
-PREFIXES = ("male-", "female-", "enemy-")
+PREFIXES = ("male-", "female-", "enemy-", "pet-")
 
 
 def discover(names=None):
@@ -30,6 +30,9 @@ def discover(names=None):
         if ext not in (".png", ".jpg", ".jpeg") or base.endswith("-cut"):
             continue
         if not base.startswith(PREFIXES):
+            continue
+        # 早期两位数编号的旧原图（male-01 / female-01）已被 male-1 / female-1 替代，不处理
+        if base.startswith(("male-0", "female-0")):
             continue
         if names:
             if base not in names and not any(base.endswith("-" + n) or base == n for n in names):

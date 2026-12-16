@@ -54,11 +54,19 @@ class RechargeCodes {
             return JSON.parse(fs.readFileSync(this.file, 'utf8'));
         } catch (e) {
             console.error('[充值] 卡密文件解析失败:', this.file, e.message);
+            // 记下来：之后的写操作一律拒绝，否则一次 generate / redeem 就会把损坏的文件覆盖掉，所有未用的卡丢失
+            this._parseError = '卡密文件解析失败（' + this.file + '）：' + e.message + '。已拒绝写入，请先修复文件';
             return null;
         }
     }
 
+    // 文件损坏时拒绝写入（_readRaw 记下的错误）；读操作不受影响
+    _assertWritable() {
+        if (this._parseError) throw new Error(this._parseError);
+    }
+
     _write() {
+        this._assertWritable();
         fs.mkdirSync(path.dirname(this.file), { recursive: true });
         const tmp = `${this.file}.${process.pid}.tmp`;
         fs.writeFileSync(tmp, JSON.stringify(this._data, null, 2));
@@ -68,6 +76,7 @@ class RechargeCodes {
     // 按需重读（文件被管理脚本改过后能立刻看到）。文件只有几 KB、兑换接口有限流，每次直接读最可靠
     //（按 mtime 缓存在同一毫秒内写入会漏判）。
     _reload() {
+        this._parseError = null;
         const raw = this._readRaw();
         if (raw === null) { this._data = { packages: [], codes: {} }; return; }
         if (Array.isArray(raw)) {
@@ -145,7 +154,7 @@ class RechargeCodes {
      * 兑换。返回 { ok: true, jade, label } 或 { ok: false, reason: 'invalid' | 'used' }。
      */
     redeem(code, username) {
-        this._reload();
+        this._reload(); this._assertWritable();
         const key = normalizeCode(code);
         if (!key || !this._data.codes[key]) return { ok: false, reason: 'invalid' };
         const card = this._data.codes[key];
@@ -161,7 +170,7 @@ class RechargeCodes {
      * @returns {string[]} 新卡密
      */
     generate({ count, jade, label }) {
-        this._reload();
+        this._reload(); this._assertWritable();
         if (!Number.isInteger(count) || count <= 0 || count > 10000) throw new Error('count 必须是 1–10000');
         if (!Number.isFinite(jade) || jade <= 0) throw new Error('jade 必须是正数');
         const lbl = label || `${jade}仙玉`;
@@ -189,16 +198,43 @@ class RechargeCodes {
     }
 
     /**
-     * 作废一张未用的卡（已用的不能作废：钱已经收了）。
+     * 作废一张未用的卡（已用的不能作废：钱已经收了；已用的要撤请用 restoreUsed）。
      */
     revoke(code) {
-        this._reload();
+        this._reload(); this._assertWritable();
         const key = normalizeCode(code);
         const card = this._data.codes[key];
         if (!card || card.usedBy) return false;
         delete this._data.codes[key];
         this._write();
         return true;
+    }
+
+    /**
+     * 管理员：撤销一张已用的卡 —— 清掉 usedBy / usedAt，卡恢复为可用，返回原兑换记录。
+     * 只动卡密文件；玩家存档里已经到账的仙玉 / VIP 累计 / redeemedCodes **不在这里回滚**
+     *（模块不碰 saves/，由管理脚本提示管理员手动处理，避免自动改存档出错）。
+     * @returns {{ ok: true, jade: number, label: string, usedBy: string, usedAt: string } | { ok: false, reason: 'invalid' | 'unused' }}
+     */
+    restoreUsed(code) {
+        this._reload(); this._assertWritable();
+        const key = normalizeCode(code);
+        const card = this._data.codes[key];
+        if (!card) return { ok: false, reason: 'invalid' };
+        if (!card.usedBy) return { ok: false, reason: 'unused' };
+        const record = { ok: true, jade: card.jade, label: card.label, usedBy: card.usedBy, usedAt: card.usedAt };
+        this._data.codes[key] = emptyCard(card.jade, card.label);
+        this._write();
+        return record;
+    }
+
+    /**
+     * 全部卡片列表（管理脚本用）。每次重读文件，和 stats / redeem 看到的是同一份。
+     * @returns {{ code: string, jade: number, label: string, usedBy: string|null, usedAt: string|null }[]}
+     */
+    list() {
+        this._reload();
+        return Object.entries(this._data.codes).map(([code, c]) => ({ code, jade: c.jade, label: c.label, usedBy: c.usedBy || null, usedAt: c.usedAt || null }));
     }
 }
 

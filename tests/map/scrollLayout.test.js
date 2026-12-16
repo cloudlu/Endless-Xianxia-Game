@@ -12,7 +12,7 @@ import { createMockGame } from '../utils/TestHelper.js';
 
 const SRC = readFileSync(new URL('../../map.js', import.meta.url), 'utf8');
 
-// generateMiniMap 用到的、map.js 原型上的纯逻辑方法（不碰 BABYLON/DOM）
+// generateMiniMap 用到的、map.js 原型上的纯逻辑方法（不碰渲染库/DOM）
 const MAP_METHODS = ['generateMiniMap', '_placeZoneMonsters', 'getZoneBounds', '_mapBoundary', 'getSpawnX', 'refreshZoneIfEmpty', 'createEnemyDistribution', 'createEnemy', 'getEnemyZonePool', 'renderMiniMap', 'onMiniMapClick', 'highlightMiniMapBoss', 'saveMapState', 'restoreMapScene', 'onMapChanged', '_dist', 'checkSceneMonsterCollision', 'checkCollision', 'findPath', 'forceSpawnQuestBoss', 'registerObstacle'];
 
 const ENEMY_TYPES = ['雪原狼', '冰原熊', '山精', '山魈', '山妖', '岩怪', '石精', '神雕', '麒麟', '冰霜巨人']
@@ -43,7 +43,6 @@ function loadMap() {
         requestAnimationFrame: () => 0, cancelAnimationFrame: () => {},
         EndlessCultivationGame: function EndlessCultivationGame() {},
         SIZES: { PLAYER_BOUNDARY: 117, SKY_SIZE: 250, GROUND_Y: -25, PLAYER_HEIGHT: 2, COLLISION_THRESHOLD: 1, DETECTION_RANGE: 5, FLY_COLLISION_THRESHOLD: 28, BIRD_MIN_HEIGHT: 8, BIRD_MAX_HEIGHT: 25 },   // 与 sizes.js 现存常量一致（3D 地图常量已删）
-        BABYLON: { MeshBuilder: { CreateCylinder: () => ({}) }, Vector3: class { constructor(x, y, z) { this.x = x; this.y = y; this.z = z; } static Distance() { return 0; } clone() { return new this.constructor(this.x, this.y, this.z); } copyFrom(v) { this.x = v.x; this.y = v.y; this.z = v.z; return this; } } }
     };
     vm.createContext(ctx);
     vm.runInContext(SRC, ctx, { filename: 'map.js' });
@@ -491,7 +490,7 @@ describe('卷轴地图 · 小地图长条 renderMiniMap', () => {
 describe('卷轴地图 · restoreMapScene（退出战斗）', () => {
     const P = loadMap();
     let game;
-    // 和沙箱 BABYLON.Vector3 等价的最小向量（clone/copyFrom）
+    // 最小向量（clone/copyFrom），等价于 qmap / battle2d 的 Vec3 壳
     class Vec3 { constructor(x, y, z) { this.x = x; this.y = y; this.z = z; } clone() { return new Vec3(this.x, this.y, this.z); } copyFrom(v) { this.x = v.x; this.y = v.y; this.z = v.z; return this; } }
     beforeEach(() => {
         game = withMapMethods(createMockGame(), P);
@@ -769,5 +768,56 @@ describe('任务 BOSS 强制召唤（forceSpawnQuestBoss）', () => {
         expect(P.forceSpawnQuestBoss.call(game)).toBe(true);
         expect(game.createEnemyGroup).not.toHaveBeenCalled();
         expect(game.highlightMiniMapBoss).toHaveBeenCalledWith('麒麟');
+    });
+});
+
+describe('飞行怪判定：数据驱动 enemyTypes.flying（不再按名字猜 getEnemyCategory）', () => {
+    const P = loadMap();
+    let game;
+    beforeEach(() => {
+        game = withMapMethods(createMockGame(), P);
+        // 名字里没有任何旧的"飞行关键字"，但 flying: true → 必须飞；反过来名字像飞禽但 flying: false → 不飞
+        game.metadata = {
+            enemyTypes: [
+                { name: '沙暴魔', id: 'sandstorm_demon', baseHp: 10, baseAttack: 1, baseDefense: 1, baseSpeed: 1, baseLuck: 1, expMultiplier: 1, resourceMultiplier: 1, icon: 'fa-wind', flying: true },
+                { name: '岩鹰', id: 'rock_eagle', baseHp: 10, baseAttack: 1, baseDefense: 1, baseSpeed: 1, baseLuck: 1, expMultiplier: 1, resourceMultiplier: 1, icon: 'fa-wind', flying: false },
+            ],
+            mapEnemyMapping: { 'm-fly': ['沙暴魔'], 'm-ground': ['岩鹰'] },
+            mapBackgrounds: [{ type: 'm-fly', name: '飞' }, { type: 'm-ground', name: '地' }]
+        };
+        game.persistentState = { currentBackgroundIndex: 0, player: { level: 1 } };
+        game.calculateTotalLevel = () => 1;
+        // 旧判定方法已删除：模拟"不存在"（返回 undefined 也不能影响结果）
+        game.getEnemyCategory = undefined;
+    });
+
+    it('createEnemy：flying: true → isFlying + position.y 在 BIRD_MIN/MAX 之间；flying: false → 不飞且 y=0', () => {
+        const fly = P.createEnemy.call(game, ['normal'], 0, 0, 0, 0);
+        expect(fly.baseName).toBe('沙暴魔');
+        expect(fly.isFlying).toBe(true);
+        expect(fly.position.y).toBeGreaterThanOrEqual(8);
+        expect(fly.position.y).toBeLessThanOrEqual(25);
+
+        game.persistentState.currentBackgroundIndex = 1;
+        const ground = P.createEnemy.call(game, ['normal'], 0, 0, 0, 0);
+        expect(ground.baseName).toBe('岩鹰');
+        expect(ground.isFlying).toBe(false);
+        expect(ground.position.y).toBe(0);
+    });
+
+    it('forceSpawnQuestBoss：BOSS 按种族判定（沙暴魔 BOSS 飞，岩鹰 BOSS 不飞）', () => {
+        game.battle3D = { _qmap: true, scene: {}, PLAYER_BOUNDARY: 117, player: { position: { x: 0, y: 0, z: 0 } }, enemies: [], obstacles: [] };
+        game.createEnemyGroup = vi.fn(() => ({}));
+        const mk = (boss) => ({
+            getCurrentQuestDef: () => ({ id: 'q1', name: '测试' }),
+            getCurrentQuestState: () => ({ completed: false, objectives: [{ type: 'kill_boss', targetBoss: boss, current: 0 }] })
+        });
+        game.mainQuestSystem = mk('沙暴魔');
+        expect(P.forceSpawnQuestBoss.call(game)).toBe(true);
+        expect(game.transientState.sceneMonsters[0].isFlying).toBe(true);
+        game.transientState.sceneMonsters = [];
+        game.mainQuestSystem = mk('岩鹰');
+        expect(P.forceSpawnQuestBoss.call(game)).toBe(true);
+        expect(game.transientState.sceneMonsters[0].isFlying).toBe(false);
     });
 });

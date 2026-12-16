@@ -111,7 +111,7 @@ EndlessCultivationGame.prototype.attackEnemy_Deprecated = function() {
 
                     // ✅ 暴击时相机震动 + 光照闪光
                     this.cameraShake(0.08, 250);
-                    this.lightFlash(3.0, 200, new BABYLON.Color3(1.0, 0.9, 0.6));
+                    this.lightFlash(3.0, 200, { r: 1.0, g: 0.9, b: 0.6 });
                 } else {
                     this.showDamage(this.battle3D.enemy, playerDamage, 'red');
                     this.addBattleLog(`你对${this.transientState.enemy.name}造成了${playerDamage}点伤害！`);
@@ -129,7 +129,7 @@ EndlessCultivationGame.prototype.attackEnemy_Deprecated = function() {
                     }
                     // ✅ 击杀时强烈震动 + 白色闪光
                     this.cameraShake(0.12, 400);
-                    this.lightFlash(4.0, 300, new BABYLON.Color3(1.0, 0.95, 0.9));
+                    this.lightFlash(4.0, 300, { r: 1.0, g: 0.95, b: 0.9 });
                     this.enemyDefeated();
                     return;
                 }
@@ -362,20 +362,12 @@ EndlessCultivationGame.prototype.useSkill = function(skillType = 'attack') {
         if (this.battle3D && this.battle3D.player) {
             const chargePosition = this.battle3D.player.position.clone();
             chargePosition.y = 1.0;
-            const skillColor3 = new BABYLON.Color3(
-                skillEffectColor.r,
-                skillEffectColor.g,
-                skillEffectColor.b
-            );
+            const skillColor3 = skillEffectColor;
             this.createSkillChargeEffect(chargePosition, skillColor3, 400);
         }
 
         // ✅ 技能释放时光照闪光
-        this.lightFlash(2.5, 150, new BABYLON.Color3(
-            skillEffectColor.r,
-            skillEffectColor.g,
-            skillEffectColor.b
-        ));
+        this.lightFlash(2.5, 150, skillEffectColor);
 
         this.playSkillAttackAnimation(isLuckyStrike, skillEffectColor,
             // 碰撞回调：到达敌人时显示伤害
@@ -412,7 +404,7 @@ EndlessCultivationGame.prototype.useSkill = function(skillType = 'attack') {
 
                         // ✅ 暴击时相机震动 + 红色光照闪光
                         this.cameraShake(0.1, 280);
-                        this.lightFlash(3.5, 220, new BABYLON.Color3(1.0, 0.7, 0.5));
+                        this.lightFlash(3.5, 220, { r: 1.0, g: 0.7, b: 0.5 });
                     } else if (isLuckyStrike) {
                         this.addBattleLog(`你使用了${skillDisplayName}，触发了暴击！对${this.transientState.enemy.name}造成了${playerDamage}点伤害！`);
 
@@ -425,7 +417,7 @@ EndlessCultivationGame.prototype.useSkill = function(skillType = 'attack') {
 
                         // ✅ 幸运暴击也震动
                         this.cameraShake(0.1, 280);
-                        this.lightFlash(3.5, 220, new BABYLON.Color3(1.0, 0.7, 0.5));
+                        this.lightFlash(3.5, 220, { r: 1.0, g: 0.7, b: 0.5 });
                     } else {
                         this.addBattleLog(`你使用了${skillDisplayName}，对${this.transientState.enemy.name}造成了${playerDamage}点伤害！`);
                     }
@@ -454,11 +446,7 @@ EndlessCultivationGame.prototype.useSkill = function(skillType = 'attack') {
                         }
                         // ✅ 技能击杀时强烈震动 + 彩色闪光
                         this.cameraShake(0.12, 400);
-                        this.lightFlash(4.0, 300, new BABYLON.Color3(
-                            skillEffectColor.r,
-                            skillEffectColor.g,
-                            skillEffectColor.b
-                        ));
+                        this.lightFlash(4.0, 300, skillEffectColor);
                         this.enemyDefeated();
                         // 单敌人模式：战斗结束，无需反击
                         // 多敌人模式：继续让剩余敌人反击

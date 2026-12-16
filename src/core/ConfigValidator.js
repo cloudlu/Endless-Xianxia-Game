@@ -45,6 +45,11 @@ class ConfigValidator {
                     errors.push(`enemyTypes[${e.name}].${f} 非有限非负: ${e[f]}`);
                 }
             }
+            // 飞行怪是数据驱动的（地图悬浮 / 不挡路 / 2D 战斗悬浮都读它）：必须显式写 true / false。
+            // 漏标的怪会"永不悬浮 + 挡路"，而且没有任何报错，所以在这里拦。
+            if (typeof e.flying !== 'boolean') {
+                errors.push(`enemyTypes[${e.name}] flying 必须是布尔值（true 飞行 / false 地面），当前: ${JSON.stringify(e.flying)}`);
+            }
         }
 
         // 2. 引用完整性：mapEnemyMapping / dungeons.enemy_types 中的名字必须能在 enemyTypes 找到

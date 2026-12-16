@@ -50,6 +50,22 @@ describe('RechargeCodes · 加载', () => {
         const rc = new RechargeCodes(f);
         expect(rc.stats().total).toBe(0);
     });
+
+    it('文件损坏时拒绝一切写操作（generate / redeem / revoke / restoreUsed 抛错）—— 不能把损坏的文件覆盖掉、丢掉所有未用的卡', () => {
+        const f = tmpFile({ packages: [], codes: {} });
+        const broken = '{"packages":[],"codes":{"KEEP-ME1":{"jade":60,"label":"x","usedBy":null,"usedAt":null}';
+        fs.writeFileSync(f, broken);
+        const rc = new RechargeCodes(f);
+        expect(() => rc.generate({ count: 1, jade: 60 })).toThrow(/解析失败/);
+        expect(() => rc.redeem('KEEP-ME1', 'u')).toThrow(/解析失败/);
+        expect(() => rc.revoke('KEEP-ME1')).toThrow(/解析失败/);
+        expect(() => rc.restoreUsed('KEEP-ME1')).toThrow(/解析失败/);
+        // 文件原样保留（修复后即可恢复），没有被覆盖
+        expect(fs.readFileSync(f, 'utf8')).toBe(broken);
+        // 读操作仍然安全
+        expect(rc.list()).toEqual([]);
+        expect(rc.listPackages()).toEqual([]);
+    });
 });
 
 describe('RechargeCodes · 兑换', () => {
@@ -171,5 +187,42 @@ describe('RechargeCodes · 生成新卡', () => {
         expect(rc.revoke('a')).toBe(true);
         expect(rc.revoke('B')).toBe(false);
         expect(rc.redeem('A', 'u')).toEqual({ ok: false, reason: 'invalid' });
+    });
+
+    // ---------------- 管理员：撤销已用卡（恢复为可用；存档由管理员手动处理，模块不碰 saves/） ----------------
+
+    it('restoreUsed：已用的卡 → 清掉 usedBy / usedAt 恢复为可用，返回原兑换记录；写回文件', () => {
+        const f = tmpFile({ packages: [], codes: { 'ABCD-EFGH': { jade: 6480, label: '648元档', usedBy: 'alice', usedAt: '2026-12-01T00:00:00.000Z' } } });
+        const rc = new RechargeCodes(f);
+        const r = rc.restoreUsed('abcd-efgh');
+        expect(r).toEqual({ ok: true, jade: 6480, label: '648元档', usedBy: 'alice', usedAt: '2026-12-01T00:00:00.000Z' });
+        const saved = JSON.parse(fs.readFileSync(f, 'utf8'));
+        expect(saved.codes['ABCD-EFGH']).toEqual({ jade: 6480, label: '648元档', usedBy: null, usedAt: null });
+        // 恢复后可以再被兑换（这才是"撤销"的意义）
+        expect(rc.redeem('ABCD-EFGH', 'bob')).toEqual({ ok: true, jade: 6480, label: '648元档' });
+    });
+
+    it('restoreUsed：未用的卡 → unused（不需要恢复；作废请用 revoke），不动文件', () => {
+        const f = tmpFile({ packages: [], codes: { 'ABCD-EFGH': { jade: 60, label: '6元档', usedBy: null, usedAt: null } } });
+        const rc = new RechargeCodes(f);
+        expect(rc.restoreUsed('ABCD-EFGH')).toEqual({ ok: false, reason: 'unused' });
+        expect(rc.stats()).toMatchObject({ available: 1, used: 0 });
+    });
+
+    it('restoreUsed：不存在的卡 → invalid', () => {
+        const rc = new RechargeCodes(tmpFile({ packages: [], codes: {} }));
+        expect(rc.restoreUsed('XXXX-YYYY')).toEqual({ ok: false, reason: 'invalid' });
+    });
+
+    it('list()：返回全部卡片（码 + jade / label / usedBy / usedAt），管理脚本不再直接读文件', () => {
+        const f = tmpFile({ packages: [{ jade: 60, label: '6元档' }], codes: {
+            'AAAA-AAAA': { jade: 60, label: '6元档', usedBy: null, usedAt: null },
+            'BBBB-BBBB': { jade: 60, label: '6元档', usedBy: 'alice', usedAt: '2026-12-01T00:00:00.000Z' },
+        } });
+        const rc = new RechargeCodes(f);
+        expect(rc.list()).toEqual([
+            { code: 'AAAA-AAAA', jade: 60, label: '6元档', usedBy: null, usedAt: null },
+            { code: 'BBBB-BBBB', jade: 60, label: '6元档', usedBy: 'alice', usedAt: '2026-12-01T00:00:00.000Z' },
+        ]);
     });
 });
