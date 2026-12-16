@@ -251,6 +251,24 @@
 
             attackSkillsContainer.appendChild(skillButton);
         }
+
+        // 逃跑：消耗 FLEE_ENERGY_COST 灵力离开战斗（fleeBattle）。副本战斗中禁用（副本只能「退出副本」，走 exit-dungeon-btn）
+        const G = typeof EndlessCultivationGame !== 'undefined' ? EndlessCultivationGame : null;
+        const fleeCost = (G && G.FLEE_ENERGY_COST) || 10;
+        const fleeButton = document.createElement('button');
+        fleeButton.id = 'flee-btn';
+        fleeButton.className = 'btn-primary bg-paper-2 hover:bg-paper-3 text-ink w-12 h-12 rounded-full flex items-center justify-center shadow-md hover:shadow-lg transition-all relative border-2 border-ink';
+        fleeButton.setAttribute('data-tooltip', `逃跑：离开当前战斗，消耗${fleeCost}灵力（副本中不可用）`);
+        fleeButton.innerHTML = `<i class="fa fa-running text-base"></i>`;
+        fleeButton.addEventListener('click', () => this.fleeBattle());
+        const p = this.persistentState.player;
+        const inDungeon = !!(this.dungeon && this.dungeon.currentDungeon);
+        const noEnergy = !p || (p.energy || 0) < fleeCost;
+        if (inDungeon || noEnergy) {
+            fleeButton.disabled = true;
+            fleeButton.classList.add('opacity-40', 'cursor-not-allowed');
+        }
+        attackSkillsContainer.appendChild(fleeButton);
     };
 
     // 技能选择菜单（右键 / 未装备时左键）：列出该类型全部可用技能，点选即装备

@@ -13,7 +13,7 @@
  *      合成掷骰与随机装备箱的 Math.random 改 CombatEngine.rand()。
  *   3. getEnemyActualStats 曾因 return 位置错误从未封顶（statCaps 回归）。
  *
- * 分块：calculateTotalLevel ｜ createDifficultyButtons ｜ performCraft ｜ STAT_CAPS / applyStatCaps / getActualStats ｜ addBattleLog
+ * 分块：calculateTotalLevel ｜ createDifficultyButtons ｜ performCraft ｜ STAT_CAPS / applyStatCaps / getActualStats ｜ addBattleLog ｜ fleeBattle
  *
  * 沙箱注意：vm 里定义的方法永远在它自己的 sandbox 里解析 document / CombatEngine / eventManager——
  * 要给某个 env.Game 的方法提供 DOM 或全局，必须挂到**同一个** env.sandbox 上（不同 loadRealGame() 实例不互通）。
@@ -422,5 +422,72 @@ describe('addBattleLog（真实源码）', () => {
         msgs.forEach(m => g.addBattleLog(m));
         expect(cb.mock.calls.map(c => c[0].data.message)).toEqual(msgs);
         expect(g.updateBattleLogUI.mock.calls.map(c => c[0])).toEqual(msgs);
+    });
+});
+
+// ==================== fleeBattle（真实源码；v2.0 全屏战斗的逃跑按钮）====================
+describe('fleeBattle（真实源码）', () => {
+    let env, g, exitBtn;
+    beforeEach(() => {
+        eventManager.clear();
+        env = loadRealGame();
+        env.sandbox.eventManager = eventManager;
+        exitBtn = { clicked: 0, click() { this.clicked++; } };
+        env.sandbox.document = { getElementById: (id) => (id === 'exit-dungeon-btn' ? exitBtn : null) };
+        g = createGameInstance(env.Game);
+        g.transientState = { battle: { inBattle: true }, enemy: { name: '野狼', hp: 80, maxHp: 100 } };
+        g.persistentState = { player: { hp: 100, maxHp: 100, energy: 50, maxEnergy: 100 } };
+        g.updateBattleLogUI = vi.fn();
+        g.closeBattleModal = vi.fn(() => { g.transientState.battle.inBattle = false; });
+        g.updateHealthBars = vi.fn();
+        g.battleScene = { _b2d: true };          // 有战斗壳才会刷画布血条（和 useSkill 的守卫一致）
+        g.dungeon = { currentDungeon: null };
+    });
+    afterEach(() => eventManager.clear());
+
+    it('普通战斗：扣 FLEE_ENERGY_COST 灵力、发 battle:energy 刷新灵力条、记一条日志、关闭战斗弹窗（敌人不删）', () => {
+        const energyEvents = [];
+        eventManager.on('battle:energy', (e) => energyEvents.push(e.data));
+        g.fleeBattle();
+        const cost = env.Game.FLEE_ENERGY_COST;
+        expect(cost).toBe(10);
+        expect(g.persistentState.player.energy).toBe(50 - cost);
+        expect(energyEvents).toHaveLength(1);
+        expect(energyEvents[0].energy).toBe(40);
+        expect(g.updateHealthBars).toHaveBeenCalledTimes(1);
+        expect(g.transientState.battle.battleLog).toEqual([`你消耗${cost}灵力，逃离了战斗。`]);
+        expect(g.closeBattleModal).toHaveBeenCalledTimes(1);
+        expect(g.transientState.enemy.hp).toBe(80);          // 敌人满血留在地图上
+    });
+
+    it('灵力不足：不扣灵力、不关弹窗、只提示；刚好等于消耗时可以逃', () => {
+        const energyEvents = [];
+        eventManager.on('battle:energy', (e) => energyEvents.push(e.data));
+        g.persistentState.player.energy = 9;
+        g.fleeBattle();
+        expect(g.persistentState.player.energy).toBe(9);
+        expect(energyEvents).toHaveLength(0);
+        expect(g.closeBattleModal).not.toHaveBeenCalled();
+        expect(g.transientState.battle.battleLog).toEqual(['灵力不足，无法逃跑！需要10灵力']);
+        g.persistentState.player.energy = 10;
+        g.fleeBattle();
+        expect(g.persistentState.player.energy).toBe(0);
+        expect(g.closeBattleModal).toHaveBeenCalledTimes(1);
+    });
+
+    it('副本中：不扣灵力、不记日志，转发到 exit-dungeon-btn（退出副本确认流程）', () => {
+        g.dungeon.currentDungeon = 'spirit_stone_mine';
+        g.fleeBattle();
+        expect(exitBtn.clicked).toBe(1);
+        expect(g.persistentState.player.energy).toBe(50);
+        expect(g.transientState.battle.battleLog).toBeUndefined();   // 没走过 addBattleLog
+        expect(g.closeBattleModal).not.toHaveBeenCalled();
+    });
+
+    it('不在战斗中：直接 closeBattleModal，不扣灵力', () => {
+        g.transientState.battle.inBattle = false;
+        g.fleeBattle();
+        expect(g.closeBattleModal).toHaveBeenCalledTimes(1);
+        expect(g.persistentState.player.energy).toBe(50);
     });
 });

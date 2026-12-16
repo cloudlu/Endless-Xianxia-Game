@@ -259,14 +259,14 @@ try {
     // ---------- 攻击 N 回合：点真实按钮，等待敌人反击动画结束 ----------
     const roundStats = { rounds: 0, playerHits: 0, enemyHpDmgRounds: 0, playerHpLoss: 0, enemyHpLoss: 0, playerDefeated: 0, enemyDefeated: 0, damageNumbersOnPlayer: 0, shieldArmed: false, shieldAbsorbLogs: 0, enemyHits: 0 };
     const hp0 = await page.evaluate(() => ({ p: window.game.persistentState.player.hp, e: window.game.transientState.enemy.hp }));
-    const logLen = () => page.evaluate(() => (document.getElementById('battle-log-content')?.innerText || '').split('\n').filter(Boolean).length);
+    const logLen = () => page.evaluate(() => [...(document.getElementById('battle-log-content')?.children || [])].map(p => p.textContent).length);
 
     for (let i = 0; i < ATTACK_ROUNDS; i++) {
         const before = await page.evaluate(() => ({
             inBattle: window.game.transientState.battle.inBattle,
             p: window.game.persistentState.player.hp,
             e: window.game.transientState.enemy?.hp ?? 0,
-            logLines: (document.getElementById('battle-log-content')?.innerText || '').split('\n').filter(Boolean).length,
+            logLines: [...(document.getElementById('battle-log-content')?.children || [])].map(p => p.textContent).filter(Boolean).length,
         }));
         if (!before.inBattle || before.p <= 0 || before.e <= 0) break;
 
@@ -279,7 +279,7 @@ try {
                 const g = window.game;
                 if (!g.transientState.battle.inBattle) return false;
                 g.persistentState.player.shieldValue = 35; // 10/回合：命中 ≥4 次即破碎（覆盖"护盾破碎+溢出伤害"分支）
-                g.__smoke.shieldLogStart = (document.getElementById('battle-log-content')?.innerText || '').split('\n').filter(Boolean).length;
+                g.__smoke.shieldLogStart = [...(document.getElementById('battle-log-content')?.children || [])].map(p => p.textContent).filter(Boolean).length;
                 return true;
             });
             roundStats.shieldArmed = armed;
@@ -290,7 +290,7 @@ try {
         // 一回合结束的可靠信号：战斗日志新增了「玩家行动」+「敌人行动」两行（命中/闪避/免疫都有日志）。
         // 不用 battleScene.isAttacking 做判据：玩家动画结束时它被置 false，紧接着敌人反击动画同步置回 true，轮询采样不到。
         try {
-            await page.waitForFunction(n => (document.getElementById('battle-log-content')?.innerText || '').split('\n').filter(Boolean).length >= n + 2, before.logLines, { timeout: 6000 });
+            await page.waitForFunction(n => [...(document.getElementById('battle-log-content')?.children || [])].map(p => p.textContent).filter(Boolean).length >= n + 2, before.logLines, { timeout: 6000 });
         } catch {
             const s = await page.evaluate(() => ({ inBattle: window.game.transientState.battle.inBattle, p: window.game.persistentState.player.hp, e: window.game.transientState.enemy?.hp ?? 0 }));
             // 玩家一击秒杀敌人时不会有敌人行动行，属于正常结束
@@ -316,12 +316,12 @@ try {
     roundStats.damageNumbersOnPlayer = probe.damageOnPlayer;
     // 敌人命中数以战斗日志为准（护盾全额吸收不扣 HP，按 HP 变化数会漏）
     roundStats.enemyHits = await page.evaluate(() =>
-        (document.getElementById('battle-log-content')?.innerText || '').split('\n').filter(l => l.includes('对你造成了')).length);
+        [...(document.getElementById('battle-log-content')?.children || [])].map(p => p.textContent).filter(l => l.includes('对你造成了')).length);
     // 引擎 generateEnemyAttackLogs 的句式是「X对你造成N点伤害」（无"了"）；game.js 四个分支已各自记日志，这一行不应再出现（曾每次命中都重复两行）
     roundStats.duplicateEngineHitLogs = await page.evaluate(() =>
-        (document.getElementById('battle-log-content')?.innerText || '').split('\n').filter(l => /对你造成\d+点伤害$/.test(l.trim())).length);
+        [...(document.getElementById('battle-log-content')?.children || [])].map(p => p.textContent).filter(l => /对你造成\d+点伤害$/.test(l.trim())).length);
     if (roundStats.shieldArmed) {
-        const lines = await page.evaluate(n => (document.getElementById('battle-log-content')?.innerText || '').split('\n').filter(Boolean).slice(n), probe.shieldLogStart);
+        const lines = await page.evaluate(n => [...(document.getElementById('battle-log-content')?.children || [])].map(p => p.textContent).filter(Boolean).slice(n), probe.shieldLogStart);
         roundStats.shieldAbsorbLogs = lines.filter(l => l.includes('护盾吸收了')).length;
         roundStats.shieldBreakLogs = lines.filter(l => l.includes('护盾破碎')).length;
         roundStats.enemyHitsAfterShield = lines.filter(l => l.includes('对你造成了')).length;
@@ -391,7 +391,7 @@ try {
                         player: g && { hp: g.persistentState.player.hp, level: g.persistentState.player.level, attack: g.persistentState.player.attack, accuracy: g.persistentState.player.accuracy },
                         enemy: g?.transientState?.enemy,
                         attackBtn: !!document.getElementById('attack-btn'),
-                        battleLog: logEl ? logEl.innerText.split('\n').slice(-25) : null,
+                        battleLog: logEl ? [...logEl.children].map(p => p.textContent).slice(-25) : null,
                     };
                 });
                 console.error('[smoke] diag:', JSON.stringify(diag, null, 2));

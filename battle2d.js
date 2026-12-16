@@ -236,7 +236,8 @@
         const k = Math.max(W / t.width, H / t.height) * 1.06;   // 略放大：镜头晃动时不会露出边缘
         st.bgSprite.scale.set(k);
         st.bgSprite.position.set(W / 2, H / 2);
-        st.bgDim.clear().rect(-W / 2 - 400, -H / 2 - 400, W + 800, H + 800).fill({ color: 0x000000, alpha: 0.42 });
+        // 画面压暗层：v2.0 全屏战斗后背景图本身就是场景，只轻微压暗让角色 / 飘字更突出（旧值 0.42 是白卡外壳时代的）
+        st.bgDim.clear().rect(-W / 2 - 400, -H / 2 - 400, W + 800, H + 800).fill({ color: 0x000000, alpha: 0.18 });
         st.bgDim.position.set(W / 2, H / 2);
     };
 

@@ -43,6 +43,9 @@ class EndlessCultivationGame {
         critDamage: 150      // 暴击伤害加成 ≤ 150 → 暴击倍率 ≤ 3.0（防止装备堆叠失控）
     };
 
+    /** 逃跑消耗的灵力（与一次技能同价；不足时不能逃） */
+    static FLEE_ENERGY_COST = 10;
+
     /** 对返回的 stats 对象按 STAT_CAPS 封顶（就地修改并返回） */
     static applyStatCaps(stats) {
         if (!stats) return stats;
@@ -1561,9 +1564,9 @@ class EndlessCultivationGame {
             }
         };
         
-        // 关闭战斗模态窗口按钮
+        // 离开战斗按钮（v2.0 不显示，离开走右下逃跑；保留绑定以防外部触发）
         bindEvent('#close-battle-modal', 'click', () => {
-            this.closeBattleModal();
+            this.fleeBattle();
         });
 
         // 攻击按钮
@@ -1644,8 +1647,39 @@ class EndlessCultivationGame {
             this.closeAutoBattleModal();
         });
 
-        // 注销账号按钮（导航栏）
-        bindEvent('#delete-account-nav-btn', 'click', () => {
+        // 头像下拉菜单（状态条）：点头像切换，点菜单项执行，点外部收起
+        bindEvent('#character-info-trigger', 'click', (e) => {
+            const menu = document.getElementById('avatar-menu');
+            if (!menu) return;
+            // 菜单已展开时再点头像 → 收起，不打开人物详情；收起状态下点击 → 展开菜单
+            if (!menu.classList.contains('open')) {
+                e.stopPropagation();
+                menu.classList.add('open');
+                this._avatarMenuOpen = true;
+                return;
+            }
+            menu.classList.remove('open');
+            this._avatarMenuOpen = false;
+        });
+        document.addEventListener('click', (e) => {
+            const menu = document.getElementById('avatar-menu');
+            if (!menu || !menu.classList.contains('open')) return;
+            if (menu.contains(e.target) || e.target.closest('#character-info-trigger')) return;
+            menu.classList.remove('open');
+            this._avatarMenuOpen = false;
+        });
+        bindEvent('#avatar-menu-character', 'click', () => {
+            document.getElementById('avatar-menu')?.classList.remove('open');
+            this.openCharacterModal();
+        });
+
+        // 退出登录 / 注销账号（从头像菜单进入）
+        bindEvent('#avatar-menu-logout', 'click', () => {
+            document.getElementById('avatar-menu')?.classList.remove('open');
+            this.logout();
+        });
+        bindEvent('#avatar-menu-delete', 'click', () => {
+            document.getElementById('avatar-menu')?.classList.remove('open');
             this.openDeleteAccountModal();
         });
 
@@ -1799,16 +1833,19 @@ class EndlessCultivationGame {
             });
         }
 
-        // 用户相关按钮
-        
-        bindEvent('#logout-btn', 'click', () => {
-            this.logout();
-        });
+        // 退出登录：从头像菜单进入（绑定见上方「头像下拉菜单」）
 
-        // 悬浮战斗日志窗口最小化/展开
+        // 悬浮战斗日志窗口最小化/展开：按钮 + 标题栏都可点
         bindEvent('#toggle-battle-log-btn', 'click', () => {
             this.toggleBattleLogWindow();
         });
+        bindEvent('#battle-log-window .cursor-pointer', 'click', (e) => {
+            if (e.target.closest('#toggle-battle-log-btn')) return; // 按钮自己已处理
+            this.toggleBattleLogWindow();
+        });
+
+        // dock 攻击按钮：镜像敌人面板的 #confirm-attack-btn（map.js 控制 hidden / onclick）
+        this.bindDockAttackButton();
 
         // 小地图弹窗切换
         bindEvent('#toggle-mini-map-btn', 'click', () => {
@@ -1928,10 +1965,7 @@ class EndlessCultivationGame {
             });
         }
 
-        // 打开人物详情弹框
-        bindEvent('#character-info-trigger', 'click', () => {
-            this.openCharacterModal();
-        });
+        // 人物详情弹框：从头像菜单进入（绑定见上方「头像下拉菜单」）
 
         // 关闭人物详情弹框
         bindEvent('#close-character-modal', 'click', () => {
@@ -3855,14 +3889,10 @@ class EndlessCultivationGame {
     // 切换自动战斗
     toggleAutoBattle() {
         this.persistentState.settings.autoBattleSettings.enabled = !this.persistentState.settings.autoBattleSettings.enabled;
-        const btn = document.getElementById('auto-battle-btn');
         const modalBtn = document.getElementById('modal-toggle-auto-battle-btn');
 
         if (this.persistentState.settings.autoBattleSettings.enabled) {
-            if (btn) {
-                btn.innerHTML = '<i class="fa fa-pause mr-1"></i> 停止自动战斗';
-                btn.setAttribute('data-tooltip', '停止自动战斗');
-            }
+            this.updateAutoBattleDockButton(true);
             if (modalBtn) {
                 modalBtn.innerHTML = '<i class="fa fa-pause"></i> 停止自动战斗';
                 modalBtn.classList.remove('from-green-600', 'to-green-500');
@@ -3870,12 +3900,7 @@ class EndlessCultivationGame {
             }
             this.startAutoBattle();
         } else {
-            if (btn) {
-                // 此前这里是一段 AI IDE 文生图 API 的 URL 占位（玩家浏览器无法访问，图标一直是裂图，且会向外站发请求）。
-                // 恢复为 index.html 里的原始图标。
-                btn.innerHTML = '<i class="fa fa-bolt"></i>';
-                btn.setAttribute('data-tooltip', '自动进行战斗，消耗灵力');
-            }
+            this.updateAutoBattleDockButton(false);
             if (modalBtn) {
                 modalBtn.innerHTML = '<i class="fa fa-play"></i> 开始自动战斗';
                 modalBtn.classList.remove('from-red-600', 'to-red-500');
@@ -3883,6 +3908,23 @@ class EndlessCultivationGame {
             }
             this.stopAutoBattle();
         }
+    }
+
+    // dock 上的「自动」按钮：只反映开关状态（图标 + 文字 + 高亮），点击仍是打开自动战斗设置弹窗
+    updateAutoBattleDockButton(enabled) {
+        const btn = document.getElementById('auto-battle-btn');
+        if (!btn) return;
+        btn.classList.toggle('auto-on', !!enabled);
+        btn.innerHTML = enabled
+            ? '<i class="fa fa-pause text-white"></i><span class="text-white">自动中</span>'
+            : '<i class="fa fa-bolt text-gold-dark"></i><span>自动</span>';
+        btn.setAttribute('data-tooltip', enabled ? '自动战斗进行中（点击设置）' : '自动进行战斗，消耗灵力');
+    }
+
+    // 从存档恢复 dock 按钮状态（toggleAutoBattle 只在点击时刷新，读档后不会同步）
+    syncAutoBattleDockButton() {
+        const s = this.persistentState && this.persistentState.settings && this.persistentState.settings.autoBattleSettings;
+        this.updateAutoBattleDockButton(!!(s && s.enabled));
     }
 
     // 更新自动战斗目标颜色（从弹窗读取）
@@ -4606,6 +4648,8 @@ class EndlessCultivationGame {
 
     // 开始自动战斗
     startAutoBattle() {
+        // dock 按钮只反映 enabled 开关（startAutoBattle 也会在战斗结束时被调用，此时开关未必是开的）
+        this.syncAutoBattleDockButton();
         if (!this.timers.autoBattleTimer) {
             this.timers.autoBattleTimer = setInterval(() => {
                 // 检查自动战斗是否启用
@@ -4761,6 +4805,37 @@ class EndlessCultivationGame {
         }
     }
 
+    // 逃跑（右下逃跑按钮 flee-btn；v2.0 战斗画面没有 × 按钮）。
+    // 普通战斗：消耗 FLEE_ENERGY_COST 灵力（和一次技能同价；不足时不能逃），敌人留在地图上（restoreMapScene 看 enemy.hp > 0 就不删怪）；
+    // 副本中：不能逃跑（flee-btn 禁用），外部触发时转发到「退出副本」确认流程（和 exit-dungeon-btn 一致）。
+    fleeBattle() {
+        if (!this.transientState.battle || !this.transientState.battle.inBattle) {
+            this.closeBattleModal();
+            return;
+        }
+        if (this.dungeon && this.dungeon.currentDungeon) {
+            const exitBtn = document.getElementById('exit-dungeon-btn');
+            if (exitBtn) exitBtn.click();
+            return;
+        }
+        const cost = EndlessCultivationGame.FLEE_ENERGY_COST;
+        const player = this.persistentState.player;
+        if (!player || (player.energy || 0) < cost) {
+            this.addBattleLog(`灵力不足，无法逃跑！需要${cost}灵力`);
+            return;
+        }
+        player.energy = Math.max(0, player.energy - cost);
+        // 和 useSkill 同一套刷新：battle:energy 让 UIManager 刷顶栏灵力条，updateHealthBars 刷画布血条 / 灵力条
+        if (typeof eventManager !== 'undefined' && eventManager) {
+            eventManager.emit('battle:energy', { energy: player.energy, timestamp: Date.now() });
+        }
+        if (this.battleScene && typeof this.updateHealthBars === 'function') {
+            this.updateHealthBars();
+        }
+        this.addBattleLog(`你消耗${cost}灵力，逃离了战斗。`);
+        this.closeBattleModal();
+    }
+
     // 切换小地图弹窗显示/隐藏
     toggleMiniMapPopup(show = null) {
         const popup = document.getElementById('mini-map-popup');
@@ -4774,6 +4849,30 @@ class EndlessCultivationGame {
         } else {
             popup.classList.add('hidden');
         }
+    }
+
+    // dock 攻击按钮镜像敌人面板的 #confirm-attack-btn（map.js 负责它的 hidden / onclick）：
+    // 不改 map.js 的状态逻辑，dock 按钮只做「同步可用态 + 转发点击」。L2 ② 敌人面板改为头顶标签后二者合一。
+    bindDockAttackButton() {
+        const dockBtn = document.getElementById('dock-attack-btn');
+        const confirmBtn = document.getElementById('confirm-attack-btn');
+        if (!dockBtn || !confirmBtn) return;
+        const sync = () => {
+            const ready = !confirmBtn.classList.contains('hidden') && typeof confirmBtn._onclick === 'function';
+            dockBtn.classList.toggle('opacity-50', !ready);
+            dockBtn.dataset.ready = ready ? '1' : '0';
+        };
+        // hidden 走 class → MutationObserver；onclick 是 expando（map.js 直接赋值）→ 拦截赋值
+        new MutationObserver(sync).observe(confirmBtn, { attributes: true, attributeFilter: ['class'] });
+        Object.defineProperty(confirmBtn, 'onclick', {
+            get() { return this._onclick || null; },
+            set(fn) { this._onclick = typeof fn === 'function' ? fn : null; sync(); },
+            configurable: true
+        });
+        dockBtn.addEventListener('click', () => {
+            if (dockBtn.dataset.ready === '1' && typeof confirmBtn._onclick === 'function') confirmBtn._onclick();
+        });
+        sync();
     }
 
     // ==================== 模态框工具函数 ====================
