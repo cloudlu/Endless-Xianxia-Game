@@ -1893,8 +1893,8 @@
                 </button>
             </div>
             <div id="pet-management-content">
-                <!-- 3D预览区域 -->
-                <div id="pet-preview-container" class="w-full h-64 bg-black/30 rounded-lg mb-3 overflow-hidden relative">
+                <!-- 2D 灵宠预览（PixiJS；petSystem.renderPetManagementPanel 会重建这段并 attach 到新 canvas） -->
+                <div id="pet-preview-container" class="w-full h-48 rounded-lg mb-3 overflow-hidden relative border border-green-500/20" style="background:linear-gradient(180deg,#1d3a3a 0%,#16302e 55%,#0f2422 100%)">
                     <canvas id="pet-preview-canvas" class="w-full h-full"></canvas>
                 </div>
                 <div id="pet-list-content">

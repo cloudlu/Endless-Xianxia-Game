@@ -54,6 +54,12 @@
     };
     B2D.petStage = function (petInfo) { return B2D.stageOf(petInfo && petInfo.level); };
     B2D.petUrl = function (petInfo) { return petInfo && petInfo.typeId ? `Images/qstyle/pet-${petInfo.typeId}-${B2D.petStage(petInfo)}-cut.webp` : null; };
+    // 立绘朝向：AI 生成的图朝向不统一（一半朝左、一半朝右），qmap 的 ART_FACING 表记录每张原图脸朝哪边。
+    // 想让角色脸朝 dir（+1 右 / -1 左）时 scale.x 的符号由表决定；没有 url（剪影兜底，画的就是朝左）或没有表 → 保持原逻辑
+    B2D.scaleXFor = function (a, dir) {
+        if (!a || !a.artUrl || typeof window.__qmapArtScaleX !== 'function') return dir;
+        return window.__qmapArtScaleX(a.artUrl, dir);
+    };
     B2D.petColor = function (petInfo) {
         const c = petInfo && petInfo.color;
         if (!c) return 0x4caf50;
@@ -68,23 +74,60 @@
 
     // 血条壳：兼容 battle3D.*HealthBar 的 scaling.x / position / isVisible（与 qmap makeBarShell 同形状）。
     // 逻辑层直接写 bar.scaling.x = 0.5（models.js 旧约定）→ setter 把它映射成填充比例
-    B2D.makeBarShell = function (color, width) {
+    // 残影（ghost）：掉血时白条先停在旧值、再慢慢缩到新值（格斗游戏的标准做法），回血时直接同步不出现。
+    // ghost 挂在壳的 node 里、画在主条之下；需要每帧 stepGhost(now, dt)（_b2dTick 负责）
+    B2D.GHOST_HOLD = 450;     // 掉血后白条停留（毫秒）
+    B2D.GHOST_DRAIN = 900;    // 之后从旧值缩到新值所用的时间（毫秒）
+    B2D.makeBarShell = function (color, width, opts) {
+        opts = opts || {};
         const g = new PIXI.Graphics();
+        const ghostG = opts.ghost === false ? null : new PIXI.Graphics();
         const shell = {
             node: g, color, width: width || 90, _ratio: 1,
             position: { x: 0, y: 0, z: 0 },
             parent: null,
             get isVisible() { return g.visible; },
-            set isVisible(v) { g.visible = !!v; },
+            set isVisible(v) { g.visible = !!v; shell.draw(); },
             get ratio() { return this._ratio; },
-            setRatio(r) { this._ratio = Math.max(0, Math.min(1, r)); this.draw(); },
+            setRatio(r) {
+                r = Math.max(0, Math.min(1, r));
+                const was = this._ratio;
+                this._ratio = r;
+                if (ghostG) {
+                    if (r < was) {                       // 掉血：白条停在旧值（若已有白条在追，保留更早的旧值）
+                        if (!shell.ghost.visible) shell.ghost.ratio = was;
+                        shell.ghost.hold = B2D.GHOST_HOLD; shell.ghost.visible = true;
+                    } else if (r > was) {                 // 回血：白条直接同步并隐藏
+                        shell.ghost.ratio = r; shell.ghost.visible = false;
+                    }                                     // 不变：不动白条（它可能正在追）
+                }
+                this.draw();
+            },
+            ghost: ghostG ? { node: ghostG, ratio: 1, hold: 0, visible: false } : null,
             draw() {
                 const w = this.width;
                 g.clear();
                 g.rect(-w / 2 - 2, -2, w + 4, 14).fill(0x26150f);
                 if (this._ratio > 0) g.rect(-w / 2, 0, w * this._ratio, 10).fill(this.color);
+                if (ghostG) {
+                    const show = g.visible && shell.ghost.visible;         // 主条隐藏时白条也不显示
+                    ghostG.visible = !!show;
+                    ghostG.clear();
+                    if (show && shell.ghost.ratio > this._ratio) {
+                        ghostG.rect(-w / 2 + w * this._ratio, 0, w * (shell.ghost.ratio - this._ratio), 10).fill({ color: 0xfff3c4, alpha: 0.85 });
+                    }
+                }
             },
-            dispose() { g.destroy(); }
+            stepGhost(now, dt) {
+                const gh = shell.ghost;
+                if (!ghostG || !gh || !gh.visible) return;
+                if (gh.hold > 0) { gh.hold -= dt; return; }      // 停留期：白条不动
+                // 从旧值缩到当前值：按比例速度缩（满条 → 空条用 GHOST_DRAIN 毫秒），帧率无关
+                const step = Math.min(50, dt) / B2D.GHOST_DRAIN;
+                if (gh.ratio > shell._ratio + 0.004) { gh.ratio = Math.max(shell._ratio, gh.ratio - step); shell.draw(); }
+                else { gh.ratio = shell._ratio; gh.visible = false; shell.draw(); }
+            },
+            dispose() { g.destroy(); if (ghostG) ghostG.destroy(); }
         };
         const self = shell;
         shell.scaling = {
@@ -161,7 +204,8 @@
                 app: null, stage: null, root: null, bgLayer: null, actorLayer: null, fxLayer: null, flashLayer: null,
                 actors: new Map(), effects: [], rafId: 0, running: false, disposed: false, lastT: 0,
                 playerHome: null, enemyHome: null, petHome: null, enemySlots: [], G: null,
-                shake: null, flash: null, disposer: [], bgSprite: null, bgSeg: 1, bgDim: null, onReady: null
+                shake: null, flash: null, disposer: [], bgSprite: null, bgSeg: 1, bgDim: null, onReady: null,
+                ground: null, particles: [], particleKind: null, particleRect: null, lastFrame: 0
             }
         };
         const st = b3d._b2dState;
@@ -204,7 +248,7 @@
                 pUrl ? B2D.loadTex(pUrl) : Promise.resolve(null)
             ]).then(([, heroTex, enemyTex, petTex]) => {
                 if (this.battle3D !== b3d) return;
-                const p = this._b2dAddActor(b3d, 'player', heroTex, { home: st.playerHome, facing: 1, barColor: 0xff5252, energyColor: 0x42a5f5, barWidth: 150, tooltip: 'player' });
+                const p = this._b2dAddActor(b3d, 'player', heroTex, { home: st.playerHome, facing: 1, artUrl: heroUrl, barColor: 0xff5252, energyColor: 0x42a5f5, barWidth: 150, tooltip: 'player' });
                 b3d.player = p.shell;
                 if (eInfo) {
                     const e = this._b2dAddEnemy(b3d, eInfo, enemyTex, 0);
@@ -214,7 +258,8 @@
                 if (petInfo) this._b2dAddPet(b3d, petInfo, petTex);
                 this.createHealthBars();
                 this.updateHealthBars();
-                st.running = true; st.lastT = Date.now();
+                this._b2dAddParticles(b3d);
+                st.running = true; st.lastT = Date.now(); st.lastFrame = st.lastT;
                 const loop = () => { if (!st.running || this.battle3D !== b3d) return; this._b2dTick(b3d); st.rafId = requestAnimationFrame(loop); };
                 st.rafId = requestAnimationFrame(loop);
                 this._b2dFadeIn(b3d);
@@ -244,6 +289,7 @@
         const dim = new PIXI.Graphics();
         st.bgDim = dim; st.bgLayer.addChild(dim);
         this._b2dFitBg(b3d);
+        this._b2dLayoutGround(b3d);          // 背景图是异步到的：重画地面，保证它压在背景图之上、角色之下
     };
 
     P._b2dFitBg = function (b3d) {
@@ -257,15 +303,17 @@
         st.bgDim.position.set(W / 2, H / 2);
     };
 
-    // 站位（像素）：玩家左、敌人右、灵宠在玩家身前。position.y 表示"离地高度"，脚底在 ground 线
+    // 站位（像素）：玩家左、敌人右，灵宠紧贴玩家身前偏后（不挡玩家、不站画面中间）。
+    // position.y 表示"离地高度"，脚底在 ground 线
     P._b2dLayout = function (b3d, W, H) {
         const st = b3d._b2dState;
-        const ground = H * 0.82;
+        const ground = H * 0.84;
         st.G = { W, H, ground, scale: Math.max(0.55, Math.min(1.6, H / 620)) };
-        st.playerHome = { x: W * 0.26, y: ground };
-        st.enemyHome = { x: W * 0.72, y: ground };
-        st.petHome = { x: W * 0.40, y: ground + H * 0.02 };
-        // 多敌人：扇形站位（最多 4 只）
+        st.playerHome = { x: W * 0.22, y: ground };
+        st.enemyHome = { x: W * 0.74, y: ground };
+        // 灵宠在玩家斜前方（更靠前景 → 略低），不挡玩家身体、不站画面中间
+        st.petHome = { x: W * 0.30, y: ground + H * 0.06 };
+        // 多敌人：扇形站位（最多 4 只），整体在右侧 58%~88%
         st.enemySlots = [
             { x: W * 0.66, y: ground + H * 0.02 },
             { x: W * 0.80, y: ground - H * 0.05 },
@@ -275,17 +323,19 @@
         b3d.playerStartX = st.playerHome.x;
         b3d.enemyStartX = st.enemyHome.x;
         this._b2dFitBg(b3d);
+        this._b2dLayoutGround(b3d);
+        if (st.particles) st.particleRect = { W, H };
         for (const [, a] of st.actors) this._b2dApplyLayout(b3d, a);
     };
 
     P._b2dApplyLayout = function (b3d, a) {
         const st = b3d._b2dState, G = st.G;
         if (!G || !a.sprite) return;
-        // 角色高度按画布高度的比例定（与立绘原始像素无关）：普通 = 0.42H，BOSS 1.55×，精英 1.25×，灵宠 0.7×
-        const h = G.H * 0.42 * (a.sizeMul || 1);
+        // 角色高度按画布高度的比例定（与立绘原始像素无关）：普通 = 0.34H，BOSS 1.45×，精英 1.2×，灵宠 0.62×
+        const h = G.H * 0.34 * (a.sizeMul || 1);
         const k = h / (a.texHeight || 900);
         a._k = k;
-        a.sprite.scale.set(k * (a.facing || 1), k);
+        a.sprite.scale.set(k * B2D.scaleXFor(a, a.facing || 1), k);
         a._baseScaleY = k;
         a.height = h;
         a.width = (a.texWidth || 900) * k;
@@ -304,10 +354,103 @@
         this._b2dPlaceBars(b3d, a);
     };
 
+    // ==================== 氛围层：地面 + 环境粒子 ====================
+    // 画面不再"角色贴在背景图上"：脚底下一条柔和的地面带（近处深、远处淡）+ 按地图类型飘的环境粒子
+    B2D.PARTICLE_KIND = {
+        snow:    { color: 0xffffff, size: [1.5, 3.2], vy: [18, 34], vx: [-10, 10], sway: 18, n: 46, alpha: 0.85 },
+        sand:    { color: 0xe8d2a0, size: [1.2, 2.6], vy: [6, 14], vx: [40, 90], sway: 6, n: 40, alpha: 0.6 },
+        ember:   { color: 0xffa64d, size: [1.4, 3], vy: [-30, -14], vx: [-8, 8], sway: 14, n: 36, alpha: 0.9 },
+        leaf:    { color: 0x9ccc65, size: [2.5, 4.5], vy: [14, 26], vx: [12, 40], sway: 30, n: 26, alpha: 0.85 },
+        firefly: { color: 0xfff2a8, size: [1.5, 2.8], vy: [-6, 6], vx: [-8, 8], sway: 40, n: 30, alpha: 0.9, blink: true },
+        dust:    { color: 0xffffff, size: [1, 2], vy: [-5, 5], vx: [-6, 6], sway: 20, n: 24, alpha: 0.35, blink: true }
+    };
+    B2D.PARTICLE_BY_MAP = {
+        'xianxia-mountain': 'snow', 'xianxia-forest': 'leaf', 'xianxia-lake': 'firefly', 'xianxia-desert': 'sand',
+        'xianxia-cave': 'firefly', 'xianxia-heaven': 'dust', 'xianxia-volcano': 'ember', 'xianxia-beach': 'dust',
+        'xianxia-plains': 'leaf', 'xianxia-canyon': 'sand'
+    };
+    B2D.particleKindFor = function (sceneType) {
+        return B2D.PARTICLE_BY_MAP[sceneType] || 'dust';
+    };
+
+    P._b2dAddGround = function (b3d) {
+        const st = b3d._b2dState;
+        if (!st.app || st.ground) return;
+        const W = st.app.renderer.width, H = st.app.renderer.height, G = st.G;
+        const g = new PIXI.Graphics();
+        // 远景雾带（地平线附近一抹淡色，让背景和地面有过渡）
+        g.rect(-W / 2, G.ground - H * 0.22, W, H * 0.22).fill({ color: 0xdfe9e4, alpha: 0.05 });
+        // 地面：从地平线上方一点开始到底部，由透明到深色（8 段阶梯模拟渐变，上边缘和背景图自然衔接，不切硬边）
+        const top = G.ground - H * 0.10;
+        const segs = 8, span = H * 0.5;
+        for (let i = 0; i < segs; i++) {
+            const a = Math.pow((i + 1) / segs, 1.6) * 0.34;
+            g.rect(-W / 2, top + (span / segs) * i, W, span / segs + 1).fill({ color: 0x0c1a18, alpha: a });
+        }
+        // 地平线：一条很淡的亮线
+        g.rect(-W / 2, G.ground - H * 0.02, W, 2).fill({ color: 0xffffff, alpha: 0.08 });
+        g.position.set(W / 2, 0);
+        st.ground = g;
+        st.bgLayer.addChild(g);           // 背景之上、角色之下（bgDim 之后）
+    };
+
+    P._b2dLayoutGround = function (b3d) {
+        const st = b3d._b2dState;
+        if (!st.app) return;
+        if (st.ground) { st.ground.destroy(); st.ground = null; }
+        this._b2dAddGround(b3d);
+    };
+
+    P._b2dAddParticles = function (b3d) {
+        const st = b3d._b2dState;
+        if (!st.app) return;
+        this._b2dClearParticles(b3d);
+        const W = st.app.renderer.width, H = st.app.renderer.height;
+        const kind = B2D.particleKindFor(b3d.sceneType);
+        const cfg = B2D.PARTICLE_KIND[kind];
+        st.particleKind = kind;
+        st.particles = [];
+        st.particleRect = { W, H };
+        const rnd = (r) => r[0] + Math.random() * (r[1] - r[0]);
+        for (let i = 0; i < cfg.n; i++) {
+            const s = new PIXI.Graphics();
+            const sz = rnd(cfg.size);
+            if (kind === 'leaf') { s.ellipse(0, 0, sz * 1.6, sz * 0.8).fill({ color: cfg.color, alpha: cfg.alpha }); s.rotation = Math.random() * Math.PI; }
+            else s.circle(0, 0, sz).fill({ color: cfg.color, alpha: cfg.alpha });
+            s.position.set(Math.random() * W, Math.random() * H);
+            st.particles.push({ g: s, vx: rnd(cfg.vx), vy: rnd(cfg.vy), sway: cfg.sway * (0.5 + Math.random()), phase: Math.random() * Math.PI * 2, alpha: cfg.alpha, blink: !!cfg.blink, rot: (Math.random() - 0.5) * 2 });
+            st.actorLayer.addChild(s);      // 在角色层里、角色之上：飘在画面前景
+        }
+    };
+
+    P._b2dClearParticles = function (b3d) {
+        const st = b3d._b2dState;
+        if (st.particles) for (const p of st.particles) { try { p.g.destroy(); } catch (_) { /* ignore */ } }
+        st.particles = [];
+    };
+
+    P._b2dStepParticles = function (b3d, now, dt) {
+        const st = b3d._b2dState;
+        if (!st.particles || !st.particles.length || !st.particleRect) return;
+        const { W, H } = st.particleRect;
+        const t = now * 0.001;
+        const d = Math.min(64, dt) / 16.67;       // 帧率无关：以 60fps 为基准
+        for (const p of st.particles) {
+            const g = p.g;
+            g.x += (p.vx + Math.sin(t * 1.3 + p.phase) * p.sway) * d;
+            g.y += p.vy * d;
+            if (p.rot) g.rotation += p.rot * 0.02 * d;
+            if (p.blink) g.alpha = p.alpha * (0.45 + 0.55 * (0.5 + 0.5 * Math.sin(t * 2.2 + p.phase * 3)));
+            // 出界 → 从另一边回来
+            if (g.x < -12) g.x = W + 12; else if (g.x > W + 12) g.x = -12;
+            if (g.y < -12) g.y = H + 12; else if (g.y > H + 12) g.y = -12;
+        }
+    };
+
     P._b2dPlaceBars = function (b3d, a) {
         // 血条 / 灵力条挂在角色头顶上方（条高 14 + 间隙），不能压住立绘的头顶（兜底剪影有耳朵）
-        if (a.bar) { a.bar.node.y = -(a.height || 100) - 34; a.bar.node.x = 0; }
-        if (a.barE) { a.barE.node.y = -(a.height || 100) - 19; a.barE.node.x = 0; }
+        if (a.bar) { a.bar.node.y = -(a.height || 100) - 34; a.bar.node.x = 0; if (a.bar.ghost) a.bar.ghost.node.y = a.bar.node.y; }
+        if (a.barE) { a.barE.node.y = -(a.height || 100) - 19; a.barE.node.x = 0; if (a.barE.ghost) a.barE.ghost.node.y = a.barE.node.y; }
     };
 
     // 加一个角色：container{ sprite(锚点脚底中心) + 血条 + 灵力条 }；阴影独立放在 actorLayer 底部
@@ -322,6 +465,8 @@
             kind, container, sprite, shadow: new PIXI.Graphics(),
             texWidth: tex ? tex.width : 120, texHeight: tex ? tex.height : 110,
             facing: opts.facing || 1, sizeMul: opts.sizeMul || 1, flying: !!opts.flying,
+            artUrl: opts.artUrl || null,                                 // 立绘 URL → 查朝向表决定是否镜像
+            flip: 0,                                                    // 记录当前朝向（+1 右 / -1 左），受击后退时朝向不变
             home: opts.home || null,
             shell: B2D.makeActorShell(kind), phase: Math.random() * Math.PI * 2,
             homeX: undefined, homeY: undefined, placed: false,
@@ -331,6 +476,8 @@
         if (opts.energyColor !== undefined) a.barE = B2D.makeBarShell(opts.energyColor, opts.barWidth || 90);
         if (a.bar) container.addChild(a.bar.node);
         if (a.barE) container.addChild(a.barE.node);
+        // 残影白条：挂在主条之前（画在下面），位置跟主条一致
+        for (const b of [a.bar, a.barE]) if (b && b.ghost) { container.addChildAt(b.ghost.node, container.children.indexOf(b.node)); b.ghost.node.y = b.node.y; }
         st.actors.set(a.shell, a);
         a.shell.metadata.actor = a;
         if (opts.tooltip) {
@@ -347,7 +494,7 @@
         const isBoss = !!info.isBoss, isElite = !!info.isElite;
         const home = slotIndex > 0 ? st.enemySlots[slotIndex] : st.enemyHome;
         const a = this._b2dAddActor(b3d, 'enemy', tex, {
-            home, facing: -1, sizeMul: isBoss ? 1.55 : isElite ? 1.25 : 1.0, flying: !!info.isFlying,
+            home, facing: -1, sizeMul: isBoss ? 1.45 : isElite ? 1.2 : 1.0, flying: !!info.isFlying, artUrl: B2D.enemyUrl(info),
             barColor: 0xff5252, energyColor: 0x42a5f5, barWidth: isBoss ? 180 : 120, tooltip: 'enemy'
         });
         a.baseTint = isBoss ? 0xffe9a8 : isElite ? 0xfff1c4 : 0xffffff;
@@ -357,6 +504,9 @@
         a.shell.metadata.info = info;
         if (!tex) {
             // 没有立绘的敌人：画一只"妖兽剪影"兜底（身体 + 头 + 耳 + 眼 + 獠牙），按 BOSS / 精英 / 普通配色
+            // 剪影自己就是画成朝左的 → 不镜像（artUrl 置空，scaleXFor 直接返回 facing，再在这里把 facing 定为 +1）
+            a.facing = 1;
+            a.sprite.scale.set(a._k, a._k);
             const col = isBoss ? 0x8e3b8e : isElite ? 0x3f6fb5 : 0x6d7a4a;
             const g = new PIXI.Graphics();
             // 身体（椭圆）+ 头（圆）+ 耳朵（三角）
@@ -399,7 +549,7 @@
 
     P._b2dAddPet = function (b3d, petInfo, tex) {
         const st = b3d._b2dState;
-        const a = this._b2dAddActor(b3d, 'pet', tex, { home: st.petHome, facing: 1, sizeMul: 0.7, barColor: 0x66bb6a, energyColor: 0x42a5f5, barWidth: 90, tooltip: 'pet' });
+        const a = this._b2dAddActor(b3d, 'pet', tex, { home: st.petHome, facing: 1, sizeMul: 0.62, artUrl: B2D.petUrl(petInfo), barColor: 0x66bb6a, energyColor: 0x42a5f5, barWidth: 90, tooltip: 'pet' });
         a.info = petInfo;
         if (!tex) {
             // 没立绘：品质色光团兜底（表情 + 外圈），功能不受影响
@@ -434,12 +584,16 @@
         const st = b3d._b2dState;
         if (!st.running) return;
         const now = Date.now();
-        st.lastT = now;
+        const dt = st.lastFrame ? Math.min(64, now - st.lastFrame) : 16.67;
+        st.lastT = now; st.lastFrame = now;
         const t = now * 0.001;
 
         for (const [, a] of st.actors) {
             if (!a.sprite) continue;
             const sh = a.shell;
+            // 血条残影：白条停留后慢慢追到新值
+            if (a.bar) a.bar.stepGhost(now, dt);
+            if (a.barE) a.barE.stepGhost(now, dt);
             // 飞行怪悬浮（倒地后停止浮动）；地面怪轻微呼吸
             const falling = Math.abs(sh.rotation.z) > 0.01;
             const bob = (a.flying && !falling) ? Math.sin(t * 2.4 + a.phase) * (a.height || 100) * 0.03 : 0;
@@ -470,6 +624,8 @@
             e.update(p, e);
             if (p >= 1) { this._b2dEndEffect(e); st.effects.splice(i, 1); }
         }
+        // 环境粒子（雪 / 沙 / 火星 / 落叶 / 萤火 / 微尘）
+        this._b2dStepParticles(b3d, now, dt);
         // 抖屏 / 闪光
         if (st.shake) {
             const p = Math.min(1, (now - st.shake.t0) / st.shake.dur);
@@ -534,6 +690,9 @@
         st.disposed = true; st.running = false;
         cancelAnimationFrame(st.rafId);
         st.disposer.forEach(f => { try { f(); } catch (_) { /* ignore */ } });
+        this._b2dClearParticles(b3d);
+        // 血条壳显式销毁（真实 PIXI 下 app.destroy 会连带销毁，这里保证假环境 / 句柄残留时也干净）
+        for (const [, a] of st.actors) for (const b of [a.bar, a.barE]) if (b && !b.node.destroyed) b.dispose();
         if (st.app) { try { st.app.destroy(true); } catch (_) { /* ignore */ } }
         st.actors.clear(); st.effects.length = 0;
         if (st.canvas && st.canvas.parentNode) st.canvas.parentNode.removeChild(st.canvas);
@@ -576,7 +735,7 @@
             if (this.battle3D !== b3d) return;
             const progress = Math.min((Date.now() - startTime) / animationDuration, 1);
             rushTimeline(player, originalX, originalX + attackRange, progress, -Math.sin(progress * Math.PI) * 0.12);
-            if (!hitFired && progress >= 0.45) { hitFired = true; if (hitCallback) hitCallback(); }
+            if (!hitFired && progress >= 0.45) { hitFired = true; this._b2dFireHit(b3d, hitCallback); }
             if (progress < 1) requestAnimationFrame(step);
             else { player.position.x = originalX; player.rotation.z = 0; b3d.isAttacking = false; if (endCallback) endCallback(); }
         };
@@ -604,7 +763,7 @@
                 trailT = Date.now();
                 this._b2dTrail(b3d, player.position.x, { r: skillColor.r, g: skillColor.g, b: skillColor.b }, isLuckyStrike);
             }
-            if (!hitFired && progress >= 0.45) { hitFired = true; if (hitCallback) hitCallback(); }
+            if (!hitFired && progress >= 0.45) { hitFired = true; this._b2dFireHit(b3d, hitCallback); }
             if (progress < 1) requestAnimationFrame(step);
             else { player.position.x = originalX; player.rotation.z = 0; b3d.isAttacking = false; if (endCallback) endCallback(); }
         };
@@ -625,7 +784,7 @@
             if (this.battle3D !== b3d) return;
             const progress = Math.min((Date.now() - startTime) / animationDuration, 1);
             rushTimeline(enemy, originalX, originalX + attackRange, progress, Math.sin(progress * Math.PI) * 0.12);
-            if (!hitFired && progress >= 0.45) { hitFired = true; if (hitCallback) hitCallback(); }
+            if (!hitFired && progress >= 0.45) { hitFired = true; this._b2dFireHit(b3d, hitCallback); }
             if (progress < 1) requestAnimationFrame(step);
             else { enemy.position.x = originalX; enemy.rotation.z = 0; b3d.isAttacking = false; if (endCallback) endCallback(); }
         };
@@ -649,7 +808,7 @@
             if (this.battle3D !== b3d) return;
             const progress = Math.min((Date.now() - startTime) / animationDuration, 1);
             rushTimeline(player, originalX, originalX + attackRange, progress, -Math.sin(progress * Math.PI) * 0.12);
-            if (!hitFired && progress >= 0.45) { hitFired = true; if (onHit) onHit(); }
+            if (!hitFired && progress >= 0.45) { hitFired = true; this._b2dFireHit(b3d, onHit); }
             if (progress < 1) requestAnimationFrame(step);
             else { player.position.x = originalX; player.rotation.z = 0; b3d.isAttacking = false; if (onComplete) onComplete(); }
         };
@@ -699,11 +858,19 @@
         this._b2dHit(a, 'pet');
     };
 
+    // 命中回调统一出口：逻辑层在回调里扣 hp / 灵力，这里紧接着刷血条 —— 命中那一帧血条就变，
+    // 不用等整个回合（敌方回合结束）结束才 updateHealthBars（那正是"血条滞后"的来源）。
+    // 逻辑层自己也会在回合末再刷一次，重复调用无害（幂等）。
+    P._b2dFireHit = function (b3d, cb) {
+        if (typeof cb === 'function') cb();
+        if (this.battle3D === b3d && b3d && b3d._b2d && typeof this.updateHealthBars === 'function') this.updateHealthBars();
+    };
+
     P.playPetAttackAnimation = function (onHit) {
         const b3d = this.battle3D;
         const pet = b3d && b3d._b2d ? b3d.pet : null;
         // 没有灵宠模型（没灵宠 / 场景没建好）：直接同步结算，和原实现一致（伤害与击杀不能被吞掉）
-        if (!pet || !b3d._b2dState.actors.has(pet)) { if (onHit) onHit(); return; }
+        if (!pet || !b3d._b2dState.actors.has(pet)) { if (onHit) onHit(); if (b3d && b3d._b2d) this.updateHealthBars(); return; }
         const st = b3d._b2dState;
         const a = st.actors.get(pet);
         const originalX = pet.position.x;
@@ -724,12 +891,12 @@
             // 冲刺时跳跃
             pet.position.y = a.homeY + Math.sin(Math.min(progress / 0.4, 1) * Math.PI) * 40;
             // 命中点 35%：单边阈值 + hitFired 去重（掉帧也不会漏）
-            if (!hitFired && progress >= 0.35) { hitFired = true; if (onHit) { onHit(); onHit = null; } }
+            if (!hitFired && progress >= 0.35) { hitFired = true; if (onHit) { this._b2dFireHit(b3d, onHit); onHit = null; } }
             if (progress < 1) requestAnimationFrame(step);
             else {
                 pet.position.x = originalX; pet.position.y = a.homeY;
                 // 兜底：极端掉帧导致 onHit 从未触发时补一次（伤害结算与敌人死亡处理一定执行）
-                if (!hitFired && onHit) { onHit(); onHit = null; }
+                if (!hitFired && onHit) { this._b2dFireHit(b3d, onHit); onHit = null; }
             }
         };
         requestAnimationFrame(step);
@@ -926,7 +1093,12 @@
             const a = b3d._b2dState.actors.get(shell);
             if (!a || !info) continue;
             a.bar.scaling.x = pct(info.hp, info.maxHp);
-            if (a.barE) a.barE.scaling.x = pct(info.energy || 0, info.maxEnergy || 100);
+            // 灵力条：只有真的会用灵力的敌人才显示（普通怪 maxEnergy 为 0 / 未定义 → 一条空蓝条没有意义）
+            if (a.barE) {
+                const eMax = Number(info.maxEnergy) || 0;
+                a.barE.isVisible = eMax > 0 && !(shell === b3d.enemy && b3d.enemyDefeated);
+                if (eMax > 0) a.barE.scaling.x = pct(info.energy || 0, eMax);
+            }
             a.bar.isVisible = !(shell === b3d.enemy && b3d.enemyDefeated);
         }
         const pets = this.transientState.pets;

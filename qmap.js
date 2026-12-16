@@ -238,6 +238,52 @@
         yuanshi_tianzun: 'Images/qstyle/enemy-yuanshitianzun-cut.webp'
     };
 
+    // 立绘原图朝向（L = 脸朝左，R = 脸朝右，F = 正面 / 对称 / 看不出明显朝向）。
+    // AI 生成的立绘朝向不统一，渲染时按"想让它朝哪边"查这张表决定要不要镜像：见 artScaleX()。
+    // 缺省（表里没有）按 'R' 处理 —— 与加表之前的行为一致。
+    const ART_FACING = {
+        // 敌人（89 张）
+        'enemy-baihuaxianzi-cut.webp': 'F', 'enemy-beikejing-cut.webp': 'F', 'enemy-bihulongwang-cut.webp': 'L', 'enemy-bingxiong-cut.webp': 'L',
+        'enemy-caiyuhuang-cut.webp': 'F', 'enemy-caoyuanjushou-cut.webp': 'L', 'enemy-caoyuanlang-cut.webp': 'L', 'enemy-caoyuanshi-cut.webp': 'L',
+        'enemy-caoyuanzhiwang-cut.webp': 'L', 'enemy-danshuijiaoren-cut.webp': 'L', 'enemy-dongxuebianfu-cut.webp': 'F', 'enemy-dongxueyouling-cut.webp': 'F',
+        'enemy-fenglang-cut.webp': 'L', 'enemy-fengling-cut.webp': 'R', 'enemy-fengshen-cut.webp': 'F', 'enemy-guiyao-cut.webp': 'L',
+        'enemy-haiguai-cut.webp': 'L', 'enemy-haimajing-cut.webp': 'L', 'enemy-haiyao-cut.webp': 'L', 'enemy-huabao-cut.webp': 'L',
+        'enemy-huayao-cut.webp': 'F', 'enemy-huguai-cut.webp': 'L', 'enemy-huofenghuang-cut.webp': 'R', 'enemy-huoling-cut.webp': 'F',
+        'enemy-huoshanlingzhu-cut.webp': 'L', 'enemy-huoyanjing-cut.webp': 'L', 'enemy-huxian-cut.webp': 'F', 'enemy-huyao-cut.webp': 'F',
+        'enemy-jiaoren-cut.webp': 'L', 'enemy-jiaoshe-cut.webp': 'L', 'enemy-juren-cut.webp': 'F', 'enemy-leishou-cut.webp': 'L',
+        'enemy-lieshishou-cut.webp': 'L', 'enemy-liyujing-cut.webp': 'L', 'enemy-longwang-cut.webp': 'F', 'enemy-luling-cut.webp': 'L',
+        'enemy-muguai-cut.webp': 'L', 'enemy-nijiangguai-cut.webp': 'L', 'enemy-qilin-cut.webp': 'L', 'enemy-qiuyinguai-cut.webp': 'F',
+        'enemy-rongyanjushou-cut.webp': 'L', 'enemy-rongyanshilaimu-cut.webp': 'F', 'enemy-senlinshouhu-cut.webp': 'L', 'enemy-senlinzhizhu-cut.webp': 'F',
+        'enemy-shabaomo-cut.webp': 'F', 'enemy-shachong-cut.webp': 'L', 'enemy-shamoluxi-cut.webp': 'L', 'enemy-shamozhiwang-cut.webp': 'F',
+        'enemy-shanjing-cut.webp': 'F', 'enemy-shanxiao-cut.webp': 'R', 'enemy-shanyao-cut.webp': 'L', 'enemy-shayao-cut.webp': 'F',
+        'enemy-sheguai-cut.webp': 'L', 'enemy-shendiao-cut.webp': 'R', 'enemy-shijing-cut.webp': 'F', 'enemy-shijuren-cut.webp': 'F',
+        'enemy-shuiguai-cut.webp': 'F', 'enemy-shuixian-cut.webp': 'L', 'enemy-shujing-cut.webp': 'F', 'enemy-tengmanguai-cut.webp': 'L',
+        'enemy-tianjiang-cut.webp': 'F', 'enemy-tiannv-cut.webp': 'F', 'enemy-tujiu-cut.webp': 'L', 'enemy-tuyao-cut.webp': 'F',
+        'enemy-xiabing-cut.webp': 'F', 'enemy-xiagujuying-cut.webp': 'L', 'enemy-xiagulingzhu-cut.webp': 'L', 'enemy-xiaguluxi-cut.webp': 'L',
+        'enemy-xianhe-cut.webp': 'L', 'enemy-xianren-cut.webp': 'F', 'enemy-xianrenzhangjing-cut.webp': 'L', 'enemy-xiejiang-cut.webp': 'F',
+        'enemy-xiejing-cut.webp': 'L', 'enemy-xuelang-cut.webp': 'L', 'enemy-yanguai-cut.webp': 'F', 'enemy-yanshe-cut.webp': 'L',
+        'enemy-yaohuwang-cut.webp': 'L', 'enemy-yeniujing-cut.webp': 'F', 'enemy-yingmozai-cut.webp': 'F', 'enemy-yingshijing-cut.webp': 'F',
+        'enemy-yingwang-cut.webp': 'L', 'enemy-yingyao-cut.webp': 'L', 'enemy-youxia-cut.webp': 'R', 'enemy-yuanshitianzun-cut.webp': 'F',
+        'enemy-yujing-cut.webp': 'L', 'enemy-yunshou-cut.webp': 'F', 'enemy-zhizhujing-cut.webp': 'F', 'enemy-zhongruguai-cut.webp': 'F',
+        'enemy-zuandiguai-cut.webp': 'L',
+        // 灵宠（15 张，3 进化形态 × 5）
+        'pet-fire_crow-1-cut.webp': 'R', 'pet-fire_crow-2-cut.webp': 'L', 'pet-fire_crow-3-cut.webp': 'L',
+        'pet-ice_butterfly-1-cut.webp': 'F', 'pet-ice_butterfly-2-cut.webp': 'R', 'pet-ice_butterfly-3-cut.webp': 'R',
+        'pet-mystic_turtle-1-cut.webp': 'R', 'pet-mystic_turtle-2-cut.webp': 'R', 'pet-mystic_turtle-3-cut.webp': 'L',
+        'pet-spirit_fox-1-cut.webp': 'L', 'pet-spirit_fox-2-cut.webp': 'L', 'pet-spirit_fox-3-cut.webp': 'F',
+        'pet-thunder_eagle-1-cut.webp': 'R', 'pet-thunder_eagle-2-cut.webp': 'L', 'pet-thunder_eagle-3-cut.webp': 'L',
+        // 玩家（10 张，男 5 档 + 女 5 档；女号基本正面）
+        'male-1-cut.webp': 'R', 'male-2-cut.webp': 'R', 'male-3-cut.webp': 'L', 'male-4-cut.webp': 'L', 'male-5-cut.webp': 'L',
+        'female-1-cut.webp': 'F', 'female-2-cut.webp': 'F', 'female-3-cut.webp': 'F', 'female-4-cut.webp': 'F', 'female-5-cut.webp': 'F'
+    };
+
+    // 想让立绘"脸朝 dir"（+1 右 / -1 左）时，scale.x 的符号：原图朝向与目标一致 → +1，相反 → -1（镜像），正面 → 不镜像
+    function artFacing(url) { return (ART_FACING && ART_FACING[url.replace(/^.*\//, '')]) || 'R'; }
+    function artScaleX(url, dir) {
+        const f = artFacing(url);
+        return (f === 'F' || dir === undefined) ? 1 : (f === 'R' ? dir : -dir);
+    }
+
     // ==================== PixiJS 单例 ====================
 
     let pixiApp = null;
@@ -807,7 +853,7 @@
         }
         const hh = m.heroHeight(p.z);
         const scale = hh / s.heroSprite.texture.height;
-        s.heroSprite.scale.set(scale * s.heroFacing, scale);
+        s.heroSprite.scale.set(scale * s.heroFacing * artScaleX(s.heroUrl, 1), scale);
         // 行走起伏：平滑正弦（不要 abs(sin)——尖底波形每步在 0 处折角，看起来像"顿"）
         // 步频按移动速度换算：步幅 ≈ 0.35 身高，步频 = 速度(身高/秒) / 步幅 → 跑步步频自然更快
         if (this.isMoving) {
@@ -850,6 +896,8 @@
             if (e.sprite && e.sprite.texture) {
                 const es = eh / e.sprite.texture.height;
                 const faceLeft = p.x < info.position.x;
+                // 立绘原图朝向不统一：查表决定要不要镜像（朝左的原图面向左边玩家时不再被"镜像反"）
+                const artDir = artScaleX(e.artUrl || 'enemy--', faceLeft ? -1 : 1);
                 // 呼吸：scale.y 在 1.00 ↔ 1.03 之间缓慢正弦（每只怪相位错开，不会再像"贴纸"）
                 // BOSS / 精英呼吸更慢更稳重；普通怪快一点
                 const breathRate = info.isBoss ? 1.4 : info.isElite ? 1.9 : 2.6;
@@ -857,8 +905,8 @@
                 const breathe = 1 + Math.sin(time * breathRate + e.phase) * breathAmp;
                 // 待机摇摆：rotation ±0.02 弧度，和呼吸反相（吸进去时微仰、呼出来时微俯）
                 const sway = Math.sin(time * breathRate * 0.5 + e.phase) * (info.isBoss ? 0.012 : 0.02);
-                e.sprite.scale.set(es * spawnScale * (faceLeft ? 1 : -1), es * spawnScale * breathe);
-                e.sprite.rotation = sway * (faceLeft ? 1 : -1);
+                e.sprite.scale.set(es * spawnScale * artDir, es * spawnScale * breathe);
+                e.sprite.rotation = sway * artDir;
                 const esw = e.sprite.texture.width * es * 0.7;
                 // 脚底软阴影：三层同心椭圆渐变（比单层实心椭圆更像"踩在地上"），随呼吸略缩放
                 const shK = 1 - (breathe - 1) * 3;
@@ -970,6 +1018,7 @@
         const baseScale = info.isBoss ? 1.15 : info.isElite ? 0.8 : 0.6;
         const entry = {
             container, shadow, body, hpBar: bar, sprite: null, info, baseScale, aura,
+            artUrl: ENEMY_ART[info.id] || null,                       // 立绘 URL：渲染循环按它查朝向表决定是否镜像
             phase: ((info.uid || 0) * 2.399963) % (Math.PI * 2),   // 呼吸相位按 uid 错开（黄金角），同屏怪不会同步起伏
             spawnT: instant ? 1 : 0,                                 // 出场进度 0→1：建场景时直接就位；跨段刷新出来的怪"起身"（不是凭空出现）
             fx: null                                                   // BOSS 周身粒子
@@ -1138,8 +1187,10 @@
         this.flyKeys = { q: false, e: false };
     };
 
-    // 资源表共享给 battle2d*.js（背景取所在地图那一段底图；怪物立绘按 id 查）
+    // 资源表共享给 battle2d*.js（背景取所在地图那一段底图；怪物立绘按 id 查；立绘朝向表 + 镜像计算）
     window.__qmapMapArt = MAP_ART;
     window.__qmapEnemyArt = ENEMY_ART;
+    window.__qmapArtFacing = ART_FACING;
+    window.__qmapArtScaleX = artScaleX;
 
 })();

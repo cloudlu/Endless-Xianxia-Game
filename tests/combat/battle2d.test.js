@@ -163,8 +163,13 @@ function mkGame(Game, over = {}) {
         player: { hp: 100, maxHp: 100, energy: 50, maxEnergy: 100, realm: { currentRealm: 0 }, defenseActive: false, shieldValue: 0, settings: {} }
     };
     g._user = { gender: over.gender || '男', username: '测试' };
+    if (over.realm !== undefined) g.persistentState.player.realm.currentRealm = over.realm;
     g.metadata = {
-        mapBackgrounds: [{ type: 'xianxia-mountain', name: '仙侠山峰' }, { type: 'xianxia-beach', name: '仙侠海滩' }]
+        mapBackgrounds: [
+            { type: 'xianxia-mountain', name: '仙侠山峰' }, { type: 'xianxia-beach', name: '仙侠海滩' },
+            { type: 'xianxia-desert', name: '仙侠沙漠' }, { type: 'xianxia-forest', name: '仙侠森林' },
+            { type: 'xianxia-cave', name: '仙侠洞穴' }, { type: 'xianxia-heaven', name: '仙侠仙境' }, { type: 'xianxia-volcano', name: '仙侠火山' }
+        ]
     };
     g.getActualStats = () => ({ attack: 10, defense: 5, speed: 10, luck: 5, maxHp: 100, maxEnergy: 100, accuracy: 0.9, dodgeRate: 0.1, criticalRate: 0.05, critDamage: 0, tenacity: 0 });
     g.getEnemyActualStats = () => ({ attack: 7, defense: 2, speed: 12, luck: 0, maxHp: 30, accuracy: 0.95, dodgeRate: 0.15, criticalRate: 0, critDamage: 0, tenacity: 0 });
@@ -185,6 +190,22 @@ async function setup(opts = {}, over = {}) {
     await env.flushAll();
     return { ...env, game, b3d: game.battle3D, st: game.battle3D && game.battle3D._b2dState };
 }
+// 带立绘朝向表（window.__qmapArtFacing + 与 qmap 一致的 artScaleX）的场景
+async function setupWithFacing(facing, opts = {}, over = {}) {
+    const env = loadBattle2d(opts);
+    env.sandbox.window.__qmapEnemyArt = { snow_wolf: 'Images/qstyle/enemy-xuelang-cut.webp', eagle_demon: 'Images/qstyle/enemy-yingyao-cut.webp' };
+    env.sandbox.window.__qmapMapArt = { 'xianxia-mountain': { segments: ['m0.webp', 'm1.webp', 'm2.webp'] } };
+    env.sandbox.window.__qmapArtFacing = facing;
+    env.sandbox.window.__qmapArtScaleX = (url, dir) => {
+        const f = facing[url.replace(/^.*\//, '')] || 'R';
+        return (f === 'F' || dir === undefined) ? 1 : (f === 'R' ? dir : -dir);
+    };
+    const game = mkGame(env.Game, over);
+    game.createBattleScene(over.enemyArg);
+    await env.flushAll();
+    return { ...env, game, b3d: game.battle3D, st: game.battle3D && game.battle3D._b2dState };
+}
+function read(f) { return readFileSync(new URL(`../../${f}`, import.meta.url), 'utf8'); }
 
 // ==================== 测试 ====================
 
@@ -356,6 +377,129 @@ describe('battle2d · 血条 / 灵宠 / 多敌人', () => {
         const a = b3d._b2dState.actors.get(b3d.pet);
         expect(a.aura).toBeTruthy();          // quality 3 → 有光圈
         expect(b3d.petHealthBar).toBeTruthy();
+    });
+
+    // ---------------- 修正：命中瞬间血条就变（原来要等敌方回合结束才刷，看起来"滞后"） ----------------
+
+    it('命中回调里扣了 hp → 血条立刻更新（不等回合结束）；敌方命中 / 灵宠命中同理', async () => {
+        const pet = { typeId: 'spirit_fox', level: 5, name: '天狐', quality: 1, hp: 30, maxHp: 30, energy: 10, maxEnergy: 40 };
+        const { game, b3d, flushRaf } = await setup({}, { pets: [pet] });
+        const enemyHp0 = b3d.enemyHealthBar.ratio, playerHp0 = b3d.playerHealthBar.ratio;
+        let hitDone = false;
+        game.playAttackAnimation(() => { game.transientState.enemy.hp = 10; hitDone = true; });
+        flushRaf();                                   // 跑到 45% → hitCallback
+        expect(hitDone).toBe(true);
+        expect(b3d.enemyHealthBar.ratio).toBeCloseTo(10 / 30);   // 命中那一帧就变了
+        expect(b3d.enemyHealthBar.ratio).toBeLessThan(enemyHp0);
+        flushRaf();                                   // 跑完
+        let enemyHitDone = false;
+        game.playEnemyAttackAnimation(() => { game.persistentState.player.hp = 40; game.transientState.pets[0].hp = 12; enemyHitDone = true; });
+        flushRaf();
+        expect(enemyHitDone).toBe(true);
+        expect(b3d.playerHealthBar.ratio).toBeCloseTo(0.4);
+        expect(b3d.petHealthBar.ratio).toBeCloseTo(0.4);
+        flushRaf();
+        let petHitDone = false;
+        game.playPetAttackAnimation(() => { game.transientState.enemy.hp = 3; petHitDone = true; });
+        flushRaf();
+        expect(petHitDone).toBe(true);
+        expect(b3d.enemyHealthBar.ratio).toBeCloseTo(0.1);
+        flushRaf();
+        expect(b3d.playerHealthBar.ratio).toBeLessThan(playerHp0);   // 回归保护：玩家血条确实被上面改过
+    });
+
+    it('没有灵力条的敌人（maxEnergy 为 0 / 未定义，逻辑层普通怪的约定）→ 不显示空蓝条；BOSS（maxEnergy=100）照常显示', async () => {
+        const { game, b3d } = await setup();
+        const e = b3d._b2dState.actors.get(b3d.enemy);
+        // 测试默认敌人 maxEnergy=100 → 显示
+        expect(e.barE.isVisible).toBe(true);
+        game.transientState.enemy.energy = 40;
+        game.updateHealthBars();
+        expect(e.barE.ratio).toBeCloseTo(0.4);
+        // 普通怪：maxEnergy = 0（map.js / dungeon.js 的约定）→ 隐藏
+        game.transientState.enemy.maxEnergy = 0;
+        game.updateHealthBars();
+        expect(e.barE.isVisible).toBe(false);
+        game.transientState.enemy.maxEnergy = undefined;
+        game.updateHealthBars();
+        expect(e.barE.isVisible).toBe(false);
+        expect(b3d._b2dState.actors.get(b3d.player).barE.isVisible).toBe(true);   // 玩家有灵力 → 显示
+    });
+
+    it('站位与体型：灵宠贴在玩家身侧偏后（不在画面中间），普通角色高度 ≤ 0.36H，BOSS ≤ 1.45×', async () => {
+        const pet = { typeId: 'spirit_fox', level: 5, name: '天狐', quality: 1, hp: 30, maxHp: 30 };
+        const { b3d } = await setup({}, { pets: [pet] });
+        const st = b3d._b2dState, W = st.G.W;
+        const pa = st.actors.get(b3d.player), ea = st.actors.get(b3d.enemy), ta = st.actors.get(b3d.pet);
+        expect(ta.home.x).toBeGreaterThan(pa.home.x);                     // 在玩家前面
+        expect(ta.home.x).toBeLessThan(W * 0.5);                          // 但不过画面中线
+        expect(ta.home.x - pa.home.x).toBeLessThan(W * 0.14);             // 紧挨玩家
+        expect(ta.height).toBeLessThan(pa.height * 0.75);                 // 比玩家小
+        expect(pa.height).toBeLessThanOrEqual(st.G.H * 0.36);
+        expect(ea.height).toBe(pa.height);
+        expect(pa.home.x).toBeLessThan(W * 0.3);                          // 双方各站两侧，中间留出空间
+        expect(ea.home.x).toBeGreaterThan(W * 0.7);
+        const boss = { name: 'BOSS', id: 'snow_wolf', hp: 20, maxHp: 20, isBoss: true, isElite: false, isFlying: false, position: { x: 0, z: 0 }, level: 1 };
+        const env2 = await setup({}, { enemy: boss });
+        const ba = env2.b3d._b2dState.actors.get(env2.b3d.enemy);
+        expect(ba.sizeMul).toBeLessThanOrEqual(1.45);
+    });
+
+    // ---------------- 修正：立绘朝向不统一（一半原图朝左、一半朝右）→ 用 ART_FACING 表算镜像 ----------------
+
+    it('立绘朝向：敌人永远面朝左（玩家方向），玩家 / 灵宠面朝右；原图朝左的立绘不再被镜像反', async () => {
+        const facing = { 'enemy-yingyao-cut.webp': 'R', 'enemy-xuelang-cut.webp': 'L', 'male-1-cut.webp': 'R', 'male-3-cut.webp': 'L', 'male-4-cut.webp': 'L', 'female-1-cut.webp': 'F', 'female-4-cut.webp': 'F', 'pet-spirit_fox-1-cut.webp': 'L' };
+        const eagle = { name: '鹰妖', id: 'eagle_demon', hp: 30, maxHp: 30, isBoss: false, isElite: false, isFlying: false, position: { x: 0 }, level: 1 };
+        const pet = { typeId: 'spirit_fox', level: 5, name: '天狐', quality: 1, hp: 30, maxHp: 30 };
+        // 没有朝向表（旧数据）：保持原来的假设"原图朝右"→ 敌人镜像
+        const env0 = await setup();
+        expect(env0.b3d._b2dState.actors.get(env0.b3d.enemy).sprite.scale.x).toBeLessThan(0);
+        // 有表：雪狼原图朝左 → 不镜像；鹰妖原图朝右 → 镜像；玩家 male-1 朝右 → 不镜像
+        const env1 = await setupWithFacing(facing, {}, { pets: [pet] });
+        const s1 = env1.b3d._b2dState;
+        expect(s1.actors.get(env1.b3d.enemy).sprite.scale.x).toBeGreaterThan(0);
+        expect(s1.actors.get(env1.b3d.player).sprite.scale.x).toBeGreaterThan(0);
+        expect(s1.actors.get(env1.b3d.pet).sprite.scale.x).toBeLessThan(0);            // 灵宠原图朝左 → 镜像成朝右
+        expect(s1.actors.get(env1.b3d.pet).home.x).toBeGreaterThan(s1.actors.get(env1.b3d.player).home.x);
+        const env2 = await setupWithFacing(facing, {}, { enemy: eagle });
+        expect(env2.b3d._b2dState.actors.get(env2.b3d.enemy).sprite.scale.x).toBeLessThan(0);
+        // 玩家男号 3 档原图朝左 → 镜像成朝右；女号正面 → 不镜像
+        const env3 = await setupWithFacing(facing, {}, { realm: 6, gender: '男' });
+        expect(env3.b3d._b2dState.actors.get(env3.b3d.player).sprite.scale.x).toBeLessThan(0);
+        const env4 = await setupWithFacing(facing, {}, { gender: '女' });
+        expect(env4.b3d._b2dState.actors.get(env4.b3d.player).sprite.scale.x).toBeGreaterThan(0);
+        // 没有立绘的敌人（剪影）不受表影响：剪影画的就是朝左，不镜像
+        const env5 = await setupWithFacing(facing, {}, { enemy: { name: '迷惘之灵', id: 'dungeon_soul', hp: 30, maxHp: 30, isBoss: false, isElite: false, isFlying: false, position: { x: 0 }, level: 1 } });
+        expect(env5.b3d._b2dState.actors.get(env5.b3d.enemy).sprite.scale.x).toBeGreaterThan(0);
+    });
+
+    it('qmap.js 导出 __qmapArtFacing / __qmapArtScaleX（114 张立绘的朝向表，L/R/F）并覆盖全部 ENEMY_ART；artScaleX 规则', () => {
+        const q = read('qmap.js');
+        expect(q).toContain('window.__qmapArtFacing');
+        expect(q).toContain('window.__qmapArtScaleX');
+        const m = q.match(/const ART_FACING\s*=\s*\{([\s\S]*?)\n\s*\};/);
+        expect(m).toBeTruthy();
+        const keys = [...m[1].matchAll(/'([a-z0-9_-]+-cut\.webp)'\s*:\s*'([LRF])'/g)];
+        expect(keys.length).toBeGreaterThanOrEqual(110);
+        const enemyUrls = [...q.matchAll(/:\s*'Images\/qstyle\/(enemy-[a-z0-9_]+-cut\.webp)'/g)].map(x => x[1]);
+        expect(enemyUrls.length).toBeGreaterThan(80);
+        for (const u of enemyUrls) expect(keys.some(k => k[1] === u)).toBe(true);
+        // 用 qmap 真实的 artScaleX 跑一遍规则（从源码里抠出来执行）
+        const fn = q.match(/function artScaleX\(url, dir\) \{[\s\S]*?\n    \}/)[0];
+        const artFacing = q.match(/function artFacing\(url\) \{[^\n]*\}/)[0];
+        const table = vm.runInNewContext('(' + q.match(/const ART_FACING\s*=\s*(\{[\s\S]*?\n\s*\});/)[1] + ')');
+        const scaleX = vm.runInNewContext(artFacing + '\n' + fn + '\nartScaleX', { ART_FACING: table });
+        expect(scaleX('Images/qstyle/enemy-xuelang-cut.webp', -1)).toBe(1);     // 原图朝左，想朝左 → 不镜像
+        expect(scaleX('Images/qstyle/enemy-xuelang-cut.webp', 1)).toBe(-1);     // 想朝右 → 镜像
+        expect(scaleX('Images/qstyle/enemy-shendiao-cut.webp', -1)).toBe(-1);   // 原图朝右（神雕），想朝左 → 镜像
+        expect(scaleX('Images/qstyle/female-1-cut.webp', -1)).toBe(1);          // 正面 → 永不镜像
+        expect(scaleX('Images/qstyle/unknown-cut.webp', -1)).toBe(-1);          // 表里没有 → 按 'R'
+        expect(scaleX('Images/qstyle/male-3-cut.webp', 1)).toBe(-1);            // 男 3 档朝左，玩家要朝右 → 镜像
+        expect(scaleX('Images/qstyle/male-1-cut.webp', 1)).toBe(1);             // 男 1 档朝右 → 不镜像
+        // 表与磁盘上的文件一致：每个 key 都有对应的 webp，磁盘上的每张立绘都在表里
+        const files = readdirSync(new URL('../../Images/qstyle/', import.meta.url)).filter(f => /^(enemy|pet|male|female)-.*-cut\.webp$/.test(f)).sort();
+        const keyList = keys.map(k => k[1]).sort();
+        expect(keyList).toEqual(files);
     });
 
     it('多敌人：createMultiEnemyBattleScene 扇形站位，battleEnemies 与传入顺序一致', async () => {
@@ -583,6 +727,81 @@ describe('battle2d-ui · 伤害数字 / 灵力 / 闪避 / tooltip', () => {
     });
 });
 
+describe('battle2d · 氛围层（画面不再单调：地面 / 环境粒子 / 血条残影）', () => {
+    it('场景就绪后有地面层（在角色之下、背景之上）+ 环境粒子（按地图类型），粒子在 tick 里持续更新', async () => {
+        const { game, b3d, flushRaf, clock, sandbox } = await setup();
+        const st = b3d._b2dState;
+        expect(st.ground).toBeTruthy();
+        expect(st.ground.parent).toBe(st.bgLayer);                  // 地面在背景层里，角色层之下
+        expect(st.bgLayer.children.indexOf(st.ground)).toBeGreaterThan(st.bgLayer.children.indexOf(st.bgSprite));   // 画在背景图之上
+        expect(st.particles).toBeTruthy();
+        expect(st.particles.length).toBeGreaterThan(0);
+        expect(st.particles[0].g.parent).toBe(st.actorLayer);       // 粒子在角色层（受抖屏影响，跟着画面一起动）
+        expect(st.particleKind).toBe('snow');                        // xianxia-mountain → 飘雪
+        // 单步 tick（沙箱 flushRaf 会连跑 200 帧，不适合观察单帧）；沙箱 Date.now() 每读一次自动 +16ms
+        sandbox.__rafQueue.length = 0;
+        const y0 = st.particles[0].g.y, x0 = st.particles[0].g.x;
+        game._b2dTick(b3d);
+        const p0 = st.particles[0];
+        expect(Math.abs(p0.g.y - y0) + Math.abs(p0.g.x - x0)).toBeGreaterThan(0);   // 粒子在动
+        // 不同地图 → 不同粒子
+        const env2 = await setup({}, { bgIndex: 2 });                // xianxia-desert
+        expect(env2.b3d._b2dState.particleKind).toBe('sand');
+        const env3 = await setup({}, { bgIndex: 6 });                // xianxia-volcano
+        expect(env3.b3d._b2dState.particleKind).toBe('ember');
+        const env4 = await setup({}, { bgIndex: 3 });                // xianxia-forest
+        expect(env4.b3d._b2dState.particleKind).toBe('leaf');
+        expect(env4.b3d._b2dState.particles.length).toBeGreaterThan(0);
+    });
+
+    it('血条残影：掉血时白色延迟条先停在旧值、再慢慢追到新值；回血时不出现', async () => {
+        const { game, b3d, clock, sandbox } = await setup({ frameMs: 16 });   // 每帧 16ms（60fps）
+        // 单步 tick（沙箱 flushRaf 会连跑 200 帧，不适合观察时间线）；沙箱 Date.now() 每读一次自动 +16ms
+        sandbox.__rafQueue.length = 0;
+        const tick = (frames) => { for (let i = 0; i < frames; i++) game._b2dTick(b3d); };
+        const advance = (ms) => tick(Math.round(ms / 16));
+        const bar = b3d.enemyHealthBar;
+        expect(bar.ghost).toBeTruthy();
+        game.transientState.enemy.hp = 15;
+        game.updateHealthBars();
+        expect(bar.ratio).toBeCloseTo(0.5);
+        expect(bar.ghost.ratio).toBeCloseTo(1);                       // 刚掉血：白条还在旧值
+        expect(bar.ghost.node.visible).toBe(true);
+        // 同一帧再刷一次血条（hp 不变；_b2dFireHit + 回合结束会连刷两次）→ 白条不能被"不变"打断
+        game.updateHealthBars();
+        expect(bar.ghost.node.visible).toBe(true);
+        expect(bar.ghost.ratio).toBeCloseTo(1);
+        // 主条隐藏（敌人倒地）→ 白条节点也要隐藏；主条恢复 → 白条跟着回来
+        bar.isVisible = false;
+        expect(bar.ghost.node.visible).toBe(false);
+        bar.isVisible = true;
+        expect(bar.ghost.node.visible).toBe(true);
+        advance(300);                                                  // 停留期（450ms）内：白条不动
+        expect(bar.ghost.ratio).toBeCloseTo(1);
+        advance(300);                                                  // 开始缩
+        expect(bar.ghost.ratio).toBeLessThan(1);
+        expect(bar.ghost.ratio).toBeGreaterThan(0.5);
+        advance(1500);                                                 // 追上
+        expect(bar.ghost.ratio).toBeCloseTo(0.5, 1);
+        expect(bar.ghost.node.visible).toBe(false);
+        // 回血：白条不应出现（ghost 立刻同步到新值并隐藏）
+        game.transientState.enemy.hp = 30; game.updateHealthBars(); tick(1);
+        expect(bar.ratio).toBeCloseTo(1);
+        expect(bar.ghost.ratio).toBeCloseTo(1);
+        expect(bar.ghost.node.visible).toBe(false);
+        // 连续掉血（白条还在追时又掉一次）：白条保留更早的旧值，不被第二次打断
+        game.transientState.enemy.hp = 20; game.updateHealthBars();   // 1 → 0.667
+        advance(500);                                                  // 停留结束、刚开始缩
+        game.transientState.enemy.hp = 10; game.updateHealthBars();   // 0.667 → 0.333
+        expect(bar.ghost.ratio).toBeGreaterThan(0.8);
+        advance(2000);
+        expect(bar.ghost.ratio).toBeCloseTo(10 / 30, 1);
+        // dispose 时白条一起销毁
+        b3d.engine.dispose();
+        expect(bar.ghost.node.destroyed).toBe(true);
+    });
+});
+
 describe('PetPreview2D · 灵宠面板预览（替换 ModelPreview）', () => {
     function mkPreviewCanvas(sandbox) {
         const canvas = { tagName: 'canvas', style: {}, parentElement: { clientWidth: 400, clientHeight: 256 }, appendChild() { }, removeChild() { } };
@@ -650,6 +869,75 @@ describe('PetPreview2D · 灵宠面板预览（替换 ModelPreview）', () => {
         expect(() => p.show({ typeId: 'fire_crow', level: 12 })).not.toThrow();
         await flush();
         expect(() => p.dispose()).not.toThrow();
+    });
+
+    // ---------------- 修正：面板 innerHTML 重建后 canvas 换新 → 预览空白；关闭时 destroy 后 ticker 还在跑 → 崩 ----------------
+
+    it('attach(canvasId)：面板重建 innerHTML 后换到新 canvas，app 复用、立绘继续显示（不出战 / 出战后预览消失的根因）', async () => {
+        const env = loadBattle2d();
+        const { PetPreview2D } = env.sandbox;
+        const c1 = mkPreviewCanvas(env.sandbox);
+        const p = new PetPreview2D();
+        p.init('pet-preview-canvas');
+        await flush();
+        p.show({ typeId: 'spirit_fox', level: 5, quality: 1 });
+        await flush();
+        expect(p.canvas).toBe(c1);
+        expect(p._current).toBeTruthy();
+        const tickerFns = p.app.ticker._fns.slice();
+        // 面板重建：DOM 里出现了一个新的 canvas（旧的被 innerHTML 覆盖掉了）
+        const c2 = mkPreviewCanvas(env.sandbox);
+        expect(c2).not.toBe(c1);
+        const app1 = p.app;
+        const removed = [];
+        app1.ticker.remove = (fn) => { removed.push(fn); };
+        const destroyed = [];
+        app1.destroy = function (removeCanvas, opts) { destroyed.push(removeCanvas); this.destroyed = true; };
+        p.attach('pet-preview-canvas');
+        await flush();
+        // PixiJS 8 的 app 不能换 canvas：旧 app 必须被关掉（ticker 先停、不移除 canvas 节点），新 app 绑到新 canvas
+        expect(destroyed).toEqual([false]);
+        expect(removed).toEqual(tickerFns);
+        expect(p.canvas).toBe(c2);
+        expect(p.app).not.toBe(app1);
+        expect(p.app.opts.canvas).toBe(c2);
+        // 再 show：立绘仍然画到新 canvas 的 app 里
+        p.show({ typeId: 'spirit_fox', level: 15, quality: 2 });
+        await flush();
+        expect(p._current).toBeTruthy();
+        expect(p._current.sprite.parent).toBe(p.root);
+        expect(p.root.parent).toBe(p.app.stage);
+        // 同一个 canvas 再 attach：什么都不做
+        const app2 = p.app;
+        p.attach('pet-preview-canvas');
+        await flush();
+        expect(p.app).toBe(app2);
+        expect(env.apps).toHaveLength(2);
+    });
+
+    it('dispose()：先停 ticker 再销毁，不移除 canvas（面板下次打开可复用）；dispose 后 ticker 回调不再执行', async () => {
+        const env = loadBattle2d();
+        const { PetPreview2D } = env.sandbox;
+        const canvas = mkPreviewCanvas(env.sandbox);
+        const p = new PetPreview2D();
+        p.init('pet-preview-canvas');
+        await flush();
+        p.show({ typeId: 'spirit_fox', level: 5, quality: 1 });
+        await flush();
+        const tickerFns = p.app.ticker._fns.slice();
+        expect(tickerFns.length).toBeGreaterThan(0);
+        const removed = [];
+        p.app.ticker.remove = (fn) => { removed.push(fn); };
+        const destroyed = [];
+        p.app.destroy = function (removeCanvas, opts) { destroyed.push([removeCanvas, opts]); this.destroyed = true; };
+        p.dispose();
+        expect(removed).toEqual(tickerFns);                        // ticker 回调先被移除
+        expect(destroyed).toHaveLength(1);
+        expect(destroyed[0][0]).toBe(false);                       // 不移除 canvas
+        expect(canvas.removed).toBeUndefined();
+        expect(p.app).toBe(null);
+        // 已排队的回调（如果有一帧已经进入队列）执行时不应抛错
+        expect(() => tickerFns.forEach(fn => fn())).not.toThrow();
     });
 });
 

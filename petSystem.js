@@ -459,13 +459,15 @@ class PetSystem {
 
         if (!pets.owned || pets.owned.length === 0) {
             container.innerHTML = '<p class="text-gray-400 text-sm text-center py-4">还没有灵兽，通过主线任务或灵石商店获取</p>';
+            if (this._preview) this._preview.clear();
             return;
         }
 
-        // 3D 预览区域
-        let html = `<div id="pet-preview-container" class="w-full h-48 bg-black/30 rounded-lg mb-3 overflow-hidden relative">
+        // 2D 预览区域（PixiJS）：canvas 每次都重建，预览器用 attach() 换到新 canvas 上（app 复用逻辑在 PetPreview2D 里）
+        // 背景：深青绿渐变 + 淡云纹色块（和地图 / 战斗的 Q 版国风同色系；纯黑底和立绘的粗描边平涂不搭）
+        let html = `<div id="pet-preview-container" class="w-full h-48 rounded-lg mb-3 overflow-hidden relative border border-green-500/20" style="background:linear-gradient(180deg,#1d3a3a 0%,#16302e 55%,#0f2422 100%)">
             <canvas id="pet-preview-canvas" class="w-full h-full"></canvas>
-            <div id="pet-preview-label" class="absolute bottom-1 left-2 text-xs text-gray-500">点击灵兽卡片预览</div>
+            <div id="pet-preview-label" class="absolute bottom-1 left-2 text-xs text-gray-300 drop-shadow">点击灵兽卡片预览</div>
         </div>`;
 
         html += '<div class="space-y-2">';
@@ -507,7 +509,10 @@ class PetSystem {
         html += '</div>';
         container.innerHTML = html;
 
-        // 初始化3D预览并自动展示出战灵兽
+        // 初始化 2D 预览并自动展示出战灵兽
+        // 面板 innerHTML 刚重建：canvas 是新节点，预览器要 attach 到新 canvas（否则 app 还绑在脱离 DOM 的旧 canvas 上 → 预览空白）
+        this._ensurePreview();
+        this._preview.attach('pet-preview-canvas');
         const activePet = pets.owned.find(p => p.instanceId === pets.activePetId);
         if (activePet) {
             // 使用 rAF 确保canvas已完成布局
@@ -516,6 +521,10 @@ class PetSystem {
                     this.showPetPreview(activePet);
                 });
             });
+        } else {
+            this._preview.clear();
+            const label = document.getElementById('pet-preview-label');
+            if (label) label.textContent = '点击灵兽卡片预览';
         }
     }
 

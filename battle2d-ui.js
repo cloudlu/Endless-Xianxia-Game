@@ -396,24 +396,51 @@
     // 立绘：Images/qstyle/pet-{typeId}-{stage}-cut.webp；没有立绘就用品质色光团兜底。上下浮动 + 品质光圈。
 
     class PetPreview2D {
-        constructor() { this.app = null; this.canvas = null; this.root = null; this._current = null; this._ready = Promise.resolve(); }
+        constructor() { this.app = null; this.canvas = null; this.root = null; this._current = null; this._ready = Promise.resolve(); this._lastConfig = null; this._gen = 0; }
 
         init(canvasId) {
             const canvas = document.getElementById(canvasId);
             if (!canvas) { console.error('[PetPreview2D] 找不到 canvas #' + canvasId); return; }
             this.canvas = canvas;
+            const gen = ++this._gen;
             const app = new PIXI.Application();
             this.app = app;
             this._ready = app.init({ canvas, resizeTo: canvas.parentElement, backgroundAlpha: 0, antialias: true }).then(() => {
+                if (this._gen !== gen || this.app !== app) { try { app.destroy(false); } catch (_) { /* ignore */ } return; }   // 期间已被 attach 到新 canvas / 已 dispose
                 this.root = new PIXI.Container();
                 app.stage.addChild(this.root);
                 this._t0 = performance.now();
-                app.ticker.add(() => this._tick());
+                this._tickFn = () => this._tick();
+                app.ticker.add(this._tickFn);
             });
         }
 
+        // 面板每次 renderPetManagementPanel 都会重建 innerHTML → 旧的 <canvas> 脱离 DOM、换成新的。
+        // 这里换成新 canvas：canvas 没变 → 什么都不做；变了 → 关掉旧 app（保留旧 canvas 节点不动）在新 canvas 上重建，并把当前灵宠重新画上去。
+        attach(canvasId) {
+            const canvas = document.getElementById(canvasId);
+            if (!canvas || canvas === this.canvas) return;
+            this._teardownApp();
+            this.init(canvasId);
+            if (this._lastConfig) { const cfg = this._lastConfig; this._ready.then(() => this.show(cfg)); }
+        }
+
+        _teardownApp() {
+            const app = this.app;
+            this.app = null;
+            this._gen++;
+            if (!app) return;
+            // 先停 ticker：destroy 之后如果还有一帧在队列里，渲染会撞上已销毁的节点（"Cannot read properties of null (reading 'clear'"）
+            try { if (this._tickFn && app.ticker) app.ticker.remove(this._tickFn); } catch (_) { /* ignore */ }
+            this._tickFn = null;
+            // removeView = false：canvas 节点留在 DOM（面板下次打开还会用同一个 id 的新节点；旧节点随 innerHTML 自然回收）
+            try { app.destroy(false, { children: true }); } catch (_) { /* ignore */ }
+            this.root = null;
+            this._current = null;
+        }
+
         _tick() {
-            if (!this.root || !this._current) return;
+            if (!this.app || !this.root || !this._current) return;
             const t = (performance.now() - this._t0) * 0.001;
             const { sprite, aura, baseY } = this._current;
             sprite.y = baseY + Math.sin(t * 2.2) * 8;          // 上下浮动
@@ -421,15 +448,17 @@
         }
 
         _clearCurrent() {
-            if (!this.root) return;
-            // 先摘下来再销毁（destroy 会把节点从父容器移除，顺序反了会操作已销毁的节点）
-            const list = this.root.removeChildren();
-            list.forEach(c => { try { c.destroy({ children: true }); } catch (_) { /* ignore */ } });
+            if (this.root) {
+                // 先摘下来再销毁（destroy 会把节点从父容器移除，顺序反了会操作已销毁的节点）
+                const list = this.root.removeChildren();
+                list.forEach(c => { try { c.destroy({ children: true }); } catch (_) { /* ignore */ } });
+            }
             this._current = null;
         }
 
         // 通用：按纹理（可空）+ 品质 + 颜色显示一只灵宠
         _showSprite(tex, quality, color) {
+            if (!this.app || !this.root) return;
             this._clearCurrent();
             const W = this.app.renderer.width, H = this.app.renderer.height;
             const ground = H * 0.86;
@@ -469,29 +498,34 @@
         }
 
         show(config) {
+            this._lastConfig = config ? { ...config } : null;
+            const gen = this._gen;
             const { typeId, quality = 0, color, evolveLevels, level } = config || {};
             this._ready.then(() => {
-                if (!this.app) return;
+                if (!this.app || gen !== this._gen) return;
                 // 立绘 URL：优先显式 url，否则按 typeId + 进化阶段拼（阶段 = level 达到的最大 evolveLevels 下标 + 1）
                 const url = config.url || (typeId ? `Images/qstyle/pet-${typeId}-${B2D.stageOf(level, evolveLevels)}-cut.webp` : null);
                 if (!url) { this._showSprite(null, quality, color); return; }
                 B2D.loadTex(url).then(tex => {
-                    if (!this.app) return;
+                    if (!this.app || gen !== this._gen) return;     // 纹理加载期间换了 canvas / 已 dispose
                     this._showSprite(tex, quality, color);
                 });
             });
         }
 
         showGeometry(config) {
-            this._ready.then(() => { if (this.app) this._showSprite(null, (config && config.quality) || 0, config && config.color); });
+            this._lastConfig = config ? { ...config, _geometry: true } : null;
+            const gen = this._gen;
+            this._ready.then(() => { if (this.app && gen === this._gen) this._showSprite(null, (config && config.quality) || 0, config && config.color); });
         }
 
-        clear() { this._clearCurrent(); }
+        clear() { this._lastConfig = null; this._clearCurrent(); }
 
         dispose() {
             this._clearCurrent();
-            if (this.app) { try { this.app.destroy(true, { children: true }); } catch (_) { /* ignore */ } this.app = null; }
-            this.root = null;
+            this._teardownApp();
+            this.canvas = null;
+            this._lastConfig = null;
         }
     }
     window.PetPreview2D = PetPreview2D;
