@@ -1,0 +1,97 @@
+# 战斗架构：CombatEngine 与 combatlogic 的分层现状
+
+**最后更新**: 2026-12-16
+**相关文档**: [平衡性公式](../systems/balance.md) | [事件系统](./event-system.md) | [技能系统](../systems/skill-system.md) | [TODO](../../TODO.md)
+
+> 本文替代 `docs/refactor/` 下的 10 份迁移报告（2026-03，互相矛盾：有的写「100% 完成」，实际 `enemyDefeated` 等仍走旧路径）。只写现状。
+
+---
+
+## 一、三层结构
+
+```
+┌──────────────────────────────────────────────────────────────────┐
+│ 应用层（有状态、有 UI）                                            │
+│   game.js::attackEnemy            单体普攻（calculatePlayerAttack）│
+│   combatlogic.js::attackEnemyTargeted / useSkillMultiEnemy       │
+│                                   多敌人（*Targeted / Multi*）     │
+│   combatlogic.js::useSkill        技能（calculate*Skill）          │
+│   combatlogic.js::triggerEnemyCounterattack / executeEnemyAttack │
+│                                   敌方回合                        │
+│   combatlogic.js::executePetAttack 灵宠回合                       │
+│   combatlogic.js::enemyDefeated / playerDefeated                 │
+│                                   ⚠️ 仍为 inline 旧路径           │
+├──────────────────────────────────────────────────────────────────┤
+│ 上下文构建（纯数据）                                               │
+│   src/combat/CombatContextBuilder.js   buildMultiEnemy(game)（在用）│
+│                                        build(game)（单体版，无调用方）│
+│   game.js::buildCombatContext            单体内联构建器（attackEnemy 在用）│
+├──────────────────────────────────────────────────────────────────┤
+│ 计算层（纯函数、无 this、无 DOM/Pixi）                             │
+│   src/combat/CombatEngine.js  static 方法，输入 context → 输出      │
+│   { success, type, data, updatedPlayer / updatedEnemy / updatedEnemies, │
+│     logs, events }                                                 │
+└──────────────────────────────────────────────────────────────────┘
+```
+
+**应用层的一次调用固定为四步**：构建 context → 调 CombatEngine → 把 `updated*` 写回 `persistentState` / `transientState` → 播动画 / 飘字 / 日志（通过 `battle3D` 壳和 `showDamage` 等方法）。
+
+---
+
+## 二、CombatEngine 已提供且被调用的方法
+
+| 方法 | 调用方 | 说明 |
+|------|--------|------|
+| `calculatePlayerAttack(ctx)` | `game.js::attackEnemy` | 命中 / 暴击 / 伤害；普攻 `max(1, atk − def)`，暴击 `floor(atk × multiplier) − def` |
+| `calculatePlayerAttackTargeted(ctx, i)` | `attackEnemyTargeted` | 多敌人版本 |
+| `calculateSkillDamage(ctx, type, skill, lv)` | `useSkill` | 伤害技能 |
+| `calculateDefenseSkill` / `calculateHealSkill` / `calculateDodgeSkill` | `useSkill` | 非伤害技能 |
+| `calculateEnemyAttack(ctx)` | `triggerEnemyCounterattack` / `executeSingleEnemyAttack` | 含韧性减伤 |
+| `calculateEnemySkillAttack(ctx, i, skill)` | `executeEnemySkill` | Boss / 精英技能 |
+| `decideEnemyAction(ctx, i)` / `decidePetAction(ctx, i)` | 敌方 / 灵宠回合 | 行为选择（含随机） |
+| `calculatePetAttack(ctx, i, target)` | `executePetAttack` | |
+| `checkMultiBattleEnd(ctx)` | `attackEnemyTargeted` / `game.js` | |
+| `calculateEnemyDefeat(ctx)` | `processAllEnemiesDefeated` | **单体** `enemyDefeated` 不用它 |
+| `rollBreakthroughDrop(ctx)` | `enemyDefeated` | 突破石掉落（唯一被旧路径调用的引擎方法之一） |
+| `getSkillElementType(skill)` | `game.js` | |
+| `rollCritDamage(critDamage)` | 引擎内部 | 暴伤封顶走 `Progression.capCritDamage` |
+
+**CombatEngine 已实现但未被调用**（被 combatlogic 同名 prototype 覆盖）：`processBuffsAtTurnStart`、`processBuffDecay`、`calculatePlayerDefeat`。
+
+---
+
+## 三、已知断层（按严重度）
+
+### 🔴 `enemyDefeated` / `playerDefeated` 仍是 inline 路径
+经验 / 掉落 / 突破石 / 任务事件 / 背包写入全在 combatlogic.js 的 150+ 行方法里，`calculateEnemyDefeat` 只在多敌人流程被调用。单体和多敌人两条路径的奖励逻辑**各写一遍**。
+
+### 🔴 `Math.random()` 在计算层内部
+`CombatEngine.js` 约 14 处（命中 / 暴击 / 敌人行为 / 掉落），`combatlogic.js` 另有 ~6 处，`map.js` / `dungeon.js` 在属性生成里也有。无法做战斗回放 / 种子测试。修法：context 增加 `rng` 函数字段，引擎内一律 `ctx.rng()`；应用层默认传 `Math.random`，测试传确定性序列。详见 [balance-review-2026-07.md](../systems/balance-review-2026-07.md)。
+
+### 🟠 两套 context 构建
+`CombatContextBuilder.buildMultiEnemy(game)`（`src/combat/`）用于多敌人；单体路径（`attackEnemy` / `useSkill` / `triggerEnemyCounterattack`）全用 `game.js::buildCombatContext()` 内联构建，`CombatContextBuilder.build(game)` 写了但**没有任何调用方**。字段若有偏差会出现「单体和副本里同一个技能伤害不一样」。
+
+### 🟠 废弃代码仍在链路上
+- `attackEnemy_Deprecated`（combatlogic.js:8–267，260 行）：`buildCombatContext` 返回 falsy 时作为兜底被调
+- `calculateEnemyAttack`（combatlogic.js:644，`@deprecated`）：`attackEnemy_Deprecated` 内部仍调
+- `getSkillElementType_Deprecated`
+- `useSkill` 内「纯函数式引擎不可用，使用旧逻辑」fallback 分支
+
+### 🟡 `useSkill` 单方法 ~370 行
+伤害技能 / 非伤害技能 / 效果应用 / Boss 技能 / 护盾吸收 / 灵力扣减全在一个函数；两处 `skill.effects / buffs / debuffs / shield / energyRecover` 应用块完全重复。
+
+---
+
+## 四、写新的战斗逻辑时
+
+1. **数值判定**（命中、伤害、暴击、掉落）→ 加到 `CombatEngine` 的 static 方法，输入只从 `context` 取，返回 `data + updated*`，不发事件、不碰 DOM
+2. **副作用顺序**（先扣灵力再判定？护盾先于 HP？）→ 留在应用层，但写成独立小函数而不是 `useSkill` 里的又一段 `if`
+3. **表现**（动画、飘字、特效）→ 只通过 `this.battle3D` 壳和 `showDamage` / `addBattleLog`，**不要**在引擎层引用
+4. 用 `CombatContextBuilder` 构建 context，不要再往 `buildCombatContext` 里加字段
+5. 给引擎方法补 `tests/combat/CombatEngine.test.js` 用例，`vi.spyOn(Math, 'random')` 固定判定
+
+---
+
+## 五、相关测试
+
+`tests/combat/`：`CombatEngine.test.js`（纯函数）、`MultiEnemyCombatEngine.test.js`、`attackEnemy.test.js` / `useSkill.test.js`（应用层，`loadRealGame` + 打桩）、`battleEnd.test.js`、`statCaps.test.js`、`breakthroughDrop.test.js`、`showDamage / showDodge / showEnergyChange / addBattleLog`（表现层接口）。

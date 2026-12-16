@@ -90,66 +90,21 @@ docs: 更新API文档
 
 ### 代码审核标准
 
-您的代码将会被审核以下方面：
+以 [docs/开发流程.md](../开发流程.md) 为准：设计 Review → 文档清单 → 实现 → 实现 Review。重点看：
 
-- 功能是否正常工作
-- 代码质量和可读性
-- 是否遵循项目规范
-- 是否有足够的注释
-- 是否有测试（如果适用）
-- 是否有安全问题
+- 功能是否正常工作，是否附回归用例
+- SOLID / 文件体量（类 ≤ 250 行、新文件 ≤ 300 行）/ 无硬编码数值 / 战斗逻辑无 `Math.random`
+- 逻辑层是否直接引用了 PIXI 或 DOM
+- 文档是否同步（CHANGELOG、对应系统文档；新增/删除文件要改 README 与 `guides/development.md`）
+- 含中文的文件是否只用了编辑工具修改（禁止 shell 文本替换）
 
 ### 测试
 
-在提交PR前，请确保：
-
-1. 代码能正常运行
-2. 没有引入新的bug
-3. 不影响现有功能
-4. 在多个浏览器中测试（Chrome、Firefox、Edge）
-
-### 文档
-
-如果您的更改影响：
-
-- 用户界面：更新用户文档
-- API：更新API文档
-- 配置：更新配置说明
-- 依赖：更新安装说明
+提交前至少 `npm test` 全绿；动了 `server.js` / 存档 / 充值跑 `npm run test:api`；动了场景、脚本顺序、资源加载跑 `npm run test:smoke`。详见 [TESTING.md](../TESTING.md)。
 
 ## 开发环境设置
 
-### 前置要求
-
-- Node.js >= 14.0.0
-- npm >= 6.0.0
-- 现代浏览器
-- 代码编辑器（推荐VSCode）
-
-### 安装步骤
-
-```bash
-# 克隆仓库
-git clone https://github.com/your-username/endlessWinter.git
-cd endlessWinter
-
-# 安装依赖
-npm install
-
-# 启动开发服务器
-npm start
-```
-
-### 项目结构
-
-```
-endlessWinter/
-├── index.html          # 主页面
-├── game.js            # 游戏核心
-├── server.js          # 服务器
-├── game-metadata.js   # 游戏元数据
-└── ...
-```
+见 [开发指南 · 环境搭建](./development.md)。最小路径：`npm install` → `npm start` → 浏览器打开 `http://localhost:3000`。
 
 ## 社区准则
 

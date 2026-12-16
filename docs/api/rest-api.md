@@ -15,9 +15,9 @@
 
 | 命令 | 内容 | 耗时 |
 |------|------|------|
-| `npm test` | vitest 单元/回归（406 例，含加载真实 `game.js` 的流程回归） | ~1s |
+| `npm test` | vitest 单元/回归（572 例，含加载真实 `game.js` / `battle2d.js` 的流程回归） | ~3s |
 | `npm run test:api` | API 端到端（49 项，临时目录 + 端口 3997，不碰真实数据） | ~5s |
-| `npm run test:smoke` | 浏览器冒烟：真实 Chrome 走 注册→登录→3D 战斗 12 回合，零 console 错误、零外网请求 | ~20s |
+| `npm run test:smoke` | 浏览器冒烟：真实 Chrome 走 注册→登录→2D 战斗 12 回合，零 console 错误、零外网请求 | ~20s |
 
 冒烟测试环境变量：`SMOKE_HEADLESS=0` 有头观察；`SMOKE_KEEP=1` 失败时保留截图与数据目录。
 

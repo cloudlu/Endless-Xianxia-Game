@@ -1,78 +1,28 @@
 # 🗺️ 地图系统设计文档
 
-## 📋 文档说明
+**最后更新**: 2026-12-16
+**版本**: v2.0（2D 卷轴）
+**实现文件**: `map.js`（逻辑层：分布 / 寻路 / 碰撞 / 场景生命周期，~1470 行）、`qmap.js`（2D 卷轴渲染层，PixiJS，~1200 行，覆盖 `map.js` 的呈现方法）、`game.js`（地图切换 / 传送 / 首访）、`sizes.js`（坐标基准）
+**相关文档**: [副本系统](./dungeon.md) | [平衡性](./balance.md) | [UI 设计](../ui/design.md) | [美术资源](../art.md)
 
-本文档详细记录了《无尽修仙》游戏的地图系统设计，包括地图境界需求、移动限制、传送系统等。
-
-**最后更新**: 2026-03-22
-**版本**: v1.17
-**维护者**: 游戏系统团队
+> 本文由 v1.17 精简而来：删除三段「原设计（已废弃）」、不存在的测试脚本、过时行号；新增「2D 卷轴呈现层」。
 
 ---
 
 ## 🎯 设计目标
 
-1. **玩家自主选择**: 允许玩家主动选择前往哪个地图
-2. **境界递进**: 高境界地图需要达到一定境界才能进入（而非等级）
-3. **风险收益平衡**: 高境界地图敌人更强，但奖励更丰厚
-4. **世界探索**: 提供世界地图界面，展示所有可探索区域
-
----
-
-## 📝 设计变更日志
-
-### 2026-03-08: 境界需求配置变更（v1.15）
-**变更原因**: 客户需求调整，采用更线性的地图解锁体验
-
-**变更内容**:
-- 将境界需求改为按线性路线递进
-- 取消原计划的复杂网络连接（保留 `mapConnections` 供未来扩展）
-- 新增相邻地图移动限制
-- 新增传送系统预留接口
-
-**当前实现** (v1.15+):
-- 线性递进：每个地图需要比前一个更高的境界
-- 相邻地图移动限制：玩家只能移动到当前地图的相邻地图
-- 传送点系统：首次访问地图自动解锁传送点，支持快速旅行
-- 首次探索奖励：首次到达新地图获得100经验和50灵石奖励
-
----
-
-## 🎨 设计理念
-
-### 地图主题一致性
-- 每个地图的敌人列表符合地图的主题风格
-- 例如：沙漠地图 → 沙妖、蝎精、沙漠巨蜥等沙漠生物
-- 例如：湖泊地图 → 水怪、蛟蛇、龟妖等水生生物
-
-### 敌人多样性
-- 每个地图配置7-9种不同的敌人类型
-- 提供丰富的战斗体验
-- 避免单调重复
-
-### 跨地图敌人共享
-- 部分敌人类型在多个地图中出现
-- 例如：风魔出现在山峰、森林、沙漠、仙境
-- 例如：土妖出现在沙漠、洞穴
-- 增加世界观的一致性
-
-### 等级递进设计
-- 低级地图（1-10级）：山峰、海滩
-- 中级地图（10-20级）：森林、湖泊
-- 高级地图（20-30级）：沙漠、洞穴
-- 顶级地图（30-40级）：仙境、火山
-- 玩家随着等级提升解锁新地图
+1. **线性递进**：玩家按固定路线推进，地图按境界解锁（境界是下限，高境界可回低图刷材料）
+2. **相邻限制**：只能走到相邻地图，传送点可绕过
+3. **横版卷轴**：每张地图是一条 3 段的横向长卷，出生点在最左（村口），越往右越强，BOSS 在最右段
 
 ---
 
 ## 🏔️ 地图配置
 
-### 境界系统
+### 境界
 
-游戏共有 **6个境界**：
-
-| 境界索引 | 名称 | 等级上限范围 |
-|---------|------|-------------|
+| 索引 | 名称 | 阶段等级上限 |
+|------|------|-------------|
 | 0 | 武者 | 10 → 20 → 30 |
 | 1 | 炼气 | 10 → 15 → 20 → 25 |
 | 2 | 筑基 | 20 → 25 → 30 → 35 |
@@ -80,519 +30,147 @@
 | 4 | 元婴 | 40 → 45 → 50 → 55 |
 | 5 | 化神 | 50 → 55 → 60 → 65 |
 
-来源：[game-metadata.js:2060-2180](game-metadata.js#L2060-L2180)
+来源：`game-metadata.js` → `realmConfig`
 
-### 当前配置：地图境界需求（v1.15+ 实现）
-
-> ⚠️ **客户需求变更记录**:
-> 原设计为"高等级地图更多"的分布方式（武者1个、炼气1个、筑基2个、金丹3个、元婴3个、化神2个）
-> 现改为更线性的递进方式，并新增相邻地图移动限制
-
-来源：[game-metadata.js:644-655](game-metadata.js#L644-L655)
-
-```javascript
-mapRealmRequirements: {
-    "xianxia-mountain":  { realm: 0, name: "武者" },   // 起始地图
-    "xianxia-beach":     { realm: 1, name: "炼气" },   // 需要炼气期
-    "xianxia-plains":    { realm: 2, name: "筑基" },   // 需要筑基期
-    "xianxia-canyon":    { realm: 3, name: "金丹" },   // 需要金丹期
-    "xianxia-desert":    { realm: 3, name: "金丹" },   // 需要金丹期
-    "xianxia-lake":      { realm: 4, name: "元婴" },   // 需要元婴期
-    "xianxia-forest":    { realm: 4, name: "元婴" },   // 需要元婴期
-    "xianxia-volcano":   { realm: 4, name: "元婴" },   // 需要元婴期
-    "xianxia-cave":      { realm: 5, name: "化神" },   // 需要化神期
-    "xianxia-heaven":    { realm: 5, name: "化神" }    // 需要化神期
-}
-```
-
-### 地图路线图
-
-```
-仙境(化神) ← 洞穴(化神) ← 火山(元婴) ← 森林(元婴) ← 湖泊(元婴)
-                                                      ↑
-                                                    沙漠(金丹)
-                                                      ↑
-                                                    峡谷(金丹)
-                                                      ↑
-                                                    平原(筑基)
-                                                      ↑
-                                                    海滩(炼气)
-                                                      ↑
-                                                    山峰(武者)
-```
-
-### 设计理念
-
-- **线性递进**：玩家按固定路线推进，每个地图都是下一阶段的准备
-- **部分境界有多个地图**：金丹期2个、元婴期3个，提供更多资源获取选择
-- **高境界玩家可以回低境界图刷材料**：境界限制是下限，不是上限
-- **相邻地图限制**：玩家只能移动到当前地图的相邻地图（传送除外）
-
-### 原设计（已废弃）
-
-```javascript
-// 旧设计 - 高等级地图分布更多
-// 武者1个、炼气1个、筑基2个、金丹3个、元婴3个、化神2个
-// 允许复杂网络连接，玩家可自由移动到任何已解锁地图
-```
-
-**地图与境界对应图示**：
-
-```
-境界:  武者    炼气     筑基     金丹      元婴       化神
-       [0]     [1]      [2]      [3]       [4]        [5]
-         │       │        │        │         │          │
-地图:   ┌┴┐    ┌┴┐     ┌┴┐     ┌─┴─┐    ┌──┴──┐    ┌──┴──┐
-       山峰   海滩     森林    平原     峡谷       仙境
-                        湖泊     沙漠       火山
-                                 洞穴
-
-数量:   1个     1个      2个      3个       3个        2个
-       ↑低级                          高级↓
-```
-
----
-
-## 🚶 地图移动系统
-
-### 为什么用境界而非等级？
-
-#### 等级范围的问题
-
-1. **重叠严重，难以区分**
-   ```
-   山峰:  1-10
-   海滩:  1-10   ← 和山峰完全一样
-   森林:  5-15   ← 和山峰/海滩重叠
-   平原:  8-18   ← 和森林/湖泊重叠
-   ```
-
-2. **等级增长快，范围很快失效**
-   - 玩家1-10级在山峰，可能只花几分钟就超过了
-   - 等级范围"上限"没有意义（高等级还能回低级图刷）
-
-3. **不符合仙侠世界观**
-   - "30-45级" 让人出戏
-   - 仙侠小说里通常说 "金丹期才能进入此秘境"
-
-#### 境界需求的优势
-
-| 方面 | 等级范围 | 境界需求 |
-|-----|---------|---------|
-| 世界观 | "30-45级"（出戏） | "金丹期方可入"（代入感强） |
-| 判断逻辑 | `min ≤ level ≤ max` | `realm >= requiredRealm` |
-| 重叠问题 | 大量重叠，混乱 | 清晰分明，无重叠 |
-| 玩家理解 | 需要记数字 | 一目了然 |
-| 扩展性 | 新境界需调整所有范围 | 直接追加高境界地图 |
-
----
-
-## 🔒 相邻地图移动限制（v1.15+ 新增）
-
-### 系统说明
-
-- 玩家只能移动到当前地图相邻的地图
-- 使用线性连接路线（非复杂网络）
-- UI 显示连接线和可到达地图
-- 传送系统可以绕过此限制
-
-### 实现位置
-
-- `game.js:265-306` - 辅助方法（getConnections, buildAdjacencyMap, isAdjacentMap）
-- `game.js:309-392` - travelToMap 主逻辑
-- `game.js:417-446` - onMapVisit 首次访问处理
-- `game.js:446-460` - teleportToWaypoint 传送点系统
-
-### 连接定义
-
-来源：[game.js:265-278](game.js#L265-L278)
-
-```javascript
-// 线性连接（山峰→海滩→平原→峡谷→沙漠→湖泊→森林→火山→洞穴→仙境）
-const connections = [
-    ["xianxia-mountain", "xianxia-beach"],
-    ["xianxia-beach", "xianxia-plains"],
-    ["xianxia-plains", "xianxia-canyon"],
-    ["xianxia-canyon", "xianxia-desert"],
-    ["xianxia-desert", "xianxia-lake"],
-    ["xianxia-lake", "xianxia-forest"],
-    ["xianxia-forest", "xianxia-volcano"],
-    ["xianxia-volcano", "xianxia-cave"],
-    ["xianxia-cave", "xianxia-heaven"]
-];
-```
-
-### 地图路线图
+### 地图境界需求与路线（`mapRealmRequirements` / `mapConnections`）
 
 ```
 仙境 ← 洞穴 ← 火山 ← 森林 ← 湖泊 ← 沙漠 ← 峡谷 ← 平原 ← 海滩 ← 山峰
 (化神)  (化神) (元婴) (元婴) (元婴) (金丹) (金丹) (筑基) (炼气) (武者)
 ```
 
-### 核心逻辑
+| 地图 id | 名称 | 境界需求 | Q 版资源（`Images/qstyle/map-*-{1,2,3}.webp`） | 氛围粒子 |
+|---------|------|---------|------|------|
+| `xianxia-mountain` | 山峰 | 武者 | snow | 雪 `snow` |
+| `xianxia-beach` | 海滩 | 炼气 | beach | 水泡 `bubble` |
+| `xianxia-plains` | 平原 | 筑基 | plains | 落叶 `leaf` |
+| `xianxia-canyon` | 峡谷 | 金丹 | canyon | 沙尘 `sand` |
+| `xianxia-desert` | 沙漠 | 金丹 | desert | 沙尘 `sand` |
+| `xianxia-lake` | 湖泊 | 元婴 | lake | 水泡 `bubble` |
+| `xianxia-forest` | 森林 | 元婴 | forest | 落叶 / 萤光 `leaf` |
+| `xianxia-volcano` | 火山 | 元婴 | volcano | 火星 `ember` |
+| `xianxia-cave` | 洞穴 | 化神 | cave | 闪烁 `spark` |
+| `xianxia-heaven` | 仙境 | 化神 | heaven | 晶尘 `spark` |
 
-1. **`getConnections()`** - 定义地图线性连接
-2. **`buildAdjacencyMap(connections)`** - 将连接数组转换为邻接表（O(1)查询）
-3. **`isAdjacentMap(currentMapType, targetMapType)`** - 检查两个地图是否相邻
-4. **`travelToMap(targetMapType, options)`** - 执行移动时检查相邻性
-5. **`onMapVisit(mapType)`** - 首次访问解锁传送点并给奖励
-6. **`teleportToWaypoint(mapType)`** - 传送到已解锁的传送点
-
-### 错误提示示例
-
-```
-只能移动到相邻的地图！当前可到达: 仙侠海滩
-提示: 使用传送道具可以到达更远的地图
-```
-
-### 扩展预留
-
-- `game-metadata.js:658-669` 保留了 `mapConnections` 配置（复杂网络）
-- 未来可切换到复杂连接系统
-- 传送系统 API 已设计完成（waypoint/item/admin 三种模式）
+金丹 2 张、元婴 3 张，其余各 1 张。资源表在 `qmap.js::MAP_ART`（按 `mapBackgrounds[i].type` 索引，10 张全部登记；`MAP_ART_FALLBACK` 指向雪景，仅供将来新增地图未配资源时兜底 + `console.warn`）。每张地图还登记 `walk`（可行走带）、`heroH`（远/近立绘高度）、`seam`（接缝雾色）、`minimap`（三段主题色）。
 
 ---
 
-## 💰 移动成本
+## 🚶 地图移动
 
-### 当前实现（v1.15+）
+### 相邻限制
 
-```javascript
-// 正常移动
-const movementCost = {
-    energy: 10,        // 消耗10点灵力
-    teleportType: null // 正常移动
-};
+- `getConnections()`：线性连接（见上图）
+- `buildAdjacencyMap()` → `isAdjacentMap(current, target)`
+- `travelToMap(target, { bypassAdjacentCheck, teleportType })`：不相邻则提示「只能移动到相邻的地图！当前可到达: …」
 
-// 传送点传送（免费）
-const waypointCost = {
-    energy: 0,         // 免费
-    teleportType: 'waypoint'
-};
+### 移动成本
 
-// 道具传送（消耗道具）
-const itemCost = {
-    energy: 0,         // 不消耗灵力
-    teleportType: 'item',
-    itemRequired: "传送符"
-};
+| 方式 | 灵力 | 说明 |
+|------|------|------|
+| 正常移动 | 10 | 受相邻限制 |
+| 传送点 `teleportType: 'waypoint'` | 0 | 需已解锁；绕过相邻限制 |
+| 道具 `teleportType: 'item'` | 0 | 传送符（**未实现**，入口预留） |
+| 管理员 `teleportType: 'admin'` | 0 | 测试用 |
 
-// 管理员传送（免费无限制）
-const adminCost = {
-    energy: 0,
-    teleportType: 'admin'
-};
-```
+### 传送点与首访奖励
 
-### 原设计（已废弃）
-
-```javascript
-// 移动成本设计（原设计，未实现）
-const movementCost = {
-    spiritStone: 0,    // 灵石成本（暂无）
-    energy: 10,        // 灵力消耗
-    cooldown: 0,       // 冷却时间（秒）
-    itemRequired: null // 特殊道具（如传送符）
-};
-
-// 跨境界区域移动（如武者→金丹）需要额外成本（原设计，未实现）
-const longDistanceCost = {
-    energy: 50,
-    itemRequired: "传送符" // 需要消耗道具
-};
-```
+- 首次进入地图：`onMapVisit(mapType)` → 解锁 `player.inventory.waypoints`，奖励 **100 经验 + 50 灵石**
+- `teleportToWaypoint(mapType)`：目标在 `waypoints` 里才能传送
+- 同时调用 `mainQuestSystem.trackMainQuestProgress('map_visited', …)`（注意：是直接调用，**不是** `map:visit` 事件，该事件无发送方，见 [事件系统](../guides/event-system.md)）
 
 ---
 
-## ✨ 传送点系统（v1.15+ 新增）
+## 🗺️ 2D 卷轴呈现层（`qmap.js`）
 
-### 系统说明
+### 分层
 
-- 首次访问地图自动解锁传送点
-- 传送点之间可以免费快速旅行
-- 传送点绕过相邻地图限制
-
-### 首次访问奖励
-
-```javascript
-const bonus = {
-    exp: 100,           // 100点经验
-    spiritStones: 50    // 50点灵石
-};
+```
+map.js（逻辑层，不含 PIXI）                 qmap.js（渲染层，IIFE，覆盖 map.js 的呈现方法）
+├─ createEnemyDistribution  按境界/地图生成分布   ├─ initMap3DScene     建 Pixi 容器、铺 3 段背景、小地图
+├─ createEnemy              属性 / 位置 / 段      ├─ createPreGeneratedEnemies  为 sceneMonsters 建立绘 + 血条
+├─ getZoneBounds / _mapBoundary  三段边界      ├─ animateMap3D       帧循环：立绘动画 / 跨段刷新 / 摄像机 / 小地图
+├─ refreshZoneIfEmpty       某段打空后重刷       ├─ handleKeyPress / handleMouseClick / toggleFlight
+├─ 寻路 / 碰撞 / 飞行                             ├─ createHealthBar(s) / updateHealthBars  按 _qmap 标志分派
+└─ 场景生命周期（init / dispose）                 └─ 方法名是 3D 时代遗留，内容全是 PixiJS
 ```
 
-### 玩家数据结构
+逻辑层**只**通过 `this.battle3D` 壳（`_qmap` 形状：`player.position.{x,y,z}`、`PLAYER_BOUNDARY`、`minimapCamera`、`isSceneReady`）访问场景，不引用 `PIXI`。
 
-```javascript
-gameState.player.inventory = {
-    consumables: {
-        "teleport_scroll": 0,      // 传送符（待实现）
-        "town_portal_scroll": 0    // 回城卷（待实现）
-    },
-    waypoints: [                   // 已解锁的传送点
-        "xianxia-mountain",        // 起始地图自动解锁
-        "xianxia-beach",           // 首次访问后解锁
-        // ... 其他地图
-    ]
-};
-```
+### 坐标与分段
 
-### API 使用示例
+- 唯一基准 `SIZES.SKY_SIZE = 250` → `GROUND_Y = −25`、`PLAYER_BOUNDARY = round(250 × 0.47) = 118`
+- 逻辑坐标：`x ∈ [−118, 118]` 横向、`z` 纵深（可行走带）、`y` 高度（飞行）。渲染层把 `(x, z)` 映射到卷轴像素
+- **三等分段**：左 `[−B, −B/3)`、中 `[−B/3, B/3)`、右 `[B/3, B]`。`map.js::getZoneBounds`、`map.js` 的玩家段判定、`qmap.js` 的跨段检测三处必须用同一套边界（注释已互相锁定）
+- 每张地图 3 张 2048×1152 的段图拼接，相邻段重叠 `SEAM_OVERLAP = 240px`（交叉淡化 + 雾带遮盖）
+- 出生点 `SPAWN_X = −108`（左段村口，离左边界 9 单位），出生点右侧 `SPAWN_CLEAR_X = 12` 内不放怪；中/右段入口带 `ZONE_ENTRY_CLEAR_X = 17`
 
-```javascript
-// 正常移动（受相邻限制）
-game.travelToMap('xianxia-beach');
+### 怪物分布
 
-// 传送点传送（免费，需先解锁）
-game.teleportToWaypoint('xianxia-beach');
+- 每段 `ZONE_ENEMY_COUNT = [8, 8, 8]`，按境界从 `mapEnemyZones` 取池；精英 / BOSS 在右段
+- 立绘：`ENEMY_ART` 资源表（`Images/qstyle/enemy-*.webp`，约 80 种），`ART_FACING` 表决定是否镜像；`HERO_TIERS = [2, 4, 6, 8]` 按境界选玩家立绘档
+- 立绘按 `z` 做 zIndex 排序（近大远小），脚底三层椭圆软阴影，BOSS 双环法阵 + 主题粒子
 
-// 道具传送（待实现）
-game.travelToMap('xianxia-heaven', {
-    bypassAdjacentCheck: true,
-    teleportType: 'item'
-});
+### 帧循环（`animateMap3D`）每帧做什么
 
-// 管理员传送（测试用）
-game.travelToMap('xianxia-heaven', {
-    bypassAdjacentCheck: true,
-    teleportType: 'admin'
-});
-```
+1. 玩家移动 / 飞行 / 待机动画，怪物呼吸 + 摇摆
+2. **跨段检测**：`zone = p.x < −B/3 ? 0 : p.x < B/3 ? 1 : 2`，变化时调 `refreshZoneIfEmpty(zone)`，打空则只为该段建渲染体并写一条日志
+3. 摄像机：跟随 `x`，指数平滑（`1 − e^(−6dt)`），钳制在地图总宽内
+4. 小地图每 6 帧刷新一次（弹窗隐藏时跳过）
+5. `updateHealthBars()`
+
+> ⚠️ 第 2 步是渲染层直接调用逻辑层方法并写战斗日志——**表现层越界**，应移回 `map.js`（帧循环只发「跨段」信号）。已记入 TODO。
+
+### 已知技术债（3D → 2D 遗留）
+
+| 项 | 现状 | 方向 |
+|----|------|------|
+| 句柄名 `this.battle3D` | 地图壳（`_qmap`）与战斗壳（`_b2d`）共用，靠标志分派 | 拆成 `mapScene` / `battleScene` |
+| `Vec3`（x/y/z + clone/add/copyFrom） | 2D 里 y 只是高度 | 改为 2D 坐标类型 |
+| `initMap3DScene` / `animateMap3D` / `createHealthBars` | 名字是 3D 时代 | `initMapScene` / `animateMap` |
+| `qmap.js` 与 `battle2d.js` 各一份 `Vec3` / `makeBarShell` / `HERO_TIERS` / `texCache` | 靠 `window.__qmap*` 全局共享 | 抽 `qart.js` / `qbar.js` |
+| `qmap.js` 加载时捕获 `battle2d` 的血条方法（`BATTLE_IMPL`） | 隐含脚本顺序（有测试锁定） | 显式接口对象 |
+| `ART_FACING` 114 条手工维护 | 测试比对磁盘文件数兜底 | 从文件名生成 |
 
 ---
 
-## 🎮 UI 设计
+## 🎮 UI
 
-### 世界地图面板（当前实现）
-
-来源：[game.js:416-627](game.js#L416-L627)
-
-**功能特性**：
-- 使用绝对定位的地图节点
-- SVG 绘制连接线
-- 节点样式区分（已解锁/未解锁/当前位置）
-- 点击节点触发移动
-- 背景图片支持（Images/world_map.jpg）
-
-**节点样式类**：
-- `.map-node-abs.unlocked` - 已解锁（蓝色渐变）
-- `.map-node-abs.current` - 当前位置（绿色渐变 + 脉动动画）
-- `.map-node-abs.locked` - 未解锁（灰色）
-
-### 原设计方案（已废弃）
-
-#### 方案A：世界地图面板（原设计）
-
-```
-┌─────────────────────────────────────┐
-│           世界地图                    │
-├─────────────────────────────────────┤
-│                                     │
-│    [仙境]───[火山]                   │
-│     元婴      化神                   │
-│       │       │                     │
-│    [洞穴]───[沙漠]───[峡谷]          │
-│     金丹      金丹      筑基         │
-│       │       │       │             │
-│    [森林]───[湖泊]───[平原]          │
-│     炼气      筑基      炼气         │
-│       │       │                     │
-│    [山峰]───[海滩]                   │
-│     武者      武者                   │
-│                                     │
-├─────────────────────────────────────┤
-│ 当前位置: 仙侠山峰 (武者境界)         │
-│ 选择目标: [取消] [确认移动]           │
-└─────────────────────────────────────┘
-```
-
-#### 方案B：简化列表（原设计）
-
-```
-┌─────────────────────────────────────┐
-│           选择目的地                  │
-├─────────────────────────────────────┤
-│ ✅ 仙侠山峰 (武者) - 当前位置         │
-│ ✅ 仙侠森林 (炼气) - 已解锁           │
-│ ✅ 仙侠海滩 (武者) - 已解锁           │
-│ 🔒 仙侠湖泊 (筑基) - 境界不足         │
-│ 🔒 仙侠沙漠 (金丹) - 境界不足         │
-│ ...                                 │
-├─────────────────────────────────────┤
-│         [关闭]                       │
-└─────────────────────────────────────┘
-```
-
----
-
-## 🔮 未来扩展
-
-### 复杂网络连接（已预留）
-
-来源：[game-metadata.js:658-669](game-metadata.js#L658-L669)
-
-```javascript
-mapConnections: {
-    "xianxia-mountain": ["xianxia-beach", "xianxia-forest"],
-    "xianxia-beach": ["xianxia-mountain", "xianxia-forest"],
-    "xianxia-forest": ["xianxia-mountain", "xianxia-beach", "xianxia-plains", "xianxia-lake"],
-    "xianxia-plains": ["xianxia-forest", "xianxia-lake", "xianxia-canyon"],
-    "xianxia-lake": ["xianxia-forest", "xianxia-plains", "xianxia-canyon", "xianxia-desert"],
-    "xianxia-canyon": ["xianxia-plains", "xianxia-lake", "xianxia-desert", "xianxia-cave", "xianxia-heaven"],
-    "xianxia-desert": ["xianxia-lake", "xianxia-canyon", "xianxia-cave"],
-    "xianxia-cave": ["xianxia-canyon", "xianxia-desert", "xianxia-heaven", "xianxia-volcano"],
-    "xianxia-heaven": ["xianxia-canyon", "xianxia-cave", "xianxia-volcano"],
-    "xianxia-volcano": ["xianxia-cave", "xianxia-heaven"]
-}
-```
-
-**切换方法**（未来可启用）：
-
-```javascript
-getConnections() {
-    // 从 mapConnections 转换为连接数组
-    const connections = [];
-    for (const [mapA, neighbors] of Object.entries(this.metadata.mapConnections)) {
-        neighbors.forEach(mapB => {
-            if (mapA < mapB) {  // 避免重复
-                connections.push([mapA, mapB]);
-            }
-        });
-    }
-    return connections;
-}
-```
-
-### 传送道具系统（待实现）
-
-**建议配置**（game-metadata.js 中新增）：
-
-```javascript
-shopItems: [
-    {
-        id: "teleport_scroll",
-        name: "传送符",
-        description: "传送到任意已解锁境界的地图（无视相邻限制）",
-        price: 200,
-        type: "consumable",
-        effect: "teleport",
-        value: "any_unlocked"
-    },
-    {
-        id: "town_portal_scroll",
-        name: "回城卷",
-        description: "立即返回起始地图（仙侠山峰）",
-        price: 50,
-        type: "consumable",
-        effect: "teleport",
-        value: "xianxia-mountain"
-    }
-]
-```
-
-### 地图奖励倍率（待实现）
-
-```javascript
-mapRewardMultipliers: {
-    "xianxia-mountain":  { exp: 1.0, dropRate: 1.0 },
-    "xianxia-beach":     { exp: 1.2, dropRate: 1.1 },
-    "xianxia-forest":    { exp: 1.5, dropRate: 1.2 },
-    "xianxia-plains":    { exp: 2.0, dropRate: 1.4 },
-    "xianxia-lake":      { exp: 2.0, dropRate: 1.4 },
-    "xianxia-canyon":    { exp: 3.0, dropRate: 1.8 },
-    "xianxia-desert":    { exp: 3.0, dropRate: 1.8 },
-    "xianxia-cave":      { exp: 3.0, dropRate: 1.8 },
-    "xianxia-heaven":    { exp: 4.0, dropRate: 2.2 },
-    "xianxia-volcano":   { exp: 4.0, dropRate: 2.2 }
-}
-```
-
-### 成就系统（待实现）
-
-- "First Steps": 访问3个不同地图
-- "Explorer": 访问所有地图
-- "World Traveler": 解锁所有传送点
-- "Speedrunner": 访问所有地图在1小时内
+- 世界地图面板：显示连接线、可到达地图、境界需求、传送点解锁状态
+- 探索区域：PixiJS 画布 + 底部卷轴长条小地图（三段主题色 + 视野框 + 白点玩家 / 红点怪）
+- 点击怪 → 左下角敌人信息面板；靠近自动进入战斗（弹窗见 [UI 设计](../ui/design.md)）
 
 ---
 
 ## 🧪 测试
 
-### 自动化测试
-
-运行测试脚本：[test-map-movement.js](test-map-movement.js)
-
-```javascript
-// 在浏览器控制台运行
-const script = document.createElement('script');
-script.src = 'test-map-movement.js';
-document.head.appendChild(script);
-```
-
-### 手动测试用例
-
-1. **相邻地图限制**
-   - 在山峰尝试移动到沙漠（应失败）
-   - 在山峰移动到海滩（应成功）
-
-2. **传送绕过**
-   - 使用 admin 模式传送到仙境（应成功）
-
-3. **首次访问奖励**
-   - 清空 waypoints
-   - 移动到新地图
-   - 检查是否获得100经验和50灵石
-
-4. **传送点系统**
-   - 尝试传送到未解锁的地图（应失败）
-   - 传送到已解锁的地图（应成功且免费）
-
----
-
-## 📊 实现优先级
-
-| 阶段 | 功能 | 优先级 | 状态 |
-|-----|------|--------|------|
-| 1 | 境界需求配置 | 🔴 高 | ✅ 已完成 |
-| 2 | 相邻地图移动限制 | 🔴 高 | ✅ 已完成 |
-| 3 | 传送点系统框架 | 🟡 中 | ✅ 已完成 |
-| 4 | 首次访问奖励 | 🟡 中 | ✅ 已完成 |
-| 5 | 世界地图UI | 🟢 低 | ✅ 已完成 |
-| 6 | 传送道具系统 | 🟢 低 | ⏳ 待实现 |
-| 7 | 地图奖励倍率 | 🔵 可选 | ⏳ 待实现 |
-| 8 | 复杂网络连接 | 🔵 可选 | ⏳ 待实现 |
-| 9 | 成就系统 | 🔵 可选 | ⏳ 待实现 |
+- `tests/map/scrollLayout.test.js`：三段边界 / 出生点 / 入口带 / 玩家边界（`SIZES.GROUND_Y`、`PLAYER_BOUNDARY`）纯函数断言
+- `tests/regression/dungeonQmapScene.test.js`：副本不得复用 `_qmap` 地图壳
+- 浏览器渲染（PixiJS / 立绘加载 / 摄像机）靠 `npm run test:smoke`
+- 手动：山峰 → 海滩应成功、山峰 → 沙漠应失败；首访新图得 100 exp + 50 灵石；传送到未解锁地图应失败
 
 ---
 
 ## 📚 相关文档
 
-- [CHANGELOG.md](CHANGELOG.md) - 版本更新日志
-- [BALANCE_DESIGN.md](BALANCE_DESIGN.md) - 游戏平衡性设计
-- [DEVELOPMENT.md](DEVELOPMENT.md) - 开发指南
-- [test-map-movement.js](test-map-movement.js) - 测试脚本
-
----
+- [CHANGELOG.md](../../CHANGELOG.md) · [balance.md](./balance.md) · [development.md](../guides/development.md) · [ui/design.md](../ui/design.md) · [art.md](../art.md)
 
 ## 🔗 相关代码
 
-- [game.js](game.js) - 游戏核心逻辑
-  - `getConnections()` - L265-278
-  - `buildAdjacencyMap()` - L280-293
-  - `isAdjacentMap()` - L296-306
-  - `travelToMap()` - L309-392
-  - `onMapVisit()` - L417-446
-  - `teleportToWaypoint()` - L446-460
-  - `showMapSelectionPanel()` - L416-627
-
-- [game-metadata.js](game-metadata.js) - 游戏元数据
-  - `mapRealmRequirements` - L644-655
-  - `mapConnections` - L658-669
-  - `realmConfig` - L2060-2180
-
-- [map.js](map.js) - 地图渲染和敌人生成
-- [test-map-movement.js](test-map-movement.js) - 自动化测试
+| 位置 | 内容 |
+|------|------|
+| `game-metadata.js` → `mapRealmRequirements` / `mapConnections` / `mapEnemyZones` / `mapBackgrounds` | 配置 |
+| `game.js` → `getConnections` / `isAdjacentMap` / `travelToMap` / `onMapVisit` / `teleportToWaypoint` / `showMapSelectionPanel` | 地图切换 |
+| `map.js` → `createEnemyDistribution` / `createEnemy` / `getZoneBounds` / `refreshZoneIfEmpty` / `encounterEnemy` | 逻辑层 |
+| `qmap.js` → `MAP_ART` / `ENEMY_ART` / `ART_FACING` / `initMap3DScene` / `animateMap3D` | 渲染层 |
+| `sizes.js` → `SKY_SIZE` / `GROUND_Y` / `PLAYER_BOUNDARY` | 坐标基准 |
 
 ---
 
-*本文档随游戏版本持续更新。如有疑问或建议，请联系游戏系统团队。*
+## 变更历史
+
+| 日期 | 内容 |
+|------|------|
+| 2026-12 | 探险地图改为 2D Q 版卷轴（PixiJS），三段式布局 + 出生点 / 入口带 + 卷轴长条小地图；移除 Babylon 3D 地图 |
+| 2026-03-22 | v1.17 文档整理 |
+| 2026-03-08 | v1.15：境界需求改线性递进；相邻地图限制；传送点 + 首访奖励 |

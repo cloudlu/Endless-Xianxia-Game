@@ -210,7 +210,7 @@ this.audioSystem.stopBattleMusic();
 - **TODO.md** - 音效生成原理（第274-550行）
 - **audio-synthesizer.js** - Web Audio API 合成器实现
 - **assets/audio/README.md** - 音效文件清单
-- **assets/audio/USAGE_GUIDE.md** - 详细使用指南
+- 生成脚本 `generate-audio-files.js`（项目根目录）；本文的参数表即脚本配置的说明
 
 ---
 

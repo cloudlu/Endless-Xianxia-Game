@@ -7,6 +7,10 @@
 
 ## [Unreleased] - 2026-12
 
+### 文档
+- 📚 **文档归并（40 → 20 份）**：删除 `docs/refactor/` 全部 13 份过程性报告、`docs/guides/next-steps.md`（Babylon 规划）、`docs/architectures/`、`docs/designs/resource-system-redesign.md`、`systems/skill-table.md`（手抄的 imageId 表）、`wuzhe-equipment-list.md`（240 件装备名枚举）、`assets/audio/USAGE_GUIDE.md`（与 audio-system.md 重复）；`dungeon-system.md` + `dungeon-system-v2.md` + `dungeon-difficulty.md` → [`systems/dungeon.md`](docs/systems/dungeon.md)（按代码现状重写，含第 4 个副本「悟道秘境」）；`EVENT_MANAGER_USAGE.md` + `EVENT_MANAGER_DESIGN.md` + `EVENT_DRIVEN_UPDATES.md` + `UI_UPDATE_REFACTOR_PROGRESS.md` → [`guides/event-system.md`](docs/guides/event-system.md)（含真实事件表与死监听清单）；`character-system.md` + `ai-art-prompts.md` → [`art.md`](docs/art.md)；`vip-system.md` 重写为现行一次性卡密机制；新增 [`guides/combat-architecture.md`](docs/guides/combat-architecture.md)（替代 10 份互相矛盾的迁移报告）；`map-system.md` 新增「2D 卷轴呈现层」一节并删掉三段「原设计（已废弃）」；`security.md` 411 → ~130 行（删方案对比与已修复问题）；`main-story.md` 按现状重写（110 个场景、7 种任务模板、存档结构）；`balance.md` 删掉 1000 行已落地的分析报告；`TESTING.md` 按真实目录重写；`README.md` / `index.md` / `TODO.md` / `development.md` / `contributing.md` / `ui/design.md` 同步。修正 9 处死链。
+- 新增 `docs/开发流程.md`（从「最后防线」项目适配：六步法、SOLID 检查、≤250/300 行体量、文档同步硬要求、禁忌清单、严重/重要/次要分级）。
+
 ### 新增
 - 🗺️ **重新登录落在上次所在段的开头，不再每次从村口重走** —— 玩家反馈"人物每次登录都从头开始"。怪物分布不进存档（登录 = 整图重新刷怪），所以"上次退出的坐标"没有意义（旁边可能就是刚刷出来的怪），改为记**段**：存档新增 `persistentState.mapZone`（0 左 / 1 中 / 2 右），`saveGameState()` 时在地图场景里按玩家 x 算段写进去（战斗中 / 没场景不动旧值）；登录建场景 / 切图统一走 `getSpawnX(boundary, mapZone)`：左段 = 村口，中 / 右段 = 段左边界 + 7。切图（`travelToMap`）重置为 0；新存档从 0 开始；`SaveMigration.ensureMapState` 校验非法值（删字段 = 回村口），老存档没这个字段照旧村口。配套：**每段左侧 17 单位改为入口带（不放怪）**——之前只有左段村口有缓冲带，登录 / 跨段进中 / 右段会直接站进怪堆里；三段统一后登录点离最近的怪 ≥ 10 单位（实测 13+）。取 17 是为了让右段最挤的情况（5 BOSS + 3 普通）槽位仍 ≥ 6.3 单位 ≥ MIN_SPACING。
 - ⚔️ **战斗场景改为 2D Q 版（PixiJS v8），Babylon.js 与全部 3D 资源移除** —— 与 2D 卷轴地图同一套画风：`battle2d.js`（场景生命周期 / 演员 / rAF 动画时序 / 多敌人 / 血条 / 护盾）+ `battle2d-fx.js`（攻击 / 暴击 / 技能 / 治疗 / 闪避 / 击杀 / 破盾特效 + 震屏 / 闪光，全部程序化 `PIXI.Graphics`）+ `battle2d-ui.js`（HTML 伤害 / 灵力 / 闪避文字 + tooltip + 技能按钮 + `PetPreview2D`）。`this.battle3D` 句柄形状不变（`player / enemy / battleEnemies[] / pet / engine.dispose() / isSceneReady …`），`combatlogic.js / game.js / dungeon.js` 零改动（仅 `BABYLON.Color3` → `{r,g,b}`）。
@@ -140,7 +144,7 @@
 - `tests/map/scrollLayout.test.js`：用 `vm` 沙箱加载无 export 的浏览器全局脚本 `map.js`（最小 DOM + 2D context stub 记录绘制调用），直接执行真实的 `generateMiniMap`/`createEnemy`/`getEnemyZonePool`/`renderMiniMap`/`onMiniMapClick`/`highlightMiniMapBoss`/`findPath`/`checkCollision`/`forceSpawnQuestBoss`（53 例）。小地图部分覆盖：背景条/视野框/怪物点/玩家点都画了、BOSS 金 + 精英橙固定色、弹窗隐藏时不绘制但标记脏、点击长条按比例反算 x/z 并钳位到边界、战斗中点击不移动、任务 BOSS 高亮；碰撞部分：屏幕像素距离、脚底椭圆推挤、A\* 真绕路且路径点不落在障碍里；任务 BOSS 召唤：`enemies`/`obstacles` 各只 +1、不另造 Babylon 血条、无 kill_boss 目标 / 已完成 / 已在场景里三种分支。已反向验证：去掉 zone 钳位 → 红；出生列抖动越界 → 红；去掉点击 x 钳位 → 红；隐藏时仍绘制 → 红；BOSS 改红色 → 红；退回重复注册 → 红。
 - ✅ **浏览器端冒烟测试 `npm run test:smoke`**（`scripts/smoke-browser.mjs`，Playwright + 本机 Chrome 无头）—— 真实走 注册 → UI 登录 → 剧情dismiss → 3D 战斗场景 → 12 回合点击攻击 → 登出，**任何 `pageerror`/`console.error` 即失败，任何非本站请求即失败**。专门覆盖敌方命中回调三条路径（伤害数字 / 护盾吸收 / 护盾破碎）和日志去重。服务端用 `DATA_ROOT` 指到临时目录，不碰仓库里的真实 users/saves/tokens。已反向验证：注入 `defenseConsumed` 作用域 bug → 红；禁用护盾分支 → 红。连续多次运行稳定通过。
 - ✅ **API 端到端测试 `npm run test:api`**（`scripts/e2e-api.mjs`，49 项断言，隔离实例）—— 覆盖 Express 升级最容易出问题的点：静态文件白名单与 MIME（含 woff2/png）、路径穿越、CORS、畸形 JSON → 400、超大 body → 413、无 JSON 头的 POST → 400 而非 500、认证全流程、存档往返与服务端权威 VIP、注销、限流（独立 3/min 实例）。已反向验证：去掉 `req.body` 兜底 → 无 JSON 头的 POST 返回 500。
-- `tests/utils/loadRealGame.js`：用 `vm` 加载真实 `game.js`/`battle3d.js`（可控 rAF + 时钟）的共享工具，供 vitest 回归用例直接执行真实实现。
+- `tests/utils/loadRealGame.js`：用 `vm` 加载真实 `game.js`/`battle2d.js`（可控 rAF + 时钟）的共享工具，供 vitest 回归用例直接执行真实实现。（原文写 `battle3d.js`，该文件已在本轮删除，2026-12-16 校正）
 
 ### 文档
 - `docs/ai-art-prompts.md`（新增）：AI 美术提示词库——地图 ×10 × 3 段、角色男女各 5 档、怪物 ~80 只，附画风规格、分段公式、种族分区表、精英/BOSS 区分方式、处理脚本用法。

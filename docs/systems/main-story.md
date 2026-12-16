@@ -1,308 +1,142 @@
-# 📖 主线剧情与任务设计文档
+# 主线剧情与任务系统
 
-## 📋 文档说明
+**最后更新**: 2026-12-16
+**实现文件**: `story-data.js`（剧情数据：场景 / 叙事节拍 / 角色背景 / 世界观条目）、`story-engine.js`（全屏剧情播放：翻页 / 打字机 / 选项 / 好感度 / flag）、`story-beat-engine.js`（任务间环境叙事）、`mainQuest.js`（主线任务生成 / 进度 / 触发）、`dailyQuest.js`（每日任务）、`affinitySystem.js`（好感度）、`game.js`（状态初始化 + 钩子）
+**相关文档**: [地图系统](./map-system.md) | [副本系统](./dungeon.md) | [事件系统](../guides/event-system.md)
 
-本文档详细记录了《无尽修仙》游戏的主线剧情、主线任务模板系统、每日任务系统的设计与实现。
-
-**最后更新**: 2026-03-22
-**版本**: v2.1
-**维护者**: 游戏设计团队
+> 本文由 v2.1（2026-03）按代码现状重写。旧文档的「42 个里程碑场景 / 场景定义在 game-metadata.js / 8 种任务模板含 collect_*」均已过时；末尾「系统可玩性提升（规划中）」占位段删除（灵宠已实现，见 README；其余项目无设计稿，不进文档）。
 
 ---
 
-## 🎮 核心世界观
+## 一、三层叙事
 
-### 背景设定
+| 层 | 载体 | 触发 | 数据 |
+|----|------|------|------|
+| **里程碑剧情** | 全屏覆盖层 `#story-overlay`，立绘 + 打字机 + 选项 | 进入新境界 / 阶段过渡 / Boss 击杀 / 境界圆满 | `StoryData.mainStoryScenes`（**110 个场景**） |
+| **环境叙事（beat）** | 轻量文字提示，不打断玩法 | 任务完成（`quest:complete`） | `StoryData.interQuestBeats`（17 条） |
+| **日志叙事** | 战斗日志一句话 | 任务完成 | `questTemplateConfig.narrativeTemplates` |
 
-在遥远的极北之地，一个被永恒寒冬笼罩的世界里，修仙者们为了突破境界、追求永生而不断奋斗。传说中，只有通过层层考验，最终达到化神境的强者，才能打破这个世界的枷锁，找到通往更高维度的道路。
+### 场景 id 规则
 
-### 世界观元素
+| 类型 | id | 数量 | 触发点（`mainQuest.js`） |
+|------|----|------|--------------------------|
+| 境界开篇 | `{realm}_chapter_start` | 6 | `initLevelQuests` 进入新境界第 1 阶段第 1 级 |
+| 阶段过渡 | `r{realm}_stage_{4,7,10}_start` | 18 | 进入第 4 / 7 / 10 阶段第 1 级 |
+| Boss 战后 | `r{realm}_boss_{bossName}` | 12 | `isMilestone` 任务完成（`storyTrigger`） |
+| 境界圆满 | `r{realm}_realm_final` | 6 | 第 10 阶段最后一级任务完成（`isFinalQuest`） |
+| 任务后短剧 | `{quest}_complete`（如 `awaken_complete`、`train_complete`） | 29 | 对应任务完成 |
+| 突破 | `realm_breakthrough_{1..5}` | 5 | 突破境界 |
+| 支线故事 | `realm{N}_Q{n}`（`StoryData.sideStories`，带 `unlock`） | 34 | 境界 ≥ `realmMin` 且好感度达标 |
+| 飞升结局 | `final_ascending` | 1 | 第六卷圆满 |
 
-- **永恒寒冬**：世界被冰雪覆盖，资源匮乏，生存环境恶劣
-- **境界体系**：武者境 → 炼气境 → 筑基境 → 金丹境 → 元婴境 → 化神境
-- **修仙门派**：各大门派为争夺资源和传承而竞争
-- **秘境挑战**：不同境界的修仙者可以进入对应的秘境
-- **天道考验**：突破境界时需要面对的考验
+> 全部在 `story-data.js`。`game-metadata.js::storyScenes.scenes` 是**空对象**（历史遗留），`StoryEngine.getScene` 两个地方都查，实际只命中 `StoryData`。
 
----
+### 选项 / 好感度 / flag
 
-## 📜 主线剧情（已实现）
-
-### 剧情结构
-
-采用 **里程碑剧情 + 日志叙事** 双层结构：
-- **里程碑剧情**：全屏覆盖层剧情演出，仅在关键节点触发（境界开始、阶段过渡、Boss 战、境界圆满）
-- **日志叙事**：模板化的叙事文字，在战斗日志中显示，每个任务完成时触发
-
-### 六卷剧情
-
-| 卷 | 境界 | 剧情标题 | 伴随角色 | 核心目标 |
-|---|------|---------|---------|---------|
-| 第一卷 | 武者境 | 武者之路 | 师尊 | 突破武者境的极限 |
-| 第二卷 | 炼气境 | 炼气有成 | 师兄 | 筑基凝真，踏入修仙正途 |
-| 第三卷 | 筑基境 | 筑基求真 | 弟子 | 结成金丹，大道可期 |
-| 第四卷 | 金丹境 | 金丹大道 | 长老 | 碎丹成婴，超凡脱俗 |
-| 第五卷 | 元婴境 | 元婴无双 | 老祖 | 元神合道，化神可期 |
-| 第六卷 | 化神境 | 化神超脱 | 天道 | 打破永恒寒冬，飞升成仙 |
-
-### 里程碑触发点
-
-| 触发类型 | 触发时机 | 数量 |
-|---------|---------|------|
-| 境界开始 (`chapter_start`) | 进入新境界时 | 6 个 |
-| 阶段过渡 (`stage_transition`) | 第 4/7/10 阶段完成时 | 6 个境界 × 3 = 18 个 |
-| Boss 战 (`boss_battle`) | Boss 击杀剧情 | 12 个 |
-| 境界圆满 (`realm_final`) | 境界突破完成时 | 6 个 |
-
-**总计**：42 个里程碑剧情场景
-
-### 剧情文件位置
-
-- 场景定义：`game-metadata.js` → `storyScenes.scenes`
-- 剧情引擎：`mainQuest.js` → `triggerStory()`, `showStoryOverlay()`, `nextStoryPage()`
-- 剧情 UI：`index.html` → `#story-overlay`
+- 场景某一页可带 `choices: [{ text, next, affinity: {角色: +n}, flags: {名: true} }]`；选后跳到 `_pageMap[next]` 页
+- `affinity` 累加到 `persistentState.mainStory.affinity[角色]`（9 个角色：村长 / 师尊 / 师兄 / 弟子 / 长老 / 故友 / 天道之音 / 神秘旅者 / 小霜）
+- `flags` 写入 `mainStory.flags`，供后续条件判断
+- `sceneAffinityMap`：场景播放完自动加好感度（与选项叠加）
+- 支线故事（`StoryData` 中带 `unlock` 的场景）按境界 + 好感度门槛解锁（`_isSideStoryUnlocked`），完成后可解锁 `loreEntries`（世界观条目，6 条：永恒寒冬真相 / 苍玄子的选择 / 六位化神 / 师尊往事 / 神秘旅者 / 师兄商会）
 
 ---
 
-## 🎯 主线任务系统（已实现 - 模板系统 v2.0）
+## 二、世界观
 
-### 设计目标
+极北永冬之地，苍玄子以封印将世界时间停在「冬」。玩家是第六位化神，打破封印飞升。六卷：
 
-替代原有的静态 60 任务方案，使用模板动态生成，确保每个境界每个阶段的每个等级都有任务覆盖。
+| 卷 | 境界 | 标题 | 伴随角色 | 目标 |
+|----|------|------|---------|------|
+| 一 | 武者 | 武者之路 | 师尊 | 突破武者极限 |
+| 二 | 炼气 | 炼气有成 | 师兄 | 筑基凝真 |
+| 三 | 筑基 | 筑基求真 | 弟子 | 结成金丹 |
+| 四 | 金丹 | 金丹大道 | 长老 | 碎丹成婴 |
+| 五 | 元婴 | 元婴无双 | 故友 | 元神合道 |
+| 六 | 化神 | 化神超脱 | 天道之音 | 打破寒冬，飞升 |
 
-### 核心机制
+---
 
-```
-境界 (Realm, 0-5) → 阶段 (Stage, 1-10) → 等级 (Level, 1-levelCap)
-                          ↓
-              每个等级生成 2 个任务（从模板池动态选取）
-```
+## 三、主线任务（模板生成，`mainQuest.js`）
 
-### 任务模板类型（8 种）
+每个等级生成 **2 个**任务，id `r{realm}_s{stage}_l{level}_q{1,2}`。
 
-| 模板类型 | 说明 | 目标公式 |
-|---------|------|---------|
-| `kill_normal` | 击杀普通怪物 | `baseKill × stageMult × (1 + level × 0.1)` |
-| `kill_elite` | 击杀精英怪物 | `ceil(baseKill × stageMult × 0.6 × (1 + level × 0.1))` |
-| `kill_boss` | 击杀 Boss | 固定 1 |
-| `collect_herbs` | 收集灵草 | `baseCollect × stageMult × (1 + level × 0.1)` |
-| `collect_iron` | 收集玄铁 | `baseCollect × stageMult × (1 + level × 0.1)` |
-| `collect_spiritStones` | 收集灵石 | `baseCollect × stageMult × 0.8 × (1 + level × 0.1)` |
-| `visit_map` | 前往指定地图 | 固定 1 |
-| `reach_level` | 达到目标等级 | 固定 1 |
+### 模板选取（`selectQuestTemplates`）
 
-### 数值缩放公式
-
-```javascript
-// 阶段乘数（Stage 1-10）
-stageMultiplier: [1.0, 1.3, 1.6, 2.0, 2.4, 2.8, 3.3, 3.8, 4.3, 5.0]
-
-// 境界乘数（Realm 0-5）
-realmMultiplier: [1.0, 1.5, 2.2, 3.2, 4.5, 6.5]
-
-// 基础数值
-baseKill: 5, baseCollect: 8, baseExp: 80, baseSpiritStones: 40
-
-// 击杀目标 = baseKill × stageMult × (1 + level × 0.1)
-// 经验奖励 = baseExp × stageMult × realmMult × (1 + level × 0.05)
-// 灵石奖励 = baseSpiritStones × stageMult × realmMult × (1 + level × 0.05)
-```
-
-### 武者境缩放示例
-
-| Stage | Level | killTarget | collectTarget | expReward | spiritStonesReward |
-|-------|-------|-----------|---------------|-----------|-------------------|
-| 1 | 1 | 5 | 8 | 80 | 40 |
-| 1 | 10 | 10 | 16 | 120 | 60 |
-| 5 | 1 | 12 | 19 | 192 | 96 |
-| 5 | 10 | 24 | 38 | 288 | 144 |
-| 10 | 1 | 25 | 40 | 400 | 200 |
-| 10 | 10 | 50 | 80 | 600 | 300 |
-
-### 任务选取规则
-
-每个等级从模板池中按以下规则选取 2 个不重复的任务：
-
-| 条件 | 选取模板 |
-|------|---------|
-| 每个阶段的第 1 级 | `visit_map` + `kill_normal` |
-| 每 5 级 | `kill_boss` + `kill_elite` |
-| 奇数级（非上述） | `kill_normal` + `collect_*` |
-| 偶数级（非上述） | `kill_elite` + `collect_*` |
-
-### 境界主题配置
-
-每个境界有独立的地图、Boss 池、资源和伴随角色，驱动任务生成：
-
-| 境界 | 地图 | Boss 池 | 主要资源 | 伴随角色 |
-|------|------|---------|---------|---------|
-| 武者 | 仙侠山峰 | 冰霜巨人 | 灵草 + 玄铁 | 师尊 |
-| 炼气 | 仙侠山峰 + 仙侠海滩 | 龙王、海怪 | 灵草 + 玄铁 | 师兄 |
-| 筑基 | 仙侠海滩 + 仙侠平原 | 草原之王 | 玄铁 + 灵草 | 弟子 |
-| 金丹 | 仙侠峡谷 + 仙侠沙漠 | 峡谷领主、沙漠之王 | 灵石 + 玄铁 | 长老 |
-| 元婴 | 仙侠湖泊 + 仙侠森林 + 仙侠火山 | 湖龙王、妖狐王、火山领主 | 灵石 + 玄铁 | 老祖 |
-| 化神 | 仙侠洞穴 + 仙侠仙境 | 元始天尊 | 灵石 + 玄铁 | 天道 |
-
-### 实现文件
-
-| 文件 | 职责 |
+| 条件 | 模板 |
 |------|------|
-| `game-metadata.js` → `questTemplateConfig` | 模板配置、缩放公式、境界主题、叙事模板 |
-| `mainQuest.js` | 任务生成、进度追踪、UI 渲染、剧情触发 |
-| `game.js` | 状态初始化、登录初始化、事件钩子 |
-| `index.html` | 任务面板 UI、剧情覆盖层 |
+| 第 10 阶段最后一级 | `kill_boss` + `kill_elite`（`isFinalQuest` → 圆满剧情） |
+| 每 5 级（非末级） | `kill_boss` + `kill_elite`（`isMilestone` → Boss 剧情） |
+| 阶段第 1 级（非 4/7/10 阶段） | `visit_map` + `kill_normal` |
+| 奇数级 | `kill_normal` + `dungeon_{stone,herb,iron}`（按 `level % 3` 轮换） |
+| 偶数级 | `kill_elite` + `dungeon_*` |
+
+共 **7 种模板**：`kill_normal` / `kill_elite` / `kill_boss` / `visit_map` / `dungeon_stone` / `dungeon_herb` / `dungeon_iron`。旧的 `collect_*`（资源采集）已被副本任务替代——`selectCollectResource()` 名不副实，见 TODO。
+
+### 数值（`questTemplateConfig`）
+
+```
+stageMultiplier  = [1.0, 1.3, 1.6, 2.0, 2.4, 2.8, 3.3, 3.8, 4.3, 5.0]
+realmMultiplier  = [1.0, 1.5, 2.2, 3.2, 4.5, 6.5]
+scalingBase      = { baseKill: 5, baseCollect: 8, baseExp: 80, baseGold: 40 }
+
+kill_normal 目标 = max(3, floor(5 × stageMult × (1 + level × 0.06)))
+kill_elite 目标 = max(1, floor(2 × stageMult × (1 + level × 0.05)))
+```
+
+### 进度来源
+
+| 目标类型 | 驱动方式 |
+|----------|----------|
+| 击杀（普通 / 精英 / Boss） | `battle:victory` 事件（`combatlogic.js:835` 发）→ `trackMainQuestProgress('enemy_killed', …)` |
+| 副本 | `dungeon:complete` 事件 |
+| 访问地图 | **`map:visit` 无人发送**——实际由 `game.js` 直接调用 `trackMainQuestProgress('map_visited', …)`；`mainQuest.js:398` / `dailyQuest.js:82` / `story-beat-engine.js:43` 的监听是死代码 |
+| 资源采集 | 监听 `resource:collect`（`mainQuest.js:407`），**无人发送**——`collect_*` 任务已改成副本任务后的残留 |
 
 ---
 
-## 📅 每日任务系统（已实现）
+## 四、每日任务（`dailyQuest.js`）
 
-### 系统概述
+- 每天（服务器时间，`getServerDayString()`）随机 3 个不重复，模板池 8 种：`daily_kill_normal / kill_elite / kill_boss`、`daily_dungeon_{stone,herb,iron,exp}`、`daily_visit_map`
+- 基础值 `dailyQuestConfig.baseValues: { kill: 10, collect: 12, boss: 1, exp: 60, spiritStones: 30, activity: 10 }`，按 `stageMult × realmMult` 缩放
+- 连续完成：3 / 5 / 7 / 14 / 30 天 → 奖励 +50% / +80% / +100% / +150% / +200%，额外活跃度 30 / 60 / 100 / 200 / 500，称号「小有成就」→「一月大成」
+- 活跃度目前**只累计不兑换**（无商店）
 
-每日 3 个随机任务，每天凌晨 0 点自动刷新，提供经验 + 灵石 + 活跃度点数奖励，支持连续完成加成。
+---
 
-### 每日任务模板池（7 种，每天随机选 3 个不重复）
-
-| 模板 ID | 名称 | 目标类型 | 目标公式 |
-|---------|------|---------|---------|
-| `daily_kill_normal` | 妖兽讨伐 | 击杀普通怪物 | `max(3, baseKill × stageMult)` |
-| `daily_kill_elite` | 精英猎杀 | 击杀精英怪物 | `max(3, baseKill × stageMult)` |
-| `daily_kill_boss` | Boss 挑战 | 击杀 Boss | `max(1, baseBoss × stageMult)` |
-| `daily_collect_herbs` | 灵草收集 | 收集灵草 | `max(3, baseCollect × stageMult)` |
-| `daily_collect_iron` | 玄铁收集 | 收集玄铁 | `max(3, baseCollect × stageMult)` |
-| `daily_collect_stones` | 灵石收集 | 收集灵石 | `max(3, baseCollect × stageMult)` |
-| `daily_visit_map` | 地图探索 | 前往地图 | 固定 1 |
-
-### 每日任务基础数值
-
-```
-kill: 10, collect: 12, boss: 1, exp: 60, spiritStones: 30, activity: 10
-```
-
-### 每日任务缩放
+## 五、存档结构
 
 ```javascript
-// 复用主线模板的 stageMultiplier 和 realmMultiplier
-target = baseValue × stageMult
-expReward = 60 × stageMult × realmMult
-spiritStonesReward = 30 × stageMult × realmMult
-activityPoints = 10 × stageMult × realmMult
-```
-
-### 连续完成奖励
-
-| 连续天数 | 奖励加成 | 额外活跃度 | 称号 |
-|---------|---------|-----------|------|
-| 3 天 | +50% | +30 | 小有成就 |
-| 5 天 | +80% | +60 | 初窥门径 |
-| 7 天 | +100% | +100 | 七日修炼 |
-| 14 天 | +150% | +200 | 半月精进 |
-| 30 天 | +200% | +500 | 一月大成 |
-
-### 状态结构
-
-```javascript
-gameState.dailyQuests = {
-    lastRefreshDate: "2026-03-14",  // 上次刷新日期
-    quests: [/* 3个每日任务 */],
-    activityPoints: 0,              // 累计活跃度
-    streak: 0,                      // 连续完成天数
-    totalCompleted: 0,              // 累计完成数
-    completedToday: false           // 今日是否全部完成
+persistentState.mainQuest = {                 // 任务进度（与剧情状态分开存）
+  currentRealm, currentStage, currentLevel,
+  currentLevelQuestIndex,                     // 当前等级内做到第几个任务
+  completedQuests: [],
+  questData: { [questId]: { progress, completed, … } }
 }
+persistentState.mainStory = {                 // 剧情状态
+  viewedScenes: ['0_chapter_start', …],
+  currentScene: null,
+  choices: { '[sceneId:pageIndex]': '选项文本' },
+  flags: { [name]: true },
+  affinity: { 村长: 0, 师尊: 0, … },           // 9 角色
+  beatHistory: { 'r0_s1': { beats: [...], totalBeatsThisRealm, lastBeatTimestamp } },
+  loreEntries: ['winter_seal', …]
+}
+persistentState.dailyQuests = { lastRefreshDate, quests: [], activityPoints, streak, totalCompleted, completedToday }
 ```
 
-### 活跃度用途（后续扩展）
+任务定义**不进存档**：每级 2 个任务按 `r{realm}_s{stage}_l{level}` 现算并缓存在内存（`_questCache`），只存进度。
 
-| 活跃度 | 兑换物品 |
-|--------|---------|
-| 30 点 | 突破石 ×3 |
-| 100 点 | 稀有材料包 |
-| 200 点 | 蓝色装备箱 |
-| 500 点 | 紫色装备箱 |
-| 1000 点 | 化神秘宝箱 |
+---
 
-### 实现文件
+## 六、相关测试
 
-| 文件 | 职责 |
+`dailyQuest.js` / `mainQuest.js` 目前**无直接单测**（仅 `loadRealGame` 流程回归间接覆盖）。已记入 TODO。
+
+---
+
+## 变更历史
+
+| 日期 | 内容 |
 |------|------|
-| `game-metadata.js` → `dailyQuestConfig` | 模板池、基础数值、连续奖励配置 |
-| `dailyQuest.js` | 生成、刷新、进度追踪、奖励领取、UI 渲染 |
-| `game.js` | 状态初始化、登录调用、事件钩子（`resource_collected`, `map_visited`） |
-| `combatlogic.js` | `enemy_killed` 事件钩子 |
-| `index.html` | 每日任务 tab、奖励弹窗、入口按钮、红点提示 |
-
----
-
-## 🎮 系统可玩性提升（规划中）
-
-### 门派系统
-
-- 门派创建、升级、技能、战争、商店
-
-### 宠物系统
-
-- 宠物捕捉、培养、技能、进化、互动
-
-### 炼丹系统
-
-- 配方收集、材料收集、炼制过程、丹药效果、品质分级
-
-### 炼器系统
-
-- 配方收集、材料收集、装备炼制、品质分级、特殊特效
-
-### 声望系统
-
-- 声望获取、等级、奖励、称号、商店
-
-### 活动系统
-
-- 每日活动、周活动、节日活动、限时活动
-
-### 竞技场系统
-
-- PVP 对战、排名系统、奖励系统、赛季系统
-
-### 探索系统
-
-- 隐藏地图、宝藏探索、解谜挑战、奇遇系统
-
----
-
-## 📊 实现优先级
-
-| 阶段 | 功能 | 优先级 | 状态 |
-|-----|------|--------|------|
-| 1 | 主线剧情框架（里程碑剧情 + 日志叙事） | 🔴 高 | ✅ 已完成 |
-| 2 | 主线任务系统（模板动态生成） | 🔴 高 | ✅ 已完成 |
-| 3 | 每日任务系统（3任务/天 + 连续奖励） | 🔴 高 | ✅ 已完成 |
-| 4 | 活跃度商店 | 🟡 中 | ⏳ 待实现 |
-| 5 | 门派系统 | 🟡 中 | ⏳ 待实现 |
-| 6 | 宠物系统 | 🟡 中 | ⏳ 待实现 |
-| 7 | 炼丹系统 | 🟢 低 | ⏳ 待实现 |
-| 8 | 炼器系统 | 🟢 低 | ⏳ 待实现 |
-| 9 | 声望系统 | 🟢 低 | ⏳ 待实现 |
-| 10 | 竞技场系统 | 🔵 可选 | ⏳ 待实现 |
-| 11 | 探索系统 | 🔵 可选 | ⏳ 待实现 |
-
----
-
-## 📝 后续计划
-
-1. 实现活跃度商店兑换 UI
-2. 设计门派系统和宠物系统
-3. 开发炼丹系统和炼器系统
-4. 添加声望系统和竞技场系统
-5. 实现探索系统和奇遇系统
-
----
-
-**文档版本**: v2.0
-**最后更新**: 2026-03-14
-**主要内容**:
-- 主线剧情系统（里程碑 + 日志叙事，42 个场景）
-- 主线任务模板系统（8 种模板，动态缩放）
-- 每日任务系统（7 种模板，连续完成奖励）
-- 系统可玩性提升规划（8 个系统）
-
-**下次更新**: 待活跃度商店实现后
+| 2026-12 | 文档按现状重写；`collect_*` 任务已在 2026-07 改为副本任务 |
+| 2026-03-22 | v2.1：模板任务系统 + 每日任务 + 六卷剧情 + 叙事节拍 + 好感度 / flag |

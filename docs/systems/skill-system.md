@@ -77,7 +77,7 @@ getCurrentSkill(skillType) {
 }
 ```
 
-#### combatlogic.js / battle3d.js
+#### combatlogic.js / battle2d-ui.js
 
 ```javascript
 // 所有显示使用 displayName
@@ -678,8 +678,8 @@ imageId: skillData.imageId !== undefined ? skillData.imageId : skillTree.baseIma
 
 **技术实现**：
 - ✅ realmSkillSystem.js - 资源继承逻辑
-- ✅ combatlogic.js - displayName显示
-- ✅ battle3d.js - UI显示更新
+- ✅ combatlogic.js - displayName 显示（伤害计算走 `src/combat/CombatEngine.js` 纯函数）
+- ✅ battle2d-ui.js - 伤害 / 灵力 / 闪避文字叠层（原 battle3d.js 已于 2026-12 被 2D 战斗场景替换）
 - ✅ game-metadata.js - 24个技能树配置
 
 ---

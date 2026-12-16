@@ -127,7 +127,7 @@
 - **JSON 文件系统** - 用户数据与游戏存档（`users/`、`saves/`，运行时生成）
 
 ### 开发与测试
-- **Vitest** - 单元/回归测试（328 用例，`npm test` 运行）
+- **Vitest** - 单元/回归测试（572 用例 / 34 个文件，`npm test` 运行）
 - **纯原生 ES6+** - 无打包工具，脚本通过 `<script>` 直接加载，类挂载到 `window.*`
 
 ---
@@ -182,11 +182,11 @@ endlessWinter/
 ├── 📄 login.html              # 登录/注册页面
 ├── 🖥️ server.js               # Express 服务器（账号 + JSON 云存档）
 │
-├── 🎮 game.js                 # 游戏核心逻辑（主类，~8700 行）
-├── ⚔️ combatlogic.js          # 战斗应用/UI 层（调用 CombatEngine）
+├── 🎮 game.js                 # 游戏核心逻辑（主类，~8500 行）
+├── ⚔️ combatlogic.js          # 战斗应用/UI 层（调用 CombatEngine；~1850 行）
 ├── 🎨 battle2d.js / battle2d-fx.js / battle2d-ui.js  # 2D Q 版战斗场景（PixiJS；句柄仍叫 this.battle3D，逻辑层零改动）
-├── 🗺️ map.js                  # 探险地图逻辑层（怪物分布 / 寻路 / 碰撞）
-├── 🖼️ qmap.js                 # 2D Q 版卷轴地图渲染层（PixiJS，覆盖 map.js 的呈现方法）
+├── 🗺️ map.js                  # 探险地图逻辑层（怪物分布 / 寻路 / 碰撞；~1470 行）
+├── 🖼️ qmap.js                 # 2D Q 版卷轴地图渲染层（PixiJS，覆盖 map.js 的呈现方法；~1200 行）
 ├── 🎯 realmSkillSystem.js     # 境界技能系统
 ├── ⚙️ equipment.js            # 装备系统
 ├── 🏯 dungeon.js              # 副本系统
@@ -210,7 +210,7 @@ endlessWinter/
 │   ├── 🖥️ ui/UIManager.js     #   细粒度 UI 更新管理
 │   └── 🔊 audio/AudioManager.js
 │
-├── 📂 tests/                  # Vitest 测试套件（328 用例）
+├── 📂 tests/                  # Vitest 测试套件（572 用例）
 ├── 📂 docs/                   # 项目文档（含 docs/refactor 重构记录）
 ├── 📂 Images/                 # 游戏图片（装备/角色/技能图标；Images/qstyle/ 为 Q 版立绘与地图分段）
 ├── 📂 assets/                 # 静态资源（音效、剧情人物立绘）
@@ -375,13 +375,14 @@ src/combat/CombatEngine.js  纯函数层：伤害/命中/暴击计算，无副�
 
 - 战斗核心计算已迁至 [src/combat/CombatEngine.js](src/combat/CombatEngine.js)
 - 副作用与 UI 方法按设计保留在 `combatlogic.js`
-- 详见 [docs/refactor/](docs/refactor/) 下迁移报告
-- ⚠️ **迁移未完全生效**：`attackEnemy` 等已切到 CombatEngine，但 `enemyDefeated`/`playerDefeated`/`processBuffsAtTurnStart`/`processBuffDecay` 因 combatlogic.js 同名 prototype 覆盖，实际仍跑老 inline 路径（相应的 game.js 包装器死代码已清理）。后续真正切到 CombatEngine 是未尽事项。
+- 分层现状、已知断层与新逻辑放置规则见 [docs/guides/combat-architecture.md](docs/guides/combat-architecture.md)
+- ⚠️ **迁移未完全生效**：`attackEnemy` / `useSkill` 已切到 CombatEngine，但 `enemyDefeated` / `playerDefeated` / `processBuffsAtTurnStart` / `processBuffDecay` 因 combatlogic.js 同名 prototype 覆盖，实际仍跑老 inline 路径（相应的 game.js 包装器死代码已清理）。后续真正切到 CombatEngine 是未尽事项。
+- 开发流程规范见 [docs/开发流程.md](docs/开发流程.md)（六步法、SOLID 检查、文档同步硬要求）
 
 ### 事件驱动 UI
 - [src/core/EventManager.js](src/core/EventManager.js) - 事件总线
 - [src/ui/UIManager.js](src/ui/UIManager.js) - 细粒度 UI 更新 + 节流，替代高频全量刷新
-- 任务、日常、收藏、装备、升级、突破等系统均通过事件解耦
+- 任务、日常、收藏、装备、升级、突破等系统均通过事件解耦；现有事件表与死监听清单见 [docs/guides/event-system.md](docs/guides/event-system.md)
 
 ### 启动配置自检
 - [src/core/ConfigValidator.js](src/core/ConfigValidator.js) - 启动时校验 metadata 引用完整性（enemyTypes 唯一性、mapEnemyMapping/dungeons 引用存在、boss 剧情 scene 存在、技能树 levels、数值范围），report-only 不阻断。曾一举挖出花仙子 name 碰撞等潜伏问题。
@@ -390,7 +391,8 @@ src/combat/CombatEngine.js  纯函数层：伤害/命中/暴击计算，无副�
 - `EndlessCultivationGame.STAT_CAPS` 对暴击率(≤0.75)/闪避(≤0.50)/命中(≤0.95)/暴抗(≤0.60) 封顶，防装备+境界+VIP+buff 叠加破平衡。
 
 ### 已知技术债
-- `game.js` 仍是 ~8400 行的「上帝类」，是后续拆分的重点
+- `game.js` 仍是 ~8500 行的「上帝类」，是后续拆分的重点
+- **`this.battle3D` 场景壳有两种形状**：qmap 地图壳（`_qmap`）与 battle2d 战斗壳（`_b2d`）共用同一个属性，各处靠 `_qmap` / `_b2d` 标志分派（`dungeon.js`、`battle2d.js`、`qmap.js`）；`qmap.js` 与 `battle2d.js` 各自维护一份 `Vec3` / 血条壳 / 玩家立绘分档，靠 `window.__qmap*` 全局共享资源表。详见 [docs/开发流程.md](docs/开发流程.md) §7 阶段 4
 - 后端用 JSON 文件存储，存在并发写入风险，不可横向扩展
 - 立绘/地图原图（png/jpg）已 gitignore，只提交 webp；大文件若再多应改用 Git LFS 或 CDN
 - 战斗确定性（种子化 RNG）、暴击/minDamage 公式不对称等见 [docs/systems/balance-review-2026-07.md](docs/systems/balance-review-2026-07.md)
@@ -575,26 +577,13 @@ CMD ["node", "server.js"]
 
 ## 📝 更新日志
 
-### v1.13 (2024-03-07)
-- 优化技能系统
-- 修复已知bug
+完整历史见 [CHANGELOG.md](CHANGELOG.md)（Keep a Changelog 格式；`[Unreleased]` 段记录 2026-12 起的 3D→2D 迁移、卡密充值、安全加固、平衡调整等）。
 
-### v1.12 (2024-03-06)
-- 新增装备强化系统
-- 优化3D场景性能
-
-### v1.11 (2024-03-05)
-- 完善技能树系统
-- 添加音效系统
-
-### v1.10 (2024-03-04)
-- 新增用户系统
-- 实现云端存档
-
-### v1.09 (2024-03-03)
-- 初始版本发布
-- 基础战斗系统
-- 3D场景搭建
+近期主要变更（详见 CHANGELOG）：
+- 2026-12：探险地图改为 2D Q 版卷轴、战斗场景改为 2D Q 版（PixiJS v8），移除 Babylon.js 与全部 3D 资源
+- 2026-12：充值改为一次性卡密（全局唯一）+ 管理脚本
+- 2026-12：资源本地化零外网依赖 + Express 5 升级
+- 2026-07：经验曲线 / 突破石经济 / buff 回合结算调整
 
 ---
 

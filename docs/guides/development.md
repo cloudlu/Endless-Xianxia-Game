@@ -5,8 +5,9 @@
 1. 每次修改时确保代码尽可能重用，防止重复性代码
 2. 重构必须不影响已有功能
 3. 功能修改时，如果是修改已有功能模块，确保旧功能正确删除
-4. 按需更新文档
-5. 单个文件不能太大，如果太大需要考虑重构
+4. 按需更新文档（硬性规则见 [docs/开发流程.md](../开发流程.md) §4）
+5. 单个文件不能太大，如果太大需要考虑重构（类 ≤ 250 行、新文件 ≤ 300 行，见开发流程 §3.1）
+6. 含中文的文件只用编辑工具改，不用 shell 文本替换（乱码风险，已三次踩坑）
 
 ## 快速开始
 
@@ -59,23 +60,26 @@ http://localhost:3002
 
 ```
 docs/
-├── systems/           # 系统设计文档
+├── 开发流程.md          # 开发流程规范（六步法、Review 清单、文档同步硬要求）
+├── index.md             # 文档索引（按主题查找表）
+├── TESTING.md           # 测试指南（三层测试、loadRealGame、回归流程）
+├── art.md               # 美术资源总览（剧情角色立绘 + Q 版资源提示词库）
+├── systems/             # 系统设计（一份主题一份文档）
 │   ├── skill-system.md
-│   ├── skill-testing.md
-│   ├── skill-table.md
-│   ├── map-system.md
-│   ├── main-story.md
-│   ├── balance.md
-│   └── security.md
-├── guides/            # 开发指南
-│   ├── development.md
-│   └── contributing.md
-├── api/               # API 文档
-│   └── rest-api.md
-├── ui/                # UI 设计
-│   └── design.md
-└── index.md           # 文档索引
+│   ├── map-system.md（含 2D 卷轴呈现层）
+│   ├── dungeon.md / vip-system.md
+│   ├── balance.md / balance-review-2026-07.md
+│   ├── main-story.md / security.md
+│   └── audio-system.md / collection-system.md
+├── guides/              # 开发指南
+│   ├── development.md / contributing.md
+│   ├── combat-architecture.md   # CombatEngine ↔ combatlogic 分层现状
+│   └── event-system.md          # EventManager / UIManager / 事件表
+├── api/rest-api.md
+└── ui/design.md
 ```
+
+> 过程性报告（迁移报告、进度、评估）不进 docs；结论写进 CHANGELOG。
 
 ## 主要类说明
 
@@ -224,8 +228,11 @@ game.updateUI()
 ### 端口被占用
 修改 `server.js` 中的端口号。
 
-### 3D场景不显示
-检查浏览器是否支持WebGL。
+### 地图 / 战斗场景无法显示？
+1. 检查浏览器是否支持 WebGL（PixiJS 默认走 WebGL 渲染器，不可用时回退 Canvas）
+2. 确认 `lib/pixi.min.js` 能正常加载（网络面板 200）
+3. 确认脚本按顺序加载（见上文「脚本加载顺序」），控制台不应有 `PIXI is not defined` / `EndlessCultivationGame is not defined`
+4. 地图/战斗立绘是 webp，确认 `Images/qstyle/` 下的文件存在（qmap 未配置的地图会 `console.warn` 并回退到雪景资源）
 
 ### 存档问题
 检查 `saves/` 目录权限。
@@ -239,13 +246,13 @@ game.updateUI()
 
 ## 性能优化
 
-- 预加载资源
-- LOD优化
-- 实例化复用
-- 避免内存泄漏
+- 预加载资源（立绘 / 地图段纹理按 url 缓存，`PIXI.Assets.load` 去重）
+- PixiJS Application 为页面级单例，重建地图只重建 `mapLayer`，不重建 renderer
+- 弹窗隐藏时跳过小地图绘制；环境粒子帧率无关、出界回绕，不无限增长
+- 避免内存泄漏（换场景时 `destroy({ children: true })`，`PetPreview2D.attach` 先摘 ticker 再 destroy）
 
 ## 更多资源
 
-- Babylon.js: https://doc.babylonjs.com/
+- PixiJS: https://pixijs.com/
 - Express.js: https://expressjs.com/
 - Tailwind CSS: https://tailwindcss.com/

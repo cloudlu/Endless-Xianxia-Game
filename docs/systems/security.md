@@ -1,519 +1,131 @@
-# 游戏安全设计文档
+# 安全设计
 
-## 📋 文档信息
+**最后更新**: 2026-12-16
+**实现文件**: `server.js`（Express：认证 / token / 限流 / 静态白名单 / 存档合并）、`src/core/AuthPolicy.js`（用户名规则、密码策略）、`src/core/SaveMigration.js`（存档结构迁移）、`src/server/RechargeCodes.js`（卡密）、`scripts/reset-password.js`
+**相关文档**: [VIP / 充值](./vip-system.md) | [REST API](../api/rest-api.md) | [开发指南](../guides/development.md)
 
-- **创建日期**: 2026-03-08
-- **最后更新**: 2026-03-08
-- **当前方案**: 方案1 - 后端最小骨架 + 前端生成
-- **游戏类型**: 单机修仙游戏 + 云存档
-
----
-
-## 🎯 当前架构（方案1）
-
-### **实现方式**
-
-#### 后端职责（最小化）
-- ✅ 用户认证（注册/登录）
-- ✅ Token 管理
-- ✅ 创建最小游戏骨架
-- ✅ 存档读写
-
-**代码位置**: `server.js:42-84`
-
-```javascript
-function createInitialGameState(username, gender) {
-    return {
-        user: { loggedIn, username, userId, gender, role },
-        player: {
-            isNewPlayer: true  // 👈 标记：告诉前端需要初始化
-        }
-        // 其他字段由前端从 metadata 初始化
-    };
-}
-```
-
-#### 前端职责（游戏逻辑）
-- ✅ 检测 `isNewPlayer` 标记
-- ✅ 从 `game-metadata.js` 读取配置
-- ✅ 初始化完整游戏状态
-- ✅ 处理所有游戏逻辑
-
-**代码位置**: `game.js:2613-2675`
-
-```javascript
-initializeNewPlayer() {
-    // 1. 从 metadata 初始化玩家属性
-    if (this.metadata.player?.initialStats) {
-        Object.assign(this.gameState.player, this.metadata.player.initialStats);
-    }
-
-    // 2. 从 metadata 初始化资源
-    if (this.metadata.resources?.types) {
-        this.gameState.resources = {};
-        this.metadata.resources.types.forEach(resource => {
-            this.gameState.resources[resource.name] = resource.initialAmount || 0;
-        });
-    }
-
-    // 3. 初始化境界技能系统
-    this.realmSkillSystem.initializeDefaultSkillTrees();
-
-    // 4. 初始化设置和战斗状态
-    // 5. 计算装备效果
-}
-```
+> 本文由 2026-03 的「方案 1/2/3 对比 + 已知问题 + P0/P1/P2 建议」压成现状版。三个「已知问题」（inventory 结构不一致 / 技能重复初始化 / isNewPlayer 绕过）均已修复，不再保留过程记录。
 
 ---
 
-## ⚠️ 风险评估
+## 一、信任模型
 
-### **1. 作弊风险（高危）**
+**方案 1：后端最小骨架 + 前端生成。**
 
-#### 可利用的漏洞
-```javascript
-// 浏览器控制台直接修改
-game.gameState.player.attack = 999999;          // 修改攻击力
-game.gameState.resources.spiritWood = 999999;   // 修改资源
-game.gameState.player.realm.currentRealm = 5;   // 直接升到化神
+| 层 | 职责 |
+|----|------|
+| 服务端（`server.js`） | 注册 / 登录 / token；存档读写；**权威字段合并**（`vip` / `totalRecharged` / `jade` 天花板）；卡密充值 |
+| 客户端（`game.js`） | 从 `/api/metadata` 读配置并初始化完整状态；全部游戏数值计算 |
 
-// 多次调用初始化刷初始资源
-game.initializeNewPlayer();
-game.saveGame();
+**服务端不信任客户端的哪些字段**（`mergeSave` 规则，`server.js:399` 起）：
 
-// 篡改存档
-game.gameState.player.exp = 9999999;
-game.gameState.player.breakthroughStones = 999999;
-await game.saveGame();
-```
+- `vip`（`level` / `totalRecharged` / `redeemedCodes`）**完全以服务端存档为准**，客户端改了也会被覆盖
+- `resources.jade` 以服务端 `totalRecharged` 为**天花板**：只能因花销减少，不能凭空增加
+- 全新玩家：丢弃客户端传来的 `vip`，`jade` 置 0（防止首次存档注入 `totalRecharged` 抬高天花板）
+- 只有 `/api/recharge` 能产生 `jade` 并提升 `totalRecharged`
 
-#### 影响范围
-- ⚠️ **单机体验**: 低影响（玩家自己选择作弊）
-- ⚠️ **云存档**: 中影响（作弊数据保存到服务器）
-- 🔴 **排行榜**: 高影响（未实现，但会有问题）
-- 🔴 **PVP**: 高影响（未实现，但会有问题）
-- 🔴 **交易系统**: 高影响（未实现，但会有问题）
-
-### **2. 数据完整性风险（中危）**
-
-#### 问题场景
-- 玩家手动修改存档文件
-- 浏览器插件自动修改游戏数据
-- 网络传输中数据被篡改（中间人攻击）
-
-#### 当前防护
-- ✅ HTTPS 传输（需要配置）
-- ❌ 无数据签名验证
-- ❌ 无操作日志审计
-
-### **3. 多开刷号风险（中危）**
-
-#### 漏洞
-```javascript
-// 玩家可以：
-// 1. 注册多个账号
-// 2. 每个账号获取初始资源
-// 3. 转移资源（如果有交易系统）
-```
-
-#### 当前防护
-- ✅ 需要注册账号（有一定门槛）
-- ❌ 无设备限制
-- ❌ 无IP限制
-- ❌ 无行为分析
+其余字段（等级、装备、副本进度等）仍由客户端计算、服务端原样保存——这是方案 1 的既定边界。**引入排行榜 / PVP / 交易前必须升级**（见「六、仍需注意」）。
 
 ---
 
-## 🔒 安全方案对比
+## 二、账号
 
-### **方案1: 后端最小骨架 + 前端生成**（当前方案）
+| 项 | 规则 | 位置 |
+|----|------|------|
+| 用户名 | 2–20 位，中文 / 字母 / 数字 / 下划线；排除 Windows 保留设备名（`CON` `NUL` `COM1`…） | `AuthPolicy.js` |
+| 密码 | 最短 **6 位**（`AuthPolicy.PASSWORD_MIN`）；`bcrypt` cost **12** | `AuthPolicy.js:25`、`server.js:282` |
+| 忘记密码 | **无 HTTP 重置接口**。管理员本地执行 `node scripts/reset-password.js <用户名>`：生成随机密码并清除该用户全部 token | `scripts/reset-password.js` |
+| 注册竞态 | 用户文件 `fs.writeFileSync(..., { flag: 'wx' })` 原子创建；同名并发注册第二个直接失败，不会覆盖对方密码 | `server.js:294` |
+| 用户名枚举 | 登录 / 注册 / 注销统一错误文案 | `server.js` |
+| 注销 | `delete-account` 绑定 **token 中的用户**，忽略请求体里的 `username`，并清空该用户全部 token | `server.js` |
 
-```
-实现难度: ⭐
-服务器成本: ⭐
-安全性: ⭐⭐⭐⭐⭐ (低)
-用户体验: ⭐⭐⭐⭐⭐
-
-优点:
-✅ 开发简单，快速迭代
-✅ 服务器负载低
-✅ 前端完全控制游戏逻辑
-✅ 离线模式容易实现
-
-缺点:
-❌ 玩家可以轻松作弊
-❌ 数据完整性无法保证
-❌ 不适合有竞争要素的游戏
-
-适用场景:
-✅ 纯单机游戏
-✅ 无排行榜
-✅ 无PVP
-✅ 无交易系统
-✅ 玩家自己选择作弊与否
-```
+用户文件路径只由 token 中的 username 推导，再经 `resolveUserFile()` 做目录前缀双重校验——请求里的任何字段都不参与路径拼接。
 
 ---
 
-### **方案2: 服务器端生成 + 关键操作验证**（推荐）
+## 三、Token
 
-```
-实现难度: ⭐⭐⭐
-服务器成本: ⭐⭐
-安全性: ⭐⭐ (高)
-用户体验: ⭐⭐⭐⭐
-
-优点:
-✅ 服务器生成初始数据（防刷号）
-✅ 关键操作服务器验证（防作弊）
-✅ 数据完整性有保障
-✅ 可以添加反作弊机制
-
-缺点:
-❌ 开发复杂度增加
-❌ 需要维护服务器端游戏逻辑
-❌ 实时性要求高
-
-实现要点:
-1. 服务器端完整初始化
-   - server.js 创建完整初始数据
-   - 包含所有字段，从 metadata 读取配置
-
-2. 关键操作API化
-   POST /api/levelUp - 升级操作
-   POST /api/breakthrough - 突破境界
-   POST /api/upgradeSkill - 升级技能
-
-3. 服务器端验证
-   - 验证经验值是否足够
-   - 验证资源是否足够
-   - 验证境界是否满足要求
-
-4. 存档验证
-   - 保存时验证数据合理性
-   - 检测异常数值（如攻击力 > 10000）
-   - 记录操作日志
-
-适用场景:
-✅ 有排行榜的游戏
-✅ 有PVP的游戏
-✅ 有交易系统的游戏
-✅ 需要公平竞争的游戏
-```
-
-**示例代码**:
-
-```javascript
-// server.js
-
-// 完整的初始数据生成
-function createInitialGameState(username, gender, metadata) {
-    return {
-        user: { loggedIn: true, username, userId: username, gender, role: 'player' },
-        player: {
-            ...metadata.player.initialStats,
-            skills: {
-                levels: { powerStrike: 1, ironSkin: 1, warriorSense: 1, enduranceRecovery: 1 },
-                equipped: {
-                    attack: 'powerStrike',
-                    defense: 'ironSkin',
-                    recovery: 'enduranceRecovery',
-                    special: 'warriorSense'
-                }
-            },
-            equipment: {},
-            equipmentEffects: { attack: 0, defense: 0, hp: 0, ... },
-            inventory: { items: [], consumables: {}, waypoints: ['xianxia-mountain'] }
-        },
-        resources: {
-            spiritWood: 0, spiritWoodRate: 1,
-            blackIron: 0, blackIronRate: 0.5,
-            spiritCrystal: 0, spiritCrystalRate: 0.2,
-            breakthroughStones: 0
-        },
-        settings: { ...metadata.player.defaultSettings },
-        battle: { ...metadata.player.defaultBattleState },
-        currentBackgroundIndex: 0,
-        currentMapType: 'xianxia-mountain',
-        sceneMonsters: []
-    };
-}
-
-// 升级API
-app.post('/api/levelUp', verifyToken, (req, res) => {
-    const userId = req.user.userId;
-    const saveFilePath = path.join(SAVE_DIR, `${userId}.json`);
-    const gameState = JSON.parse(fs.readFileSync(saveFilePath, 'utf8'));
-
-    // 验证经验值
-    if (gameState.player.exp < gameState.player.maxExp) {
-        return res.status(400).json({ error: '经验值不足' });
-    }
-
-    // 执行升级
-    gameState.player.exp -= gameState.player.maxExp;
-    gameState.player.maxExp = Math.floor(gameState.player.maxExp * 1.5);
-    gameState.player.attack += 2;
-    gameState.player.defense += 1;
-    gameState.player.maxHp += 20;
-
-    // 保存
-    fs.writeFileSync(saveFilePath, JSON.stringify(gameState, null, 2));
-    res.json({ success: true, gameState });
-});
-
-// 存档验证
-function validateGameState(gameState) {
-    const rules = {
-        'player.attack': { min: 10, max: 10000 },
-        'player.defense': { min: 5, max: 5000 },
-        'player.hp': { min: 100, max: 100000 },
-        'resources.spiritWood': { min: 0, max: 10000000 },
-        'player.realm.currentRealm': { min: 0, max: 5 }
-    };
-
-    for (const [path, rule] of Object.entries(rules)) {
-        const value = getNestedValue(gameState, path);
-        if (value < rule.min || value > rule.max) {
-            console.warn(`[安全警告] 用户 ${gameState.user.username} 数据异常: ${path}=${value}`);
-            return false;
-        }
-    }
-    return true;
-}
-```
+| 项 | 规则 |
+|----|------|
+| 生成 | `crypto.randomBytes(32).toString('base64url')`（CSPRNG） |
+| 有效期 | `TOKEN_TTL_MS = 7 天`（`server.js:18`） |
+| 存储 | 服务端用户文件内的 token 列表（可多端登录） |
+| 幽灵 token | `verifyToken` 同时校验用户文件存在；残留 token 返回 401 并自动清除 |
+| 旧格式 | 启动即丢弃，不兼容 |
 
 ---
 
-### **方案3: 混合方案**（折中）
+## 四、限流
 
-```
-实现难度: ⭐⭐
-服务器成本: ⭐⭐⭐
-安全性: ⭐⭐⭐ (中)
-用户体验: ⭐⭐⭐⭐
+内存滑动窗口（按 IP），`server.js:150`：
 
-实现要点:
-✅ 服务器生成初始数据
-✅ 前端自由操作，保存时验证
-✅ 定期扫描异常数据
-✅ 记录关键操作日志
+| 限流器 | 保护对象 | 阈值 | 环境变量 |
+|--------|----------|------|----------|
+| `authLimiter` | `/api/login` `/api/register` `/api/delete-account`（bcrypt 端点） | 10 次 / 分钟 | `OC_RATELIMIT_AUTH_PER_MIN` |
+| `rechargeLimiter` | `/api/recharge`（卡密猜测） | 10 次 / 分钟 | `OC_RATELIMIT_RECHARGE_PER_MIN` |
 
-优点:
-✅ 平衡开发成本和安全性
-✅ 服务器负载可控
-✅ 基本防作弊能力
+超限返回 `429`。Map 超过 10 000 条时清理空窗口。
 
-缺点:
-⚠️ 非实时验证，可能有延迟
-⚠️ 仍可能被绕过
-
-适用场景:
-✅ 单机游戏为主
-✅ 有云存档
-✅ 有简单排行榜（不严格）
-✅ 无PVP
-```
+> **单进程级别**。多实例部署或反向代理后面需要换共享存储（Redis）并设置 `trust proxy`，否则按代理 IP 计数。
 
 ---
 
-## 📊 升级路径
+## 五、请求与响应
 
-### **何时需要升级安全方案？**
-
-#### 从方案1升级到方案3的触发条件:
-- ✅ 添加排行榜功能
-- ✅ 发现大量作弊行为
-- ✅ 玩家投诉数据异常
-
-#### 从方案3升级到方案2的触发条件:
-- ✅ 添加PVP系统
-- ✅ 添加交易系统
-- ✅ 添加竞技场
-- ✅ 需要公平竞争
+| 风险 | 措施 | 位置 |
+|------|------|------|
+| 任意文件读取 | 静态目录白名单：仅 `assets/` `Images/` `lib/` `src/`（`index: false`）；`/src/server` 显式 404；根目录只放行 `*.html` / `*.js` 且排除 `ROOT_JS_DENYLIST`（`server.js` `game-metadata.js` `analyze_balance.js` `generate-dungeon-music.js` `vitest.config.js`）；其余路径显式 404，不回退 `index.html`、不列目录 | `server.js:699–725` |
+| 路径穿越 | 用户名白名单 + `path.basename` + `resolveUserFile()` 前缀校验 | `server.js`、`AuthPolicy.js` |
+| 畸形 JSON | 统一错误中间件：`400 { error: 'Malformed JSON body' }` | `server.js:729` |
+| 超大请求体 | `express.json({ limit: '2mb' })` → `413` | `server.js:26` |
+| 堆栈泄露 | 错误响应一律 JSON，不回传 Express 默认 HTML 错误页 | `server.js:729` |
+| 客户端时间作弊 | 每日任务刷新 / 副本次数重置按**服务器时间**：load / save 响应带 `serverTime`，客户端 `getServerNow()` 以此为基准 | `game.js`、`dailyQuest.js`、`dungeon.js` |
 
 ---
 
-## 🔍 当前已知问题
+## 六、存档完整性
 
-### **问题1: 前后端数据结构不一致**
-- **位置**: `server.js:70-72` vs `game.js:2644-2647`
-- **描述**: 后端 `inventory: []`，前端 `inventory: { items: [], consumables: {}, waypoints: [] }`
-- **影响**: 前端完全覆盖后端数据
-- **状态**: ⚠️ 待修复
-
-### **问题2: 技能系统重复初始化**
-- **位置**: `server.js:61-68` vs `game.js:2650-2652`
-- **描述**: 后端使用旧技能结构，前端使用新技能树系统
-- **影响**: 浪费服务器资源
-- **状态**: ⚠️ 待修复
-
-### **问题3: isNewPlayer 标记可能被绕过**
-- **位置**: `game.js:2520-2525`
-- **描述**: 玩家可以删除标记后重新调用初始化
-- **影响**: 可以多次获取初始资源
-- **状态**: ⚠️ 待修复
+| 项 | 规则 |
+|----|------|
+| 原子写 | 所有 JSON 写入走 `writeJsonAtomic()`：先写 `.tmp` 再 `fs.renameSync`（`server.js:102`），断电 / 崩溃不会留下半个文件 |
+| 结构迁移 | 加载时 `SaveMigration.ensure*()` 统一补齐字段；`inventory` 对象 → `inventory[] + consumables + waypoints` 数组形式；`mapZone` 非法值回退村口；缺字段一律视为旧档补默认值，不报错 |
+| 损坏文件 | `RechargeCodes` 读到损坏的卡密文件时**拒绝写入**（`_parseError`，`RechargeCodes.js:57–65`），防止一次 generate / redeem 把损坏内容覆盖掉、所有未用卡密丢失 |
+| 运维脚本 | `scripts/reset-password.js`（唯一一个；重置密码 + 清 token）。存档 / 卡密的备份靠部署侧定期拷贝 `users/` `saves/` `data/`，项目内没有专门工具 |
 
 ---
 
-## 🛠️ 改进建议（短期）
+## 七、卡密充值
 
-### **优先级 P0（立即修复）**
-
-1. **修复前后端数据结构不一致**
-   - 后端只创建最小骨架
-   - 删除后端的多余字段初始化
-   - 避免前后端重复逻辑
-
-2. **添加 isNewPlayer 标记验证**
-   ```javascript
-   // 服务器端检查
-   if (!gameState.player.isNewPlayer && gameState.player.realm) {
-       // 已经初始化过，拒绝重复初始化
-       return res.status(400).json({ error: 'Player already initialized' });
-   }
-   ```
-
-### **优先级 P1（近期优化）**
-
-3. **添加存档验证**
-   - 保存时验证数据合理性
-   - 记录异常操作日志
-   - 设置数值上下限
-
-4. **添加操作日志**
-   - 记录关键操作（升级、突破、获得装备等）
-   - 用于事后审计
-   - 检测异常行为
-
-### **优先级 P2（长期规划）**
-
-5. **实现方案2或方案3**
-   - 根据游戏发展方向决定
-   - 如果添加排行榜/PVP，必须升级
-   - 如果保持纯单机，可以保持当前方案
+- 卡密文件 `data/recharge-codes.json`，代码用 CSPRNG 生成、批次写入、原子落盘
+- 兑换：校验 → 标记已用 → `totalRecharged += jade` → 重算 VIP 等级，一次原子写内完成
+- 细则与 VIP 等级表见 [vip-system.md](./vip-system.md)
 
 ---
 
-## 📝 开发指南
+## 八、仍需注意
 
-### **安全编码规范**
-
-1. **永远不要信任客户端数据**
-   ```javascript
-   // ❌ 错误：直接使用客户端数据
-   gameState.player.exp = req.body.exp;
-
-   // ✅ 正确：服务器验证
-   if (req.body.exp < 0 || req.body.exp > 1000000) {
-       return res.status(400).json({ error: 'Invalid exp value' });
-   }
-   ```
-
-2. **关键操作必须服务器验证**
-   ```javascript
-   // ✅ 升级操作应该由服务器计算
-   app.post('/api/levelUp', verifyToken, (req, res) => {
-       const gameState = loadGameState(req.user.userId);
-
-       // 验证
-       if (gameState.player.exp < gameState.player.maxExp) {
-           return res.status(400).json({ error: '经验值不足' });
-       }
-
-       // 服务器端计算
-       gameState.player.exp -= gameState.player.maxExp;
-       gameState.player.maxExp = calculateNextExp(gameState.player.maxExp);
-       gameState.player.attack += 2;
-
-       saveGameState(req.user.userId, gameState);
-       res.json({ success: true, gameState });
-   });
-   ```
-
-3. **记录所有关键操作**
-   ```javascript
-   function logAction(userId, action, before, after) {
-       const log = {
-           timestamp: new Date().toISOString(),
-           userId,
-           action,
-           before,
-           after
-       };
-
-       fs.appendFileSync(
-           path.join(LOG_DIR, `${userId}.log`),
-           JSON.stringify(log) + '\n'
-       );
-   }
-   ```
+1. **限流是单进程内存版**——多实例部署前换 Redis + `trust proxy`
+2. **数值仍在客户端算**——方案 1 的边界；排行榜 / PVP / 玩家间交易任何一个上线前，必须把对应字段改成服务端权威
+3. **密码重置依赖管理员本地操作**——没有邮件 / 短信通道；用户量上来后要考虑自助找回
+4. **`docs/` `tests/` `.git/` 不对外**——静态白名单已覆盖，但新增顶层目录时注意不要加进 `STATIC_DIRS`
 
 ---
 
-## 📚 参考资料
+## 九、安全编码规范（新增接口时）
 
-### **相关文档**
-- [CHANGELOG.md](CHANGELOG.md) - 版本更新日志
-- [DOCUMENTATION.md](DOCUMENTATION.md) - 游戏文档
-- [TODO.md](TODO.md) - 待办事项
-
-### **相关代码**
-- [server.js](server.js) - 后端服务器
-- [game.js:2613-2675](game.js#L2613-L2675) - 前端初始化
-- [game-metadata.js:2004-2062](game-metadata.js#L2004-L2062) - 元数据配置
+1. 路径只从 token 推导，**绝不**拼接 `req.body` 里的字段
+2. 新的写操作端点走 `writeJsonAtomic()`，不要直接 `fs.writeFileSync` 覆盖
+3. 涉及 bcrypt / 卡密的端点挂对应 limiter
+4. 错误响应用 `res.status(n).json({ error })`，不要把异常对象或堆栈透给客户端
+5. 任何会产生货币 / 提升 VIP 的逻辑只能走 `/api/recharge`，并在 `mergeSave` 里保持服务端权威
+6. 新增静态目录要评估：是否含配置、密钥、服务端模块
 
 ---
 
-## 📊 决策记录
+## 变更历史
 
-| 日期 | 决策 | 原因 | 影响范围 |
-|------|------|------|----------|
-| 2026-03-08 | 采用方案1（后端最小骨架） | 快速开发，游戏类型为单机 | 前端完全控制初始化 |
-| 2026-03-08 | 记录未来升级方案 | 为后续添加竞争要素做准备 | 需要时可升级到方案2/3 |
-
----
-
-## ✅ 行动项
-
-- [ ] **P0**: 修复前后端数据结构不一致
-- [ ] **P0**: 添加 isNewPlayer 重复初始化检查
-- [ ] **P1**: 添加存档数据验证
-- [ ] **P1**: 添加操作日志记录
-- [ ] **P2**: 根据游戏发展决定是否升级到方案2/3
-- [ ] **P2**: 定期审查安全策略
-
----
-
-## 🛡️ 2026-12 安全加固（已落地，当前真实状态）
-
-> 本节为最新实现状态，覆盖上文 2026-03 设计稿中已过时的描述。
-
-### 已实施
-| 风险 | 措施 | 代码位置 |
-|------|------|----------|
-| 任意文件读取 | 静态资源白名单：仅 `*.html`、页面脚本、`assets/Images/lib/models/src`；`server.js`/`config`/`users`/`saves`/`data` 一律 404 | `server.js` static 中间件 |
-| 路径穿越 | 用户名白名单正则（2–20 位中文/字母/数字/下划线，排除 Windows 保留设备名）+ `resolveUserFile()` 目录前缀双重校验；路径只由 token 中的 username 推导。规则集中在 `src/core/AuthPolicy.js` | `src/core/AuthPolicy.js`、`server.js` |
-| 忘记密码 | 无 HTTP 重置接口；管理员本地执行 `node scripts/reset-password.js <用户名>` 生成随机密码并清除该用户 token | `scripts/reset-password.js` |
-| Token 可预测 | `crypto.randomBytes(32).toString('base64url')`，7 天过期；旧格式 token 启动即丢弃 | `server.js` |
-| 暴力破解 / 用户名枚举 | 登录/注册/注销 10 次/分钟、充值 10 次/分钟内存限流；统一错误文案；bcrypt cost 12 | `server.js` |
-| 存档写坏 | 所有 JSON 写入走 `writeJsonAtomic()`（temp + rename） | `server.js` |
-| 注册竞态 | 用户文件 `flag: 'wx'` 原子创建 | `server.js` |
-| 越权注销 | `delete-account` 绑定 token 用户，忽略请求体中的 username，并清空该用户全部 token | `server.js` |
-| 幽灵 token | `verifyToken` 校验用户文件存在，残留 token 返回 401 并自动清除 | `server.js` |
-| 畸形请求 | 统一 JSON 错误响应，请求体上限 2MB | `server.js` |
-| 客户端时间作弊 | 每日任务 / 资源副本次数使用服务器时间（load/save 返回 `serverTime`） | `game.js` `getServerNow()` |
-
-### 上文“当前已知问题”的现状
-- 问题1（前后端 inventory 结构不一致）：**已修复**，加载时统一迁移为 `inventory` 数组 + `consumables` + `waypoints`（`src/core/SaveMigration.js`）。
-- 问题2（技能系统重复初始化）：**已消除**，服务端只补最小结构。
-- 问题3（isNewPlayer 绕过）：**已失效**，存档以服务端文件为准，客户端无法自行发放初始资源。
-
-### 仍需注意
-- 内存限流为单进程级别；若部署多实例或反向代理，需要改用共享存储并设置 `trust proxy`。
-- 游戏数值仍在客户端计算（方案1），服务器只做权威字段合并（vip/jade 天花板）；若引入排行榜/PVP 需升级方案。
-
----
-
-**最后更新**: 2026-12-13
-**下次审查**: 添加排行榜/PVP功能前
+| 日期 | 内容 |
+|------|------|
+| 2026-12-16 | 文档压成现状版；删除 2026-03 方案对比与已修复问题 |
+| 2026-12-13 | 安全加固落地：静态白名单、原子写、限流、`wx` 注册、token 清理、权威字段合并 |
+| 2026-03 | 方案 1 设计稿 |

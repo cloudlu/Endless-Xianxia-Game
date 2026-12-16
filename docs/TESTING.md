@@ -1,372 +1,127 @@
-# 测试框架使用指南
+# 测试指南
 
-## 概述
-
-本项目使用 **Vitest** 作为测试框架，用于：
-- ✅ 单元测试（函数级别）
-- ✅ 集成测试（系统级别）
-- ✅ 回归测试（防止bug重现）
-
-## 快速开始
-
-### 运行所有测试
-```bash
-npm test
-```
-
-### 运行特定测试文件
-```bash
-npx vitest run tests/regression/shieldEffect.test.js
-```
-
-### 监听模式（开发时使用）
-```bash
-npm run test:watch
-```
-
-### 生成测试覆盖率报告
-```bash
-npm run test:coverage
-```
-
-## 测试目录结构
-
-```
-tests/
-├── core/              # 核心系统测试
-│   ├── EventManager.test.js
-│   └── DataManager.test.js
-├── combat/            # 战斗系统测试
-│   ├── CombatEngine.test.js
-│   └── damageCalculator.test.js
-├── equipment/         # 装备系统测试
-│   ├── EquipmentManager.test.js
-│   └── setBonus.test.js
-├── regression/        # 回归测试（防止bug重现）
-│   ├── shieldEffect.test.js
-│   └── enemyHealthBar.test.js
-├── utils/             # 测试工具函数
-│   ├── MockFactory.js
-│   └── TestHelper.js
-└── dungeon/           # 副本系统测试
-```
-
-## 编写测试
-
-### 基本测试结构
-
-```javascript
-import { describe, test, expect } from 'vitest';
-import { createTestPlayer } from '../utils/MockFactory.js';
-
-describe('测试套件名称', () => {
-  test('测试用例描述', () => {
-    // 准备（Arrange）
-    const player = createTestPlayer({ hp: 1000 });
-
-    // 执行（Act）
-    player.takeDamage(100);
-
-    // 断言（Assert）
-    expect(player.hp).toBe(900);
-  });
-});
-```
-
-### 使用 Mock 工厂
-
-```javascript
-import {
-  createTestPlayer,
-  createTestEnemy,
-  createTestSkill
-} from '../utils/MockFactory.js';
-
-// 创建默认玩家
-const player = createTestPlayer();
-
-// 创建自定义属性玩家
-const player = createTestPlayer({
-  name: '高级玩家',
-  level: 50,
-  hp: 10000
-});
-
-// 创建敌人
-const enemy = createTestEnemy({ level: 20, hp: 2000 });
-
-// 创建技能
-const skill = createTestSkill({ multiplier: 3.0 });
-```
-
-### 常用断言
-
-```javascript
-// 相等
-expect(value).toBe(expected);
-
-// 深度相等
-expect(object).toEqual({ a: 1, b: 2 });
-
-// 布尔值
-expect(value).toBeTruthy();
-expect(value).toBeFalsy();
-
-// 包含
-expect(array).toContain(element);
-expect(string).toContain('substring');
-
-// 数值比较
-expect(value).toBeGreaterThan(10);
-expect(value).toBeLessThan(100);
-
-// 类型检查
-expect(value).toBeDefined();
-expect(value).toBeNull();
-expect(value).toBeInstanceOf(Class);
-
-// 异常
-expect(() => fn()).toThrow(Error);
-```
-
-### 异步测试
-
-```javascript
-test('异步测试', async () => {
-  const result = await asyncFunction();
-  expect(result).toBe('success');
-});
-```
-
-### 测试前后操作
-
-```javascript
-describe('测试套件', () => {
-  let player;
-
-  beforeEach(() => {
-    // 每个测试前执行
-    player = createTestPlayer();
-  });
-
-  afterEach(() => {
-    // 每个测试后执行
-    player = null;
-  });
-
-  test('测试1', () => {
-    // player 已经初始化好了
-  });
-});
-```
-
-## 回归测试
-
-回归测试用于确保已修复的bug不会再次出现。
-
-### 如何添加回归测试
-
-1. **发现Bug**：例如"闪避后护盾消失"
-
-2. **编写测试**（重现bug）：
-```javascript
-test('Bug修复：闪避后护盾效果应该保留', () => {
-  const player = createTestPlayer({ shieldValue: 100 });
-
-  player.dodge();
-
-  // 如果bug存在，这个断言会失败
-  expect(player.shieldValue).toBe(100);
-  expect(player.defenseShield.isVisible).toBe(true);
-});
-```
-
-3. **运行测试**（应该失败）：
-```bash
-npm test
-# ❌ 测试失败（bug存在）
-```
-
-4. **修复Bug**：修改源代码
-
-5. **再次运行测试**（应该通过）：
-```bash
-npm test
-# ✅ 测试通过（bug已修复）
-```
-
-6. **保留测试**：永远不要删除回归测试，防止bug重现
-
-## 测试驱动开发（TDD）流程
-
-1. **红灯**：先写失败的测试
-2. **绿灯**：写最简单的代码让测试通过
-3. **重构**：优化代码，保持测试通过
-
-### 示例
-
-```javascript
-// 1. 红灯：写测试
-test('伤害计算应该考虑防御', () => {
-  const attacker = { attack: 100 };
-  const defender = { defense: 50 };
-  const damage = calculateDamage(attacker, defender);
-  expect(damage).toBeLessThan(100); // 有防御减伤
-});
-
-// 2. 绿灯：实现功能
-function calculateDamage(attacker, defender) {
-  const reduction = defender.defense / (defender.defense + 100);
-  return attacker.attack * (1 - reduction);
-}
-
-// 3. 重构：优化代码（可选）
-```
-
-## 测试覆盖率
-
-### 查看覆盖率报告
-
-```bash
-npm run test:coverage
-```
-
-### 覆盖率目标
-
-| 系统类型 | 目标覆盖率 |
-|---------|-----------|
-| 核心战斗系统 | 80%+ |
-| 装备系统 | 70%+ |
-| 副本系统 | 70%+ |
-| 其他系统 | 60%+ |
-
-### 覆盖率报告位置
-
-运行 `npm run test:coverage` 后，打开：
-```
-coverage/index.html
-```
-
-查看详细的覆盖率报告。
-
-## 测试最佳实践
-
-### ✅ DO（应该做的）
-
-1. **测试行为，而不是实现**
-   ```javascript
-   // ✅ 好：测试行为
-   test('玩家受伤后HP应该减少', () => {
-     player.takeDamage(100);
-     expect(player.hp).toBe(900);
-   });
-
-   // ❌ 坏：测试实现细节
-   test('takeDamage应该调用内部方法', () => {
-     // ...
-   });
-   ```
-
-2. **使用描述性的测试名称**
-   ```javascript
-   // ✅ 好
-   test('当HP为0时，玩家应该被标记为死亡', () => {});
-
-   // ❌ 坏
-   test('test1', () => {});
-   ```
-
-3. **一个测试只测一个功能**
-   ```javascript
-   // ✅ 好
-   test('伤害计算应该考虑暴击', () => {});
-   test('伤害计算应该考虑防御', () => {});
-
-   // ❌ 坏
-   test('伤害计算', () => {
-     // 测试暴击、防御、闪避、元素克制...
-   });
-   ```
-
-4. **使用 Mock 工厂创建测试数据**
-   ```javascript
-   // ✅ 好
-   const player = createTestPlayer({ hp: 100 });
-
-   // ❌ 坏
-   const player = {
-     name: '测试玩家',
-     hp: 100,
-     // ... 手动创建大量属性
-   };
-   ```
-
-### ❌ DON'T（不应该做的）
-
-1. **不要测试私有方法**
-2. **不要在测试中使用 `setTimeout`（使用 `sleep` 工具函数）**
-3. **不要依赖测试执行顺序**
-4. **不要在测试中修改全局状态**
-
-## 持续集成（CI）
-
-在 CI/CD 流程中自动运行测试：
-
-```yaml
-# .github/workflows/test.yml
-name: Tests
-on: [push, pull_request]
-jobs:
-  test:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v2
-      - uses: actions/setup-node@v2
-      - run: npm install
-      - run: npm test
-```
-
-## 故障排查
-
-### 测试失败怎么办？
-
-1. **阅读错误信息**：Vitest 会显示详细的错误信息
-2. **检查断言**：确认期望值是否正确
-3. **检查测试数据**：使用 `console.log` 查看中间值
-4. **单独运行失败的测试**：
-   ```bash
-   npx vitest run tests/failing-test.test.js
-   ```
-
-### 常见问题
-
-**Q: 测试超时怎么办？**
-```javascript
-test('长时间测试', async () => {
-  // ...
-}, 20000); // 设置20秒超时
-```
-
-**Q: 如何跳过某个测试？**
-```javascript
-test.skip('暂时跳过的测试', () => {
-  // ...
-});
-```
-
-**Q: 如何只运行某个测试？**
-```javascript
-test.only('只运行这个测试', () => {
-  // ...
-});
-```
-
-## 更多资源
-
-- [Vitest 官方文档](https://vitest.dev/)
-- [测试最佳实践](https://testingjavascript.com/)
-- [项目 TODO](./TODO.md)
+**最后更新**: 2026-12-16
+**相关文档**: [开发指南](./guides/development.md) | [REST API](./api/rest-api.md)「验证命令」 | [开发流程](./开发流程.md)
 
 ---
 
-**记住**：测试不是负担，而是保护网。每修复一个bug，就添加一个回归测试，确保它永远不会回来！ 🛡️
+## 三层测试
+
+| 命令 | 内容 | 耗时 |
+|------|------|------|
+| `npm test` | **Vitest** 单元 / 回归（34 个文件，572 用例） | ~3s |
+| `npm run test:api` | API 端到端（`scripts/e2e-api.mjs`，临时目录 + 端口 3997，不碰真实数据） | ~5s |
+| `npm run test:smoke` | 浏览器冒烟（`scripts/smoke-browser.mjs`，Playwright + 真实 Chrome：注册 → 登录 → 2D 战斗 12 回合，零 console 错误、零外网请求） | ~20s |
+
+其它：`npm run test:watch`（监听）、`npm run test:coverage`（**当前未安装 `@vitest/coverage-v8`，需先 `npm i -D @vitest/coverage-v8`**）。
+
+提交前至少跑 `npm test`；动了 `server.js` / 存档 / 充值再跑 `test:api`；动了场景、`index.html` 脚本顺序或资源加载再跑 `test:smoke`。
+
+---
+
+## 目录结构（真实）
+
+```
+tests/
+├── utils/
+│   ├── loadRealGame.js        # 用 vm 加载真实 game.js / battle2d.js（可控 rAF + 时钟）
+│   ├── MockFactory.js         # createTestPlayer / createTestEnemy / createTestSkill / createTestEquipment / sleep
+│   ├── TestHelper.js          # createMockGame / createMockEventManager / wait
+│   └── example.test.js
+├── combat/                    # CombatEngine、useSkill、attackEnemy、battleEnd、statCaps、MultiEnemyCombatEngine
+│   └── battle2d.test.js       # 2D 战斗场景：也锁定 index.html 脚本顺序
+├── core/                      # EventManager、Progression、SaveMigration、ConfigValidator、AuthPolicy
+├── equipment/                 # equipmentSystem
+├── dungeon/                   # dungeonCompletion
+├── map/                       # scrollLayout（2D 卷轴布局）
+├── regression/                # 已修复 bug 的回归（见下）
+├── server/                    # RechargeCodes（卡密）
+├── ui/                        # UIManager
+├── audio/                     # AudioManager
+└── collection/                # CollectionSystem
+```
+
+---
+
+## 怎么加载被测代码
+
+项目没有打包器，根目录脚本通过 `<script>` 挂到 `window` / 全局原型上，**不能直接 `import`**。按文件类型选：
+
+| 被测对象 | 方式 | 例子 |
+|----------|------|------|
+| `src/**` ES module | 直接 `import` | `import { CombatEngine } from '../../src/combat/CombatEngine.js'` |
+| 根目录 `game.js` / `battle2d.js` 等 | `loadRealGame()` | `const { Game, flushRaf } = loadRealGame({ frameMs: 250, files: ['battle2d.js'] })` |
+| `vipSystem.js` 等有 `module.exports` 兜底的 | `createRequire` 或 vm | — |
+| 需要隔离的依赖 | 目前**没用** `vi.mock`；用 `Object.create(Game.prototype)` 造实例后按需打桩 | 见 `tests/combat/useSkill.test.js` |
+
+`loadRealGame` 返回 `{ Game, sandbox, flushRaf, clock }`：`Date.now()` 每读一次推进 `frameMs`，`requestAnimationFrame` 回调攒到 `flushRaf()` 一起执行——这是测 `battle2d.js` 动画时序的手段（见 `enemyHitCallback.test.js`）。
+
+---
+
+## 写测试
+
+```javascript
+import { describe, test, expect, vi } from 'vitest';
+import { createTestPlayer, createTestEnemy } from '../utils/MockFactory.js';
+
+describe('伤害计算', () => {
+  test('防御高于攻击时至少造成 1 点伤害', () => {
+    const player = createTestPlayer({ attack: 10 });
+    const enemy = createTestEnemy({ defense: 50 });
+    const result = CombatEngine.calculatePlayerAttack(buildContext(player, enemy));
+    expect(result.data.damage).toBe(1);
+  });
+});
+```
+
+**约定**
+- 用 `vi.spyOn(Math, 'random').mockReturnValue(0.99)` 控制命中 / 暴击 / 掉落判定；`vitest.config.js` 已设 `restoreMocks: true`，不必手动 restore
+- 用 `vi.spyOn(console, 'error')` 断言「不该报错」或吞掉预期内的错误输出
+- 测试名写行为（中文即可）：`'闪避后护盾效果应该保留'`
+- 一个用例只测一件事；不要依赖执行顺序；不要 `vi.mock` 整个模块（现有用例都靠真实代码 + 打桩）
+- 回归测试放 `tests/regression/`，文件名对应用例（`dungeonQmapScene.test.js` 对应「副本误复用地图壳」那次修复）
+
+---
+
+## 回归测试流程（修 bug 必做）
+
+1. 写一个**重现 bug** 的用例 → 跑 `npm test` 确认它**失败**
+2. 修代码 → 再跑确认通过
+3. **永远不要删回归用例**。它同时是「这个场景壳契约是什么」的活文档（`battle2d.test.js` 锁脚本顺序、`dungeonQmapScene.test.js` 锁 `_qmap` 排除逻辑）
+
+---
+
+## 2D 场景相关的测试手段
+
+- `battle2d.test.js`：读 `index.html`，断言 `battle2d*.js` / `qmap.js` 的加载顺序、`battle3d.js` / `models.js` 不再出现
+- `scrollLayout.test.js`：纯函数断言 2D 卷轴的三段布局 / 玩家边界（`SIZES.GROUND_Y` / `PLAYER_BOUNDARY`）
+- `enemyHitCallback.test.js` / `dungeonQmapScene.test.js`：`loadRealGame` + 可控时钟，断言「命中回调在第几帧触发」「副本只复用 `_b2d` 壳不复用 `_qmap` 壳」
+- 浏览器真实渲染（PixiJS、WebGL、立绘加载）**只能靠 `test:smoke`**，node 里测不到
+
+---
+
+## 覆盖率
+
+`vitest.config.js` 的阈值：lines / functions / statements 60%，branches 50%（需先装 coverage provider）。目前**没有**覆盖率门禁接入提交流程，数值仅供参考。
+
+已知薄弱覆盖：`vipSystem.js`、`jadeShop.js`、`dailyQuest.js` 完全无测试；`qmap.js` 只有资源表 / 布局 / 场景壳选择被测到（`scrollLayout` / `dungeonQmapScene`），帧循环、分段刷新、小地图仅 smoke 间接覆盖；`mainQuest.js` 仅少量。
+
+---
+
+## 故障排查
+
+- 单跑一个文件：`npx vitest run tests/regression/shieldEffect.test.js`
+- 只跑名字匹配的用例：`npx vitest run -t "护盾"`
+- 超时：默认 10s（`vitest.config.js`），单个用例可 `test('…', async () => { … }, 20000)`
+- `loadRealGame` 的用例若依赖动画帧，记得 `flushRaf()`，否则回调不会执行
+- `restoreMocks: true` 会还原 **所有** spy——同一用例内 `mockReturnValue` 之后又调了别的方法，返回值可能已被重置
+
+---
+
+## CI
+
+仓库**没有** `.github/workflows`。建议最小配置：push / PR 时 `npm install` → `npm test` → `npm run test:api`（smoke 需要浏览器，可只在 nightly 跑）。已记入 [TODO.md](../TODO.md)。
+
+---
+
+**记住**：每修一个 bug 就加一条回归用例，它既是保护网，也是「当时为什么这么改」的记录。🛡️
