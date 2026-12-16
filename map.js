@@ -373,7 +373,7 @@ EndlessCultivationGame.prototype.getZoneBounds = function(zone, boundary) {
     return z === 0 ? [-B, -B / 3] : z === 1 ? [-B / 3, B / 3] : [B / 3, B];
 };
 
-// ==================== 出生点 ====================
+// ==================== 出生点 / 段入口 ====================
 
 // 玩家在每张地图的出生点（x 单位）。放在左段（第 1 段）：10 张地图的第 1 段画的都是"入口/村口"
 // （山峰：石桥+灯笼，森林：小桥，洞穴：洞口+篝火……），从入口出发往右推进、越往右越强，和美术叙事一致。
@@ -382,6 +382,12 @@ EndlessCultivationGame.prototype.getZoneBounds = function(zone, boundary) {
 const SPAWN_X = -108;
 // 出生点右侧的缓冲带宽度：这之内不放怪，新手有起步空间，第一只怪在 ≈ 2 个立绘宽之外
 const SPAWN_CLEAR_X = 12;
+// 每段左侧的入口带宽度：这之内不放怪。重新登录 / 跨段进来时玩家站在段开头（段左边界 + ZONE_ENTRY_X），
+// 入口带保证他不会一进场就贴在怪身上（登录时整张图的怪是重新刷的，上次清出来的路已经不存在了）。
+// 取 17：右段最多 5 BOSS + 3 普通 = 9 个槽位，可用宽 78 − 17 − 3.9 ≈ 57 → 槽位 ≥ 6.3 单位，仍 ≥ MIN_SPACING。
+const ZONE_ENTRY_CLEAR_X = 17;
+// 中段 / 右段的"段开头"离段左边界的距离（左段用村口 SPAWN_X = 边界 + 9）
+const ZONE_ENTRY_X = 7;
 
 // 当前地图的边界（±x / ±z，单位）。优先 battle3D.PLAYER_BOUNDARY（qmap / battle2d 壳都提供），回退 SIZES；
 // 注意要逐级回退：battle3D 存在但没有 PLAYER_BOUNDARY 时也要退到 SIZES，否则算出 NaN。
@@ -392,14 +398,31 @@ EndlessCultivationGame.prototype._mapBoundary = function(boundary) {
 
 // 当前地图的出生点 x（单位）。所有"回到出生点"的地方都从这里取，不要在别处硬编码坐标。
 // 可选 boundary：地图边界不是标准 117 时等比缩放（SPAWN_X 是按 117 定的）。
-EndlessCultivationGame.prototype.getSpawnX = function(boundary) {
-    return SPAWN_X * (this._mapBoundary(boundary) / 117);
+// 可选 zone（persistentState.mapZone，0/1/2）：重新登录时落在"上次所在段的开头"——
+//   左段 = 村口；中 / 右段 = 段左边界 + ZONE_ENTRY_X（按边界等比缩放）。不传 / 非法 → 村口。
+EndlessCultivationGame.prototype.getSpawnX = function(boundary, zone) {
+    const B = this._mapBoundary(boundary);
+    if (zone === undefined || zone === null || !Number.isInteger(zone) || zone < 0 || zone > 2) return SPAWN_X * (B / 117);
+    if (zone === 0) return SPAWN_X * (B / 117);
+    return this.getZoneBounds(zone, B)[0] + ZONE_ENTRY_X * (B / 117);
+};
+
+// 把玩家当前所在的段写进 persistentState.mapZone（0 左 / 1 中 / 2 右），重新登录时从这里回到该段开头。
+// 只在地图场景里写（player 壳带 _qmap 标志）：战斗场景的 player.position 是画布局部像素，不是地图坐标；
+// 没场景 / 没 player 时不动旧值（保留上一次在地图上的位置）。
+EndlessCultivationGame.prototype._recordMapZone = function() {
+    const b3d = this.battle3D;
+    const p = b3d && b3d.player;
+    if (!p || !p._qmap || !p.position || typeof p.position.x !== 'number' || !isFinite(p.position.x)) return;
+    const B = this._mapBoundary(b3d.PLAYER_BOUNDARY);
+    const zone = p.position.x < -B / 3 ? 0 : p.position.x < B / 3 ? 1 : 2;   // 和 qmap 跨段检测、getZoneBounds 同一套边界
+    this.persistentState.mapZone = zone;
 };
 
 // 在第 z 段（0 左 / 1 中 / 2 右）按类型列表布点，追加到 out。
 // 段内按"槽位"布点：把可用宽度均分给各槽位，每只站在自己槽位的中心附近（±20%，但不越过 MIN_SPACING），
 // BOSS 占 1.2 个槽位（立绘 1.15×）；偶数上排、奇数下排，两排 z 差 ≈ 一个立绘高（屏幕上前后错开，不前后叠成一团）。
-// 左段：出生点在段的最左，出生点右侧 SPAWN_CLEAR_X 内不放怪，怪从缓冲带之后铺到段尾；中段 / 右段铺满。
+// 每段左侧 ZONE_ENTRY_CLEAR_X 是入口带，不放怪：左段是村口出生点（+ SPAWN_CLEAR_X），中 / 右段是重新登录 / 跨段进来的落点。
 EndlessCultivationGame.prototype._placeZoneMonsters = function(z, list, boundary, out) {
     if (!list || !list.length) return;
     const rank = { normal: 0, elite: 1, boss: 2 };
@@ -411,11 +434,13 @@ EndlessCultivationGame.prototype._placeZoneMonsters = function(z, list, boundary
 
     const MIN_SPACING = 6.2;   // 相邻两只怪（不分排）的最小水平间距（单位）= 一个普通怪立绘宽；抖动后仍要 ≥ 这个值
 
-    // 段的可用 x 区间 [ax0, ax1]：两端各留 5%；左段从出生点缓冲带之后才开始（出生点 + SPAWN_CLEAR_X）
+    // 段的可用 x 区间 [ax0, ax1]：两端各留 5%；左段从出生点缓冲带之后才开始（出生点 + SPAWN_CLEAR_X），
+    // 中 / 右段从入口带之后才开始（段左边界 + ZONE_ENTRY_CLEAR_X，重新登录落在那里）
     const [zx0, zx1] = this.getZoneBounds(z, boundary);
     const pad = (zx1 - zx0) * 0.05;
-    const spawnClearEnd = this.getSpawnX(boundary) + SPAWN_CLEAR_X * (boundary / 117);
-    const ax0 = z === 0 ? Math.max(zx0 + pad, spawnClearEnd) : zx0 + pad;
+    const k = boundary / 117;
+    const spawnClearEnd = this.getSpawnX(boundary) + SPAWN_CLEAR_X * k;
+    const ax0 = z === 0 ? Math.max(zx0 + pad, spawnClearEnd) : Math.max(zx0 + pad, zx0 + ZONE_ENTRY_CLEAR_X * k);
     const ax1 = zx1 - pad;
     const usable = ax1 - ax0;
 
@@ -1068,14 +1093,14 @@ EndlessCultivationGame.prototype.updateMapBackground = function() {
 };
 
 // 切图（travelToMap）后的呈现层处理：卷轴背景、怪物立绘、镜头都是按地图类型加载的，
-// 不重建场景的话左上角名字换了、画面还是旧地图。玩家回到新地图的出生点（左段入口，getSpawnX）。
+// 不重建场景的话左上角名字换了、画面还是旧地图。travelToMap 已把 mapZone 重置为 0，玩家回到新地图的出生点（左段入口）。
 // 由 game.travelToMap 在 generateMiniMap 之后调用；启动（game.js init）和退出战斗（restoreMapScene）
 // 各自直接走 initMap3DScene，不经过这里。
 EndlessCultivationGame.prototype.onMapChanged = function () {
     if (typeof this.initMap3DScene !== 'function') return;
     this.isMoving = false;
     if (this.battle3D && this.battle3D.player) {
-        this.battle3D.player.position.x = this.getSpawnX();
+        this.battle3D.player.position.x = this.getSpawnX(this.battle3D.PLAYER_BOUNDARY, this.persistentState && this.persistentState.mapZone);
         this.battle3D.player.position.z = 0;
     }
     this.initMap3DScene();

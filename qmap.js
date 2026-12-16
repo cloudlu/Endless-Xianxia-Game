@@ -658,8 +658,9 @@
             },
             onPointerObservable: { add() {} }
         };
-        // 退出战斗时 restoreMapScene 会同步写回玩家原来的位置；首次启动 / 切图没有旧位置，player 壳落在出生点
-        this.battle3D.player = makePlayerShell(typeof this.getSpawnX === 'function' ? this.getSpawnX() : 0);
+        // 退出战斗时 restoreMapScene 会同步写回玩家原来的位置；首次启动 / 切图没有旧位置，player 壳落在
+        // 出生点（左段村口）或"上次所在段的开头"（persistentState.mapZone，由 getSpawnX 统一算）
+        this.battle3D.player = makePlayerShell(typeof this.getSpawnX === 'function' ? this.getSpawnX(this.battle3D.PLAYER_BOUNDARY, this.persistentState && this.persistentState.mapZone) : 0);
 
         // 预加载 → 建场景（restoreMapScene 在 initMap3DScene 后 100ms 恢复位置，所以 player 壳必须同步存在）
         const heroUrl = heroArtFor(this);

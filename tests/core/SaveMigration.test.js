@@ -148,6 +148,32 @@ describe('SaveMigration.ensureMapState() - 当前地图索引迁移', () => {
         expect(SaveMigration.ensureMapState(null, MAPS)).toBe(null);
         expect(SaveMigration.ensureMapState({}, undefined).currentBackgroundIndex).toBe(0);
     });
+
+    it('mapZone（重新登录落在哪一段）：0/1/2 保持；越界 / 非整数 / 非数字 → 删除字段（登录回村口）', () => {
+        for (const ok of [0, 1, 2]) {
+            const ps = { currentBackgroundIndex: 0, mapZone: ok };
+            SaveMigration.ensureMapState(ps, MAPS);
+            expect(ps.mapZone).toBe(ok);
+        }
+        for (const bad of [3, 99, -1, 1.5, NaN, '1', null, {}]) {
+            const ps = { currentBackgroundIndex: 0, mapZone: bad };
+            SaveMigration.ensureMapState(ps, MAPS);
+            expect('mapZone' in ps, `bad=${String(bad)}`).toBe(false);
+        }
+        // 老存档没有这个字段：不补（没有 = 村口），不凭空加字段
+        const old = { currentBackgroundIndex: 1 };
+        SaveMigration.ensureMapState(old, MAPS);
+        expect('mapZone' in old).toBe(false);
+    });
+
+    it('mapZone 非法时不影响 currentBackgroundIndex 的校验，且幂等', () => {
+        const ps = { currentBackgroundIndex: 2, mapZone: 7 };
+        SaveMigration.ensureMapState(ps, MAPS);
+        expect(ps.currentBackgroundIndex).toBe(2);
+        const snap = JSON.stringify(ps);
+        SaveMigration.ensureMapState(ps, MAPS);
+        expect(JSON.stringify(ps)).toBe(snap);
+    });
 });
 
 describe('SaveMigration.sanitizeCollection() - 图鉴脏数据清理', () => {

@@ -78,6 +78,12 @@
     // ghost 挂在壳的 node 里、画在主条之下；需要每帧 stepGhost(now, dt)（_b2dTick 负责）
     B2D.GHOST_HOLD = 450;     // 掉血后白条停留（毫秒）
     B2D.GHOST_DRAIN = 900;    // 之后从旧值缩到新值所用的时间（毫秒）
+    // 底图加载失败时的纯色底（按地图类型取大地色），没有的用通用青灰
+    B2D.FALLBACK_BG = {
+        'xianxia-mountain': 0x4a5d73, 'xianxia-beach': 0x6b8fa3, 'xianxia-plains': 0x5f7a4a, 'xianxia-canyon': 0x8a5a3c,
+        'xianxia-desert': 0xb89a62, 'xianxia-lake': 0x4f7a8a, 'xianxia-forest': 0x3f5e3a, 'xianxia-volcano': 0x5a3028,
+        'xianxia-cave': 0x3a3640, 'xianxia-heaven': 0x8aa3c0
+    };
     B2D.makeBarShell = function (color, width, opts) {
         opts = opts || {};
         const g = new PIXI.Graphics();
@@ -155,8 +161,25 @@
 
     // ==================== 场景生命周期 ====================
 
+    // useSkill 包装（挂一次）：防御 / 治疗 / 闪避类技能在 useSkill 里同步扣蓝 / 回蓝 / 设防御姿态，
+    // 但 combatlogic 只发飘字不刷条（要等敌人回合结束）。呈现层在它返回时立刻刷一次（幂等）。
+    // combatlogic.js 在 battle2d.js 之后加载，所以不能在文件加载时包装——第一次建战斗场景时挂
+    P._b2dWrapUseSkill = function () {
+        const proto = Object.getPrototypeOf(this);
+        const orig = proto && proto.useSkill;
+        if (typeof orig !== 'function' || orig.__b2dWrapped) return;
+        const wrapped = function (...args) {
+            const r = orig.apply(this, args);
+            if (this.battle3D && this.battle3D._b2d && typeof this.updateHealthBars === 'function') this.updateHealthBars();
+            return r;
+        };
+        wrapped.__b2dWrapped = true;
+        Object.defineProperty(proto, 'useSkill', { value: wrapped, writable: true, configurable: true, enumerable: orig.enumerable !== false });
+    };
+
     // 创建 2D 战斗场景（替代 battle3d.createBattleScene）
     P.createBattleScene = function (enemyInfo) {
+        this._b2dWrapUseSkill();
         if (this.moveAnimationId) { cancelAnimationFrame(this.moveAnimationId); this.moveAnimationId = null; }
         if (this.movementInterval) { clearInterval(this.movementInterval); this.movementInterval = null; }
         if (this.moveTimer) { clearTimeout(this.moveTimer); this.moveTimer = null; }
@@ -204,7 +227,7 @@
                 app: null, stage: null, root: null, bgLayer: null, actorLayer: null, fxLayer: null, flashLayer: null,
                 actors: new Map(), effects: [], rafId: 0, running: false, disposed: false, lastT: 0,
                 playerHome: null, enemyHome: null, petHome: null, enemySlots: [], G: null,
-                shake: null, flash: null, disposer: [], bgSprite: null, bgSeg: 1, bgDim: null, onReady: null,
+                shake: null, flash: null, disposer: [], bgSprite: null, bgSeg: 1, bgDim: null, bgFill: null, onReady: null,
                 ground: null, particles: [], particleKind: null, particleRect: null, lastFrame: 0
             }
         };
@@ -283,9 +306,20 @@
         st.bgSeg = seg;
         let tex = art ? await B2D.loadTex(art.segments[seg]) : null;
         if (!tex) tex = await B2D.loadTex('Images/qstyle/map-snow-1.webp');
-        const sp = new PIXI.Sprite(tex);
-        sp.anchor.set(0.5);
-        st.bgSprite = sp; st.bgLayer.addChild(sp);
+        if (tex) {
+            const sp = new PIXI.Sprite(tex);
+            sp.anchor.set(0.5);
+            st.bgSprite = sp; st.bgLayer.addChild(sp);
+        } else {
+            // 断网 / 图片缺失：两张底图都没到。用按地图配色 Sky→大地的纯色底代替，战斗照常进行
+            // （原来 new Sprite(null) 会抛 "reading 'texture'"，Promise.all 整个 reject，角色永远不出场）
+            st.bgSprite = null;
+            const fill = new PIXI.Graphics();
+            const W = st.app ? st.app.renderer.width : 800, H = st.app ? st.app.renderer.height : 600;
+            fill.rect(-W / 2 - 400, -H / 2 - 400, W + 800, H + 800).fill({ color: B2D.FALLBACK_BG[b3d.sceneType] || 0x2a3b4c });
+            fill.position.set(W / 2, H / 2);
+            st.bgFill = fill; st.bgLayer.addChild(fill);
+        }
         const dim = new PIXI.Graphics();
         st.bgDim = dim; st.bgLayer.addChild(dim);
         this._b2dFitBg(b3d);
@@ -816,11 +850,15 @@
         this.audioSystem.playSound('attack-sound', 1, 200);
     };
 
+    // 防御姿态：回调（扣蓝 + defenseActive）同步先执行——玩家点下去的同一帧就进入防御、护盾显示，
+    // 后撤半步 + 下蹲只是姿态演出随后播。场景未就绪时回调也必须执行（原来直接 return 把防御效果丢了）
     P.playDefenseAnimation = function (callback) {
         const b3d = this.battle3D;
+        if (callback) { callback(); if (b3d && b3d._b2d && typeof this.updateHealthBars === 'function') this.updateHealthBars(); }
         if (!b3d || !b3d._b2d || !b3d.player) return;
         const player = b3d.player, st = b3d._b2dState;
         const a = st.actors.get(player);
+        if (!a) return;
         const startTime = Date.now(), animationDuration = 600;
         const step = () => {
             if (this.battle3D !== b3d) return;
@@ -829,7 +867,7 @@
             player.position.x = a.homeX - Math.sin(progress * Math.PI) * 18;
             if (a.sprite) a.sprite.scale.y = a._baseScaleY * (1 - Math.sin(progress * Math.PI) * 0.08);
             if (progress < 1) requestAnimationFrame(step);
-            else { player.position.x = a.homeX; if (a.sprite) a.sprite.scale.y = a._baseScaleY; if (callback) callback(); }
+            else { player.position.x = a.homeX; if (a.sprite) a.sprite.scale.y = a._baseScaleY; }
         };
         requestAnimationFrame(step);
     };

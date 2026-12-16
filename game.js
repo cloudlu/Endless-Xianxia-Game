@@ -721,6 +721,8 @@ class EndlessCultivationGame {
         // 执行移动
         this.persistentState.player.energy -= energyCost;
         this.persistentState.currentBackgroundIndex = targetIndex;
+        // 新地图从村口（左段入口）开始：不带着旧地图的"上次所在段"
+        this.persistentState.mapZone = 0;
         this.updateMapBackground();
         this.generateMiniMap();
         // 卷轴场景（背景/怪物立绘/镜头）按地图类型加载，切图后要重建；玩家回到新地图出生点
@@ -5158,6 +5160,9 @@ class EndlessCultivationGame {
 
                 const token = localStorage.getItem('cultivationToken');
 
+                // 把玩家当前所在的地图段写进存档（地图场景里才写；战斗中不动旧值），重新登录回到该段开头
+                if (typeof this._recordMapZone === 'function') this._recordMapZone();
+
                 // 直接保存 persistentState，无需过滤
                 const response = await fetch('/api/save', {
                     method: 'POST',
@@ -5287,6 +5292,7 @@ class EndlessCultivationGame {
 
         // 8. 初始化地图状态
         this.persistentState.currentBackgroundIndex = 0;
+        this.persistentState.mapZone = 0;   // 从左段村口开始
         this.transientState.sceneMonsters = [];
 
         // 9. 初始化主线任务系统

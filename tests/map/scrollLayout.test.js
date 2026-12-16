@@ -13,7 +13,7 @@ import { createMockGame } from '../utils/TestHelper.js';
 const SRC = readFileSync(new URL('../../map.js', import.meta.url), 'utf8');
 
 // generateMiniMap 用到的、map.js 原型上的纯逻辑方法（不碰渲染库/DOM）
-const MAP_METHODS = ['generateMiniMap', '_placeZoneMonsters', 'getZoneBounds', '_mapBoundary', 'getSpawnX', 'refreshZoneIfEmpty', 'createEnemyDistribution', 'createEnemy', 'getEnemyZonePool', 'renderMiniMap', 'onMiniMapClick', 'highlightMiniMapBoss', 'saveMapState', 'restoreMapScene', 'onMapChanged', '_dist', 'checkSceneMonsterCollision', 'checkCollision', 'findPath', 'forceSpawnQuestBoss', 'registerObstacle'];
+const MAP_METHODS = ['generateMiniMap', '_placeZoneMonsters', 'getZoneBounds', '_mapBoundary', 'getSpawnX', '_recordMapZone', 'refreshZoneIfEmpty', 'createEnemyDistribution', 'createEnemy', 'getEnemyZonePool', 'renderMiniMap', 'onMiniMapClick', 'highlightMiniMapBoss', 'saveMapState', 'restoreMapScene', 'onMapChanged', '_dist', 'checkSceneMonsterCollision', 'checkCollision', 'findPath', 'forceSpawnQuestBoss', 'registerObstacle'];
 
 const ENEMY_TYPES = ['雪原狼', '冰原熊', '山精', '山魈', '山妖', '岩怪', '石精', '神雕', '麒麟', '冰霜巨人']
     .map((name, i) => ({ name, id: 'e' + i, baseHp: 10, baseAttack: 1, baseDefense: 1, baseSpeed: 1, baseLuck: 1, expMultiplier: 1, resourceMultiplier: 1, icon: 'fa-skull' }));
@@ -172,6 +172,30 @@ describe('卷轴地图 · generateMiniMap 布局', () => {
         expect(P.getSpawnX.call(game)).toBe(-108);
         game.battle3D = null;
         expect(P.getSpawnX.call(game)).toBe(-108);
+    });
+
+    it('getSpawnX(zone)：重新登录落在"上次所在段的开头"——左段村口不变，中/右段 = 段左边界 + 7，z 在中间', () => {
+        const [z0, z1, z2] = [P.getZoneBounds.call(game, 0), P.getZoneBounds.call(game, 1), P.getZoneBounds.call(game, 2)];
+        expect(P.getSpawnX.call(game, undefined, 0)).toBe(-108);
+        expect(P.getSpawnX.call(game, undefined, 0)).toBe(P.getSpawnX.call(game));            // 不传 zone = 村口（旧行为）
+        expect(P.getSpawnX.call(game, undefined, 1)).toBeCloseTo(z1[0] + 7, 10);
+        expect(P.getSpawnX.call(game, undefined, 2)).toBeCloseTo(z2[0] + 7, 10);
+        // 非法 / 越界 zone 一律回村口（存档被改坏也不崩）
+        for (const bad of [3, -1, 1.5, NaN, '1', null, undefined]) expect(P.getSpawnX.call(game, undefined, bad)).toBe(-108);
+        // 非标准边界等比缩放
+        expect(P.getSpawnX.call(game, 90, 2)).toBeCloseTo(30 + 7 * 90 / 117, 10);
+    });
+
+    it('每段开头 17 单位是入口带（不放怪）：登录 / 跨段进来有一段安全区，第一只怪离登录点 ≥ 10 单位', () => {
+        const layout = runLayout();
+        for (let z = 0; z < 3; z++) {
+            const [zx0] = P.getZoneBounds.call(game, z);
+            const first = Math.min(...layout.filter(m => m.zone === z).map(m => m.x));
+            expect(first, `zone ${z}`).toBeGreaterThanOrEqual(zx0 + 17);
+            expect(first - P.getSpawnX.call(game, undefined, z)).toBeGreaterThanOrEqual(10);
+        }
+        // 左段仍然是 8 只（入口带没把怪挤出去），且右段 BOSS 最多时相邻怪仍不叠
+        expect(layout.filter(m => m.zone === 0).length).toBe(8);
     });
 
     it('三段怪数 = 8 / 8 / 8，不再是一张图 43 只', () => {
@@ -636,6 +660,63 @@ describe('卷轴地图 · onMapChanged（切图重建场景）', () => {
         const src = readFileSync(new URL('../../game.js', import.meta.url), 'utf8');
         const body = src.slice(src.indexOf('travelToMap(targetMapType'), src.indexOf('getAvailableMaps()'));
         expect(body).toMatch(/this\.generateMiniMap\(\);[\s\S]*?this\.onMapChanged\(\)/);
+    });
+});
+
+describe('卷轴地图 · 重新登录落在上次所在段的开头（persistentState.mapZone）', () => {
+    const P = loadMap();
+    let game;
+    const GAME_SRC = readFileSync(new URL('../../game.js', import.meta.url), 'utf8');
+    class Vec3 { constructor(x, y, z) { this.x = x; this.y = y; this.z = z; } clone() { return new Vec3(this.x, this.y, this.z); } copyFrom(v) { this.x = v.x; this.y = v.y; this.z = v.z; return this; } }
+    beforeEach(() => {
+        game = withMapMethods(createMockGame(), P);
+        game.initMap3DScene = vi.fn();
+    });
+
+    it('mapZone 0/1/2 → getSpawnX 落在对应段内（左 / 中 / 右），且在段的左半边（"开头"）', () => {
+        for (const [zone, [zx0, zx1]] of [[0, [-117, -39]], [1, [-39, 39]], [2, [39, 117]]]) {
+            game.persistentState.mapZone = zone;
+            const x = P.getSpawnX.call(game, game.battle3D && game.battle3D.PLAYER_BOUNDARY, game.persistentState.mapZone);
+            expect(x, `zone ${zone}`).toBeGreaterThanOrEqual(zx0);
+            expect(x, `zone ${zone}`).toBeLessThan(zx0 + (zx1 - zx0) / 2);
+        }
+    });
+
+    it('切图（travelToMap）把 mapZone 重置为 0：新地图从村口开始，不带着旧地图的段（契约）', () => {
+        const body = GAME_SRC.slice(GAME_SRC.indexOf('travelToMap(targetMapType'), GAME_SRC.indexOf('getAvailableMaps()'));
+        expect(body).toMatch(/this\.persistentState\.currentBackgroundIndex\s*=\s*targetIndex;[\s\S]*?this\.persistentState\.mapZone\s*=\s*0;[\s\S]*?this\.onMapChanged\(\)/);
+    });
+
+    it('保存存档（saveGameState）时，在地图场景里就把当前所在段写进 persistentState.mapZone；战斗中 / 没场景时不碰旧值（契约）', () => {
+        const start = GAME_SRC.indexOf('async saveGameState(');
+        const body = GAME_SRC.slice(start, GAME_SRC.indexOf('await response.json()', start));
+        // 必须在序列化之前算好（JSON.stringify 取的是那一刻的 persistentState）
+        expect(body).toMatch(/this\._recordMapZone\(\);[\s\S]*?JSON\.stringify\(\{\s*gameState:\s*this\.persistentState\s*\}\)/);
+    });
+
+    it('_recordMapZone：地图场景按玩家 x 算段；战斗场景 / 无场景 / 无 player 不改；越界 x 钳到 0..2', () => {
+        game.persistentState.mapZone = 1;
+        const setX = (x) => { game.battle3D = { player: { _qmap: true, position: { x } }, PLAYER_BOUNDARY: 117 }; };
+        setX(-80); P._recordMapZone.call(game); expect(game.persistentState.mapZone).toBe(0);
+        setX(0);   P._recordMapZone.call(game); expect(game.persistentState.mapZone).toBe(1);
+        setX(60);  P._recordMapZone.call(game); expect(game.persistentState.mapZone).toBe(2);
+        setX(999); P._recordMapZone.call(game); expect(game.persistentState.mapZone).toBe(2);
+        setX(-999); P._recordMapZone.call(game); expect(game.persistentState.mapZone).toBe(0);
+        // 战斗场景（player 没有 _qmap 标志，坐标是画布局部像素）→ 不写
+        game.persistentState.mapZone = 1;
+        game.battle3D = { player: { position: { x: 900 } } }; P._recordMapZone.call(game);
+        expect(game.persistentState.mapZone).toBe(1);
+        game.battle3D = null; P._recordMapZone.call(game);
+        expect(game.persistentState.mapZone).toBe(1);
+        game.battle3D = {}; P._recordMapZone.call(game);
+        expect(game.persistentState.mapZone).toBe(1);
+        // persistentState 没有 mapZone 字段的老存档 → 第一次保存时补上
+        delete game.persistentState.mapZone;
+        setX(5); P._recordMapZone.call(game); expect(game.persistentState.mapZone).toBe(1);
+    });
+
+    it('新存档（initNewGame）mapZone 从 0 开始（契约）', () => {
+        expect(GAME_SRC).toMatch(/this\.persistentState\.currentBackgroundIndex\s*=\s*0;\s*\r?\n\s*this\.persistentState\.mapZone\s*=\s*0;/);
     });
 });
 

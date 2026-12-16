@@ -35,13 +35,17 @@
         requestAnimationFrame(step);
     }
 
-    // 文字锚点：目标躯干上方（血条之上），加一点随机横向偏移避免重叠。
+    // 文字锚点：目标头顶（血条之上），加一点随机横向 / 纵向偏移避免重叠。
+    // 之前锚在躯干（0.55 身高）再往上 40px，飘字压在立绘身上看不清。
     // target 既可能是角色壳（battle3D.enemy 等），也可能是裸坐标 {x,y,z}，resolvePos 两种都认
     function anchorPos(game, target, jitter) {
-        const pos = B2D.resolvePos(game, target);
-        if (!pos) return null;
+        const r = B2D.resolvePos(game, target);
+        if (!r) return null;
+        const a = r.actor;
         const j = jitter === undefined ? 20 : jitter;
-        return { x: pos.x + (Math.random() * 2 - 1) * j, y: pos.y - 40 - Math.random() * 16 };
+        // 头顶 = 脚底（容器实时 y，含跳跃）- 身高 - 血条区（34 + 14）- 间隙
+        const top = (a.container ? a.container.y : 0) - (a.height || 100) - 60;
+        return { x: r.x + (Math.random() * 2 - 1) * j, y: top - Math.random() * 10 };
     }
 
     const STYLES = {
@@ -78,8 +82,8 @@
         el.className = 'absolute pointer-events-none select-none whitespace-nowrap';
         el.style.cssText = `position:absolute;z-index:9999;font-size:20px;font-weight:bold;font-family:"Microsoft YaHei","PingFang SC",sans-serif;color:${amount < 0 ? '#64b5f6' : '#4fc3f7'};text-shadow:2px 2px 4px rgba(0,0,0,.8);`;
         el.textContent = (amount < 0 ? '' : '+') + Math.floor(amount) + ' 灵力';
-        // 灵力文字从角色脚下往上飘（和伤害数字错开位置）
-        pos.y += 60;
+        // 和伤害数字一样从头顶飘（之前 +60 从脚下往上飘，压在立绘身上）；再抬高一点和伤害数字错开
+        pos.y -= 24;
         floatText(this, el, pos, 'energy');
     };
 

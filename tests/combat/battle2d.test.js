@@ -103,8 +103,13 @@ function makeFakePixi() {
 
 // ==================== 沙箱 ====================
 
-function loadBattle2d({ frameMs = 100 } = {}) {
+function loadBattle2d({ frameMs = 100, failUrls = null } = {}) {
     const { PIXI, apps, texLoaded } = makeFakePixi();
+    // failUrls：匹配的图片 URL 加载失败（模拟断网 / 图片缺失）——Assets.load reject，和真实 PixiJS 一致
+    if (failUrls) {
+        const orig = PIXI.Assets.load;
+        PIXI.Assets.load = (url) => (failUrls.test(url) ? Promise.reject(new Error('net::ERR_CONNECTION_REFUSED ' + url)) : orig(url));
+    }
     const clock = { now: 1700000000000 };
     const FakeDate = class FakeDate extends Date {
         constructor(...args) { if (args.length === 0) super(clock.now); else super(...args); }
@@ -186,6 +191,7 @@ async function setup(opts = {}, over = {}) {
         'xianxia-beach': { segments: ['b0.webp', 'b1.webp', 'b2.webp'] }
     };
     const game = mkGame(env.Game, over);
+    if (over.beforeScene) over.beforeScene(game);
     game.createBattleScene(over.enemyArg);
     await env.flushAll();
     return { ...env, game, b3d: game.battle3D, st: game.battle3D && game.battle3D._b2dState };
@@ -725,9 +731,98 @@ describe('battle2d-ui · 伤害数字 / 灵力 / 闪避 / tooltip', () => {
         expect(emitted[0][0]).toBe('battle:damage');
         expect(emitted[0][1]).toMatchObject({ amount: 9, type: 'red' });
     });
+
+    it('飘字锚点在头顶（血条之上），不在躯干上；角色冲出去时跟着走', async () => {
+        const { game, b3d, els } = await setup();
+        const st = b3d._b2dState;
+        const a = st.actors.get(b3d.enemy);
+        const headTop = a.container.y - a.height - 60;          // 脚底 - 身高 - 血条区(34+14) - 间隙
+        game.showDamage(b3d.enemy, 9, 'red');
+        game.showEnergyChange(b3d.player, -20);
+        game.showDodge(b3d.enemy, '闪避！');
+        const [d, e, dg] = els['battle-modal-3d-container'].children.slice(1);
+        const top = (el) => parseFloat(el.style.top);
+        // 三种飘字都在头顶线附近（随机抖动 ≤ 26px），离躯干（0.55 身高处）远
+        for (const el of [d, e, dg]) {
+            expect(top(el)).toBeLessThanOrEqual(headTop + 26);
+            expect(top(el)).toBeLessThan(a.container.y - a.height * 0.8);
+        }
+        // 灵力飘字与伤害飘字在同一高度带（之前灵力从脚下往上飘）
+        expect(Math.abs(top(e) - top(d))).toBeLessThan(40);
+        // 敌人冲出去（受击 / 攻击中位置变了）→ 飘字 x 跟着壳的实时位置
+        b3d.enemy.position.x = 500;
+        game.showDamage(b3d.enemy, 9, 'red');
+        const d2 = els['battle-modal-3d-container'].children.slice(-1)[0];
+        expect(Math.abs(parseFloat(d2.style.left) - 500)).toBeLessThan(30);
+    });
+});
+
+describe('battle2d · 技能即时反馈（蓝条 / 防御护盾不等动画）', () => {
+    // 模拟 combatlogic.useSkill 的契约（combatlogic 在 battle2d 之后加载：建场景时才包装）：
+    // 扣蓝同步生效；防御类走 playDefenseAnimation(cb)，cb 里设 defenseActive
+    function fakeUseSkill(type) {
+        this.persistentState.player.energy -= 20;
+        const cb = () => { this.persistentState.player.defenseActive = true; };
+        if (type === 'defense') this.playDefenseAnimation(cb); else cb();
+    }
+
+    it('useSkill 返回时蓝条已刷新（防御 / 治疗 / 闪避类技能原来要等敌人回合结束才刷）', async () => {
+        const { game, b3d, Game } = await setup({}, { beforeScene: (g) => { Object.getPrototypeOf(g).useSkill = fakeUseSkill; } });
+        try {
+            const bar = b3d.playerEnergyBar;
+            expect(bar.ratio).toBeCloseTo(0.5);                        // 50 / 100
+            game.useSkill('heal');
+            expect(game.persistentState.player.energy).toBe(30);
+            expect(bar.ratio).toBeCloseTo(0.3);                        // 立刻刷，不等回合结束
+            // 重复进战斗不重复包装（包装链只挂一层）
+            const w = game.useSkill;
+            game.createBattleScene(); await new Promise(r => setTimeout(r, 0));
+            expect(game.useSkill).toBe(w);
+        } finally { delete Game.prototype.useSkill; }
+    });
+
+    it('防御技能：护盾与防御姿态在点下按钮的同一帧生效，姿态动画随后播；场景未就绪时回调也不丢', async () => {
+        const { game, b3d, sandbox, Game } = await setup({}, { beforeScene: (g) => { Object.getPrototypeOf(g).useSkill = fakeUseSkill; } });
+        try {
+            sandbox.__rafQueue.length = 0;
+            game.useSkill('defense');
+            // 同步：防御姿态 + 护盾已显示 + 蓝条已扣
+            expect(game.persistentState.player.defenseActive).toBe(true);
+            expect(b3d.defenseShield).toBeTruthy();
+            expect(b3d.playerEnergyBar.ratio).toBeCloseTo(0.3);
+            // 动画期间玩家后撤（姿态在播），结束时回到原位
+            const a = b3d._b2dState.actors.get(b3d.player);
+            const homeX = b3d.player.position.x;
+            sandbox.__rafQueue.splice(0).forEach(f => f());         // 第 1 帧
+            expect(b3d.player.position.x).toBeLessThan(homeX);
+            for (let i = 0; i < 40; i++) sandbox.__rafQueue.splice(0).forEach(f => f());
+            expect(b3d.player.position.x).toBe(homeX);
+            // 场景未就绪（battle3D 为空）时 playDefenseAnimation 也必须调回调（原来直接 return 把防御效果丢了）
+            const b3d0 = game.battle3D; game.battle3D = null;
+            let called = false;
+            game.playDefenseAnimation(() => { called = true; });
+            expect(called).toBe(true);
+            game.battle3D = b3d0;
+        } finally { delete Game.prototype.useSkill; }
+    });
 });
 
 describe('battle2d · 氛围层（画面不再单调：地面 / 环境粒子 / 血条残影）', () => {
+    it('背景图加载失败（断网 / 图片缺失）不崩：用纯色底代替，角色照常出场', async () => {
+        const { game, b3d, els } = await setup({ failUrls: /^(m\d\.webp|.*map-snow-1\.webp)$/ });   // 该段底图 + 兜底底图都失败
+        const st = b3d._b2dState;
+        expect(st.bgSprite).toBeNull();                                // 没有背景图……
+        expect(st.bgFill).toBeTruthy();                                // ……但有纯色底
+        expect(st.bgFill.parent).toBe(st.bgLayer);
+        expect(st.bgLayer.children.indexOf(st.ground)).toBeGreaterThan(st.bgLayer.children.indexOf(st.bgFill));
+        expect(b3d.player).toBeTruthy();                                // 角色、血条照常
+        expect(b3d.enemy).toBeTruthy();
+        expect(b3d.playerHealthBar).toBeTruthy();
+        expect(b3d.isSceneReady).toBe(true);
+        // 镜头 / 尺寸变化时也不会因为没背景图而崩
+        expect(() => game._b2dFitBg(b3d)).not.toThrow();
+    });
+
     it('场景就绪后有地面层（在角色之下、背景之上）+ 环境粒子（按地图类型），粒子在 tick 里持续更新', async () => {
         const { game, b3d, flushRaf, clock, sandbox } = await setup();
         const st = b3d._b2dState;

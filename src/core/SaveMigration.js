@@ -116,6 +116,7 @@ class SaveMigration {
      * 保证存档里有合法的 currentBackgroundIndex（就地修改，幂等）。
      * 老账号的存档可能没有这个字段；地图列表调整后旧索引也可能越界。
      * 卷轴地图（qmap）按这个索引取地图类型来加载背景 / 怪物，缺了会在 initMap3DScene 崩溃。
+     * 顺带校验 mapZone（重新登录落在哪一段：0 左 / 1 中 / 2 右）：非法值直接删字段（= 村口），老存档没有这个字段也不补。
      * @param {Object} persistentState
      * @param {Array} [mapBackgrounds] - metadata.mapBackgrounds；缺省时只校验是非负整数
      * @returns {Object} 同一个 persistentState
@@ -131,6 +132,12 @@ class SaveMigration {
                 console.warn('[SaveMigration] currentBackgroundIndex 非法，已回退到 0:', idx);
             }
             persistentState.currentBackgroundIndex = 0;
+        }
+
+        const zone = persistentState.mapZone;
+        if (zone !== undefined && !(Number.isInteger(zone) && zone >= 0 && zone <= 2)) {
+            console.warn('[SaveMigration] mapZone 非法，已删除（登录回村口）:', zone);
+            delete persistentState.mapZone;
         }
 
         return persistentState;
