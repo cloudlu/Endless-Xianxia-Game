@@ -1,6 +1,6 @@
 # UI 界面设计文档
 
-**最后更新**: 2026-12-16（v2.2：敌人关注目标 —— 头顶名字牌 + 悬停卡 + dock 攻击按钮）
+**最后更新**: 2026-12-16（v2.3：关键事件纸贴 Toast；v2.2：敌人关注目标）
 
 ## 概述
 
@@ -45,6 +45,27 @@
 - **悬停卡 `#enemy-hover-card`**（左下，300px，纸白贴纸；精英 / BOSS 分别加 `hover-elite` / `hover-boss` 描边色）：头像圈（图标按敌我战力比着色：弱绿 / 相当黄 / 强红；精英黄、BOSS 紫）+ 名字 + 徽章（精英 / BOSS）+ 等级 / HP + 攻防速运 + 战力 + 掉率胶囊（`_enemyDropRates`：按幸运值把权重往高品质挪、归一化、< 1% 不显示）+ 「点右下角攻击按钮进入战斗」提示
 - **dock 攻击按钮 `#dock-attack-btn`**：有关注目标 → 去掉 `.attack-ready-off`（半透明 + 去饱和 + `cursor: not-allowed`）、`aria-disabled="false"`，`onclick` **直接**绑 `encounterEnemy(enemy)`（不再经 `#confirm-attack-btn` + MutationObserver 镜像）；离开感知范围 → `clearEnemyInfo()` 隐藏卡、取消关注、按钮禁用并解绑 `onclick`
 - 攻击按钮在**感知范围内**就亮，不用走到碰撞距离（和旧 `showEnemyInfo` 语义一致；旧碰撞分支是冗余的二次 `remove('hidden')`，已删）
+
+### 关键事件纸贴（v2.3，L2 ④：`src/ui/Toast.js`）
+
+战斗日志默认收起后，升级 / 掉落 / 突破这些「值得高兴一下」的反馈只剩这一个出口。业务代码零改动 —— Toast 订阅 `eventManager` 上**已有**的事件：
+
+| 事件 | 图标 | 标题 | 副标题 | 色调 |
+|---|---|---|---|---|
+| `player:levelup` | ⭐ | 升级 | `Lv.N · 武者中期`（境界 + 阶段名从 `metadata.realmConfig` 取） | gold |
+| `player:breakthrough` | 🔥 | 突破 | `炼气中期` | purple |
+| `equipment:drop` | 🎁 | 装备名 | 获得装备（边框按品质 `border-quality-*`；没带装备不弹） | spirit |
+| `skill:upgrade` | ✨ | 技能升级 | 技能树名（`metadata.realmSkills`） | spirit |
+| `dungeon:complete` | 🏆 | 副本通关 | 副本名（`metadata.resourceDungeons`） | gold |
+| `recharge:success` | 💎 | 充值成功 | `仙玉 总额 · VIP N` | gold |
+
+- `quest:complete` **不弹**：主线完成已有带奖励明细的专属弹窗（`#quest-complete-popup`），再弹 toast 是重复提示
+- 容器 `#toast-layer`：`fixed` 顶部居中（`top: var(--hud-top) + 10px`，`z-[70]`），`pointer-events-none` 不挡点击；`flex-col` 纵向堆叠
+- 单条 `.toast`：纸白胶囊（`#FDF1DC` + 2px 墨描边 + 4px 硬阴影，`rounded 18px`）+ 圆形图标圈（色调底）+ 标题 / 副标题
+- 时序：进入 `translate: 0 -18px → 0`（弹性 `cubic-bezier(.34,1.56,.64,1)`，用 `translate` 属性不占 `transform`）→ 停留 2.6s → `toast-out` 上飘淡出 0.4s → 移除
+- 最多 3 条同屏，第 4 条进来时最旧的立刻移除（计时器一并清掉）；战斗逐击事件（`battle:damage` / `attack` / `skill`）**不在白名单**（会刷屏）
+- `UIManager.init` 挂载（`window.Toast` 存在时），`destroy` 一并销毁；规则表 `Toast.RULES`，`render(payload, game) → model | null`
+- 注意：`EventManager` 回调收到的是包装后的 `event`（`{ name, data, … }`），payload 在 `event.data`
 
 ### 底部 dock（`#hud-dock`，高 `--hud-dock` = 72px）
 
@@ -243,6 +264,7 @@
 | v2.0 | 2026-12-16 | **L1 Q 版 Token 层**：配色改为「暖纸卷轴」（纸底 / 墨色 / 糖果强调），`dark`/`light` 旧名语义翻转；Tailwind 调色板 200–400 档重定向为深色（暖纸可读）；本地资源圆体子集；形状语言（`rounded-q*` / `shadow-q-*` 硬阴影）；源码级 `text-white`/`bg-black`/`gray`/`white-alpha` → 语义 token 迁移；tooltip / 品质色 / login.html 同步 |
 | v2.1 | 2026-12-16 | **L2 ① 主界面重排**：nav 两行 → 44px 单行状态条（头像菜单收纳人物详情 / 退出 / 注销）；11 个功能入口 → 72px 底部 Q 版 dock（统一纸白贴纸 + 语义色图标 + 红点角标）+「自动」开关 + 圆形攻击按钮；地图 `fixed top/bottom` 铺满中间（nav 高度只在 `--hud-top` / `--hud-dock` 变量里）；战斗日志默认收起；统一弹窗外壳选择器 |
 | v2.2 | 2026-12-16 | **L2 ② 敌人关注目标**：删除常驻敌人信息面板 `#enemy-info-panel` 和 `#confirm-attack-btn`；`qmap.js` 给每只怪画头顶名字牌「名字 Lv.N」+ 关注目标金环 / 名字放大；左下悬停卡 `#enemy-hover-card`（默认 hidden）显示关注目标详情；dock 攻击按钮直接绑 `encounterEnemy`（删除 MutationObserver 镜像 hack），感知范围内即亮 |
+| v2.3 | 2026-12-16 | **L2 ④ 关键事件纸贴 `src/ui/Toast.js`**：订阅 `eventManager` 上已有的 6 个业务事件（升级 / 突破 / 掉落 / 技能 / 任务 / 副本 / 充值），顶部居中弹纸贴（最多 3 条、停留 2.6s 自动消失、品质边框）；战斗逐击事件不弹。补上 L2 ① 收起日志后丢失的关键反馈出口 |
 
 ### v1.20 详细更新说明
 

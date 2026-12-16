@@ -39,6 +39,13 @@ class UIManager {
 
         this.eventManager = eventManager;
 
+        // 关键事件纸贴（升级 / 掉落 / 突破…）：独立模块，这里只负责挂载和销毁（Toast 自己订阅规则表里的事件）
+        const ToastClass = typeof window !== 'undefined' ? window.Toast : null;
+        if (ToastClass) {
+            this.toast = new ToastClass();
+            this.toast.init(eventManager, this.game);
+        }
+
         // ========== 战斗系统UI更新（细粒度）==========
         this.addListener('battle:damage', () => this.scheduleUpdate('healthBars'));
         this.addListener('battle:energy', () => this.scheduleUpdate('energy'));
@@ -461,6 +468,11 @@ class UIManager {
 
         this.listeners = [];
         this.pendingUpdates.clear();
+
+        if (this.toast) {
+            this.toast.destroy();
+            this.toast = null;
+        }
 
         console.log('UIManager 已清理');
     }

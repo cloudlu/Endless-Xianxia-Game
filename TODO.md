@@ -28,8 +28,8 @@
 - [x] ~~**L2 ①' 战斗弹窗全屏简化**~~ 2026-12-16：去卡片外壳 / 标题栏，画布铺满视口；技能栏浮右下 + 逃跑按钮（`fleeBattle`，消耗 10 灵力）；左上角无地图名 / ×，左下角无宠物血条。
 - [x] ~~**L2 ② 敌人头顶标签 + 悬停卡**~~ 2026-12-16：删除 `#enemy-info-panel` / `#confirm-attack-btn`；`qmap.js` 头顶名字牌「名字 Lv.N」+ 关注目标金环 / 名字放大（`_qmapSetFocusEnemy`）；左下悬停卡 `#enemy-hover-card`（默认 hidden）；修 `map.js` 未判空引用；掉率抽成 `_enemyDropRates`。
 - [x] ~~**L2 ③ 攻击区收口**~~ 2026-12-16（并入 L2 ②）：dock `#dock-attack-btn` 直接绑 `onclick → encounterEnemy`，删除 `bindDockAttackButton` 的 MutationObserver + `onclick` 拦截；感知范围内即亮（`.attack-ready-off` 禁用态）。「地图点击敌人 = 选中」**不做**：感知范围内最近的一只自动成为关注目标，再点一次选中是多余操作。
-- [ ] **L2 ④ 日志 toast**：升级 / 掉落 / 突破等关键事件在屏幕中上弹出纸贴 toast（2.5s 自动消失），不依赖收起的战斗日志。
-- [ ] **L3 面板逐个重排**：统一 `.q-modal` 内部布局（标题栏 / 内容区 / 关闭按钮规范）；角色 / 背包 / 技能树 / 任务 / 商店 / 副本（`game.js::createDungeonCard` 的 `from-slate-800 to-slate-900` 深底卡）优先；技能树节点背景图换 Q 版素材；品质色白装用「浅灰白 + 描边」。
+- [x] ~~**L2 ④ 日志 toast**~~ 2026-12-16：`src/ui/Toast.js` 订阅 6 个关键事件（升级 / 突破 / 掉落 / 技能 / 副本 / 充值），顶部纸贴、最多 3 条、2.6s 自动消失；战斗逐击不弹；任务完成不弹（已有专属弹窗）。
+- [ ] **L3 面板逐个重排**：统一 `.q-modal` 内部布局（标题栏 / 内容区 / 关闭按钮规范）；角色 / 背包 / 技能树 / 任务 / 商店 / 副本（`game.js::createDungeonCard` 的 `from-slate-800 to-slate-900` 深底卡）优先；技能树节点背景图换 Q 版素材；品质色白装用「浅灰白 + 描边」；`#breakthrough-notification`（可突破引导提示）仍是旧深紫玻璃底 + 墨字不可读。
 
 ---
 

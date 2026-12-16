@@ -344,6 +344,34 @@
         /* 敌人悬停卡：精英 / BOSS 的描边 + 硬阴影换色（普通怪走 .shadow-q 默认墨色） */
         #enemy-hover-card.hover-elite { border-color: #F2B705; box-shadow: 4px 4px 0 0 #F2B705; }
         #enemy-hover-card.hover-boss { border-color: #8B5CF6; box-shadow: 4px 4px 0 0 #8B5CF6; }
+        /* 关键事件纸贴（src/ui/Toast.js）：顶部居中、最多 3 条堆叠。
+           位移用 translate 属性（不占 transform，和 Tailwind 的 -translate-x-1/2 / 贴纸硬阴影都不冲突） */
+        .toast {
+            display: flex; align-items: center; gap: 10px;
+            padding: 8px 16px 8px 10px; min-width: 200px; max-width: 90vw;
+            background: #FDF1DC; border: 2px solid #3D2B2B; border-radius: 18px;
+            box-shadow: 4px 4px 0 0 #3D2B2B;
+            transition: opacity .25s ease, translate .25s cubic-bezier(.34, 1.56, .64, 1);
+            translate: 0 -18px; opacity: 0;
+        }
+        .toast.toast-in { translate: 0 0; opacity: 1; }
+        .toast.toast-out { translate: 0 -14px; opacity: 0; }
+        .toast-icon {
+            width: 36px; height: 36px; border-radius: 50%; flex-shrink: 0;
+            display: flex; align-items: center; justify-content: center;
+            font-size: 16px; border: 2px solid #3D2B2B;
+        }
+        .toast-gold   .toast-icon { background: #F6B73C; color: #3D2B2B; }
+        .toast-purple .toast-icon { background: #C9A7F5; color: #3D2B2B; }
+        .toast-spirit .toast-icon { background: #A8E6CF; color: #3D2B2B; }
+        .toast-paper  .toast-icon { background: #FFF8EC; color: #3D2B2B; }
+        .toast-title { font-weight: 700; font-size: 14px; color: #3D2B2B; line-height: 1.2; }
+        .toast-sub { font-size: 12px; color: #6B5B5B; line-height: 1.2; margin-top: 1px; }
+        .toast.border-quality-white  { border-color: #C9BAB2; }
+        .toast.border-quality-blue   { border-color: #275DD8; }
+        .toast.border-quality-purple { border-color: #8A32D7; }
+        .toast.border-quality-gold   { border-color: #BC8108; }
+        .toast.border-quality-rainbow { border-color: #8A32D7; box-shadow: 4px 4px 0 0 #F6B73C; }
         /* 状态条上的圆形图标按钮 */
         .hud-icon-btn {
             width: 30px;
@@ -824,6 +852,9 @@
             </button>
         </div>
     </div>
+
+    <!-- 关键事件纸贴（升级 / 突破 / 掉落 / 任务 / 副本 / 充值）：src/ui/Toast.js 建 DOM；战斗日志默认收起后这是唯一出口 -->
+    <div id="toast-layer" class="fixed left-1/2 -translate-x-1/2 z-[70] pointer-events-none flex flex-col items-center gap-2" style="top: calc(var(--hud-top) + 10px);"></div>
 
     <!-- ========== 音频元素 ========== -->
     <!-- 所有音效均为程序合成，基于 TODO.md 音效生成建议 -->
@@ -2135,6 +2166,7 @@
     <script src="dailyQuest.js"></script>
     <script src="audio.js"></script>
     <script type="module" src="src/audio/AudioManager.js"></script>
+    <script src="src/ui/Toast.js"></script>
     <script src="src/ui/UIManager.js"></script>
     <script src="vipSystem.js"></script>
     <script src="jadeShop.js"></script>
