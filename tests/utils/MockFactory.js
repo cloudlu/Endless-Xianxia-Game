@@ -1,9 +1,17 @@
 /**
- * Mock 工厂 - 用于创建测试用的模拟对象
+ * Mock 工厂 - 创建测试用的**纯数据**对象
+ *
+ * 2026-12-16 之前这里给 player / enemy 内置了 takeDamage / updateHealthBars / removeDefenseEffect 等方法——
+ * 于是 tests/regression 里出现了四个「回归测试」直接在 mock 上演示"正确逻辑"再断言自己
+ * （equipmentUnequip / equipmentStatsUpdate / enemyHealthBar / shieldEffect），源码坏了照样绿。
+ * 其中 shieldEffect 断言的 removeDefenseEffect 保留护盾，和 battle2d.js 的真实行为（一并移除）正好相反。
+ *
+ * 现在只造数据。要测行为就加载真实源码：根目录脚本用 tests/utils/loadRealGame.js（vm 沙箱），
+ * src/ 下的 ES module 直接 import；真实 enemy 没有 takeDamage / healthBar 这些东西，别在 mock 里编。
  */
 
 /**
- * 创建测试玩家
+ * 创建测试玩家（数据形状参考 game.js persistentState.player）
  */
 export function createTestPlayer(overrides = {}) {
   return {
@@ -20,35 +28,12 @@ export function createTestPlayer(overrides = {}) {
     critDamage: 1.5,
     shieldValue: 0,
     defenseActive: false,
-    defenseEffect: null,
-    defenseShield: null,
-
-    // 方法
-    takeDamage(value) {
-      this.hp = Math.max(0, this.hp - value);
-    },
-    heal(value) {
-      this.hp = Math.min(this.maxHp, this.hp + value);
-    },
-    dodge() {
-      // 闪避逻辑
-    },
-    removeDefenseEffect() {
-      this.defenseEffect = null;
-      this.defenseActive = false;
-    },
-    removeShieldEffect() {
-      this.defenseShield = null;
-      this.shieldValue = 0;
-    },
-
-    // 覆盖默认值
     ...overrides
   };
 }
 
 /**
- * 创建测试敌人
+ * 创建测试敌人（数据形状参考 game-metadata.js enemyTypes 的实例 + 运行时 hp / maxHp）
  */
 export function createTestEnemy(overrides = {}) {
   return {
@@ -60,25 +45,6 @@ export function createTestEnemy(overrides = {}) {
     attack: 80,
     defense: 30,
     speed: 80,
-    isDead: false,
-    healthBar: { isVisible: true },
-    energyBar: { isVisible: true },
-
-    // 方法
-    takeDamage(value) {
-      this.hp = Math.max(0, this.hp - value);
-      if (this.hp === 0) {
-        this.isDead = true;
-      }
-    },
-    updateHealthBars() {
-      if (this.isDead) {
-        this.healthBar.isVisible = false;
-        this.energyBar.isVisible = false;
-      }
-    },
-
-    // 覆盖默认值
     ...overrides
   };
 }
@@ -95,8 +61,6 @@ export function createTestSkill(overrides = {}) {
     cost: 50,
     cooldown: 0,
     element: 'neutral',
-
-    // 覆盖默认值
     ...overrides
   };
 }
@@ -116,8 +80,6 @@ export function createTestEquipment(overrides = {}) {
       attack: 50,
       defense: 20
     },
-
-    // 覆盖默认值
     ...overrides
   };
 }
@@ -138,8 +100,6 @@ export function createTestDungeon(overrides = {}) {
       exp: 1000,
       gold: 500
     },
-
-    // 覆盖默认值
     ...overrides
   };
 }

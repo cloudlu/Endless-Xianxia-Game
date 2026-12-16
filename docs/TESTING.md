@@ -10,7 +10,7 @@
 | 命令 | 内容 | 耗时 |
 |------|------|------|
 | `npm run lint` | **ESLint** `no-undef`（页面脚本 + `src/` + 测试，95 个文件；`npm test` 已前置） | ~5s |
-| `npm test` | **Vitest** 单元 / 回归（42 个文件，638 用例；先跑 lint） | ~3s |
+| `npm test` | **Vitest** 单元 / 回归（39 个文件，623 用例；先跑 lint） | ~3s |
 | `npm run test:api` | API 端到端（`scripts/e2e-api.mjs`，临时目录 + 端口 3997，不碰真实数据） | ~5s |
 | `npm run test:smoke` | 浏览器冒烟（`scripts/smoke-browser.mjs`，Playwright + 真实 Chrome：注册 → 登录 → 2D 战斗 12 回合，零 console 错误、零外网请求） | ~20s |
 
@@ -36,8 +36,8 @@ tests/
 ├── combat/                    # CombatEngine、useSkill、attackEnemy、battleEnd、statCaps、MultiEnemyCombatEngine
 │   └── battle2d.test.js       # 2D 战斗场景：也锁定 index.html 脚本顺序
 ├── core/                      # EventManager、Progression、SaveMigration、ConfigValidator、AuthPolicy
-├── equipment/                 # equipmentSystem
-├── dungeon/                   # dungeonCompletion
+├── equipment/                 # equipmentSystem（game.js 的 equipItem 事件化）、unequip（真实 EquipmentSystem.unequipEquipment）
+├── dungeon/                   # dungeonCompletion（真实 dungeon.js + closeBattleModal）
 ├── map/                       # scrollLayout（2D 卷轴布局）、qmap（真实 initMapScene → buildScene 沙箱）
 ├── regression/                # 已修复 bug 的回归（见下）
 ├── server/                    # RechargeCodes（卡密）
@@ -62,6 +62,8 @@ tests/
 `loadRealGame` 返回 `{ Game, sandbox, flushRaf, clock }`：`Date.now()` 每读一次推进 `frameMs`，`requestAnimationFrame` 回调攒到 `flushRaf()` 一起执行——这是测 `battle2d.js` 动画时序的手段（见 `enemyHitCallback.test.js`）。
 
 `loadRealGame` 的 `PIXI` 是空桩（只够让 `battle2d*.js` 的「PIXI 未加载则跳过」守卫通过）。要真的跑建场景，用记录式假 PIXI `Object.assign(sandbox.PIXI, …)`——`tests/combat/battle2d.test.js`（战斗）和 `tests/map/qmap.test.js`（地图，还补了 `document.getElementById('map-canvas')` 和 `Texture.from(canvas)`）各有一份。另注意 `sizes.js` 的顶层 `const SIZES` 是词法声明，**不是** sandbox 属性：脚本内可见、宿主要用 `vm.runInContext('SIZES', sandbox)` 取。
+
+沙箱默认带一个「什么元素都没有」的 `document`（`getElementById → null`，走源码的 `if (element)` 守卫）和透传宿主的 `setTimeout`（`vi.useFakeTimers()` 能接管）。源码在 vm 里跑，`vi.stubGlobal('document', …)` 挂的是宿主 `globalThis`、沙箱看不见——要断言「写到了哪个元素」就覆盖 `sandbox.document.getElementById`（见 `tests/dungeon/dungeonCompletion.test.js` 的 `fakeDom`）。`class X {}` 声明的模块（如 `dungeon.js`）加载后用 `vm.runInContext('X', sandbox)` 取。
 
 ---
 
@@ -96,6 +98,7 @@ describe('伤害计算', () => {
 1. 写一个**重现 bug** 的用例 → 跑 `npm test` 确认它**失败**
 2. 修代码 → 再跑确认通过
 3. **永远不要删回归用例**。它同时是「这个场景壳契约是什么」的活文档（`battle2d.test.js` 锁脚本顺序、`dungeonQmapScene.test.js` 锁 `_qmap` 排除逻辑）
+4. **修的是旧代码里的 bug、测试是新写的**时（不是修刚引入的回归），第 1 步改为「把 bug 手动放回去 → 确认新用例红 → 还原 → 绿」——否则你不知道这个用例到底能不能抓住那个 bug。2026-12 清理的 5 个假阳性测试，每一个都是因为当初没做这一步
 
 ---
 

@@ -42,7 +42,7 @@
 - [x] ~~`battle2d.js::_b2dWrapUseSkill` 运行时 monkey-patch `useSkill`~~ 2026-12-16 已删：`combatlogic.js` 里 `useSkill` 成为薄包装（`_useSkillImpl` + `updateHealthBars()`），`tests/regression/useSkillHealthBarRefresh.test.js` 锁定
 - [x] ~~`qmap.js` 帧循环里直接调 `refreshZoneIfEmpty` + `addBattleLog`~~ 2026-12-16 移回 `map.js::onPlayerZoneChanged(playerX)`：帧循环只传玩家 x、为返回的怪建立绘；刷不刷 / 日志在逻辑层
 - [x] ~~`qmap.js::handleKeyPress` 复制了 `map.js` 的技能快捷键表 `h/j/k/l/;` → 保留一处~~ 2026-12-16 核实：`map.js` 已没有 `handleKeyPress`（逻辑层单独跑时不处理键盘），`qmap.js` 是唯一实现，注释已改
-- [ ] `battle2d.js` 防御姿态（`defenseActive`）和护盾（`shieldValue`）在视觉上是**同一个**蓝色椭圆（`createDefenseEffect` 不区分、`defenseEffect === defenseShield`），`updateHealthBars` 按 `defenseActive || shieldValue > 0` 显隐。3D 时代是两个独立效果（黄球 + 蓝环）。要么视觉上分开，要么文档写明"2D 版合并"。顺带：`tests/regression/shieldEffect.test.js`（"防御和护盾应该是独立的效果"）测的是 `MockFactory.createTestPlayer` 的 mock 实现，**不是源码**——它断言 `removeDefenseEffect` 保留护盾，而源码是同时移除。假阳性保护，应改成测真实 `battle2d.js` 或删除
+- [ ] `battle2d.js` 防御姿态（`defenseActive`）和护盾（`shieldValue`）在视觉上是**同一个**蓝色椭圆（`createDefenseEffect` 不区分、`defenseEffect === defenseShield`），`updateHealthBars` 按 `defenseActive || shieldValue > 0` 显隐。3D 时代是两个独立效果（黄球 + 蓝环）。要么视觉上分开，要么文档写明"2D 版合并"。当前「合并」行为已由 `tests/combat/battle2d.test.js` 的真实用例锁定（2026-12-16）；原来断言相反行为（`removeDefenseEffect` 保留护盾）的 `shieldEffect.test.js` 测的是 `MockFactory` 自带方法，已删除——决定分开时改那条真实用例即可
 
 ### D. 文件体量（开发流程 §3.1：类 ≤250 行、新文件 ≤300 行）
 - [ ] `game.js` 8567 行：按职责拆（状态/存档、背包/商店/合成、任务、UI 事件绑定、设置），原型方法分文件挂载
@@ -117,8 +117,8 @@
 
 ## 🧪 测试
 
-- [ ] `tests/regression/shieldEffect.test.js` 测的是 `MockFactory` 的 mock 而非源码（见「架构收口 → C」），`createTestPlayer` 的 `removeDefenseEffect` / `removeShieldEffect` 行为与 `battle2d.js` 相反 → 改为加载真实 battle2d（`loadRealGame` / `battle2d.test.js` 的沙箱）或删除
-- [ ] 排查其余「测镜像不测源码」的用例：`tests/` 里凡是 `readFileSync` 源码后只做正则 / 字符串匹配的契约测试（`sceneShellSplit` / `combatRng` 的源码段等）只能防回流、防不了行为错；凡是测试里手抄实现的（`statCaps.test.js` 2026-12-16 已改为 `loadRealGame` 真实类）都是假阳性。优先：`tests/combat/CombatEngine.test.js` 之外还有哪些没走 `import` 真实模块
+- [x] ~~排查其余「测镜像不测源码」的用例~~ 2026-12-16 全量审计 42 个测试文件：4 个假阳性（`equipmentUnequip` / `equipmentStatsUpdate` / `enemyHealthBar` / `shieldEffect`）全在 `MockFactory` 自带方法上演示逻辑再断言自己，`dungeonCompletion` 12 条 mock 了真正的修复点 `closeBattleModal`，`example.test.js` 测 mock 的 `takeDamage`。处理：前 4 个删除（真实行为分别落到 `tests/equipment/unequip.test.js` 新建 7 条、`UIManager.test.js` +3、`battle2d.test.js` +1、已有用例），`dungeonCompletion` 重写为真实 `dungeon.js + combatlogic.closeBattleModal`（10 条），`MockFactory` 改为纯数据工厂（删掉全部内置方法）。每个替换都做了反向验证（把原 bug 放回去必红）。源码契约类（`sceneShellSplit` / `combatRng` 源码段 / `qartQbar`）保留——它们只声称防回流，文件头已写明
+- [ ] `CollectionSystem` 的 3 个测试文件和 `equipmentSystem.test.js` 仍用 `TestHelper.createMockGame`——被测对象是真源码、mock 的是依赖，合法；但 `equipment.js` 1548 行只有 `unequip` 7 条真实覆盖，`refineEquipment` / `calculateEquipmentStats` / `generateEquipmentDrop` / `calculateDisassembleReturns` / `autoEquipBestGear` 等纯逻辑方法值得补真实测试
 - [ ] 覆盖率报告（`npm run test:coverage`）目前未装 `@vitest/coverage-v8`，装上后给核心战斗系统定 80% 目标
 - [x] ~~qmap 帧循环（分段刷新 / 小地图刷新）目前无直接单测，只有 Playwright 冒烟间接覆盖~~ 2026-12-16：`tests/map/qmap.test.js`（8 条）在假 PIXI / DOM 里跑真实 `initMapScene → buildScene → animateMapScene`，锁壳句柄形状 / 坐标映射 / 三段拼接 / 每帧回调逻辑层 / 小地图 6 帧节流。起因：步 6 切文件丢 `SEAM_OVERLAP`，626 用例全绿、浏览器里地图场景 `ReferenceError`
 - [ ] CI：目前无 `.github/workflows`，`npm run lint` + `npm test` + `npm run test:api` 应在 push 时自动跑

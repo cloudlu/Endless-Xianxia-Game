@@ -15,6 +15,16 @@ import vm from 'node:vm';
 const __dirname = dirname(fileURLToPath(import.meta.url));
 export const ROOT = join(__dirname, '..', '..');
 
+/** "什么元素都没有"的 DOM：getElementById → null；createElement → 带 classList / style 的空元素 */
+function makeNullDom() {
+    const mkEl = () => {
+        const el = { style: {}, children: [], classList: { _s: new Set(), add(...c) { c.forEach(x => this._s.add(x)); }, remove(...c) { c.forEach(x => this._s.delete(x)); }, contains(c) { return this._s.has(c); } },
+            appendChild(c) { this.children.push(c); return c; }, removeChild(c) { this.children = this.children.filter(x => x !== c); return c; } };
+        return el;
+    };
+    return { getElementById: () => null, createElement: () => mkEl(), querySelector: () => null, querySelectorAll: () => [] };
+}
+
 /**
  * @param {object} [opts]
  * @param {number} [opts.frameMs=250]  每次 Date.now() 推进的时间（battle2d.js 用它算动画进度）
@@ -46,6 +56,13 @@ export function loadRealGame({ frameMs = 250, files = [] } = {}) {
         // battle2d.js 开头有 "PIXI 未加载则整体跳过" 的守卫；这里给个占位让原型方法挂上。
         // 真正需要渲染的用例不在这里跑（见 tests/combat/battle2d.test.js 的记录式 PIXI 桩）。
         PIXI: {},
+        // 源码在 vm 里跑，vi.stubGlobal('document') 挂的是宿主 globalThis、这里看不见。
+        // 默认给一个"什么元素都没有"的 DOM（getElementById → null，走源码里的 if (element) 守卫）；
+        // 要断言写到了哪个元素，就覆盖 sandbox.document.getElementById（见 tests/ui、tests/dungeon）。
+        document: makeNullDom(),
+        // 透传宿主 setTimeout：vi.useFakeTimers() 才能接管沙箱里的定时器
+        setTimeout: (...a) => setTimeout(...a),
+        clearTimeout: (...a) => clearTimeout(...a),
     };
     sandbox.__rafQueue = [];
     sandbox.__clock = clock;

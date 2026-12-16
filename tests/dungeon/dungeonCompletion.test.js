@@ -1,355 +1,213 @@
 /**
- * 副本结束bug修复测试
+ * 副本结束的三个 bug（2026-03）—— 测真实 dungeon.js + 真实 combatlogic.closeBattleModal
  *
- * Bug修复：
- * 1. 战斗背景音乐在副本结束后继续播放
- * 2. 副本结束后无法移动，提示"正在战斗中"
- * 3. 副本结束后探索地图变成背景色
+ * Bug：
+ *   1. 战斗背景音乐在副本结束后继续播放
+ *   2. 副本结束后无法移动，提示"正在战斗中"（inBattle 没复位）
+ *   3. 副本结束后探索地图变成背景色（game-area-container 没显示 / 地图壳没恢复）
+ *
+ * 旧版 tests/dungeon/dungeonCompletion.test.js 不加载任何源码：mock 了 game.closeBattleModal，
+ * 再断言 dungeon 调了它、以及 mock 自己把 inBattle 置 false——三个 bug 的真实修复都在 closeBattleModal 里，
+ * 源码坏了照样绿。现在 dungeon.js（vm）+ combatlogic.js / map.js（loadRealGame）都是真的，
+ * 只在边界打桩：audioSystem、restoreMapScene、DOM。
+ *
+ * 契约：completeDungeon / exitDungeon 都必须经由 game.closeBattleModal() 收尾，
+ * closeBattleModal 的顺序：tooltip → 隐藏 modal → 显示地图 → 停战斗音乐 → 清战斗临时状态 → 销毁战斗壳 → 清容器 → inBattle=false → 恢复地图。
  */
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { readFileSync } from 'node:fs';
+import vm from 'node:vm';
+import { loadRealGame, createGameInstance } from '../utils/loadRealGame.js';
 
-import { describe, test, expect, beforeEach, afterEach, vi } from 'vitest';
+const DUNGEON_SRC = readFileSync(new URL('../../dungeon.js', import.meta.url), 'utf8');
 
-describe('副本结束Bug修复测试', () => {
-  let mockGame;
-  let mockDungeon;
+/** 记录式 DOM：只有 classList.add / remove / firstChild / removeChild，记录每次操作。挂到 vm sandbox（源码在 sandbox 里跑，不走宿主 globalThis） */
+function fakeDom(sandbox, ids) {
+    const els = Object.fromEntries(ids.map(id => {
+        const el = { id, hidden: false, ops: [], children: [], firstChild: null,
+            classList: { add: (...c) => { el.ops.push(['add', ...c]); if (c.includes('hidden')) el.hidden = true; }, remove: (...c) => { el.ops.push(['remove', ...c]); if (c.includes('hidden')) el.hidden = false; } },
+            removeChild(c) { el.ops.push(['removeChild', c]); el.children = el.children.filter(x => x !== c); el.firstChild = el.children[0] || null; return c; } };
+        return [id, el];
+    }));
+    const get = vi.fn((id) => els[id] || null);
+    sandbox.document = { getElementById: get };
+    return els;
+}
 
-  beforeEach(() => {
-    // Mock DOM elements
-    const mockElements = {
-      'battle-modal': {
-        classList: {
-          add: vi.fn(),
-          remove: vi.fn()
-        }
-      },
-      'game-area-container': {
-        classList: {
-          add: vi.fn(),
-          remove: vi.fn()
-        }
-      },
-      'battle-scene-container': {
-        classList: {
-          add: vi.fn(),
-          remove: vi.fn()
-        },
-        firstChild: null
-      },
-      'exit-dungeon-btn': {
-        classList: {
-          add: vi.fn(),
-          remove: vi.fn()
-        }
-      }
-    };
+function mkEnv(files = ['map.js', 'combatlogic.js']) {
+    const { Game, sandbox } = loadRealGame({ files });
+    sandbox.window = sandbox;
+    sandbox.Audio = class { constructor(src) { this.src = src; } play() { return Promise.resolve(); } pause() {} };   // dungeon.js 构造函数里 new Audio(...)
+    // dungeon.js 顶层是 class 声明：加载后留在 vm 词法环境，用 runInContext 取
+    vm.runInContext(DUNGEON_SRC + '\nthis.DungeonSystem = DungeonSystem;', sandbox, { filename: 'dungeon.js' });
+    const DungeonSystem = vm.runInContext('DungeonSystem', sandbox);
+    return { Game, DungeonSystem, sandbox };
+}
 
-    global.document = {
-      getElementById: vi.fn((id) => mockElements[id] || {
-        classList: {
-          add: vi.fn(),
-          remove: vi.fn()
-        }
-      })
-    };
+/** 真实 game 原型 + 最小状态；边界打桩 */
+function mkGame(Game, { inBattle = true } = {}) {
+    const g = createGameInstance(Game);
+    g.transientState = { battle: { inBattle, isPlayerTurn: true, turnCount: 3 }, enemy: { name: 'BOSS', hp: 0, maxHp: 100 }, enemies: [{ hp: 0 }], pets: [] };
+    g.persistentState = { player: { hp: 100, maxHp: 100, energy: 50, maxEnergy: 100 } };
+    g.audioSystem = { stopBattleMusic: vi.fn() };
+    g.restoreMapScene = vi.fn();
+    g.hideBattleTooltip = vi.fn();
+    g.clearBattleStates = vi.fn(() => { g.transientState.pets = []; g.transientState.enemies = []; });
+    g._disposeSceneShells = vi.fn(() => { g.battleScene = null; });
+    g.battleScene = { engine: { dispose: vi.fn() }, _b2d: true };
+    g.showNotification = vi.fn();
+    g.showDungeonList = vi.fn();
+    g.showDungeonComplete = vi.fn();
+    return g;
+}
 
-    // Mock game object
-    mockGame = {
-      transientState: {
-        battle: {
-          inBattle: true
-        },
-        enemy: {
-          name: '测试敌人',
-          hp: 0,
-          maxHp: 100,
-          cellIndex: 5
-        }
-      },
-      persistentState: {
-        player: {
-          hp: 80,
-          maxHp: 100,
-          energy: 50
-        }
-      },
-      battleScene: {
-        engine: {
-          dispose: vi.fn()
-        }
-      },
-      audioSystem: {
-        stopBattleMusic: vi.fn()
-      },
-      clearBattleStates: vi.fn(),
-      restoreMapScene: vi.fn(),
-      showDungeonComplete: vi.fn(),
-      showDungeonList: vi.fn(),
-      showNotification: vi.fn()
-    };
+/** 真实 DungeonSystem，副本流程里的奖励 / 次数 / 音乐打桩（不是本文件的被测对象） */
+function mkDungeon(DungeonSystem, game) {
+    const d = new DungeonSystem(game);
+    Object.assign(d, {
+        currentDungeon: 'spirit_stone_mine', currentDifficulty: 'normal', currentEnemyIndex: 4,
+        enemyQueue: [{}, {}, {}, {}, { name: '尾怪' }], playerStateBackup: { hp: 100 },
+    });
+    for (const m of ['consumeAttempt', 'calculateReward', 'giveReward', 'checkFirstClearBonus', 'markDungeonCleared', 'restorePlayerState']) d[m] = vi.fn();
+    d.calculateReward = vi.fn(() => ({ spiritStones: 10 }));
+    d.stopAllDungeonMusic = vi.fn();
+    return d;
+}
 
-    // Mock dungeon system
-    mockDungeon = {
-      game: mockGame,
-      currentDungeon: 'spirit_stone_mine',
-      currentDifficulty: 'normal',
-      enemyQueue: [{}, {}, {}],
-      currentEnemyIndex: 2,
-      playerStateBackup: { hp: 100, energy: 100 },
+const flush = () => new Promise(r => setTimeout(r, 0));
 
-      stopAllDungeonMusic: vi.fn(),
-      consumeAttempt: vi.fn(),
-      calculateReward: vi.fn(() => ({ spirit_stones: 100, herbs: 10 })),
-      giveReward: vi.fn(),
-      checkFirstClearBonus: vi.fn(),
-      markDungeonCleared: vi.fn(),
+describe('closeBattleModal（真实 combatlogic.js）—— 三个 bug 的修复都在这里', () => {
+    let env, g, sandbox;
+    beforeEach(() => { env = mkEnv(); g = mkGame(env.Game); sandbox = env.sandbox; });
 
-      // completeDungeon 实现（修复后）
-      completeDungeon() {
-        this.stopAllDungeonMusic();
-        this.consumeAttempt(this.currentDungeon, this.currentDifficulty);
+    it('bug 3：隐藏 battle-modal、显示 game-area-container、清空 battle-scene-container', () => {
+        const els = fakeDom(sandbox, ['battle-modal', 'game-area-container', 'battle-scene-container', 'exit-dungeon-btn']);
+        const canvas = { tag: 'canvas' };
+        els['battle-scene-container'].children = [canvas]; els['battle-scene-container'].firstChild = canvas;
+        g.closeBattleModal();
+        expect(els['battle-modal'].hidden).toBe(true);
+        expect(els['game-area-container'].hidden).toBe(false);
+        expect(els['game-area-container'].ops).toContainEqual(['remove', 'hidden']);
+        expect(els['battle-scene-container'].children).toEqual([]);
+        expect(g.restoreMapScene).toHaveBeenCalledTimes(1);
+    });
 
-        const reward = this.calculateReward(this.currentDungeon, this.currentDifficulty);
-        this.giveReward(reward);
-        this.checkFirstClearBonus(this.currentDungeon, this.currentDifficulty);
-        this.markDungeonCleared(this.currentDungeon, this.currentDifficulty);
+    it('bug 1：停战斗音乐（audioSystem.stopBattleMusic）', () => {
+        fakeDom(sandbox, []);
+        g.closeBattleModal();
+        expect(g.audioSystem.stopBattleMusic).toHaveBeenCalledTimes(1);
+    });
 
-        this.game.transientState.enemy = null;
-        this.playerStateBackup = null;
-        this.currentDungeon = null;
-        this.currentDifficulty = null;
-        this.enemyQueue = [];
+    it('bug 2：inBattle 复位为 false，且 clearBattleStates 在销毁战斗壳之前调用', () => {
+        fakeDom(sandbox, []);
+        const order = [];
+        g.clearBattleStates = vi.fn(() => order.push('clear'));
+        g._disposeSceneShells = vi.fn(() => { order.push('dispose'); g.battleScene = null; });
+        g.closeBattleModal();
+        expect(g.transientState.battle.inBattle).toBe(false);
+        expect(order).toEqual(['clear', 'dispose']);
+        expect(g.battleScene).toBeNull();
+    });
 
-        // ✅ 关键修复：调用 closeBattleModal
-        this.game.closeBattleModal();
+    it('没有 _disposeSceneShells 时降级直接 dispose 引擎（dispose 抛错也不中断收尾）', () => {
+        fakeDom(sandbox, []);
+        delete g._disposeSceneShells;
+        g.battleScene = { engine: { dispose: vi.fn(() => { throw new Error('boom'); }) }, _b2d: true };
+        const log = vi.spyOn(console, 'log').mockImplementation(() => {});
+        expect(() => g.closeBattleModal()).not.toThrow();
+        expect(g.battleScene).toBeNull();
+        expect(g.transientState.battle.inBattle).toBe(false);
+        expect(g.restoreMapScene).toHaveBeenCalledTimes(1);
+        log.mockRestore();
+    });
 
-        this.game.showDungeonComplete(reward);
-      },
+    it('DOM 元素缺失 / transientState.battle 缺失时安全', () => {
+        fakeDom(sandbox, []);
+        g.transientState.battle = undefined;
+        g.battleScene = null;
+        expect(() => g.closeBattleModal()).not.toThrow();
+    });
+});
 
-      // exitDungeon 实现（修复后）
-      exitDungeon(reason, restoreState) {
-        if (restoreState) {
-          // restorePlayerState mock
-        }
+describe('DungeonSystem 收尾路径必须经由 closeBattleModal（真实 dungeon.js）', () => {
+    let env, g, d, sandbox;
+    beforeEach(() => { env = mkEnv(); g = mkGame(env.Game); d = mkDungeon(env.DungeonSystem, g); sandbox = env.sandbox; });
 
-        // ✅ 关键修复：调用 closeBattleModal
-        this.game.closeBattleModal();
+    it('completeDungeon：停副本音乐 → 消耗次数 → 奖励 → 标记 → 事件 → 清 enemy → closeBattleModal → 隐藏退出按钮 → 通关界面；不恢复玩家状态', () => {
+        const els = fakeDom(sandbox, ['exit-dungeon-btn']);
+        const emits = [];
+        sandbox.window = { eventManager: { emit: (...a) => emits.push(a) } };
+        const order = [];
+        g.closeBattleModal = vi.fn(() => order.push('close'));
+        d.giveReward = vi.fn(() => order.push('reward'));
+        d.completeDungeon();
+        expect(d.stopAllDungeonMusic).toHaveBeenCalledTimes(1);
+        expect(d.consumeAttempt).toHaveBeenCalledWith('spirit_stone_mine', 'normal');
+        expect(order).toEqual(['reward', 'close']);
+        expect(emits[0][0]).toBe('dungeon:complete');
+        expect(emits[0][1]).toMatchObject({ dungeonId: 'spirit_stone_mine', difficulty: 'normal', reward: { spiritStones: 10 } });
+        expect(g.transientState.enemy).toBeNull();
+        expect(g.closeBattleModal).toHaveBeenCalledTimes(1);
+        expect(els['exit-dungeon-btn'].hidden).toBe(true);
+        expect(g.showDungeonComplete).toHaveBeenCalledWith({ spiritStones: 10 });
+        expect(d.restorePlayerState).not.toHaveBeenCalled();
+        expect(d.currentDungeon).toBeNull();
+        expect(d.enemyQueue).toEqual([]);
+    });
 
-        this.game.transientState.enemy = null;
-        this.currentDungeon = null;
-        this.currentDifficulty = null;
-        this.enemyQueue = [];
-        this.currentEnemyIndex = 0;
+    it('exitDungeon(restoreState=true)：恢复玩家状态 → closeBattleModal → 清 enemy → 隐藏退出按钮 → 重置 → 提示 → 副本列表', () => {
+        const els = fakeDom(sandbox, ['exit-dungeon-btn']);
+        g.closeBattleModal = vi.fn();
+        d.exitDungeon('主动退出', true);
+        expect(d.restorePlayerState).toHaveBeenCalledTimes(1);
+        expect(g.closeBattleModal).toHaveBeenCalledTimes(1);
+        expect(g.transientState.enemy).toBeNull();
+        expect(els['exit-dungeon-btn'].hidden).toBe(true);
+        expect(d.currentDungeon).toBeNull();
+        expect(g.showNotification).toHaveBeenCalledWith('副本挑战失败：主动退出', 'warning');
+        expect(g.showDungeonList).toHaveBeenCalledTimes(1);
+    });
 
-        this.game.showNotification(`副本挑战失败：${reason}`, 'warning');
-        this.game.showDungeonList();
-      }
-    };
+    it('exitDungeon(restoreState=false)：不恢复玩家状态', () => {
+        fakeDom(sandbox, []);
+        g.closeBattleModal = vi.fn();
+        d.exitDungeon('战斗失败', false);
+        expect(d.restorePlayerState).not.toHaveBeenCalled();
+        expect(g.closeBattleModal).toHaveBeenCalledTimes(1);
+    });
 
-    // Mock closeBattleModal（修复后）
-    mockGame.closeBattleModal = function() {
-      const battleModal = document.getElementById('battle-modal');
-      if (battleModal) {
-        battleModal.classList.add('hidden');
-      }
-
-      // ✅ 关键修复：显示主游戏区域
-      const gameAreaContainer = document.getElementById('game-area-container');
-      if (gameAreaContainer) {
-        gameAreaContainer.classList.remove('hidden');
-      }
-
-      // 停止战斗音乐
-      this.audioSystem.stopBattleMusic();
-
-      // 清理战斗状态
-      if (typeof this.clearBattleStates === 'function') {
-        this.clearBattleStates();
-      }
-
-      // 清理3D场景
-      if (this.battleScene && this.battleScene.engine) {
+    it('onBattleVictory：最后一个敌人 → completeDungeon；不是最后一个 → 1.5s 后 startNextBattle', async () => {
+        vi.useFakeTimers();
         try {
-          this.battleScene.engine.dispose();
-        } catch (e) {
-          console.log('清理战斗场景引擎时出错:', e);
-        }
-      }
-
-      // 清理容器
-      const container = document.getElementById('battle-scene-container');
-      if (container) {
-        while (container.firstChild) {
-          container.removeChild(container.firstChild);
-        }
-      }
-
-      this.battleScene = null;
-
-      // 重置战斗状态
-      if (this.transientState.battle) {
-        this.transientState.battle.inBattle = false;
-      }
-
-      // 恢复地图场景
-      this.restoreMapScene();
-    };
-  });
-
-  afterEach(() => {
-    vi.clearAllMocks();
-  });
-
-  describe('Bug 1: 战斗背景音乐停止', () => {
-    test('completeDungeon 应该调用 closeBattleModal 从而停止战斗音乐', () => {
-      mockDungeon.completeDungeon();
-
-      expect(mockGame.audioSystem.stopBattleMusic).toHaveBeenCalled();
+            fakeDom(sandbox, []);
+            g.closeBattleModal = vi.fn();
+            const emits = [];
+            sandbox.window = { eventManager: { emit: (...a) => emits.push(a) } };
+            d.startNextBattle = vi.fn();
+            d.currentEnemyIndex = 1;                                   // 第 2 个 / 共 5 个
+            d.onBattleVictory();
+            expect(emits[0][0]).toBe('battle:victory');
+            expect(d.currentEnemyIndex).toBe(2);
+            expect(g.closeBattleModal).not.toHaveBeenCalled();
+            expect(d.startNextBattle).not.toHaveBeenCalled();
+            vi.advanceTimersByTime(1500);
+            expect(d.startNextBattle).toHaveBeenCalledTimes(1);
+            d.currentEnemyIndex = 4;                                   // 最后一个
+            d.onBattleVictory();
+            expect(d.currentEnemyIndex).toBe(5);
+            expect(g.closeBattleModal).toHaveBeenCalledTimes(1);
+            expect(g.showDungeonComplete).toHaveBeenCalledTimes(1);
+        } finally { vi.useRealTimers(); }
     });
 
-    test('exitDungeon 应该调用 closeBattleModal 从而停止战斗音乐', () => {
-      mockDungeon.exitDungeon('测试失败', true);
-
-      expect(mockGame.audioSystem.stopBattleMusic).toHaveBeenCalled();
+    it('onBattleDefeat：消耗次数 → 停音乐 → exitDungeon(不恢复状态)', () => {
+        fakeDom(sandbox, []);
+        g.closeBattleModal = vi.fn();
+        d.onBattleDefeat();
+        expect(d.consumeAttempt).toHaveBeenCalledWith('spirit_stone_mine', 'normal');
+        expect(d.stopAllDungeonMusic).toHaveBeenCalledTimes(1);
+        expect(d.restorePlayerState).not.toHaveBeenCalled();
+        expect(g.closeBattleModal).toHaveBeenCalledTimes(1);
+        expect(g.showNotification).toHaveBeenCalledWith('副本挑战失败：战斗失败', 'warning');
     });
-  });
-
-  describe('Bug 2: 战斗状态重置', () => {
-    test('completeDungeon 应该重置 inBattle 状态为 false', () => {
-      mockGame.transientState.battle.inBattle = true;
-
-      mockDungeon.completeDungeon();
-
-      expect(mockGame.transientState.battle.inBattle).toBe(false);
-    });
-
-    test('exitDungeon 应该重置 inBattle 状态为 false', () => {
-      mockGame.transientState.battle.inBattle = true;
-
-      mockDungeon.exitDungeon('测试失败', true);
-
-      expect(mockGame.transientState.battle.inBattle).toBe(false);
-    });
-
-    test('completeDungeon 应该调用 clearBattleStates 清理临时状态', () => {
-      mockDungeon.completeDungeon();
-
-      expect(mockGame.clearBattleStates).toHaveBeenCalled();
-    });
-
-    test('exitDungeon 应该调用 clearBattleStates 清理临时状态', () => {
-      mockDungeon.exitDungeon('测试失败', true);
-
-      expect(mockGame.clearBattleStates).toHaveBeenCalled();
-    });
-  });
-
-  describe('Bug 3: 地图显示恢复', () => {
-    test('closeBattleModal 应该显示 game-area-container', () => {
-      mockGame.closeBattleModal();
-
-      const gameAreaContainer = document.getElementById('game-area-container');
-      expect(gameAreaContainer.classList.remove).toHaveBeenCalledWith('hidden');
-    });
-
-    test('closeBattleModal 应该隐藏 battle-modal', () => {
-      mockGame.closeBattleModal();
-
-      const battleModal = document.getElementById('battle-modal');
-      expect(battleModal.classList.add).toHaveBeenCalledWith('hidden');
-    });
-
-    test('completeDungeon 应该调用 closeBattleModal', () => {
-      const closeBattleModalSpy = vi.spyOn(mockGame, 'closeBattleModal');
-
-      mockDungeon.completeDungeon();
-
-      expect(closeBattleModalSpy).toHaveBeenCalled();
-    });
-
-    test('exitDungeon 应该调用 closeBattleModal', () => {
-      const closeBattleModalSpy = vi.spyOn(mockGame, 'closeBattleModal');
-
-      mockDungeon.exitDungeon('测试失败', true);
-
-      expect(closeBattleModalSpy).toHaveBeenCalled();
-    });
-  });
-
-  describe('完整流程测试', () => {
-    test('副本通关完整流程应该正确清理所有状态', () => {
-      // 初始状态
-      mockGame.transientState.battle.inBattle = true;
-      mockDungeon.currentDungeon = 'spirit_stone_mine';
-      mockDungeon.enemyQueue = [{}, {}, {}];
-
-      // 完成副本
-      mockDungeon.completeDungeon();
-
-      // 验证所有清理操作
-      expect(mockGame.transientState.battle.inBattle).toBe(false);
-      expect(mockGame.audioSystem.stopBattleMusic).toHaveBeenCalled();
-      expect(mockGame.clearBattleStates).toHaveBeenCalled();
-      expect(mockGame.restoreMapScene).toHaveBeenCalled();
-      expect(mockGame.showDungeonComplete).toHaveBeenCalled();
-      expect(mockDungeon.currentDungeon).toBeNull();
-      expect(mockDungeon.enemyQueue).toEqual([]);
-    });
-
-    test('副本失败完整流程应该正确清理所有状态', () => {
-      // 初始状态
-      mockGame.transientState.battle.inBattle = true;
-      mockDungeon.currentDungeon = 'spirit_stone_mine';
-      mockDungeon.enemyQueue = [{}, {}, {}];
-
-      // 退出副本
-      mockDungeon.exitDungeon('战斗失败', true);
-
-      // 验证所有清理操作
-      expect(mockGame.transientState.battle.inBattle).toBe(false);
-      expect(mockGame.audioSystem.stopBattleMusic).toHaveBeenCalled();
-      expect(mockGame.clearBattleStates).toHaveBeenCalled();
-      expect(mockGame.restoreMapScene).toHaveBeenCalled();
-      expect(mockGame.showNotification).toHaveBeenCalled();
-      expect(mockGame.showDungeonList).toHaveBeenCalled();
-      expect(mockDungeon.currentDungeon).toBeNull();
-      expect(mockDungeon.enemyQueue).toEqual([]);
-    });
-  });
-
-  describe('回归测试 - 防止bug再次出现', () => {
-    test('如果没有调用 closeBattleModal，inBattle 状态不会被重置', () => {
-      // 模拟修复前的错误实现
-      const badImplementation = () => {
-        // 直接隐藏battle-modal，不调用closeBattleModal
-        const battleModal = document.getElementById('battle-modal');
-        if (battleModal) {
-          battleModal.classList.add('hidden');
-        }
-        // 忘记重置 inBattle 状态！
-      };
-
-      mockGame.transientState.battle.inBattle = true;
-      badImplementation();
-
-      // Bug：inBattle 仍然是 true
-      expect(mockGame.transientState.battle.inBattle).toBe(true);
-    });
-
-    test('如果没有显示 game-area-container，地图会变成背景色', () => {
-      // 模拟修复前的错误实现
-      const badImplementation = () => {
-        const battleModal = document.getElementById('battle-modal');
-        if (battleModal) {
-          battleModal.classList.add('hidden');
-        }
-        // 忘记显示 game-area-container！
-      };
-
-      badImplementation();
-
-      const gameAreaContainer = document.getElementById('game-area-container');
-      // Bug：game-area-container 仍然是隐藏的
-      expect(gameAreaContainer.classList.remove).not.toHaveBeenCalled();
-    });
-  });
 });

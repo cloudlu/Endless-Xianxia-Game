@@ -1,79 +1,62 @@
 /**
- * 示例测试 - 验证测试框架正常工作
+ * 测试工具自测 - 只验证 MockFactory 造出来的数据形状和覆盖语义
+ *
+ * 这里不测任何游戏逻辑（以前测的是 mock 自带的 takeDamage / updateHealthBars，2026-12-16 已删——
+ * mock 不应该内置被测逻辑，见 MockFactory.js 顶部说明）。游戏逻辑的真实测试在各子目录。
  */
 
-import { describe, test, expect, beforeEach, afterEach } from 'vitest';
+import { describe, test, expect } from 'vitest';
 import {
   createTestPlayer,
   createTestEnemy,
-  createTestSkill
+  createTestSkill,
+  createTestEquipment,
+  createTestDungeon
 } from '../utils/MockFactory.js';
 
-describe('测试框架验证', () => {
+describe('MockFactory', () => {
   test('Vitest 应该正常运行', () => {
     expect(1 + 1).toBe(2);
   });
 
-  test('Mock 工厂应该创建玩家', () => {
+  test('createTestPlayer：默认值 + 覆盖', () => {
     const player = createTestPlayer();
-    expect(player).toBeDefined();
     expect(player.name).toBe('测试玩家');
     expect(player.hp).toBe(1000);
+    const custom = createTestPlayer({ name: '自定义玩家', level: 20 });
+    expect(custom.name).toBe('自定义玩家');
+    expect(custom.level).toBe(20);
+    expect(custom.maxHp).toBe(1000);            // 未覆盖的保留默认
   });
 
-  test('Mock 工厂应该支持覆盖默认值', () => {
-    const player = createTestPlayer({ name: '自定义玩家', level: 20 });
-    expect(player.name).toBe('自定义玩家');
-    expect(player.level).toBe(20);
-  });
-
-  test('玩家应该能受到伤害', () => {
-    const player = createTestPlayer({ hp: 1000 });
-    player.takeDamage(100);
-    expect(player.hp).toBe(900);
-  });
-
-  test('玩家HP不应该小于0', () => {
-    const player = createTestPlayer({ hp: 100 });
-    player.takeDamage(200);
-    expect(player.hp).toBe(0);
-  });
-});
-
-describe('敌人测试', () => {
-  test('应该创建敌人', () => {
-    const enemy = createTestEnemy();
-    expect(enemy).toBeDefined();
-    expect(enemy.isDead).toBe(false);
-  });
-
-  test('敌人HP为0时应该标记为死亡', () => {
+  test('createTestEnemy：是纯数据，没有任何方法（防止再把逻辑编进 mock）', () => {
     const enemy = createTestEnemy({ hp: 100 });
-    enemy.takeDamage(100);
-    expect(enemy.hp).toBe(0);
-    expect(enemy.isDead).toBe(true);
+    expect(enemy.hp).toBe(100);
+    expect(enemy.maxHp).toBe(500);
+    const methods = Object.values(enemy).filter(v => typeof v === 'function');
+    expect(methods).toEqual([]);
   });
 
-  test('敌人死亡后血条应该隐藏', () => {
-    const enemy = createTestEnemy({ hp: 100 });
-    enemy.takeDamage(100);
-    enemy.updateHealthBars();
-    expect(enemy.healthBar.isVisible).toBe(false);
-    expect(enemy.energyBar.isVisible).toBe(false);
-  });
-});
-
-describe('技能测试', () => {
-  test('应该创建技能', () => {
-    const skill = createTestSkill();
-    expect(skill).toBeDefined();
-    expect(skill.multiplier).toBe(1.5);
+  test('createTestPlayer：同样是纯数据', () => {
+    const player = createTestPlayer();
+    expect(Object.values(player).filter(v => typeof v === 'function')).toEqual([]);
   });
 
-  test('伤害计算应该正确', () => {
-    const player = createTestPlayer({ attack: 100 });
-    const skill = createTestSkill({ multiplier: 2.0 });
-    const expectedDamage = player.attack * skill.multiplier;
-    expect(expectedDamage).toBe(200);
+  test('createTestSkill / createTestEquipment', () => {
+    expect(createTestSkill().multiplier).toBe(1.5);
+    expect(createTestSkill({ multiplier: 2.0 }).multiplier).toBe(2.0);
+    expect(createTestEquipment().stats.attack).toBe(50);
+  });
+
+  test('createTestDungeon：两个敌人 + 奖励', () => {
+    const d = createTestDungeon();
+    expect(d.enemies).toHaveLength(2);
+    expect(d.rewards.exp).toBe(1000);
+  });
+
+  test('每次调用返回新对象（不共享引用）', () => {
+    const a = createTestEnemy(), b = createTestEnemy();
+    a.hp = 1;
+    expect(b.hp).toBe(500);
   });
 });

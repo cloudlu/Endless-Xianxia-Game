@@ -395,6 +395,40 @@ describe('battle2d · 血条 / 灵宠 / 多敌人', () => {
         expect(b3d.playerHealthBar.ratio).toBe(1);
     });
 
+    // 2026-03 回归「敌人被击败后血条 / 蓝条不消失；倒地动画期间血条仍显示」。
+    // 旧回归 tests/regression/enemyHealthBar.test.js 测的是 MockFactory 自带的 takeDamage / updateHealthBars（mock 自己实现了被测逻辑）。
+    // 2D 版的真实机制：单目标 → updateHealthBars 按 enemyDefeated 隐藏；多目标 → removeEnemyModel 让整个容器（含血条）一起倒下淡出。
+    it('敌人被击败：单目标按 enemyDefeated 隐藏血条 / 蓝条；多目标倒下动画期间容器（含血条）整体淡出，结束后销毁', async () => {
+        const { game, flushRaf, flushAll } = await setup();
+        const b3d = game.battleScene;
+        expect(b3d.enemyHealthBar.isVisible).toBe(true);
+        expect(b3d.enemyEnergyBar.isVisible).toBe(true);
+        b3d.enemyDefeated = true;
+        game.updateHealthBars();
+        expect(b3d.enemyHealthBar.isVisible).toBe(false);
+        expect(b3d.enemyEnergyBar.isVisible).toBe(false);
+        b3d.enemyDefeated = false;
+        game.updateHealthBars();
+        expect(b3d.enemyHealthBar.isVisible).toBe(true);        // 替换敌人后要能恢复
+
+        const mk = (i) => ({ name: '狼' + i, id: 'snow_wolf', hp: 20, maxHp: 20, maxEnergy: 40, energy: 40, isBoss: false, isElite: false, isFlying: false, position: { x: 0, z: 0 }, level: 1 });
+        game.createMultiEnemyBattleScene([mk(0), mk(1)]);
+        await flushAll();
+        const b2 = game.battleScene;
+        const dead = b2.battleEnemies[1];
+        const a = b2._b2dState.actors.get(dead);
+        const alpha0 = a.container.alpha;
+        b2.removeEnemyModel(1);
+        flushRaf();                                               // 倒下动画走一帧：容器（立绘 + 血条）一起变淡
+        expect(a.container.alpha).toBeLessThan(alpha0);
+        expect(a.bar.node.parent).toBe(a.container);             // 血条节点挂在同一个容器下，跟着淡
+        // 剩下的敌人不受影响
+        const alive = b2._b2dState.actors.get(b2.battleEnemies[0]);
+        expect(alive.container.alpha).toBe(alpha0);
+        expect(alive.bar.isVisible).toBe(true);
+        expect(alive.barE.isVisible).toBe(true);
+    });
+
     it('灵宠：有立绘用立绘，没立绘用光团兜底；品质光圈按品质', async () => {
         const pet = { typeId: 'spirit_fox', level: 35, name: '天狐', quality: 3, hp: 30, maxHp: 30, color: { r: 1, g: 0.5, b: 0 } };
         const { b3d, texLoaded } = await setup({}, { pets: [pet] });

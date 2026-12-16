@@ -345,6 +345,66 @@ describe('UIManager', () => {
         });
     });
 
+    // 2026-03 bug「脱下装备后属性没变、战力显示 0」的回归。
+    // 旧回归 tests/regression/equipmentStatsUpdate.test.js 不加载 UIManager，只断言 mock 的返回值——源码坏了也绿。
+    // 这里测真实 UIManager.updatePlayerStats 的全部副作用：缓存失效 → 重算 → 写 DOM → 战力变化提示。
+    describe('updatePlayerStats 脱装备后属性 / 战力刷新（真实源码）', () => {
+        /** 记录式 DOM：id → { textContent, style }，不存在的 id 返回 null */
+        function fakeDom(ids) {
+            const els = Object.fromEntries(ids.map(id => [id, { textContent: '', style: { width: '' } }]));
+            const get = vi.fn((id) => els[id] || null);
+            vi.stubGlobal('document', { getElementById: get });
+            return { els, get };
+        }
+
+        test('先失效装备缓存再重算：写入的 maxHp 来自 getActualStats()，战力来自 calculatePlayerCombatPower()', () => {
+            const { els } = fakeDom(['hp-display', 'hp-bar', 'hp-display', 'hp-bar-modal', 'hp-display-modal', 'combat-power', 'combat-power-modal']);
+            const order = [];
+            mockGame.persistentState = { player: { hp: 300 } };
+            mockGame.invalidateEquipmentEffectsCache = vi.fn(() => order.push('invalidate'));
+            mockGame.getActualStats = vi.fn(() => { order.push('recalc'); return { maxHp: 1200 }; });
+            mockGame.calculatePlayerCombatPower = vi.fn(() => 12345);
+
+            uiManager.updatePlayerStats();
+
+            expect(order).toEqual(['invalidate', 'recalc']);
+            expect(els['hp-display'].textContent).toBe('300/1200');
+            expect(els['hp-bar'].style.width).toBe('25%');
+            expect(els['hp-display-modal'].textContent).toBe('300/1200');
+            expect(els['combat-power'].textContent).toBe('12,345');
+            expect(els['combat-power-modal'].textContent).toBe('12,345');
+        });
+
+        test('第二次刷新战力变化 → showCombatPowerChange(delta, old, new)；首次不提示', () => {
+            fakeDom(['hp-display', 'combat-power']);
+            mockGame.persistentState = { player: { hp: 1 } };
+            mockGame.invalidateEquipmentEffectsCache = vi.fn();
+            mockGame.getActualStats = vi.fn(() => ({ maxHp: 100 }));
+            mockGame.calculatePlayerCombatPower = vi.fn().mockReturnValueOnce(1000).mockReturnValueOnce(850).mockReturnValueOnce(850);
+            mockGame.showCombatPowerChange = vi.fn();
+
+            uiManager.updatePlayerStats();                      // 首次：记录基线，不提示
+            expect(mockGame.showCombatPowerChange).not.toHaveBeenCalled();
+            uiManager.updatePlayerStats();                      // 脱装备：1000 → 850
+            expect(mockGame.showCombatPowerChange).toHaveBeenCalledWith(-150, 1000, 850);
+            uiManager.updatePlayerStats();                      // 没变：不提示
+            expect(mockGame.showCombatPowerChange).toHaveBeenCalledTimes(1);
+            expect(uiManager.lastCombatPower).toBe(850);
+        });
+
+        test('game 没有 getActualStats / calculatePlayerCombatPower 时安全返回', () => {
+            fakeDom([]);
+            mockGame.persistentState = { player: { hp: 1 } };
+            mockGame.getActualStats = vi.fn(() => ({ maxHp: 1 }));
+            expect(() => uiManager.updatePlayerStats()).not.toThrow();      // 没有 calculatePlayerCombatPower
+            mockGame.getActualStats = undefined;
+            expect(() => uiManager.updatePlayerStats()).not.toThrow();      // 没有 getActualStats
+            mockGame.getActualStats = vi.fn(() => ({ maxHp: 1 }));
+            mockGame.persistentState = undefined;
+            expect(() => uiManager.updatePlayerStats()).not.toThrow();      // 没有 persistentState
+        });
+    });
+
     describe('清理', () => {
         test('destroy 应该移除所有事件监听器', () => {
             uiManager.init(mockEventManager);
