@@ -137,6 +137,8 @@ function loadBattle2d({ frameMs = 100, failUrls = null } = {}) {
     class EndlessCultivationGame { }
     const sandbox = {
         EndlessCultivationGame, PIXI, document,
+        // 地图坐标基准（与 sizes.js 一致）：_b2dLoadBg 在没有 map.js::getZoneBounds 时用它算段分界
+        SIZES: { MAP_HALF_WIDTH: 117, PLAYER_BOUNDARY: 117 },
         requestAnimationFrame: (cb) => { rafQueue.push(cb); return rafQueue.length; },
         cancelAnimationFrame: () => {},
         console, Date: FakeDate, Math, JSON, performance: { now: () => FakeDate.now() },
@@ -251,6 +253,17 @@ describe('battle2d · 场景生命周期与句柄形状', () => {
         // 地图表缺失 → 雪景兜底
         const { texLoaded: t2 } = await setup({}, { bgIndex: 0, enemy: { name: 'x', id: 'snow_wolf', hp: 1, maxHp: 1, position: { x: 0, z: 0 } } });
         expect(t2).toContain('m1.webp');
+    });
+
+    it('背景分段：优先用逻辑层标好的 zone（副本敌人没有 position）；无 zone 时按 x 三分，分界 = SIZES.MAP_HALF_WIDTH / 3', async () => {
+        // 只有 zone、没有 position（副本敌人的形状）→ 直接用 zone，不回退到中段
+        const a = await setup({}, { bgIndex: 1, enemy: { name: '龙王', id: 'dragon_king', hp: 50, maxHp: 50, zone: 0, level: 1 } });
+        expect(a.texLoaded).toContain('b0.webp');
+        // x 恰好在 ±B/3 之外（B = SIZES.MAP_HALF_WIDTH = 117 → 分界 39）：120 → 右段，−120 → 左段
+        const b = await setup({}, { bgIndex: 1, enemy: { name: '龙王', id: 'dragon_king', hp: 50, maxHp: 50, position: { x: -120, z: 0 } } });
+        expect(b.texLoaded).toContain('b0.webp');
+        // 旧代码写死 117*2/6 = 39；现在按 SIZES.MAP_HALF_WIDTH / 3 算（与 sizes.js / map.js 同源）
+        expect(b.sandbox.SIZES.MAP_HALF_WIDTH / 3).toBe(39);
     });
 
     it('玩家立绘按性别 + 境界分档（与 qmap 一致：女 realm 0 → female-1；男 realm 9 → male-5）', async () => {

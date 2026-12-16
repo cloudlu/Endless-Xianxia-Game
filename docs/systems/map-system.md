@@ -99,9 +99,9 @@ map.js（逻辑层，不含 PIXI）                 qmap.js（渲染层，IIFE�
 
 ### 坐标与分段
 
-- 唯一基准 `SIZES.SKY_SIZE = 250` → `GROUND_Y = −25`、`PLAYER_BOUNDARY = round(250 × 0.47) = 118`
-- 逻辑坐标：`x ∈ [−118, 118]` 横向、`z` 纵深（可行走带）、`y` 高度（飞行）。渲染层把 `(x, z)` 映射到卷轴像素
-- **三等分段**：左 `[−B, −B/3)`、中 `[−B/3, B/3)`、右 `[B/3, B]`。`map.js::getZoneBounds`、`map.js` 的玩家段判定、`qmap.js` 的跨段检测三处必须用同一套边界（注释已互相锁定）
+- 唯一基准 `SIZES.MAP_HALF_WIDTH = 117`（可行走半宽）；`GROUND_Y = −25`、`PLAYER_HEIGHT = 2`。`PLAYER_BOUNDARY` 是同值别名（3D 时代的名字，`map.js` / `qmap.js` / `dungeon.js` 仍在读）
+- 逻辑坐标：`x ∈ [−117, 117]` 横向、`z` 纵深（可行走带）、`y` 高度（飞行）。渲染层把 `(x, z)` 映射到卷轴像素
+- **三等分段**：左 `[−B, −B/3)`、中 `[−B/3, B/3)`、右 `[B/3, B]`。`map.js::getZoneBounds`、`map.js` 的玩家段判定、`qmap.js` 的跨段检测三处必须用同一套边界（注释已互相锁定）；`battle2d.js::_b2dLoadBg` 选战斗底图时优先读怪物对象的 `zone` 字段，没有时按同一分界三分
 - 每张地图 3 张 2048×1152 的段图拼接，相邻段重叠 `SEAM_OVERLAP = 240px`（交叉淡化 + 雾带遮盖）
 - 出生点 `SPAWN_X = −108`（左段村口，离左边界 9 单位），出生点右侧 `SPAWN_CLEAR_X = 12` 内不放怪；中/右段入口带 `ZONE_ENTRY_CLEAR_X = 17`
 
@@ -163,7 +163,7 @@ map.js（逻辑层，不含 PIXI）                 qmap.js（渲染层，IIFE�
 | `game.js` → `getConnections` / `isAdjacentMap` / `travelToMap` / `onMapVisit` / `teleportToWaypoint` / `showMapSelectionPanel` | 地图切换 |
 | `map.js` → `createEnemyDistribution` / `createEnemy` / `getZoneBounds` / `refreshZoneIfEmpty` / `encounterEnemy` | 逻辑层 |
 | `qmap.js` → `MAP_ART` / `ENEMY_ART` / `ART_FACING` / `initMap3DScene` / `animateMap3D` | 渲染层 |
-| `sizes.js` → `SKY_SIZE` / `GROUND_Y` / `PLAYER_BOUNDARY` | 坐标基准 |
+| `sizes.js` → `MAP_HALF_WIDTH` / `GROUND_Y` / `PLAYER_BOUNDARY`（别名） | 坐标基准 |
 
 ---
 

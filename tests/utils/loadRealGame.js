@@ -56,6 +56,14 @@ export function loadRealGame({ frameMs = 250, files = [] } = {}) {
     // class 声明是词法绑定，不会挂到全局对象上，因此在脚本末尾显式取值
     const getGame = () => vm.runInContext('EndlessCultivationGame', context);
     vm.runInContext(readFileSync(join(ROOT, 'game.js'), 'utf8'), context, { filename: 'game.js' });
+    // sizes.js：地图坐标基准（SIZES.MAP_HALF_WIDTH / GROUND_Y / 碰撞阈值）。与 index.html 的脚本顺序一致——
+    // game.js 之后、其余脚本之前；map.js::_mapBoundary / battle2d.js::_b2dLoadBg 等会读它
+    {
+        const sandbox_module = { exports: {} };
+        sandbox.module = sandbox_module;
+        vm.runInContext(readFileSync(join(ROOT, 'sizes.js'), 'utf8'), context, { filename: 'sizes.js' });
+        delete sandbox.module;
+    }
     // battle2d.js 顶层只有原型挂载（动画 / 多敌人 / 血条），不需要 PIXI / DOM；需要真实渲染的用例见 tests/combat/battle2d.test.js
     for (const f of ['battle2d.js', ...files]) {
         vm.runInContext(readFileSync(join(ROOT, f), 'utf8'), context, { filename: f });

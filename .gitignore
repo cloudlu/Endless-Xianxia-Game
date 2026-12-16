@@ -16,8 +16,6 @@ data
 # AI 美术原始素材：只提交压缩后的 *.webp，原图不入库
 #   Images/raw/           地图分段原图（早期）
 #   Images/qstyle/*.png|jpg   角色/怪物绿幕原图 + 地图原图
-#   Images/portrait/raw/  早期 3D 时代留下的战斗立绘原图（已无代码引用）
 Images/raw/
 Images/qstyle/*.png
 Images/qstyle/*.jpg
-Images/portrait/raw/

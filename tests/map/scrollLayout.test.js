@@ -12,6 +12,15 @@ import { createMockGame } from '../utils/TestHelper.js';
 
 const SRC = readFileSync(new URL('../../map.js', import.meta.url), 'utf8');
 
+// 加载真实 sizes.js：浏览器全局脚本，沙箱里给个 module 让它导出
+function loadRealSizes() {
+    const sandbox = { console, Math };
+    sandbox.module = { exports: {} };
+    vm.createContext(sandbox);
+    vm.runInContext(readFileSync(new URL('../../sizes.js', import.meta.url), 'utf8'), sandbox, { filename: 'sizes.js' });
+    return sandbox.module.exports;
+}
+
 // generateMiniMap 用到的、map.js 原型上的纯逻辑方法（不碰渲染库/DOM）
 const MAP_METHODS = ['generateMiniMap', '_placeZoneMonsters', 'getZoneBounds', '_mapBoundary', 'getSpawnX', '_recordMapZone', 'refreshZoneIfEmpty', 'refreshSceneEnemies', 'createEnemyDistribution', 'createEnemy', 'getEnemyZonePool', 'renderMiniMap', 'onMiniMapClick', 'highlightMiniMapBoss', 'saveMapState', 'restoreMapScene', 'onMapChanged', '_dist', 'checkSceneMonsterCollision', 'checkCollision', 'findPath', 'forceSpawnQuestBoss', 'registerObstacle'];
 
@@ -42,7 +51,8 @@ function loadMap() {
         },
         requestAnimationFrame: () => 0, cancelAnimationFrame: () => {},
         EndlessCultivationGame: function EndlessCultivationGame() {},
-        SIZES: { PLAYER_BOUNDARY: 117, SKY_SIZE: 250, GROUND_Y: -25, PLAYER_HEIGHT: 2, COLLISION_THRESHOLD: 1, DETECTION_RANGE: 5, FLY_COLLISION_THRESHOLD: 28, BIRD_MIN_HEIGHT: 8, BIRD_MAX_HEIGHT: 25 },   // 与 sizes.js 现存常量一致（3D 地图常量已删）
+        // 直接加载真实 sizes.js（不手抄常量）：MAP_HALF_WIDTH / GROUND_Y / 碰撞阈值只有一份真相源
+        SIZES: loadRealSizes(),
     };
     vm.createContext(ctx);
     vm.runInContext(SRC, ctx, { filename: 'map.js' });

@@ -29,7 +29,7 @@
 - [ ] 地图壳（`_qmap`）与战斗壳（`_b2d`）目前共用一个属性、靠标志位分派（`dungeon.js:548`、`battle2d.js` 各 `play*`、`qmap.js` 的 `isQmap`）→ 拆成 `mapScene` / `battleScene` 两个明确属性
 - [ ] `Vec3`（x/y/z + `clone/add/copyFrom`）在 2D 里只剩 x/z 有意义、y 是「半个身高的单位数」——改为明确的 2D 坐标类型，`position.y` 的下沉动画改用像素
 - [ ] 3D 时代命名清理：`initMap3DScene` / `animateMap3D` / `createHealthBars`（地图上不再有血条）/ `#battle-modal-3d-container`
-- [ ] `sizes.js` 里只剩 3D 模型才用的身体尺寸常量（`QUAD_*` / `SERPENT_*` / `BIRD_BODY_*` / `AQUA_*` / `HUMANOID_*` / `PLANT_*` / `GOLEM_*` / `GHOST_*` / `HEALTH_BAR_Y_*` / `getHealthBarY`）确认无引用后删除，只保留 `SKY_SIZE → GROUND_Y / PLAYER_BOUNDARY`、飞行高度、碰撞阈值、背包容量
+- [x] ~~`sizes.js` 里只剩 3D 模型才用的身体尺寸常量（`QUAD_*` / `SERPENT_*` / `BIRD_BODY_*` / `AQUA_*` / `HUMANOID_*` / `PLANT_*` / `GOLEM_*` / `GHOST_*` / `HEALTH_BAR_Y_*` / `getHealthBarY` / `ENEMY_SCALE_*`）~~ 2026-12-16 删除（142 → 37 行）；`SKY_SIZE` 及其魔法系数派生（`× 0.47`）改为直接声明 `MAP_HALF_WIDTH: 117`，与 `SPAWN_X` / 测试断言的真实基准一致（此前运行时算出 118，测试按 117）。`PLAYER_BOUNDARY` 保留为同值别名
 
 ### B. 表现层去重
 - [ ] `qmap.js` 与 `battle2d.js` 各有一份 `Vec3` / `makeBarShell` / `HERO_TIERS` + 立绘分档 / `texCache` + `loadTex` / 环境粒子 kinds / 背景兜底色 → 抽到 `qart.js`（资源表 + 立绘分档 + 朝向/镜像 + 纹理缓存）与 `qbar.js`（血条壳）
@@ -85,7 +85,8 @@
 
 ## 🎨 表现层功能
 
-- [ ] `battle2d.js::_b2dLoadBg` 的 `117 * 2` 硬编码（应为 `SIZES.PLAYER_BOUNDARY`）；三等分段边界 `-B/3` 与 qmap 的 `zone` 判定重复，应共享一个 `zoneOf(x)` 函数
+- [x] ~~`battle2d.js::_b2dLoadBg` 的 `117 * 2` 硬编码~~ 2026-12-16：优先读 `eInfo.zone`，回退按 `getZoneBounds` / `SIZES.MAP_HALF_WIDTH` 三分
+- [ ] 三等分段边界 `-B/3` 仍在 `map.js`（`getZoneBounds` / `_recordMapZone`）和 `qmap.js`（帧循环跨段检测）各写一遍，应共享一个 `zoneOf(x)` 函数（步 5 处理）
 - [ ] qmap 的 `ART_FACING`（114 张立绘朝向表）手工维护，目前靠测试比对 `Images/qstyle/` 文件数兜底 → 考虑从文件名/侧车文件生成
 - [ ] 飘字 / tooltip 仍是 HTML 元素挂在 Pixi 容器上（`battle2d-ui.js`），依赖容器 `position: relative`，缩放/多分辨率时坐标需复核
 

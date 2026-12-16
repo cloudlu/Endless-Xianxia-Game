@@ -1,7 +1,7 @@
 # 美术资源总览
 
 **最后更新**: 2026-12-16
-**资源目录**: `Images/qstyle/`（Q 版 webp，进 git）、`assets/characters/`（剧情角色立绘 jpg）、`Images/portrait/`（旧 3D 战斗立绘，已不加载，待清理）
+**资源目录**: `Images/qstyle/`（Q 版 webp，进 git）、`assets/characters/`（剧情角色立绘 jpg）
 **处理脚本**: `scripts/art/`（抠图 / 缩放 / 转 WebP）
 **相关文档**: [地图系统](./systems/map-system.md) | [主线剧情](./systems/main-story.md) | [角色清单见下](#一剧情角色立绘)
 
@@ -570,9 +570,10 @@ python scripts/art/build_assets.py --maps snow forest   # 地图三段：修水�
 | `shrink_png.py` | 缩放到最大高度 900px（游戏里最高显示约 260px，留 retina 余量） |
 | `to_webp.py` | 转 WebP（quality 90） |
 | `process_maps.py` | 地图三段：镜像修补右下角水印 → WebP，并检查三段尺寸一致 |
-| `process_portraits.py` | 旧 3D 战斗用的 `Images/portrait/{gender}-{1..5}.webp`（无绿幕，直接缩到 900px 高 + WebP，保留 alpha）；原图移入 `Images/portrait/raw/`（已 gitignore） |
 
-原图（png/jpg）一律不进 git，只提交压缩后的 `*.webp`；`Images/portrait/raw/`、`Images/qstyle/*.png|jpg` 已在 `.gitignore`。
+原图（png/jpg）一律不进 git，只提交压缩后的 `*.webp`；`Images/qstyle/*.png|jpg` 已在 `.gitignore`。
+
+> 历史：旧 3D 战斗立绘 `Images/portrait/{gender}-{1..5}.webp` 及其处理脚本 `process_portraits.py` 已于 2026-12-16 删除（2D 迁移后零引用，玩家 / 敌人立绘统一由 `Images/qstyle/` 的 `HERO_ART` / `ENEMY_ART` 资源表提供）。
 
 处理完成后更新 `qmap.js` 的 `MAP_ART` / `HERO_ART` / `ENEMY_ART` 资源表，在预览服（3997 端口）截图验收，通过后跑 `npm test` / `test:api` / `test:smoke`。
 

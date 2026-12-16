@@ -296,12 +296,17 @@
 
     P._b2dLoadBg = async function (b3d, eInfo) {
         const st = b3d._b2dState;
-        // 怪物在地图哪一段（左/中/右 = x 三分），就用那一段底图
+        // 怪物在地图哪一段（左/中/右），就用那一段底图。段号优先取逻辑层标好的 eInfo.zone（map.js::_placeZoneMonsters）；
+        // 没有段号（副本敌人 / 旧存档）时按 x 三分，边界和 map.js::getZoneBounds 同源（SIZES.MAP_HALF_WIDTH），不写死数字
         const art = window.__qmapMapArt && window.__qmapMapArt[b3d.sceneType];
         let seg = 1;
-        if (eInfo && eInfo.position && typeof eInfo.position.x === 'number') {
-            const B = 117 * 2;
-            seg = eInfo.position.x < -B / 6 ? 0 : eInfo.position.x > B / 6 ? 2 : 1;
+        if (eInfo && Number.isInteger(eInfo.zone) && eInfo.zone >= 0 && eInfo.zone <= 2) {
+            seg = eInfo.zone;
+        } else if (eInfo && eInfo.position && typeof eInfo.position.x === 'number') {
+            // 分界 = ±B/3（getZoneBounds(1) 的右端）；没有 map.js 时直接按 SIZES 算
+            const B = (typeof this.getZoneBounds === 'function') ? this.getZoneBounds(1)[1] * 3
+                     : (typeof SIZES !== 'undefined' && SIZES.MAP_HALF_WIDTH) || 117;
+            seg = eInfo.position.x < -B / 3 ? 0 : eInfo.position.x > B / 3 ? 2 : 1;
         }
         st.bgSeg = seg;
         let tex = art ? await B2D.loadTex(art.segments[seg]) : null;

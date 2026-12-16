@@ -199,7 +199,7 @@ endlessWinter/
 ├── 🎬 story-engine.js         # 剧情播放引擎（打字机/分支/立绘）
 ├── 📖 story-data.js           # 剧情数据（从 metadata 抽离）
 ├── 🎭 story-beat-engine.js    # 任务间叙事节拍引擎
-├── 📐 sizes.js                # 角色/血条尺寸与地图坐标基准
+├── 📐 sizes.js                # 地图坐标基准（MAP_HALF_WIDTH / GROUND_Y）、碰撞阈值、背包容量
 ├── 🔊 audio.js / audio-synthesizer.js         # 音效与合成
 ├── 👑 vipSystem.js            # VIP 系统
 ├── 📊 game-metadata.js        # 游戏元数据（技能/装备/敌人配置）

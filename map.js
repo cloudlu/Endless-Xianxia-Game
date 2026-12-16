@@ -405,7 +405,7 @@ EndlessCultivationGame.prototype.getZoneBounds = function(zone, boundary) {
 // 玩家在每张地图的出生点（x 单位）。放在左段（第 1 段）：10 张地图的第 1 段画的都是"入口/村口"
 // （山峰：石桥+灯笼，森林：小桥，洞穴：洞口+篝火……），从入口出发往右推进、越往右越强，和美术叙事一致。
 // 以前出生在中段正中（x=0），等于跳过了左段的"新手区"直接站在中段怪群中间，村口反而没人。
-// 取值：离左边界 9 单位（≈ 236px，立绘站得下、镜头贴左边缘时人物在画面左侧 1/3，是横版卷轴的标准起手构图）。
+// 取值：离左边界 9 单位（= SIZES.MAP_HALF_WIDTH − 108 ≈ 236px，立绘站得下、镜头贴左边缘时人物在画面左侧 1/3，是横版卷轴的标准起手构图）。
 const SPAWN_X = -108;
 // 出生点右侧的缓冲带宽度：这之内不放怪，新手有起步空间，第一只怪在 ≈ 2 个立绘宽之外
 const SPAWN_CLEAR_X = 12;
@@ -419,19 +419,20 @@ const ZONE_ENTRY_X = 7;
 // 当前地图的边界（±x / ±z，单位）。优先 battle3D.PLAYER_BOUNDARY（qmap / battle2d 壳都提供），回退 SIZES；
 // 注意要逐级回退：battle3D 存在但没有 PLAYER_BOUNDARY 时也要退到 SIZES，否则算出 NaN。
 EndlessCultivationGame.prototype._mapBoundary = function(boundary) {
-    const B = boundary ?? (this.battle3D && this.battle3D.PLAYER_BOUNDARY) ?? SIZES.PLAYER_BOUNDARY;
-    return (typeof B === 'number' && B > 0) ? B : 117;
+    const B = boundary ?? (this.battle3D && this.battle3D.PLAYER_BOUNDARY) ?? SIZES.MAP_HALF_WIDTH;
+    return (typeof B === 'number' && B > 0) ? B : SIZES.MAP_HALF_WIDTH;
 };
 
 // 当前地图的出生点 x（单位）。所有"回到出生点"的地方都从这里取，不要在别处硬编码坐标。
-// 可选 boundary：地图边界不是标准 117 时等比缩放（SPAWN_X 是按 117 定的）。
+// 可选 boundary：地图边界不是标准值时等比缩放（SPAWN_X / ZONE_ENTRY_X / SPAWN_CLEAR_X 都按 SIZES.MAP_HALF_WIDTH 定）。
 // 可选 zone（persistentState.mapZone，0/1/2）：重新登录时落在"上次所在段的开头"——
 //   左段 = 村口；中 / 右段 = 段左边界 + ZONE_ENTRY_X（按边界等比缩放）。不传 / 非法 → 村口。
 EndlessCultivationGame.prototype.getSpawnX = function(boundary, zone) {
     const B = this._mapBoundary(boundary);
-    if (zone === undefined || zone === null || !Number.isInteger(zone) || zone < 0 || zone > 2) return SPAWN_X * (B / 117);
-    if (zone === 0) return SPAWN_X * (B / 117);
-    return this.getZoneBounds(zone, B)[0] + ZONE_ENTRY_X * (B / 117);
+    const k = B / SIZES.MAP_HALF_WIDTH;
+    if (zone === undefined || zone === null || !Number.isInteger(zone) || zone < 0 || zone > 2) return SPAWN_X * k;
+    if (zone === 0) return SPAWN_X * k;
+    return this.getZoneBounds(zone, B)[0] + ZONE_ENTRY_X * k;
 };
 
 // 把玩家当前所在的段写进 persistentState.mapZone（0 左 / 1 中 / 2 右），重新登录时从这里回到该段开头。
@@ -465,7 +466,7 @@ EndlessCultivationGame.prototype._placeZoneMonsters = function(z, list, boundary
     // 中 / 右段从入口带之后才开始（段左边界 + ZONE_ENTRY_CLEAR_X，重新登录落在那里）
     const [zx0, zx1] = this.getZoneBounds(z, boundary);
     const pad = (zx1 - zx0) * 0.05;
-    const k = boundary / 117;
+    const k = boundary / SIZES.MAP_HALF_WIDTH;
     const spawnClearEnd = this.getSpawnX(boundary) + SPAWN_CLEAR_X * k;
     const ax0 = z === 0 ? Math.max(zx0 + pad, spawnClearEnd) : Math.max(zx0 + pad, zx0 + ZONE_ENTRY_CLEAR_X * k);
     const ax1 = zx1 - pad;
