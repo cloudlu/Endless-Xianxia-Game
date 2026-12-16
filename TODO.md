@@ -26,8 +26,9 @@
 - [x] ~~**L1 Token 层**~~ 2026-12-16：暖纸色板 + 圆体子集 + 调色板浅档翻转 + 源码级 `text-white`/`bg-black`/`gray`/`white-alpha` 迁移；`login.html` 同步。
 - [x] ~~**L2 ① 顶栏 + dock**~~ 2026-12-16：44px 状态条（头像菜单收纳人物详情 / 退出 / 注销）+ 72px 底部 Q 版 dock（10 个功能入口 + 自动 + 圆形攻击按钮，红点角标）；地图 `fixed top/bottom` 铺满；日志默认收起；统一弹窗外壳选择器。
 - [x] ~~**L2 ①' 战斗弹窗全屏简化**~~ 2026-12-16：去卡片外壳 / 标题栏，画布铺满视口；技能栏浮右下 + 逃跑按钮（`fleeBattle`，消耗 10 灵力）；左上角无地图名 / ×，左下角无宠物血条。
-- [ ] **L2 ② 敌人头顶标签 + 悬停卡**：删除左下 `#enemy-info-panel`；`map.js::showEnemyInfo` 改为驱动 PixiJS 头顶标签（名 / 等级 / HP 条）+ 悬停 / 选中信息卡（属性、掉率）；修 `map.js:108–131` 未判空引用；`dungeon.test.js` 的 `enemy-info-panel` 断言同步。
-- [ ] **L2 ③ 攻击区收口**：dock `#dock-attack-btn` 接管 `#confirm-attack-btn` 的 `onclick` / 显隐（去掉 `MutationObserver` + `onclick` 拦截），地图点击敌人 = 选中 + 攻击按钮亮起。
+- [x] ~~**L2 ② 敌人头顶标签 + 悬停卡**~~ 2026-12-16：删除 `#enemy-info-panel` / `#confirm-attack-btn`；`qmap.js` 头顶名字牌「名字 Lv.N」+ 关注目标金环 / 名字放大（`_qmapSetFocusEnemy`）；左下悬停卡 `#enemy-hover-card`（默认 hidden）；修 `map.js` 未判空引用；掉率抽成 `_enemyDropRates`。
+- [x] ~~**L2 ③ 攻击区收口**~~ 2026-12-16（并入 L2 ②）：dock `#dock-attack-btn` 直接绑 `onclick → encounterEnemy`，删除 `bindDockAttackButton` 的 MutationObserver + `onclick` 拦截；感知范围内即亮（`.attack-ready-off` 禁用态）。「地图点击敌人 = 选中」**不做**：感知范围内最近的一只自动成为关注目标，再点一次选中是多余操作。
+- [ ] **L2 ④ 日志 toast**：升级 / 掉落 / 突破等关键事件在屏幕中上弹出纸贴 toast（2.5s 自动消失），不依赖收起的战斗日志。
 - [ ] **L3 面板逐个重排**：统一 `.q-modal` 内部布局（标题栏 / 内容区 / 关闭按钮规范）；角色 / 背包 / 技能树 / 任务 / 商店 / 副本（`game.js::createDungeonCard` 的 `from-slate-800 to-slate-900` 深底卡）优先；技能树节点背景图换 Q 版素材；品质色白装用「浅灰白 + 描边」。
 
 ---

@@ -338,6 +338,12 @@
         }
         .dock-btn.danger-action:hover { background: #F67882; box-shadow: 0 6px 0 0 #B83C48; }
         .dock-btn.danger-action:active { box-shadow: 0 2px 0 0 #B83C48; }
+        /* 攻击按钮未就绪（感知范围内没有怪）：半透明 + 灰化 + 不响应 hover */
+        .dock-btn.attack-ready-off { opacity: 0.45; filter: saturate(0.35); cursor: not-allowed; transform: none !important; }
+        .dock-btn.attack-ready-off:hover { background: #EF5F6B; box-shadow: 0 4px 0 0 #B83C48; }
+        /* 敌人悬停卡：精英 / BOSS 的描边 + 硬阴影换色（普通怪走 .shadow-q 默认墨色） */
+        #enemy-hover-card.hover-elite { border-color: #F2B705; box-shadow: 4px 4px 0 0 #F2B705; }
+        #enemy-hover-card.hover-boss { border-color: #8B5CF6; box-shadow: 4px 4px 0 0 #8B5CF6; }
         /* 状态条上的圆形图标按钮 */
         .hud-icon-btn {
             width: 30px;
@@ -722,8 +728,9 @@
             </div>
         </main>
 
-        <!-- ===== 敌人信息面板：L2 ② 改为头顶标签 + 悬停卡；此处暂留，位置挪到 dock 上方 ===== -->
-        <div id="enemy-info-panel" class="fixed left-3 z-40 bg-paper border-2 border-ink rounded-q shadow-q p-3 transition-all overflow-hidden" style="bottom: calc(var(--hud-dock) + 8px); width: 360px; max-width: calc(100vw - 2rem);">
+        <!-- ===== 敌人悬停卡：玩家靠近（感知范围内最近的一只）时显示该怪的详情；默认 hidden。
+             头顶名字 / 等级 / 血条由 qmap.js 画在地图上（L2 ② 删除了常驻的敌人信息面板）。 ===== -->
+        <div id="enemy-hover-card" class="fixed left-3 z-40 bg-paper border-2 border-ink rounded-q shadow-q p-3 transition-all overflow-hidden hidden" style="bottom: calc(var(--hud-dock) + 8px); width: 300px; max-width: calc(100vw - 2rem);">
             <div class="flex items-center gap-3">
                 <div id="enemy-icon" class="w-10 h-10 rounded-full bg-danger/20 flex items-center justify-center border-2 border-ink/60 shrink-0">
                     <i class="fa fa-question text-base text-ink-soft"></i>
@@ -742,14 +749,12 @@
                         <span class="text-gold-dark">⚔<span id="enemy-combat-power" class="font-medium">?</span></span>
                     </div>
                 </div>
-                <button id="confirm-attack-btn" class="dock-btn round danger-action hidden shrink-0" data-tooltip="攻击">
-                    <i class="fa fa-fist-raised text-white"></i>
-                </button>
             </div>
             <!-- 装备掉率信息 -->
             <div id="enemy-drop-rates" class="flex flex-wrap gap-1 mt-2 pt-2 border-t border-line/20 text-xs">
                 <!-- 掉率信息将由JavaScript动态生成 -->
             </div>
+            <p class="mt-2 text-xs text-ink-faint flex items-center gap-1"><i class="fa fa-fist-raised text-danger"></i>点右下角攻击按钮进入战斗</p>
         </div>
 
         <!-- ===== 悬浮战斗日志窗口：默认收起，只显示最后一条；点标题展开 ===== -->
@@ -813,8 +818,8 @@
             <button id="auto-battle-btn" class="dock-btn" data-tooltip="自动战斗">
                 <i class="fa fa-bolt text-gold-dark"></i><span>自动</span>
             </button>
-            <!-- 攻击（进入战斗；有敌人时 map.js 显示） -->
-            <button id="dock-attack-btn" class="dock-btn round danger-action" data-tooltip="攻击">
+            <!-- 攻击：感知范围内有怪时 map.js::showEnemyInfo 亮起（去掉 .attack-ready-off），点击 = 进入战斗 -->
+            <button id="dock-attack-btn" class="dock-btn round danger-action attack-ready-off" data-tooltip="攻击" aria-disabled="true">
                 <i class="fa fa-fist-raised text-white"></i>
             </button>
         </div>

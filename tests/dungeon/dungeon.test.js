@@ -103,7 +103,7 @@ describe('DungeonSystem.getMaxAttempts', () => {
 describe('副本 · 战斗场景选择（mapScene / battleScene 分离）', () => {
     const { DungeonSystem, sandbox } = loadDungeon();
     // startNextBattle 开头就操作 DOM（隐藏地图容器 / 显示战斗弹窗 / 显示退出按钮）：记录式 DOM，顺便锁住这三个副作用
-    const DOM = fakeDom(sandbox, ['game-area-container', 'battle-modal', 'exit-dungeon-btn', 'enemy-info-panel']);
+    const DOM = fakeDom(sandbox, ['game-area-container', 'battle-modal', 'exit-dungeon-btn']);
     const makeGame = ({ mapScene, battleScene }) => ({
         mapScene, battleScene,
         metadata: { resourceDungeons: { spirit_stone_mine: { name: '矿洞' } } },
@@ -144,11 +144,10 @@ describe('副本 · 战斗场景选择（mapScene / battleScene 分离）', () =
         }
     });
 
-    it('进入战斗的 DOM 副作用：敌人置入 transientState、隐藏敌人信息面板、隐藏地图容器、显示战斗弹窗、显示退出按钮', () => {
+    it('进入战斗的 DOM 副作用：敌人置入 transientState、隐藏地图容器、显示战斗弹窗、显示退出按钮', () => {
         const game = makeGame({ mapScene: null, battleScene: { isSceneReady: true, scene: {}, engine: {}, _b2d: true } });
         makeDungeon(game).startNextBattle();
         expect(game.transientState.enemy).toEqual({ name: 'A' });
-        expect(DOM['enemy-info-panel'].ops).toContainEqual(['add', 'hidden']);
         expect(DOM['game-area-container'].hidden).toBe(true);
         expect(DOM['battle-modal'].hidden).toBe(false);
         expect(DOM['exit-dungeon-btn'].hidden).toBe(false);

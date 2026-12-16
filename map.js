@@ -49,161 +49,117 @@ EndlessCultivationGame.prototype.refreshSceneEnemies = function() {
 };
 
 // ==================== 敌人信息区域 ====================
+// L2 ②：常驻的左下「敌人信息面板」已删除。现在：
+//   地图上   —— qmap.js 给每只怪画头顶名字牌「名字 Lv.N」+ 血条；感知范围内最近的一只 = 关注目标（名字放大 + 脚底金环）
+//   悬停卡   —— #enemy-hover-card（左下，默认 hidden）显示关注目标的详情（战力 / 属性 / 掉率）
+//   攻击按钮 —— 底部 dock 的 #dock-attack-btn（map.js 直接绑 onclick；没有关注目标时禁用）
+// 三个方法的名字 / 调用点不变（checkSceneMonsterCollision / restoreMapScene / 测试都靠它们）。
 
-// 显示敌人信息区域
-EndlessCultivationGame.prototype.showEnemyInfo = function(enemyInfo) {
-    // 更新敌人信息区域UI
-    const enemyName = document.getElementById('enemy-name');
-    const enemyLevel = document.getElementById('enemy-level');
-    const enemyHp = document.getElementById('enemy-hp');
-    const enemyMaxHp = document.getElementById('enemy-max-hp');
-    const enemyAttack = document.getElementById('enemy-attack');
-    const enemyDefense = document.getElementById('enemy-defense');
-    const enemySpeed = document.getElementById('enemy-speed');
-    const enemyLuck = document.getElementById('enemy-luck');
-    const confirmBtn = document.getElementById('confirm-attack-btn');
+/** 把掉率表按幸运值调整并归一化，返回 [{ rarity, name, colorClass, percent }]（percent > 0 的才返回） */
+EndlessCultivationGame.prototype._enemyDropRates = function (enemy) {
+    const cfg = this.metadata && this.metadata.dropRates;
+    if (!cfg) return [];
+    const table = enemy.isBoss ? cfg.boss : enemy.isElite ? cfg.elite : cfg.normal;
+    if (!table) return [];
+    // 幸运值：每点提高 0.5% 高品质掉率、压低白装
+    const luckBonus = (this.persistentState.player.luck || 0) * 0.005;
+    const adjusted = {
+        white: Math.max(0, table.white - luckBonus * 3),
+        blue: Math.max(0, table.blue - luckBonus * 1.5),
+        purple: Math.max(0, table.purple + luckBonus),
+        gold: Math.max(0, table.gold + luckBonus * 1.5),
+        rainbow: Math.max(0, table.rainbow + luckBonus * 2)
+    };
+    const total = Object.values(adjusted).reduce((sum, r) => sum + r, 0) || 1;
+    const META = {
+        white:   { name: '白色', colorClass: 'bg-paper-3 text-ink' },
+        blue:    { name: '蓝色', colorClass: 'bg-spirit/20 text-spirit-dark' },
+        purple:  { name: '紫色', colorClass: 'bg-purple-500/20 text-purple-700' },
+        gold:    { name: '金色', colorClass: 'bg-gold/30 text-gold-dark' },
+        rainbow: { name: '彩虹', colorClass: 'bg-gradient-to-r from-danger/30 via-gold/30 to-spirit/30 text-ink' }
+    };
+    const out = [];
+    for (const [rarity, rate] of Object.entries(adjusted)) {
+        const percent = Math.round(rate / total * 100);
+        if (percent > 0) out.push({ rarity, percent, ...META[rarity] });
+    }
+    return out;
+};
 
-    if (enemyName) enemyName.textContent = enemyInfo.name;
-    if (enemyLevel) enemyLevel.textContent = enemyInfo.level;
-    if (enemyHp) enemyHp.textContent = enemyInfo.hp;
-    if (enemyMaxHp) enemyMaxHp.textContent = enemyInfo.maxHp;
-    if (enemyAttack) enemyAttack.textContent = enemyInfo.attack;
-    if (enemyDefense) enemyDefense.textContent = enemyInfo.defense || 0;
-    if (enemySpeed) enemySpeed.textContent = enemyInfo.speed || 0;
-    if (enemyLuck) enemyLuck.textContent = enemyInfo.luck || 0;
+// 显示敌人信息（关注目标的悬停卡 + 地图高亮 + 攻击按钮亮起）
+EndlessCultivationGame.prototype.showEnemyInfo = function (enemyInfo) {
+    const enemy = enemyInfo || this.transientState.enemy;
+    if (!enemy) { this.clearEnemyInfo(); return; }
 
-    // 更新敌人图标
+    const set = (id, v) => { const el = document.getElementById(id); if (el) el.textContent = v; };
+    set('enemy-name', enemy.name);
+    set('enemy-level', enemy.level);
+    set('enemy-hp', enemy.hp);
+    set('enemy-max-hp', enemy.maxHp);
+    set('enemy-attack', enemy.attack);
+    set('enemy-defense', enemy.defense || 0);
+    set('enemy-speed', enemy.speed || 0);
+    set('enemy-luck', enemy.luck || 0);
+
+    // 悬停卡显示（精英 / BOSS 用不同描边色；原来的 *-900/NN 深底在暖纸主题下不存在了）
+    const card = document.getElementById('enemy-hover-card');
+    if (card) {
+        card.classList.remove('hidden', 'hover-elite', 'hover-boss');
+        if (enemy.isBoss) card.classList.add('hover-boss');
+        else if (enemy.isElite) card.classList.add('hover-elite');
+    }
+
+    // 图标 + 战力 + 颜色（按敌我战力比：弱绿 / 相当黄 / 强红；BOSS 紫、精英黄）
     const enemyIconElement = document.querySelector('#enemy-icon i');
+    const enemyPower = this.calculateEnemyCombatPower(enemy);
     if (enemyIconElement) {
-        if (this.transientState.enemy?.name) {
-            // 使用新的战力计算方法
-            const enemyPower = this.calculateEnemyCombatPower(this.transientState.enemy);
-            const playerPower = this.calculatePlayerCombatPower();
-
-            // 更新敌人战力显示
-            const enemyCpElement = document.getElementById('enemy-combat-power');
-            if (enemyCpElement) enemyCpElement.textContent = enemyPower.toLocaleString();
-
-            // 根据战斗力对比确定敌人颜色
-            let enemyColorClass = 'text-danger'; // 默认红色
-            if (this.transientState.enemy.isBoss) {
-                enemyColorClass = 'text-purple-500'; // BOSS显示紫色
-            } else if (this.transientState.enemy.isElite) {
-                enemyColorClass = 'text-yellow-500'; // 精英怪显示黄色
-            } else {
-                const powerRatio = enemyPower / playerPower;
-                if (powerRatio < 0.7) {
-                    enemyColorClass = 'text-green-500'; // 比玩家弱显示绿色
-                } else if (powerRatio < 1.3) {
-                    enemyColorClass = 'text-yellow-500'; // 和玩家差不多显示黄色
-                } else {
-                    enemyColorClass = 'text-red-500'; // 比玩家厉害显示红色
-                }
-            }
-            enemyIconElement.className = `fa ${this.transientState.enemy.icon} text-xl ${enemyColorClass}`;
+        const playerPower = this.calculatePlayerCombatPower();
+        let colorClass = 'text-danger';
+        if (enemy.isBoss) colorClass = 'text-purple-500';
+        else if (enemy.isElite) colorClass = 'text-yellow-600';
+        else {
+            const ratio = playerPower > 0 ? enemyPower / playerPower : 1;
+            colorClass = ratio < 0.7 ? 'text-green-600' : ratio < 1.3 ? 'text-yellow-600' : 'text-red-600';
         }
+        enemyIconElement.className = `fa ${enemy.icon || 'fa-skull'} text-xl ${colorClass}`;
     }
-    
-    // 更新精英标识
+    set('enemy-combat-power', Number(enemyPower).toLocaleString());
+
+    // 精英 / BOSS 徽章
     const eliteBadge = document.getElementById('enemy-elite-badge');
-    const enemyInfoElement = document.getElementById('enemy-info-panel');
-    
-    // 重置之前的样式
-    eliteBadge.textContent = '精英';
-    eliteBadge.className = 'ml-2 text-xs bg-yellow-500 text-black px-1.5 py-0.5 rounded hidden font-bold';
-    enemyInfoElement.classList.remove('border-yellow-500', 'bg-yellow-900/20', 'border-purple-500', 'bg-purple-900/20');
- 
-    if (this.transientState.enemy.isElite) {
-        eliteBadge.classList.remove('hidden');
-        // 为精英怪添加特殊样式
-        enemyInfoElement.classList.add('border-yellow-500');
-        enemyInfoElement.classList.add('bg-yellow-900/20');
-    } else if (this.transientState.enemy.isBoss) {
-        eliteBadge.classList.remove('hidden');
-        eliteBadge.textContent = 'BOSS';
-        eliteBadge.className = 'ml-2 text-xs bg-purple-500 text-white px-1.5 py-0.5 rounded font-bold';
-        // 为BOSS添加特殊样式
-        enemyInfoElement.classList.add('border-purple-500');
-        enemyInfoElement.classList.add('bg-purple-900/20');
-    } else {
-        // 普通怪隐藏精英徽章
-        eliteBadge.classList.add('hidden');
-    }
-
-    // 更新敌人装备掉率信息
-    const enemyDropRatesElement = document.getElementById('enemy-drop-rates');
-    if (this.transientState.enemy?.name) {
-        // 从 metadata 获取掉率配置
-        const dropRatesConfig = this.metadata.dropRates;
-
-        // 根据怪物类型选择对应的掉率表
-        let dropRates;
-        if (this.transientState.enemy.isBoss) {
-            dropRates = dropRatesConfig.boss;
-        } else if (this.transientState.enemy.isElite) {
-            dropRates = dropRatesConfig.elite;
+    if (eliteBadge) {
+        if (enemy.isElite || enemy.isBoss) {
+            eliteBadge.textContent = enemy.isBoss ? 'BOSS' : '精英';
+            eliteBadge.className = enemy.isBoss
+                ? 'text-xs bg-purple-500 text-white px-1.5 py-0.5 rounded font-bold shrink-0'
+                : 'text-xs bg-yellow-500 text-black px-1.5 py-0.5 rounded font-bold shrink-0';
         } else {
-            dropRates = dropRatesConfig.normal;
-        }
-
-        // 考虑幸运值影响（每点幸运值提高0.5%的高品质装备掉率）
-        const luck = this.persistentState.player.luck || 0;
-        const luckBonus = luck * 0.005;
-
-        // 调整掉率，提高高品质装备的概率
-        const adjustedRates = {
-            white: Math.max(0, dropRates.white - luckBonus * 3),
-            blue: Math.max(0, dropRates.blue - luckBonus * 1.5),
-            purple: Math.max(0, dropRates.purple + luckBonus * 1),
-            gold: Math.max(0, dropRates.gold + luckBonus * 1.5),
-            rainbow: Math.max(0, dropRates.rainbow + luckBonus * 2)
-        };
-
-        // 归一化概率
-        const totalProbability = Object.values(adjustedRates).reduce((sum, rate) => sum + rate, 0);
-        const normalizedRates = {};
-        for (const [rarity, rate] of Object.entries(adjustedRates)) {
-            normalizedRates[rarity] = rate / totalProbability;
-        }
-
-        // 生成掉率显示元素
-        enemyDropRatesElement.innerHTML = '';
-
-        // 品质颜色映射（5种品质）
-        const rarityColors = {
-            white: 'bg-white/10',
-            blue: 'bg-blue-500/20',
-            purple: 'bg-purple-500/20',
-            gold: 'bg-yellow-500/20',
-            rainbow: 'bg-gradient-to-r from-red-500 via-yellow-500 to-blue-500/20'
-        };
-
-        // 品质名称映射（5种品质）
-        const rarityNames = {
-            white: '白色',
-            blue: '蓝色',
-            purple: '紫色',
-            gold: '金色',
-            rainbow: '彩虹'
-        };
-
-        // 添加掉率信息
-        for (const [rarity, rate] of Object.entries(normalizedRates)) {
-            const ratePercent = Math.round(rate * 100);
-            if (ratePercent > 0) {
-                const rateElement = document.createElement('span');
-                rateElement.className = `text-xs ${rarityColors[rarity]} px-1.5 py-0.5 rounded`;
-                rateElement.textContent = `${rarityNames[rarity]}: ${ratePercent}%`;
-                enemyDropRatesElement.appendChild(rateElement);
-            }
+            eliteBadge.className = 'text-xs bg-yellow-500 text-black px-1.5 py-0.5 rounded hidden font-bold shrink-0';
         }
     }
-    
-    // 显示攻击按钮
-    if (confirmBtn) {
-        confirmBtn.classList.remove('hidden');
+
+    // 掉率
+    const dropEl = document.getElementById('enemy-drop-rates');
+    if (dropEl) {
+        dropEl.innerHTML = '';
+        for (const r of this._enemyDropRates(enemy)) {
+            const span = document.createElement('span');
+            span.className = `px-1.5 py-0.5 rounded font-medium ${r.colorClass}`;
+            span.textContent = `${r.name} ${r.percent}%`;
+            dropEl.appendChild(span);
+        }
     }
 
+    // 地图上高亮关注目标（名字放大 + 脚底金环）；qmap 不在（沙箱 / 战斗壳）时静默
+    if (typeof this._qmapSetFocusEnemy === 'function') this._qmapSetFocusEnemy(enemy);
+
+    // 攻击按钮：亮起 + 直接绑进入战斗
+    const attackBtn = document.getElementById('dock-attack-btn');
+    if (attackBtn) {
+        attackBtn.classList.remove('attack-ready-off');
+        attackBtn.setAttribute('aria-disabled', 'false');
+        attackBtn.onclick = () => this.encounterEnemy(enemy);
+    }
 };
 
 // 敌人信息区默认状态配置（统一管理，避免重复代码）
@@ -220,78 +176,26 @@ EndlessCultivationGame.prototype.ENEMY_INFO_DEFAULTS = {
     icon: 'fa fa-question text-base text-ink-soft'
 };
 
-// 清空敌人信息并隐藏攻击按钮（恢复到默认状态）
-EndlessCultivationGame.prototype.clearEnemyInfo = function() {
-    const defaults = this.ENEMY_INFO_DEFAULTS;
-
-    const enemyName = document.getElementById('enemy-name');
-    const enemyLevel = document.getElementById('enemy-level');
-    const enemyHp = document.getElementById('enemy-hp');
-    const enemyMaxHp = document.getElementById('enemy-max-hp');
-    const enemyAttack = document.getElementById('enemy-attack');
-    const enemyDefense = document.getElementById('enemy-defense');
-    const enemySpeed = document.getElementById('enemy-speed');
-    const enemyLuck = document.getElementById('enemy-luck');
-    const confirmBtn = document.getElementById('confirm-attack-btn');
-    const enemyEliteBadge = document.getElementById('enemy-elite-badge');
-    const enemyCpElement = document.getElementById('enemy-combat-power');
-    
-    // 恢复到默认状态
-    if (enemyName) enemyName.textContent = defaults.name;
-    if (enemyLevel) enemyLevel.textContent = defaults.level;
-    if (enemyHp) enemyHp.textContent = defaults.hp;
-    if (enemyMaxHp) enemyMaxHp.textContent = defaults.maxHp;
-    if (enemyAttack) enemyAttack.textContent = defaults.attack;
-    if (enemyDefense) enemyDefense.textContent = defaults.defense;
-    if (enemySpeed) enemySpeed.textContent = defaults.speed;
-    if (enemyLuck) enemyLuck.textContent = defaults.luck;
-    if (enemyCpElement) enemyCpElement.textContent = defaults.combatPower;
-    if (enemyEliteBadge) enemyEliteBadge.classList.add('hidden');
-
-    const enemyIconElement = document.querySelector('#enemy-icon i');
-    if (enemyIconElement) {
-        enemyIconElement.className = defaults.icon;
+// 清空敌人信息并禁用攻击按钮（恢复到默认状态）
+EndlessCultivationGame.prototype.clearEnemyInfo = function () {
+    const card = document.getElementById('enemy-hover-card');
+    if (card) {
+        card.classList.add('hidden');
+        card.classList.remove('hover-elite', 'hover-boss');
     }
-
-    const enemyInfoElement = document.getElementById('enemy-info-panel');
-    if (enemyInfoElement) {
-        // 移除精英怪和BOSS特殊样式
-        enemyInfoElement.classList.remove('border-yellow-500');
-        enemyInfoElement.classList.remove('bg-yellow-900/20');
-        enemyInfoElement.classList.remove('border-purple-500');
-        enemyInfoElement.classList.remove('bg-purple-900/20');
+    const attackBtn = document.getElementById('dock-attack-btn');
+    if (attackBtn) {
+        attackBtn.classList.add('attack-ready-off');
+        attackBtn.setAttribute('aria-disabled', 'true');
+        attackBtn.onclick = null;
     }
-
-    const enemyDropRatesElement = document.getElementById('enemy-drop-rates');
-    if (enemyDropRatesElement) {
-        enemyDropRatesElement.innerHTML = '';
-    }
-
-    // 隐藏攻击按钮
-    if (confirmBtn) {
-        confirmBtn.classList.add('hidden');
-        confirmBtn.onclick = null;
-    }
+    if (typeof this._qmapSetFocusEnemy === 'function') this._qmapSetFocusEnemy(null);
 };
 
-// 显示攻击确认对话框
-EndlessCultivationGame.prototype.showAttackConfirmation = function(enemyInfo) {
-
-    // 设置游戏状态中的敌人信息
+// 显示攻击确认（关注目标）：设置游戏状态中的敌人信息 + 显示悬停卡 + 攻击按钮亮起
+EndlessCultivationGame.prototype.showAttackConfirmation = function (enemyInfo) {
     this.transientState.enemy = enemyInfo;
-    
-    // 显示敌人信息
     this.showEnemyInfo(enemyInfo);
-
-    // 显示确认按钮
-    const confirmBtn = document.getElementById('confirm-attack-btn');
-    
-    if (confirmBtn) {
-        confirmBtn.onclick = () => {
-            // 进入战斗场景 - 这个调用应该移到 battle3d.js
-            this.encounterEnemy(enemyInfo);
-        };
-    }
 };
 
 // 遭遇敌人
@@ -879,17 +783,16 @@ EndlessCultivationGame.prototype.checkSceneMonsterCollision = function() {
     }
 
     const playerPos = this.mapScene.player.position;
-    // 碰撞/感知距离：优先用 mapScene 上的值（qmap 2D 卷轴按角色高度换算），否则用 3D 的 SIZES
-    const COLLISION_THRESHOLD = this.mapScene.COLLISION_THRESHOLD || SIZES.COLLISION_THRESHOLD;  // 碰撞距离（触发攻击确认）
-    const DETECTION_RANGE = this.mapScene.DETECTION_RANGE || SIZES.DETECTION_RANGE;      // 敌人感知范围（显示敌人信息）
+    // 感知距离：优先用 mapScene 上的值（qmap 2D 卷轴按角色高度换算），否则用 3D 的 SIZES
+    const DETECTION_RANGE = this.mapScene.DETECTION_RANGE || SIZES.DETECTION_RANGE;      // 敌人感知范围（关注目标 = 悬停卡 + 攻击按钮）
     const FLY_COLLISION_THRESHOLD = this.mapScene.FLY_COLLISION_THRESHOLD || SIZES.FLY_COLLISION_THRESHOLD;
     const playerHeightAboveGround = playerPos.y - this.mapScene.GROUND_Y;
 
     let nearestEnemy = null;
     let nearestDistance = Infinity;
-    let enemyInCollision = false;
 
     // 遍历所有场景怪物，找到最近的敌人
+    // （碰撞距离 COLLISION_THRESHOLD 只用于障碍推挤；攻击按钮在感知范围内就亮，不用走到位）
     for (let i = 0; i < this.transientState.sceneMonsters.length; i++) {
         const monster = this.transientState.sceneMonsters[i];
 
@@ -906,22 +809,11 @@ EndlessCultivationGame.prototype.checkSceneMonsterCollision = function() {
             nearestDistance = distance;
             nearestEnemy = monster;
         }
-
-        // 检查是否有碰撞（在攻击范围内）
-        if (distance < COLLISION_THRESHOLD) {
-            enemyInCollision = true;
-        }
     }
 
-    // 如果最近的敌人在感知范围内，显示敌人信息
+    // 如果最近的敌人在感知范围内，它就是关注目标（悬停卡 + 地图高亮 + 攻击按钮亮起）
     if (nearestDistance < DETECTION_RANGE && nearestEnemy) {
         this.showAttackConfirmation(nearestEnemy);
-
-        // 如果在碰撞范围内，显示攻击按钮
-        const confirmBtn = document.getElementById('confirm-attack-btn');
-        if (confirmBtn && enemyInCollision) {
-            confirmBtn.classList.remove('hidden');
-        }
     } else {
         // 玩家离开了所有敌人的感知范围，清除敌人信息
         console.log('玩家离开敌人感知范围，清除敌人信息');
@@ -956,12 +848,6 @@ EndlessCultivationGame.prototype._disposeSceneShells = function() {
 // 恢复地图场景（从战斗退出时调用）
 EndlessCultivationGame.prototype.restoreMapScene = function() {
     console.log('恢复地图场景...');
-
-    // 显示敌人信息面板（退出战斗场景时）
-    const enemyInfoPanel = document.getElementById('enemy-info-panel');
-    if (enemyInfoPanel) {
-        enemyInfoPanel.classList.remove('hidden');
-    }
 
     // ✅ 先清理所有战斗临时状态（必须在场景壳 = null 之前）
     if (typeof this.clearBattleStates === 'function') {

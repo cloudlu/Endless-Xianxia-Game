@@ -1844,8 +1844,7 @@ class EndlessCultivationGame {
             this.toggleBattleLogWindow();
         });
 
-        // dock 攻击按钮：镜像敌人面板的 #confirm-attack-btn（map.js 控制 hidden / onclick）
-        this.bindDockAttackButton();
+        // dock 攻击按钮 #dock-attack-btn 由 map.js::showEnemyInfo / clearEnemyInfo 直接绑 onclick（感知范围内有怪就亮）
 
         // 小地图弹窗切换
         bindEvent('#toggle-mini-map-btn', 'click', () => {
@@ -4849,30 +4848,6 @@ class EndlessCultivationGame {
         } else {
             popup.classList.add('hidden');
         }
-    }
-
-    // dock 攻击按钮镜像敌人面板的 #confirm-attack-btn（map.js 负责它的 hidden / onclick）：
-    // 不改 map.js 的状态逻辑，dock 按钮只做「同步可用态 + 转发点击」。L2 ② 敌人面板改为头顶标签后二者合一。
-    bindDockAttackButton() {
-        const dockBtn = document.getElementById('dock-attack-btn');
-        const confirmBtn = document.getElementById('confirm-attack-btn');
-        if (!dockBtn || !confirmBtn) return;
-        const sync = () => {
-            const ready = !confirmBtn.classList.contains('hidden') && typeof confirmBtn._onclick === 'function';
-            dockBtn.classList.toggle('opacity-50', !ready);
-            dockBtn.dataset.ready = ready ? '1' : '0';
-        };
-        // hidden 走 class → MutationObserver；onclick 是 expando（map.js 直接赋值）→ 拦截赋值
-        new MutationObserver(sync).observe(confirmBtn, { attributes: true, attributeFilter: ['class'] });
-        Object.defineProperty(confirmBtn, 'onclick', {
-            get() { return this._onclick || null; },
-            set(fn) { this._onclick = typeof fn === 'function' ? fn : null; sync(); },
-            configurable: true
-        });
-        dockBtn.addEventListener('click', () => {
-            if (dockBtn.dataset.ready === '1' && typeof confirmBtn._onclick === 'function') confirmBtn._onclick();
-        });
-        sync();
     }
 
     // ==================== 模态框工具函数 ====================

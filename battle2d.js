@@ -83,8 +83,6 @@
         this.isMoving = false;
 
         this.audioSystem.playSound('battle-music');
-        const enemyInfoPanel = document.getElementById('enemy-info-panel');
-        if (enemyInfoPanel) enemyInfoPanel.classList.add('hidden');
         const battleModal = document.getElementById('battle-modal');
         if (battleModal) battleModal.classList.remove('hidden');
         this.transientState.battle.inBattle = true;

@@ -1,6 +1,6 @@
 # UI 界面设计文档
 
-**最后更新**: 2026-12-16（v2.0 Q 版改版）
+**最后更新**: 2026-12-16（v2.2：敌人关注目标 —— 头顶名字牌 + 悬停卡 + dock 攻击按钮）
 
 ## 概述
 
@@ -18,7 +18,7 @@
 │                                                                          │
 │                     探索地图（2D 卷轴，PixiJS，铺满中间）                   │
 │                                                                          │
-│ [敌人面板：L2 ② 改头顶标签]                          [📜 战斗日志（收起）] │
+│ [敌人悬停卡（靠近怪时）]                              [📜 战斗日志（收起）] │
 ├──────────────────────────────────────────────────────────────────────────┤
 │ [背包][技能][商店][主线!][每日!][副本][灵兽][图鉴][仙玉][充值] │ [自动] (⚔) │ ← 72px dock
 └──────────────────────────────────────────────────────────────────────────┘
@@ -34,14 +34,23 @@
 
 - `position: fixed; top: var(--hud-top); bottom: var(--hud-dock)` —— 地图铺满状态条和 dock 之间的全部空间；PixiJS 以 `resizeTo: #battle-area` 自动跟随，**nav 高度只在这一个 CSS 变量里编码**（旧值 `top: 80px` 硬编码已删）
 - 左上：当前地图名胶囊；右上：4 个 `.hud-icon-btn`（刷新敌人 / 召唤任务 Boss / 世界地图 / 小地图）+ 小地图弹窗
-- 左下：敌人信息面板 `#enemy-info-panel`（暂留，L2 ② 改为敌人头顶标签 + 悬停卡）
+- 左下：敌人悬停卡 `#enemy-hover-card`（默认 `hidden`，见下方「敌人关注目标」）
 - 右下：战斗日志 `#battle-log-window`，**默认收起**只显示最后一条，点标题栏或 +/− 展开为可滚动列表（`hidden` 在 `#battle-log-content` 上即收起态，无持久化）
+
+### 敌人关注目标（v2.2，L2 ②：头顶名字牌 + 悬停卡 + dock 攻击按钮）
+
+常驻的「敌人信息面板」已删除。玩家的**关注目标** = 感知范围（`DETECTION_RANGE`，2.5 个角色高）内最近的一只怪，由 `map.js::checkSceneMonsterCollision` 在每次点击地图后判定，三处联动：
+
+- **地图上（`qmap.js`）**：每只怪头顶有名字牌「名字 Lv.N」（`PIXI.Text`，资源圆体 15px 700，墨色 4px 描边；BOSS 金 `#FFD54F` / 精英浅黄 `#FFF59D` / 普通白），在血条上方，随 `mapLayer` 一起缩放；关注目标的名字牌放大 1.18× + 不透明，其余 0.78 透明度；脚下金色关注环（双环 + 墨色垫底，半径脉动 ±5%，`scale.y = 0.3` 压成透视椭圆）。`_qmapSetFocusEnemy(info)` 设置 / 取消（`null` 或不在地图上的 info = 取消），怪的容器销毁（`scene.remove` / `createPreGeneratedEnemies` / `dispose`）时同步清空
+- **悬停卡 `#enemy-hover-card`**（左下，300px，纸白贴纸；精英 / BOSS 分别加 `hover-elite` / `hover-boss` 描边色）：头像圈（图标按敌我战力比着色：弱绿 / 相当黄 / 强红；精英黄、BOSS 紫）+ 名字 + 徽章（精英 / BOSS）+ 等级 / HP + 攻防速运 + 战力 + 掉率胶囊（`_enemyDropRates`：按幸运值把权重往高品质挪、归一化、< 1% 不显示）+ 「点右下角攻击按钮进入战斗」提示
+- **dock 攻击按钮 `#dock-attack-btn`**：有关注目标 → 去掉 `.attack-ready-off`（半透明 + 去饱和 + `cursor: not-allowed`）、`aria-disabled="false"`，`onclick` **直接**绑 `encounterEnemy(enemy)`（不再经 `#confirm-attack-btn` + MutationObserver 镜像）；离开感知范围 → `clearEnemyInfo()` 隐藏卡、取消关注、按钮禁用并解绑 `onclick`
+- 攻击按钮在**感知范围内**就亮，不用走到碰撞距离（和旧 `showEnemyInfo` 语义一致；旧碰撞分支是冗余的二次 `remove('hidden')`，已删）
 
 ### 底部 dock（`#hud-dock`，高 `--hud-dock` = 72px）
 
 - 纸白贴纸条（`#FDF1DC` + 2px 墨描边顶线），按钮 `.dock-btn`：纸白 + 墨描边 + 3px 硬阴影，hover 上浮 2px、按下沉 2px 阴影变短；图标 18px 语义色 + 11px 文字
 - 10 个功能入口（背包 `fa-box-open` / 技能 / 商店 / 主线 / 每日 / 副本 / 灵兽 / 图鉴 / 仙玉 / 充值），主线 / 每日带 `.dock-badge` 红点角标（`#main-quest-badge` `#daily-quest-badge`，`!`）
-- 分隔后：「自动」`#auto-battle-btn`（打开自动战斗设置弹窗；开启时 `auto-on` 绿底 + ⏸ 自动中）+ **圆形攻击按钮 `#dock-attack-btn`**（`danger` 红 + 白拳图标，镜像敌人面板的 `#confirm-attack-btn`：无目标时半透明禁用）
+- 分隔后：「自动」`#auto-battle-btn`（打开自动战斗设置弹窗；开启时 `auto-on` 绿底 + ⏸ 自动中）+ **圆形攻击按钮 `#dock-attack-btn`**（`danger` 红 + 白拳图标；默认 `.attack-ready-off` 禁用，感知范围内有怪时由 `map.js::showEnemyInfo` 亮起并直接绑 `onclick`，见「敌人关注目标」）
 - 所有 id 与旧顶栏一致，JS 事件绑定零改动（`bindEvent` 用 `querySelector`，与位置无关）
 - dock 内 `data-tooltip` 向上弹（`.dock-btn[data-tooltip]::after { bottom: calc(100% + 10px) }`）
 
@@ -232,7 +241,8 @@
 | v1.20 | 2026-03-10 | 模态框统一美化，修复多个UI问题：世界地图/技能树/背包样式优化，修复裤子装备合成、技能图片显示问题 |
 | v1.21 | 2026-12-16 | 同步 2026-12 的 2D 迁移：探索地图改为 2D 卷轴 + 卷轴长条小地图；新增战斗弹窗设计（2D 立绘 / 血条残影 / 飘字锚点 / 氛围层）；顶栏蓝条即时刷新 |
 | v2.0 | 2026-12-16 | **L1 Q 版 Token 层**：配色改为「暖纸卷轴」（纸底 / 墨色 / 糖果强调），`dark`/`light` 旧名语义翻转；Tailwind 调色板 200–400 档重定向为深色（暖纸可读）；本地资源圆体子集；形状语言（`rounded-q*` / `shadow-q-*` 硬阴影）；源码级 `text-white`/`bg-black`/`gray`/`white-alpha` → 语义 token 迁移；tooltip / 品质色 / login.html 同步 |
-| v2.1 | 2026-12-16 | **L2 ① 主界面重排**：nav 两行 → 44px 单行状态条（头像菜单收纳人物详情 / 退出 / 注销）；11 个功能入口 → 72px 底部 Q 版 dock（统一纸白贴纸 + 语义色图标 + 红点角标）+「自动」开关 + 圆形攻击按钮；地图 `fixed top/bottom` 铺满中间（nav 高度只在 `--hud-top` / `--hud-dock` 变量里）；战斗日志默认收起；统一弹窗外壳选择器。**L2 ②（进行中）**：敌人面板 → 头顶标签 + 悬停卡；**L2 ③**：dock 攻击按钮接管 `confirm-attack-btn` |
+| v2.1 | 2026-12-16 | **L2 ① 主界面重排**：nav 两行 → 44px 单行状态条（头像菜单收纳人物详情 / 退出 / 注销）；11 个功能入口 → 72px 底部 Q 版 dock（统一纸白贴纸 + 语义色图标 + 红点角标）+「自动」开关 + 圆形攻击按钮；地图 `fixed top/bottom` 铺满中间（nav 高度只在 `--hud-top` / `--hud-dock` 变量里）；战斗日志默认收起；统一弹窗外壳选择器 |
+| v2.2 | 2026-12-16 | **L2 ② 敌人关注目标**：删除常驻敌人信息面板 `#enemy-info-panel` 和 `#confirm-attack-btn`；`qmap.js` 给每只怪画头顶名字牌「名字 Lv.N」+ 关注目标金环 / 名字放大；左下悬停卡 `#enemy-hover-card`（默认 hidden）显示关注目标详情；dock 攻击按钮直接绑 `encounterEnemy`（删除 MutationObserver 镜像 hack），感知范围内即亮 |
 
 ### v1.20 详细更新说明
 

@@ -135,6 +135,37 @@
         return g;
     }
 
+    // 头顶名字牌：「名字 Lv.N」白字 + 墨描边（Q 版贴纸字），颜色按 BOSS 金 / 精英黄 / 普通白。
+    // 文字用页面 @font-face 的资源圆体（index.html 已 preload；Pixi Text 走 canvas 2D，字体已加载即可直接用）
+    const NAME_FONT = '"Resource Han Rounded CN", "Microsoft YaHei", sans-serif';
+    function makeNameTag(info) {
+        const color = info.isBoss ? 0xffd54f : info.isElite ? 0xfff59d : 0xffffff;
+        const t = new PIXI.Text(`${info.name || '???'} Lv.${info.level ?? '?'}`, new PIXI.TextStyle({
+            fontFamily: NAME_FONT, fontSize: 15, fontWeight: '700', fill: color,
+            stroke: { color: 0x3e2723, width: 4, join: 'round' }, letterSpacing: 0
+        }));
+        t.anchor.set(0.5, 1);
+        t.resolution = Math.min(2, (window.devicePixelRatio || 1));
+        t._kind = 'nameTag';
+        return t;
+    }
+
+    // 选中 / 关注目标的脚下指示环（金色双环，和精英光环区分：精英光环是常驻光晕，这个是细线环 + 脉动）
+    function makeFocusRing() {
+        const g = new PIXI.Graphics();
+        g._kind = 'focusRing';
+        g._baseScaleY = 0.3;
+        g.visible = false;
+        return g;
+    }
+    function drawFocusRing(g, r, phase) {
+        const k = 1 + Math.sin(phase * 4) * 0.05;   // 半径脉动 ±5%
+        g.clear();
+        g.circle(0, 0, r * k).stroke({ width: 7, color: 0x3e2723, alpha: 0.9 });   // 深色垫底（浅色雪地上金色才看得清）
+        g.circle(0, 0, r * k).stroke({ width: 4, color: 0xffd54f, alpha: 1 });
+        g.circle(0, 0, r * 0.72 * k).stroke({ width: 2, color: 0xffd54f, alpha: 0.7 });
+    }
+
     // BOSS 法阵：双层旋转环 + 符文刻度 + 外圈紫金光晕（animateMapScene 里旋转 + 脉动）
     // 画成正圆、由 root.scale.y 压扁成透视椭圆——这样环的 rotation 旋转不会变形
     // 雪地/沙地等浅色背景上金色对比弱，所以每条亮线下面垫一层深色描边
@@ -274,6 +305,7 @@
             dispose() {
                 if (mapLayer) { mapLayer.destroy({ children: true }); mapLayer = null; }
                 state.enemies.clear();
+                state.focus = null;
                 state.hero = null;
             }
         };
@@ -286,7 +318,8 @@
         hero: null, heroSprite: null, heroShadow: null, heroFacing: 1,
         heroUrl: null,          // 当前角色立绘 URL；境界/性别变化时热切换
         walkPhase: 0,           // 行走起伏相位（按 dt 累加，不依赖绝对时间）
-        enemies: new Map(),   // cellIndex → entry
+        enemies: new Map(),   // info 对象 → entry
+        focus: null,           // 当前关注目标 entry（_qmapSetFocusEnemy 设置）
         cam: 0,
         fogLayer: null,
         tickerFn: null
@@ -355,6 +388,7 @@
                 if (entry) {
                     entry.container.destroy({ children: true });
                     state.enemies.delete(info);
+                    if (state.focus === entry) state.focus = null;
                 }
                 const idx = self.mapScene.enemies.findIndex(x => x.model === model);
                 if (idx >= 0) self.mapScene.enemies.splice(idx, 1);
@@ -594,6 +628,7 @@
             const spawnK = e.spawnT < 1 ? 1 - Math.pow(1 - e.spawnT, 3) : 1;   // easeOutCubic
             const spawnScale = 0.85 + 0.15 * spawnK;
             e.body.alpha = 0.35 + 0.65 * spawnK;
+            let esw = eh * 0.5;   // 立绘宽度估值（没有立绘时按身高一半算，只影响关注环 / 阴影尺寸）
 
             if (e.sprite && e.sprite.texture) {
                 const es = eh / e.sprite.texture.height;
@@ -609,7 +644,7 @@
                 const sway = Math.sin(time * breathRate * 0.5 + e.phase) * (info.isBoss ? 0.012 : 0.02);
                 e.sprite.scale.set(es * spawnScale * artDir, es * spawnScale * breathe);
                 e.sprite.rotation = sway * artDir;
-                const esw = e.sprite.texture.width * es * 0.7;
+                esw = e.sprite.texture.width * es * 0.7;
                 // 脚底软阴影：三层同心椭圆渐变（比单层实心椭圆更像"踩在地上"），随呼吸略缩放
                 const shK = 1 - (breathe - 1) * 3;
                 e.shadow.clear();
@@ -637,8 +672,24 @@
             }
             // 整体轻微上下浮动（飞行怪悬空更高）
             e.body.y = Math.sin(time * 2 + e.phase) * eh * 0.012 - (info.isFlying ? (info.position.y || 0) * 0.3 : 0);
-            // 血条贴在立绘头顶上方 8px（不画名字牌，靠近时看左下角敌人信息面板）
+            // 血条贴在立绘头顶上方 8px；名字牌（anchor 底部中点）贴在血条上沿再往上 3px（条壳带 2px 描边），和血条一起随 mapLayer 缩放
             e.hpBar.node.y = -eh - 8;
+            const focused = s.focus === e;
+            e.nameTag.y = e.hpBar.node.y - 13;
+            e.nameTag.alpha = (0.85 + Math.sin(time * 3 + e.phase) * 0.15) * spawnK * (focused ? 1 : 0.78);
+            const tagScale = (focused ? 1.18 : 1) * spawnScale;
+            e.nameTag.scale.set(tagScale);
+            // 关注环：半径 ≈ 立绘半宽 × 1.1（脚底），压扁成透视椭圆
+            if (e.focusRing) {
+                if (focused) {
+                    if (!e.focusRing.visible) e.focusRing.visible = true;
+                    const r = Math.max(esw * 0.55, eh * 0.3);
+                    drawFocusRing(e.focusRing, r, time + e.phase);
+                    e.focusRing.scale.set(1, e.focusRing._baseScaleY);
+                } else if (e.focusRing.visible) {
+                    e.focusRing.visible = false;
+                }
+            }
             e.container.zIndex = e.container.y;
         }
 
@@ -676,6 +727,7 @@
         b3d.obstacles = [];
         for (const [, e] of state.enemies) e.container.destroy({ children: true });
         state.enemies.clear();
+        state.focus = null;
 
         const list = this.transientState.sceneMonsters || [];
         for (const info of list) this._qmapSpawnEnemy(info, true);   // 建场景：直接就位，不演出场动画
@@ -690,12 +742,18 @@
         const shadow = new PIXI.Graphics();
         const body = new PIXI.Container();
         container.addChild(shadow, body);
-        // 不画名字牌：靠近时左下角「敌人信息」面板会显示名字/等级/战力/精英徽章，地图上再画一遍
-        // 只会互相重叠。精英/BOSS 的辨识靠脚底光环 + 体型 + 立绘色调（见下方 aura）。
+        // 头顶名字牌「名字 Lv.N」+ 血条：L2 ② 删掉了左下角敌人信息面板，地图上的怪必须自带名字。
+        // 精英/BOSS 的辨识靠脚底光环 + 体型 + 立绘色调（见下方 aura）+ 名字颜色。
         const isBoss = !!info.isBoss, isElite = !!info.isElite;
 
         const bar = window.QBar.makeShell(0xff5252, isBoss ? 120 : isElite ? 100 : 80, { ghost: false, frame: 'map' });
         container.addChild(bar.node);
+        const nameTag = makeNameTag(info);
+        container.addChild(nameTag);
+        // 关注环：玩家靠近（感知范围内最近的一只）时显示，map.js::showAttackConfirmation → _qmapSetFocusEnemy 驱动
+        const focusRing = makeFocusRing();
+        focusRing.y = 2;
+        container.addChildAt(focusRing, 1);
 
         // 精英 / BOSS 的辨识度（不只靠放大）：
         //   精英：脚底金色光环（脉动）+ 立绘轻微暖色 tint
@@ -709,7 +767,7 @@
 
         const baseScale = info.isBoss ? 1.15 : info.isElite ? 0.8 : 0.6;
         const entry = {
-            container, shadow, body, hpBar: bar, sprite: null, info, baseScale, aura,
+            container, shadow, body, hpBar: bar, nameTag, focusRing, sprite: null, info, baseScale, aura,
             artUrl: ENEMY_ART[info.id] || null,                       // 立绘 URL：渲染循环按它查朝向表决定是否镜像
             phase: ((info.uid || 0) * 2.399963) % (Math.PI * 2),   // 呼吸相位按 uid 错开（黄金角），同屏怪不会同步起伏
             spawnT: instant ? 1 : 0,                                 // 出场进度 0→1：建场景时直接就位；跨段刷新出来的怪"起身"（不是凭空出现）
@@ -794,6 +852,18 @@
             const r = e.info.maxHp > 0 ? e.info.hp / e.info.maxHp : 0;
             if (e.hpBar.ratio !== r) e.hpBar.setRatio(r);
         }
+    };
+
+    // 关注目标（玩家感知范围内最近的一只怪）：头顶名字牌放大高亮 + 脚底金色关注环。
+    // map.js::showAttackConfirmation / clearEnemyInfo 调用；info 为 null / 已不在地图上 → 取消关注。
+    // 按引用比对 sceneMonsters 里的 info 对象（state.enemies 以它为 key），找不到就不亮任何环。
+    P._qmapSetFocusEnemy = function (info) {
+        const e = (info && state.enemies.get(info)) || null;   // 不在地图上的 info 等同取消关注
+        const prev = state.focus;
+        if (prev === e) return false;
+        if (prev && prev.focusRing) prev.focusRing.visible = false;
+        state.focus = e || null;
+        return true;
     };
 
     // ==================== 点击 / 键盘 ====================

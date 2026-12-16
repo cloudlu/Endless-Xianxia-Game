@@ -518,12 +518,6 @@ class DungeonSystem {
         // 设置游戏状态中的敌人（复用现有战斗系统）
         this.game.transientState.enemy = enemy;
 
-        // ✅ 隐藏敌人信息面板（副本战斗不需要）
-        const enemyInfoPanel = document.getElementById('enemy-info-panel');
-        if (enemyInfoPanel) {
-            enemyInfoPanel.classList.add('hidden');
-        }
-
         // 显示战斗界面（2D Q 版场景挂在 battleScene；背景由 battle2d._b2dLoadBg 按敌人所在地图段取，
         // 3D 时代按副本类型选 BATTLE_SCENES 的那段已随 models.js 删除）
         document.getElementById('game-area-container').classList.add('hidden');

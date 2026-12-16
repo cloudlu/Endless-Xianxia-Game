@@ -39,7 +39,8 @@ class FakeGraphics {
     get fill() { return this._chain('fill'); } get stroke() { return this._chain('stroke'); }
     clear() { this.ops.length = 0; return this; }
     on() { }
-    destroy() { this.destroyed = true; }
+    // Pixi destroy 会把自己从父节点摘掉；假实现照做，否则 scene.remove 后「怪还在 layer 里」的断言会假阴
+    destroy() { this.destroyed = true; this.removeFromParent(); }
     removeFromParent() { if (this.parent) { const i = this.parent.children.indexOf(this); if (i >= 0) this.parent.children.splice(i, 1); this.parent = null; } }
 }
 class FakeContainer extends FakeGraphics {
@@ -55,6 +56,11 @@ class FakeSprite extends FakeContainer {
     set width(v) { this._w = v; }
     get height() { return this._h ?? (this.texture ? this.texture.height : 0); }
     set height(v) { this._h = v; }
+}
+/** 假 PIXI.Text / TextStyle：只记 text 和 style（头顶名字牌用例断言字体 / 填充色 / 描边） */
+class FakeTextStyle { constructor(style) { Object.assign(this, style || {}); } }
+class FakeText extends FakeContainer {
+    constructor(text, style) { super(); this.text = text; this.style = style instanceof FakeTextStyle ? style : new FakeTextStyle(style); this.resolution = 1; this.anchor = { set() {} }; }
 }
 
 /** 假 canvas：2D context 全部 no-op 记录；作为 Pixi 画布时带 addEventListener / parentElement */
@@ -95,7 +101,7 @@ function makeFakePixi() {
         get: (url) => loaded.get(url) || null,
     };
     const Texture = { from: (src) => ({ from: src, width: src && src.width, height: src && src.height }), EMPTY: { width: 0, height: 0 } };
-    return { PIXI: { Application, Container: FakeContainer, Graphics: FakeGraphics, Sprite: FakeSprite, Assets: assets, Texture }, apps, loaded };
+    return { PIXI: { Application, Container: FakeContainer, Graphics: FakeGraphics, Sprite: FakeSprite, Text: FakeText, TextStyle: FakeTextStyle, Assets: assets, Texture }, apps, loaded };
 }
 
 // ==================== 加载 ====================
@@ -269,5 +275,103 @@ describe('qmap.js · initMapScene → buildScene', () => {
         const src = readFileSync(new URL('../../qmap.js', import.meta.url), 'utf8');
         expect(src).toMatch(/const SEAM_OVERLAP\s*=\s*240;/);
         expect([...src.matchAll(/\bSEAM_OVERLAP\b/g)].length).toBeGreaterThanOrEqual(7);
+    });
+});
+
+// ==================== 敌人头顶名字牌 + 关注环（L2 ② 删除常驻敌人面板后，名字必须画在地图上）====================
+describe('qmap.js · _qmapSpawnEnemy / _qmapSetFocusEnemy：头顶名字牌 + 关注环', () => {
+    const WOLF = { id: 'snow_wolf', name: '雪原狼', level: 3, hp: 30, maxHp: 30, uid: 1, position: { x: 0, z: 0 } };
+    const ELITE = { id: 'snow_wolf', name: '冰原熊', level: 5, hp: 80, maxHp: 80, uid: 2, isElite: true, position: { x: 5, z: 5 } };
+    const BOSS = { id: 'kirin', name: '麒麟', level: 10, hp: 500, maxHp: 500, uid: 3, isBoss: true, position: { x: 9, z: 9 } };
+
+    /** 建场景 + 刷怪（registerObstacle 打桩），返回 env */
+    const spawn = async (list) => {
+        const env = await buildScene();
+        const { g } = env;
+        g.registerObstacle = vi.fn();
+        for (const info of list) g._qmapSpawnEnemy(info, true);
+        return env;
+    };
+
+    it('每只怪的容器里有血条 + 名字牌「名字 Lv.N」+ 关注环（默认隐藏）；名字颜色 BOSS 金 / 精英浅黄 / 普通白', async () => {
+        const { g, pixi } = await spawn([WOLF, ELITE, BOSS]);
+        const containers = pixi.apps[0].stage.children.at(-1).children.filter(c => c._kind === undefined && c.children.some(k => k._kind === 'nameTag'));
+        const tagOf = (name) => containers.map(c => c.children.find(k => k._kind === 'nameTag')).find(t => t.text.startsWith(name));
+        expect(tagOf('雪原狼').text).toBe('雪原狼 Lv.3');
+        expect(tagOf('冰原熊').text).toBe('冰原熊 Lv.5');
+        expect(tagOf('麒麟').text).toBe('麒麟 Lv.10');
+        expect(tagOf('雪原狼').style.fill).toBe(0xffffff);
+        expect(tagOf('冰原熊').style.fill).toBe(0xfff59d);
+        expect(tagOf('麒麟').style.fill).toBe(0xffd54f);
+        // 字体：页面 @font-face 的资源圆体 + 墨色描边（和 Q 版贴纸字一致）
+        expect(tagOf('雪原狼').style.fontFamily).toContain('Resource Han Rounded CN');
+        expect(tagOf('雪原狼').style.stroke).toEqual({ color: 0x3e2723, width: 4, join: 'round' });
+        // 关注环：每只怪一个，默认隐藏
+        const rings = containers.flatMap(c => c.children.filter(k => k._kind === 'focusRing'));
+        expect(rings).toHaveLength(3);
+        expect(rings.every(r => r.visible === false)).toBe(true);
+        // 血条仍在（名字牌在血条上方，由 animateMapScene 定位）
+        expect(containers.every(c => c.children.some(k => k.ops && k.ops.length > 0))).toBe(true);
+        expect(g.registerObstacle).toHaveBeenCalledTimes(3);
+    });
+
+    it('_qmapSetFocusEnemy：设为关注目标后 animateMapScene 画出金色环 + 名字放大；换目标 / 置空时旧环隐藏；重复设同一只返回 false', async () => {
+        const { g, pixi } = await spawn([WOLF, ELITE]);
+        const layer = pixi.apps[0].stage.children.at(-1);
+        const entryOf = (info) => { for (const c of layer.children) { const t = c.children.find(k => k._kind === 'nameTag'); if (t && t.text.startsWith(info.name)) return { container: c, tag: t, ring: c.children.find(k => k._kind === 'focusRing') }; } return null; };
+        const wolf = entryOf(WOLF), bear = entryOf(ELITE);
+        const ticker = () => ({ deltaMS: 16, lastTime: 1000 });
+        g.animateMapScene(ticker());
+        expect(wolf.ring.visible).toBe(false);
+        expect(wolf.tag.scale.x).toBe(1);
+
+        expect(g._qmapSetFocusEnemy(WOLF)).toBe(true);
+        expect(g._qmapSetFocusEnemy(WOLF)).toBe(false);                // 同一只：无变化
+        g.animateMapScene(ticker());
+        expect(wolf.ring.visible).toBe(true);
+        const strokeColors = wolf.ring.ops.filter(op => op[0] === 'stroke').map(op => op[1] && op[1].color);
+        expect(strokeColors).toContain(0xffd54f);                        // 金色环
+        expect(strokeColors).toContain(0x3e2723);                        // 深色垫底
+        expect(strokeColors.filter(c => c === 0xffd54f)).toHaveLength(2);   // 外环 + 内环两道金
+        expect(wolf.tag.scale.x).toBeCloseTo(1.18, 5);
+        expect(bear.ring.visible).toBe(false);
+        expect(bear.tag.scale.x).toBe(1);
+        // 名字牌在血条上方
+        const wolfBar = wolf.container.children.find(k => k !== wolf.tag && k !== wolf.ring && k.ops && k.ops.some(o => o[0] === 'rect'));
+        expect(wolf.tag.y).toBeLessThan(wolfBar.y);
+
+        expect(g._qmapSetFocusEnemy(ELITE)).toBe(true);
+        g.animateMapScene(ticker());
+        expect(wolf.ring.visible).toBe(false);
+        expect(bear.ring.visible).toBe(true);
+
+        expect(g._qmapSetFocusEnemy(null)).toBe(true);
+        g.animateMapScene(ticker());
+        expect(bear.ring.visible).toBe(false);
+        expect(bear.tag.scale.x).toBe(1);
+        // 不在地图上的 info 对象：等同取消关注（state.enemies 查不到）；已是空关注时返回 false（无变化）
+        expect(g._qmapSetFocusEnemy({ name: '不存在' })).toBe(false);
+        expect(g._qmapSetFocusEnemy(WOLF)).toBe(true);
+        expect(g._qmapSetFocusEnemy({ name: '不存在' })).toBe(true);   // 有关注 → 换成不存在的 = 取消
+        expect(g._qmapSetFocusEnemy(null)).toBe(false);
+    });
+
+    it('被关注的怪从地图移除（scene.remove）后 focus 清空，animateMapScene 不碰已销毁的环', async () => {
+        const { g, pixi } = await spawn([WOLF]);
+        const layer = pixi.apps[0].stage.children.at(-1);
+        const model = g.mapScene.enemies[0].model;
+        expect(g._qmapSetFocusEnemy(WOLF)).toBe(true);
+        g.mapScene.scene.remove(model);
+        expect(layer.children.some(c => c.children && c.children.some(k => k._kind === 'focusRing'))).toBe(false);
+        const ticker = () => ({ deltaMS: 16, lastTime: 1000 });
+        expect(() => g.animateMapScene(ticker())).not.toThrow();
+        expect(g._qmapSetFocusEnemy(null)).toBe(false);                // 已经被清空
+    });
+
+    it('createPreGeneratedEnemies 重建全部怪时 focus 也清空', async () => {
+        const { g, Game } = await spawn([WOLF]);
+        expect(g._qmapSetFocusEnemy(WOLF)).toBe(true);
+        Game.prototype.createPreGeneratedEnemies.call(g);           // mkGame 把它 mock 掉了，这里调真实实现
+        expect(g._qmapSetFocusEnemy(null)).toBe(false);
     });
 });
