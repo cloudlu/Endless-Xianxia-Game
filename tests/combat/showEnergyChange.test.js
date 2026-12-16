@@ -12,7 +12,7 @@ describe('showEnergyChange 事件化测试', () => {
     eventManager.clear();
 
     mockGame = {
-      battle3D: { scene: {} },
+      battleScene: { scene: {} },
 
       showEnergyChange(target, amount) {
         // 触发事件

@@ -544,11 +544,11 @@ class DungeonSystem {
             exitBtn.classList.remove('hidden');
         }
 
-        // 调用战斗场景系统创建场景（复用）
-        // "已有可复用的战斗场景" = 2D 战斗场景（battle2d.js）已建好。qmap 2D 卷轴地图壳也带 isSceneReady=true，
-        // 必须用 _qmap 排除：地图壳没有战斗演员，不能在上面换敌人。
-        // 地图壳没有可复用的东西：createBattleScene 会先卸掉 qmap 再建战斗场景。
-        if (this.game.battle3D && this.game.battle3D.isSceneReady && !this.game.battle3D._qmap) {
+        // 调用战斗场景系统创建场景
+        // "已有可复用的战斗场景" = 战斗壳 this.game.battleScene 已建好（battle2d.js）。
+        // 拆分 battle3D 之后不再需要用 _qmap 排除地图壳：地图壳在 this.game.mapScene，和这里是两个属性。
+        // 地图壳没有可复用的东西：createBattleScene 会先卸掉它再建战斗场景。
+        if (this.game.battleScene && this.game.battleScene.isSceneReady) {
             // 场景已存在，只替换敌人（复用场景，100ms）
             this.game.replaceEnemyInBattle(enemy);
         } else {

@@ -127,7 +127,7 @@
 - **JSON 文件系统** - 用户数据与游戏存档（`users/`、`saves/`，运行时生成）
 
 ### 开发与测试
-- **Vitest** - 单元/回归测试（581 用例 / 37 个文件，`npm test` 运行）
+- **Vitest** - 单元/回归测试（589 用例 / 38 个文件，`npm test` 运行）
 - **纯原生 ES6+** - 无打包工具，脚本通过 `<script>` 直接加载，类挂载到 `window.*`
 
 ---
@@ -184,7 +184,7 @@ endlessWinter/
 │
 ├── 🎮 game.js                 # 游戏核心逻辑（主类，~8500 行）
 ├── ⚔️ combatlogic.js          # 战斗应用/UI 层（调用 CombatEngine；~1850 行）
-├── 🎨 battle2d.js / battle2d-fx.js / battle2d-ui.js  # 2D Q 版战斗场景（PixiJS；句柄仍叫 this.battle3D，逻辑层零改动）
+├── 🎨 battle2d.js / battle2d-fx.js / battle2d-ui.js  # 2D Q 版战斗场景（PixiJS；壳挂在 this.battleScene）
 ├── 🗺️ map.js                  # 探险地图逻辑层（怪物分布 / 寻路 / 碰撞；~1470 行）
 ├── 🖼️ qmap.js                 # 2D Q 版卷轴地图渲染层（PixiJS，覆盖 map.js 的呈现方法；~1200 行）
 ├── 🎯 realmSkillSystem.js     # 境界技能系统
@@ -210,7 +210,7 @@ endlessWinter/
 │   ├── 🖥️ ui/UIManager.js     #   细粒度 UI 更新管理
 │   └── 🔊 audio/AudioManager.js
 │
-├── 📂 tests/                  # Vitest 测试套件（581 用例）
+├── 📂 tests/                  # Vitest 测试套件（589 用例）
 ├── 📂 docs/                   # 项目文档（含 docs/refactor 重构记录）
 ├── 📂 Images/                 # 游戏图片（装备/角色/技能图标；Images/qstyle/ 为 Q 版立绘与地图分段）
 ├── 📂 assets/                 # 静态资源（音效、剧情人物立绘）
@@ -392,7 +392,7 @@ src/combat/CombatEngine.js  纯函数层：伤害/命中/暴击计算，无副�
 
 ### 已知技术债
 - `game.js` 仍是 ~8500 行的「上帝类」，是后续拆分的重点
-- **`this.battle3D` 场景壳有两种形状**：qmap 地图壳（`_qmap`）与 battle2d 战斗壳（`_b2d`）共用同一个属性，各处靠 `_qmap` / `_b2d` 标志分派（`dungeon.js`、`battle2d.js`、`qmap.js`）；`qmap.js` 与 `battle2d.js` 各自维护一份 `Vec3` / 血条壳 / 玩家立绘分档，靠 `window.__qmap*` 全局共享资源表。详见 [docs/开发流程.md](docs/开发流程.md) §7 阶段 4
+- **场景壳已拆成两个属性**（2026-12-16）：`this.mapScene`（qmap 地图壳）/ `this.battleScene`（battle2d 战斗壳），互斥存在，调用方不再读 `_qmap` / `_b2d` 标志（`tests/regression/sceneShellSplit.test.js` 锁定）。遗留：`qmap.js` 与 `battle2d.js` 各自维护一份 `Vec3` / 血条壳 / 玩家立绘分档，靠 `window.__qmap*` 全局共享资源表；`battle2d.js::_b2dWrapUseSkill` 仍 monkey-patch 逻辑层。详见 [docs/开发流程.md](docs/开发流程.md) §7 阶段 4
 - 后端用 JSON 文件存储，存在并发写入风险，不可横向扩展
 - 立绘/地图原图（png/jpg）已 gitignore，只提交 webp；大文件若再多应改用 Git LFS 或 CDN
 - 战斗确定性（种子化 RNG）、暴击/minDamage 公式不对称等见 [docs/systems/balance-review-2026-07.md](docs/systems/balance-review-2026-07.md)

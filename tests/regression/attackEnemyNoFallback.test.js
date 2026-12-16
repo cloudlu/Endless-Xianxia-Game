@@ -28,8 +28,8 @@ describe('attackEnemy · 上下文为 null 的快速失败', () => {
         const logs = [];
         game.addBattleLog = (s) => logs.push(s);
         game._beginCombatTurn = () => {};          // 跳过 buff 结算，本用例只关心控制流
-        // 最小战斗壳：attackEnemy 在构建上下文之前先检查 battle3D.player / enemy 是否存在
-        game.battle3D = {
+        // 最小战斗壳：attackEnemy 在构建上下文之前先检查 battleScene.player / enemy 是否存在
+        game.battleScene = {
             player: { position: { x: 0, y: 0, z: 0 }, rotation: { x: 0, y: 0, z: 0 } },
             enemy:  { position: { x: 5, y: 0, z: 0 }, rotation: { x: 0, y: 0, z: 0 } },
         };

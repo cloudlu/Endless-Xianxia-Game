@@ -1,6 +1,6 @@
 // battle2d-fx.js — 2D 战斗特效（刀光 / 暴击 / 技能爆发 / 治疗 / 闪避 / 击杀 / 护盾破裂）+ 抖屏 / 闪光
 //
-// 全部用 PIXI.Graphics 程序化绘制，不依赖任何贴图；推进到 battle3D._b2dState.effects，由 battle2d.js 的 tick 按进度驱动。
+// 全部用 PIXI.Graphics 程序化绘制，不依赖任何贴图；推进到 battleScene._b2dState.effects，由 battle2d.js 的 tick 按进度驱动。
 // 接口签名与原 battle3d.js 完全一致（combatlogic.js / game.js 零改动）：
 //   position 参数是逻辑层给的 {x, y, z}（y 是 3D 躯干高度 1.0），这里忽略 y，按角色实际躯干位置算。
 (function () {
@@ -51,7 +51,7 @@
 
     // 冲击波：圆环从中心扩散 + 几条放射线
     P.createAttackEffect = function (position, color = '#ffffff') {
-        const b3d = this.battle3D;
+        const b3d = this.battleScene;
         if (!b3d || !b3d._b2d) return;
         const pos = anchor(this, null, position);
         if (!pos) return;
@@ -75,7 +75,7 @@
 
     // 暴击：更大的金色冲击 + 十字星芒 + 文字"暴击"由 showDamage 负责
     P.createCriticalHitEffect = function (position, color = 'gold') {
-        const b3d = this.battle3D;
+        const b3d = this.battleScene;
         if (!b3d || !b3d._b2d) return;
         const pos = anchor(this, null, position);
         if (!pos) return;
@@ -101,7 +101,7 @@
 
     // 蓄力：角色周围聚拢的光点 + 扩散环（负向扩散 = 吸入）
     P.createSkillChargeEffect = function (position, skillColor, duration = 500) {
-        const b3d = this.battle3D;
+        const b3d = this.battleScene;
         if (!b3d || !b3d._b2d) return;
         const pos = anchor(this, null, position);
         if (!pos) return;
@@ -124,7 +124,7 @@
 
     // 元素爆发：按元素颜色的大爆炸（环 + 粒子 + 光柱）
     P.createSkillBurstEffect = function (position, elementType) {
-        const b3d = this.battle3D;
+        const b3d = this.battleScene;
         if (!b3d || !b3d._b2d) return;
         const pos = anchor(this, null, position);
         if (!pos) return;
@@ -162,7 +162,7 @@
 
     // 治疗：玩家脚下升起的绿色光点 + 上升的十字
     P.createHealEffect = function () {
-        const b3d = this.battle3D;
+        const b3d = this.battleScene;
         if (!b3d || !b3d._b2d || !b3d.player) return;
         const pos = anchor(this, b3d.player);
         if (!pos) return;
@@ -186,7 +186,7 @@
 
     // 闪避：残影 + "嗖"的风线
     P.createDodgeEffect = function (position) {
-        const b3d = this.battle3D;
+        const b3d = this.battleScene;
         if (!b3d || !b3d._b2d) return;
         const pos = anchor(this, null, position);
         if (!pos) return;
@@ -206,7 +206,7 @@
 
     // 护盾破裂：蓝色碎片四散
     P.createShieldBreakEffect = function (position) {
-        const b3d = this.battle3D;
+        const b3d = this.battleScene;
         if (!b3d || !b3d._b2d) return;
         const pos = anchor(this, null, position);
         if (!pos) return;
@@ -227,7 +227,7 @@
 
     // 击杀：敌人位置的灵魂升天 + 灰化粒子
     P.createKillEffect = function (position) {
-        const b3d = this.battle3D;
+        const b3d = this.battleScene;
         if (!b3d || !b3d._b2d) return;
         const pos = anchor(this, null, position);
         if (!pos) return;

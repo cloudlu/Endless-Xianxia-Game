@@ -2,7 +2,7 @@
 // 替换原 Babylon 地图渲染方法；逻辑层零改动。
 //
 // 设计要点：
-//   1. 保持 this.battle3D 的字段形状：player.position.{x,y,z}（带 clone/add/copyFrom）、engine.dispose 等
+//   1. 保持 this.mapScene 的字段形状：player.position.{x,y,z}（带 clone/add/copyFrom）、engine.dispose 等
 //   2. 坐标系沿用 3D 语义：x 横向、z 纵深、y 高度；渲染层把 (x, z) 映射到卷轴像素
 //   3. Pixi Application 是页面级单例；initMap3DScene 只重建 mapLayer
 //   4. 10 张地图的 Q 版资源在 MAP_ART 登记；未登记的地图用 MAP_ART_FALLBACK 兜底 + console.warn
@@ -397,7 +397,7 @@
     Vec3.prototype.set = function (x, y, z) { this.x = x; this.y = y; this.z = z; return this; };
     Vec3.Distance = function (a, b) { return Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z); };
 
-    // 血条壳：兼容 battle3D.*HealthBar 的 scaling.x / position / isVisible
+    // 血条壳：兼容 mapScene.*HealthBar 的 scaling.x / position / isVisible
     function makeBarShell(color, width) {
         const g = new PIXI.Graphics();
         const shell = {
@@ -535,7 +535,7 @@
         }
     }
 
-    // 玩家壳：battle3D.player。position/rotation 是独立 Vec3，渲染层每帧读
+    // 玩家壳：mapScene.player。position/rotation 是独立 Vec3，渲染层每帧读
     function makePlayerShell(spawnX) {
         // 初始位置 = 出生点（左段入口）：initMap3DScene 建场景时按这个位置定位摄像机，
         // 首次启动玩家就站在村口，而不是地图中段的怪群中间
@@ -551,7 +551,7 @@
         };
     }
 
-    // 敌人壳：battle3D.enemies[].model
+    // 敌人壳：mapScene.enemies[].model
     function makeEnemyShell(info) {
         return {
             _qmap: true,
@@ -591,7 +591,9 @@
         tickerFn: null
     };
 
-    const isQmap = (game) => !!(game && game.battle3D && game.battle3D._qmap);
+    // 地图壳是否仍是当前壳。拆分 battle3D 后，this.mapScene 只在地图场景里非 null（进战斗时被销毁），
+    // 所以「地图壳还在」=== this.mapScene 非空。用于异步回调（预加载 / ticker）里判断「期间有没有切场景」。
+    const isQmap = (game) => !!(game && game.mapScene);
 
     // ==================== 场景入口 ====================
 
@@ -618,8 +620,8 @@
         const container = canvas && canvas.parentElement;
         if (!canvas || !container) { console.error('[qmap] #map-canvas 不存在'); return; }
 
-        // 构造 battle3D 句柄（逻辑层依赖的形状）
-        this.battle3D = {
+        // 构造 mapScene 句柄（逻辑层依赖的形状）
+        this.mapScene = {
             _qmap: true,
             engine: makeEngineShell(),
             camera: { alpha: 0, setTarget() {} },
@@ -640,7 +642,7 @@
             isSceneReady: false
         };
         const self = this;
-        this.battle3D.scene = {
+        this.mapScene.scene = {
             _qmap: true, pointerX: 0, pointerY: 0,
             pick: (px, py) => this._qmapPick(px, py),
             // 逻辑层 encounterEnemy 用 scene.remove(enemy.model) 移除被打的怪
@@ -653,14 +655,14 @@
                     entry.container.destroy({ children: true });
                     state.enemies.delete(info);
                 }
-                const idx = self.battle3D.enemies.findIndex(x => x.model === model);
-                if (idx >= 0) self.battle3D.enemies.splice(idx, 1);
+                const idx = self.mapScene.enemies.findIndex(x => x.model === model);
+                if (idx >= 0) self.mapScene.enemies.splice(idx, 1);
             },
             onPointerObservable: { add() {} }
         };
         // 退出战斗时 restoreMapScene 会同步写回玩家原来的位置；首次启动 / 切图没有旧位置，player 壳落在
         // 出生点（左段村口）或"上次所在段的开头"（persistentState.mapZone，由 getSpawnX 统一算）
-        this.battle3D.player = makePlayerShell(typeof this.getSpawnX === 'function' ? this.getSpawnX(this.battle3D.PLAYER_BOUNDARY, this.persistentState && this.persistentState.mapZone) : 0);
+        this.mapScene.player = makePlayerShell(typeof this.getSpawnX === 'function' ? this.getSpawnX(this.mapScene.PLAYER_BOUNDARY, this.persistentState && this.persistentState.mapZone) : 0);
 
         // 预加载 → 建场景（restoreMapScene 在 initMap3DScene 后 100ms 恢复位置，所以 player 壳必须同步存在）
         const heroUrl = heroArtFor(this);
@@ -678,7 +680,7 @@
             const segTexes = texes.slice(0, art.segments.length);   // urls 顺序：segments, heroList, enemies
             if (segTexes.some(t => !t)) { console.error('[qmap] 地图背景加载失败:', art.segments); return; }
             buildScene.call(this, art, segTexes, heroUrl);
-            this.battle3D.isSceneReady = true;
+            this.mapScene.isSceneReady = true;
         });
     };
 
@@ -704,23 +706,23 @@
         state.art = art;
         state.mapper = makeMapper(SIZES.PLAYER_BOUNDARY, segW, segH, segTexes.length, art);
         state.cam = 0;
-        this.battle3D.minimapTheme = art.minimap;                 // 小地图长条三段主题色（map.js renderMiniMap 读）
-        this.battle3D.minimapCamera = { x: 0, viewW: 0, totalW: state.mapper.totalW };
+        this.mapScene.minimapTheme = art.minimap;                 // 小地图长条三段主题色（map.js renderMiniMap 读）
+        this.mapScene.minimapCamera = { x: 0, viewW: 0, totalW: state.mapper.totalW };
         // 按 mapper 的 pxPerUnit 把"像素速度"换算成"单位速度"（逻辑层用单位/秒）
         const heroNear = segH * art.heroH.near;                  // 近处角色高度 px
-        this.battle3D.WALK_CLICK_SPEED = heroNear * 2.5 / state.mapper.pxPerUnit;   // 步行 ≈ 2.5 身高/秒
-        this.battle3D.RUN_CLICK_SPEED = this.battle3D.WALK_CLICK_SPEED * 2.4;
-        this.battle3D.FLY_CLICK_SPEED = this.battle3D.RUN_CLICK_SPEED;
-        this.battle3D.WALK_SPEED = this.battle3D.WALK_CLICK_SPEED * 0.25;           // 键盘单步 ≈ 1/4 秒
-        this.battle3D.RUN_SPEED = this.battle3D.WALK_CLICK_SPEED * 0.5;
+        this.mapScene.WALK_CLICK_SPEED = heroNear * 2.5 / state.mapper.pxPerUnit;   // 步行 ≈ 2.5 身高/秒
+        this.mapScene.RUN_CLICK_SPEED = this.mapScene.WALK_CLICK_SPEED * 2.4;
+        this.mapScene.FLY_CLICK_SPEED = this.mapScene.RUN_CLICK_SPEED;
+        this.mapScene.WALK_SPEED = this.mapScene.WALK_CLICK_SPEED * 0.25;           // 键盘单步 ≈ 1/4 秒
+        this.mapScene.RUN_SPEED = this.mapScene.WALK_CLICK_SPEED * 0.5;
         // 交互距离同样按角色高度换算（SIZES 里的值是按 3D 角色高 2 单位定的，2D 角色高 ~10 单位）
         const heroUnits = heroNear / state.mapper.pxPerUnit;
-        this.battle3D.COLLISION_THRESHOLD = heroUnits * 0.8;      // 碰到 = 0.8 身高
-        this.battle3D.DETECTION_RANGE = heroUnits * 2.5;          // 显示敌人信息 = 2.5 身高
-        this.battle3D.FLY_COLLISION_THRESHOLD = heroUnits * 1.5;
+        this.mapScene.COLLISION_THRESHOLD = heroUnits * 0.8;      // 碰到 = 0.8 身高
+        this.mapScene.DETECTION_RANGE = heroUnits * 2.5;          // 显示敌人信息 = 2.5 身高
+        this.mapScene.FLY_COLLISION_THRESHOLD = heroUnits * 1.5;
         // 距离尺度：逻辑层 _dist 用这两个值把 x / z 换算成屏幕像素再算距离（z 方向被压缩 14×，欧氏距离会误判碰撞）
-        this.battle3D.pxPerUnitX = state.mapper.pxPerUnit;
-        this.battle3D.pxPerUnitZ = (state.mapper.walkMax - state.mapper.walkMin) / (SIZES.PLAYER_BOUNDARY * 2);
+        this.mapScene.pxPerUnitX = state.mapper.pxPerUnit;
+        this.mapScene.pxPerUnitZ = (state.mapper.walkMax - state.mapper.walkMin) / (SIZES.PLAYER_BOUNDARY * 2);
 
         if (mapLayer) mapLayer.destroy({ children: true });
         mapLayer = new PIXI.Container();
@@ -787,7 +789,7 @@
 
         // 只规范 y（地面 + 身高）；x/z 保留 player 壳上的位置——首次启动 / 切图是出生点（makePlayerShell），
         // 退出战斗则由 restoreMapScene 在建场景后 copyFrom 回战斗前的位置。这里若重置 x/z 等于每次建场景都把玩家拉回地图中段。
-        this.battle3D.player.position.y = SIZES.GROUND_Y + SIZES.PLAYER_HEIGHT;
+        this.mapScene.player.position.y = SIZES.GROUND_Y + SIZES.PLAYER_HEIGHT;
 
         // 输入绑定（只绑一次）
         this._qmapBindInput();
@@ -797,7 +799,7 @@
 
         // 摄像机：立即定位到角色（不做平滑，避免开场滑动）
         const m = state.mapper;
-        const p = this.battle3D.player.position;
+        const p = this.mapScene.player.position;
         const px = m.toPx(p.x, p.z);
         const sw = pixiApp.screen.width;
         const camScale = Math.max(pixiApp.screen.height / m.segH, 0.5);
@@ -825,8 +827,8 @@
         canvas.addEventListener('pointerdown', (e) => {
             const game = window.game;
             if (!isQmap(game) || game.transientState.battle.inBattle) return;
-            game.battle3D.scene.pointerX = e.clientX;
-            game.battle3D.scene.pointerY = e.clientY;
+            game.mapScene.scene.pointerX = e.clientX;
+            game.mapScene.scene.pointerY = e.clientY;
             game.handleMouseClick();
             setTimeout(() => game.checkSceneMonsterCollision(), 0);
         });
@@ -839,7 +841,7 @@
         if (!isQmap(this) || !s.hero || !s.heroSprite.texture || !s.heroSprite.texture.width) return;
         const dt = ticker ? Math.min(ticker.deltaMS / 1000, 0.05) : 0.016;
         const time = ticker ? ticker.lastTime / 1000 : performance.now() / 1000;
-        const m = s.mapper, b3d = this.battle3D;
+        const m = s.mapper, b3d = this.mapScene;
 
         // ---- 角色 ----
         const p = b3d.player.position;
@@ -970,7 +972,7 @@
         mapLayer.position.set(-s.cam * camScale, 0);
         s.hero.zIndex = s.hero.y;
         // 小地图长条：视野框 + 玩家点每 6 帧刷新一次（弹窗隐藏时 renderMiniMap 自己会跳过）
-        if (this.battle3D) this.battle3D.minimapCamera = { x: s.cam, viewW: sw2 / camScale, totalW: m.totalW };
+        if (this.mapScene) this.mapScene.minimapCamera = { x: s.cam, viewW: sw2 / camScale, totalW: m.totalW };
         if ((s.mmTick = (s.mmTick || 0) + 1) % 6 === 0) this.renderMiniMap();
 
         // ---- 血条 ----
@@ -980,7 +982,7 @@
     // ==================== 敌人 ====================
 
     P.createPreGeneratedEnemies = function () {
-        const b3d = this.battle3D;
+        const b3d = this.mapScene;
         b3d.enemies = [];
         b3d.obstacles = [];
         for (const [, e] of state.enemies) e.container.destroy({ children: true });
@@ -991,7 +993,7 @@
     };
 
     P._qmapSpawnEnemy = function (info, instant) {
-        const b3d = this.battle3D;
+        const b3d = this.mapScene;
         if (!b3d || !mapLayer || !state.mapper) return;
         if (state.enemies.has(info)) return;   // 以 info 对象为 key，同格多只怪互不覆盖
 
@@ -1089,7 +1091,7 @@
     P.createEnemyGroup = function (info) {
         this._qmapSpawnEnemy(info);
         const e = state.enemies.get(info);
-        return e ? this.battle3D.enemies.find(x => x.info === info)?.model : null;
+        return e ? this.mapScene.enemies.find(x => x.info === info)?.model : null;
     };
 
     // ==================== 血条 ====================
@@ -1117,7 +1119,7 @@
     // ==================== 点击 / 键盘 ====================
 
     P.handleMouseClick = function () {
-        const b3d = this.battle3D;
+        const b3d = this.mapScene;
         if (!b3d.player) return;
         if (this.transientState.battle.inBattle) return;
 
@@ -1144,7 +1146,7 @@
             }
             return;
         }
-        const b3d = this.battle3D;
+        const b3d = this.mapScene;
         if (!b3d || !b3d.player) return;
 
         if (this.moveAnimationId) { cancelAnimationFrame(this.moveAnimationId); this.moveAnimationId = null; this.isMoving = false; }
@@ -1181,7 +1183,7 @@
 
     P.toggleFlight = function () {
         if (this.transientState.battle.inBattle) return;
-        if (!this.battle3D || !this.battle3D.player) return;
+        if (!this.mapScene || !this.mapScene.player) return;
         this.isFlying = !this.isFlying;
         this.flyHeight = 0;
         this.movementMode = this.isFlying ? 'fly' : 'walk';

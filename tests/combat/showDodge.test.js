@@ -12,7 +12,7 @@ describe('showDodge 事件化测试', () => {
     eventManager.clear();
 
     mockGame = {
-      battle3D: { scene: {} },
+      battleScene: { scene: {} },
 
       showDodge(target, text) {
         // 触发事件

@@ -34,7 +34,7 @@
 └──────────────────────────────────────────────────────────────────┘
 ```
 
-**应用层的一次调用固定为四步**：构建 context → 调 CombatEngine → 把 `updated*` 写回 `persistentState` / `transientState` → 播动画 / 飘字 / 日志（通过 `battle3D` 壳和 `showDamage` 等方法）。
+**应用层的一次调用固定为四步**：构建 context → 调 CombatEngine → 把 `updated*` 写回 `persistentState` / `transientState` → 播动画 / 飘字 / 日志（通过 `this.battleScene` 壳和 `showDamage` 等方法）。
 
 ---
 
@@ -86,7 +86,7 @@
 
 1. **数值判定**（命中、伤害、暴击、掉落）→ 加到 `CombatEngine` 的 static 方法，输入只从 `context` 取，返回 `data + updated*`，不发事件、不碰 DOM
 2. **副作用顺序**（先扣灵力再判定？护盾先于 HP？）→ 留在应用层，但写成独立小函数而不是 `useSkill` 里的又一段 `if`
-3. **表现**（动画、飘字、特效）→ 只通过 `this.battle3D` 壳和 `showDamage` / `addBattleLog`，**不要**在引擎层引用
+3. **表现**（动画、飘字、特效）→ 只通过 `this.battleScene` 壳和 `showDamage` / `addBattleLog`，**不要**在引擎层引用
 4. 用 `CombatContextBuilder` 构建 context，不要再往 `buildCombatContext` 里加字段
 5. 给引擎方法补 `tests/combat/CombatEngine.test.js` 用例，`vi.spyOn(Math, 'random')` 固定判定
 

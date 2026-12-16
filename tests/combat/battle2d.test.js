@@ -3,7 +3,7 @@
  *
  * 这三个文件替换了原 Babylon 3D 战斗（battle3d.js / models.js / enemy-models.js）。
  * 逻辑层（combatlogic.js / game.js / dungeon.js / petSystem.js）零改动，所以这里锁的是**句柄契约**：
- *   - this.battle3D 的形状：player / enemy / battleEnemies[] / pet / engine.dispose() / isAttacking / enemyDefeated ...
+ *   - this.battleScene 的形状：player / enemy / battleEnemies[] / pet / engine.dispose() / isAttacking / enemyDefeated ...
  *   - 动画回调时序：hitCallback 在 ~45% 进度、endCallback 在 100%；动画进行中忽略新操作
  *   - 血条 scaling.x → 填充比例；battleEnemies[index] = null 保留下标
  *   - 飞行怪悬浮、背景按怪物所在地图分段、标题 = 地图名
@@ -196,7 +196,7 @@ async function setup(opts = {}, over = {}) {
     if (over.beforeScene) over.beforeScene(game);
     game.createBattleScene(over.enemyArg);
     await env.flushAll();
-    return { ...env, game, b3d: game.battle3D, st: game.battle3D && game.battle3D._b2dState };
+    return { ...env, game, b3d: game.battleScene, st: game.battleScene && game.battleScene._b2dState };
 }
 // 带立绘朝向表（window.__qmapArtFacing + 与 qmap 一致的 artScaleX）的场景
 async function setupWithFacing(facing, opts = {}, over = {}) {
@@ -211,7 +211,7 @@ async function setupWithFacing(facing, opts = {}, over = {}) {
     const game = mkGame(env.Game, over);
     game.createBattleScene(over.enemyArg);
     await env.flushAll();
-    return { ...env, game, b3d: game.battle3D, st: game.battle3D && game.battle3D._b2dState };
+    return { ...env, game, b3d: game.battleScene, st: game.battleScene && game.battleScene._b2dState };
 }
 function read(f) { return readFileSync(new URL(`../../${f}`, import.meta.url), 'utf8'); }
 
@@ -249,7 +249,7 @@ describe('battle2d · 场景生命周期与句柄形状', () => {
         expect(els['battle-scene-title'].textContent).toBe('仙侠海滩');
         // x=120 > 阈值（117*2/6=39）→ 右段 = 第 2 段
         expect(texLoaded).toContain('b2.webp');
-        expect(game.battle3D.sceneType).toBe('xianxia-beach');
+        expect(game.battleScene.sceneType).toBe('xianxia-beach');
         // 地图表缺失 → 雪景兜底
         const { texLoaded: t2 } = await setup({}, { bgIndex: 0, enemy: { name: 'x', id: 'snow_wolf', hp: 1, maxHp: 1, position: { x: 0, z: 0 } } });
         expect(t2).toContain('m1.webp');
@@ -278,11 +278,11 @@ describe('battle2d · 场景生命周期与句柄形状', () => {
         expect(env.texLoaded).toContain('Images/qstyle/male-5-cut.webp');
     });
 
-    it('engine.dispose() 销毁 app、移除 canvas、置空 battle3D', async () => {
+    it('engine.dispose() 销毁 app、移除 canvas、置空 battleScene', async () => {
         const { game, b3d, apps, els } = await setup();
         b3d.engine.dispose();
         expect(apps[0].destroyed).toBe(true);
-        expect(game.battle3D).toBe(null);
+        expect(game.battleScene).toBe(null);
         expect(b3d._b2dState.disposed).toBe(true);
         expect(els['battle-modal-3d-container'].children.length).toBe(0);
         // 再 dispose 一次无副作用
@@ -526,7 +526,7 @@ describe('battle2d · 血条 / 灵宠 / 多敌人', () => {
         const mk = (i) => ({ name: '狼' + i, id: 'snow_wolf', hp: 20, maxHp: 20, isBoss: i === 1, isElite: i === 2, isFlying: false, position: { x: 0, z: 0 }, level: 1 });
         game.createMultiEnemyBattleScene([mk(0), mk(1), mk(2)]);
         await flushAll();
-        const b3d = game.battle3D;   // createMultiEnemyBattleScene 会重建场景（新句柄）
+        const b3d = game.battleScene;   // createMultiEnemyBattleScene 会重建场景（新句柄）
         expect(b3d).toBeTruthy();
         expect(b3d.isSceneReady).toBe(true);
         expect(b3d.battleEnemies).toHaveLength(3);
@@ -544,7 +544,7 @@ describe('battle2d · 血条 / 灵宠 / 多敌人', () => {
         const mk = (i) => ({ name: '狼' + i, id: 'snow_wolf', hp: 20, maxHp: 20, isBoss: false, isElite: false, isFlying: false, position: { x: 0, z: 0 }, level: 1 });
         game.createMultiEnemyBattleScene([mk(0), mk(1), mk(2)]);
         await flushAll();
-        const b3d = game.battle3D;
+        const b3d = game.battleScene;
         const second = b3d.battleEnemies[1];
         b3d.removeEnemyModel(1);
         expect(b3d.battleEnemies[1]).toBe(null);
@@ -764,9 +764,9 @@ describe('battle2d-ui · 伤害数字 / 灵力 / 闪避 / tooltip', () => {
         expect(emitted.map(e => e[0])).toEqual(['battle:energy', 'battle:energy']);
         expect(emitted[0][1]).toMatchObject({ amount: -20 });
         expect(emitted[1][1]).toMatchObject({ amount: 5 });
-        // 场景销毁后（battle3D 为空）仍然发：HUD 不依赖战斗场景
+        // 场景销毁后（battleScene 为空）仍然发：HUD 不依赖战斗场景
         emitted.length = 0;
-        game.battle3D = null;
+        game.battleScene = null;
         game.showEnergyChange(null, -3);
         expect(emitted[0][0]).toBe('battle:energy');
     });
@@ -836,12 +836,12 @@ describe('battle2d · 技能即时反馈（蓝条 / 防御护盾不等动画）'
             expect(b3d.player.position.x).toBeLessThan(homeX);
             for (let i = 0; i < 40; i++) sandbox.__rafQueue.splice(0).forEach(f => f());
             expect(b3d.player.position.x).toBe(homeX);
-            // 场景未就绪（battle3D 为空）时 playDefenseAnimation 也必须调回调（原来直接 return 把防御效果丢了）
-            const b3d0 = game.battle3D; game.battle3D = null;
+            // 场景未就绪（battleScene 为空）时 playDefenseAnimation 也必须调回调（原来直接 return 把防御效果丢了）
+            const b3d0 = game.battleScene; game.battleScene = null;
             let called = false;
             game.playDefenseAnimation(() => { called = true; });
             expect(called).toBe(true);
-            game.battle3D = b3d0;
+            game.battleScene = b3d0;
         } finally { delete Game.prototype.useSkill; }
     });
 });

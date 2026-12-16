@@ -91,11 +91,24 @@ map.js（逻辑层，不含 PIXI）                 qmap.js（渲染层，IIFE�
 ├─ createEnemy              属性 / 位置 / 段      ├─ createPreGeneratedEnemies  为 sceneMonsters 建立绘 + 血条
 ├─ getZoneBounds / _mapBoundary  三段边界      ├─ animateMap3D       帧循环：立绘动画 / 跨段刷新 / 摄像机 / 小地图
 ├─ refreshZoneIfEmpty       某段打空后重刷       ├─ handleKeyPress / handleMouseClick / toggleFlight
-├─ 寻路 / 碰撞 / 飞行                             ├─ createHealthBar(s) / updateHealthBars  按 _qmap 标志分派
-└─ 场景生命周期（init / dispose）                 └─ 方法名是 3D 时代遗留，内容全是 PixiJS
+├─ 寻路 / 碰撞 / 飞行                             ├─ createHealthBar(s) / updateHealthBars  isQmap(this) 时刷地图敌人血条，否则委托 BATTLE_IMPL
+└─ 场景生命周期（init / dispose：_disposeSceneShells）└─ 方法名是 3D 时代遗留，内容全是 PixiJS
 ```
 
-逻辑层**只**通过 `this.battle3D` 壳（`_qmap` 形状：`player.position.{x,y,z}`、`PLAYER_BOUNDARY`、`minimapCamera`、`isSceneReady`）访问场景，不引用 `PIXI`。
+逻辑层**只**通过 `this.mapScene` 壳（qmap 建的地图壳：`player.position.{x,y,z}`、`PLAYER_BOUNDARY`、`minimapCamera`、`isSceneReady`）访问场景，不引用 `PIXI`。
+
+### 场景壳生命周期（2026-12 拆分 `battle3D` 之后）
+
+| 属性 | 谁建 | 谁读 | 内容 |
+|------|------|------|------|
+| `this.mapScene` | `qmap.js::initMap3DScene` | `map.js`（全部地图逻辑）、`qmap.js` | `PLAYER_BOUNDARY`、`minimapCamera`、`enemies`、`obstacles`、`player`（地图坐标） |
+| `this.battleScene` | `battle2d.js::createBattleScene` | `combatlogic.js` / `game.js` / `petSystem.js` / `battle2d*.js` / `dungeon.js` | `battleEnemies`、`pet`、`_b2dState`、`player` / `enemy`（画布局部像素） |
+
+- **两者互斥**：任一时刻最多一个非 null。进战斗时 `createBattleScene` 先销毁地图壳；战后 `closeBattleModal` → `_disposeSceneShells()` 销毁战斗壳 → `restoreMapScene()` 重建地图壳
+- 地图状态跨战斗靠 `this.mapState`（`playerPosition` + `sceneMonsters`），不靠壳本身
+- 销毁的唯一入口是 `map.js::_disposeSceneShells()`（粒子 + `engine.dispose()` + 置 null），`closeBattleModal` / `restoreMapScene` 共用
+- `dungeon.js` 判断「战斗场景可复用」= `this.game.battleScene?.isSceneReady`，不再需要标志
+- 源码契约由 `tests/regression/sceneShellSplit.test.js` 锁定
 
 ### 坐标与分段
 
@@ -125,11 +138,13 @@ map.js（逻辑层，不含 PIXI）                 qmap.js（渲染层，IIFE�
 
 | 项 | 现状 | 方向 |
 |----|------|------|
-| 句柄名 `this.battle3D` | 地图壳（`_qmap`）与战斗壳（`_b2d`）共用，靠标志分派 | 拆成 `mapScene` / `battleScene` |
+| ~~句柄名 `this.battle3D`~~ | **已拆**（2026-12-16）：`this.mapScene`（地图壳）/ `this.battleScene`（战斗壳）两个属性，互斥存在；调用方不再读 `_qmap` / `_b2d` 标志 | `sceneShellSplit.test.js` 锁定 |
 | `Vec3`（x/y/z + clone/add/copyFrom） | 2D 里 y 只是高度 | 改为 2D 坐标类型 |
 | `initMap3DScene` / `animateMap3D` / `createHealthBars` | 名字是 3D 时代 | `initMapScene` / `animateMap` |
 | `qmap.js` 与 `battle2d.js` 各一份 `Vec3` / `makeBarShell` / `HERO_TIERS` / `texCache` | 靠 `window.__qmap*` 全局共享 | 抽 `qart.js` / `qbar.js` |
-| `qmap.js` 加载时捕获 `battle2d` 的血条方法（`BATTLE_IMPL`） | 隐含脚本顺序（有测试锁定） | 显式接口对象 |
+| `qmap.js` 加载时捕获 `battle2d` 的血条方法（`BATTLE_IMPL`） | 隐含脚本顺序（有测试锁定）；`qmap.js::createHealthBar(s)` / `updateHealthBars` 仍按 `isQmap(this)` 分派 | battle2d 的血条方法改成独立方法名（`_b2dCreateHealthBar` 等），`combatlogic.js` 直接调，分派消失 |
+| `_b2dWrapUseSkill`（`battle2d.js:167`） | 运行时 monkey-patch 逻辑层 `useSkill`，返回时刷血条 | 删掉，`useSkill` 末尾显式 `updateHealthBars()` |
+| `qmap.js` 帧循环里 `refreshZoneIfEmpty` + `addBattleLog` | 表现层驱动玩法逻辑 | 跨段检测移到 `map.js` 的玩家移动逻辑 |
 | `ART_FACING` 114 条手工维护 | 测试比对磁盘文件数兜底 | 从文件名生成 |
 
 ---

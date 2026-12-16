@@ -72,7 +72,7 @@ describe('副本结束Bug修复测试', () => {
           energy: 50
         }
       },
-      battle3D: {
+      battleScene: {
         engine: {
           dispose: vi.fn()
         }
@@ -167,9 +167,9 @@ describe('副本结束Bug修复测试', () => {
       }
 
       // 清理3D场景
-      if (this.battle3D && this.battle3D.engine) {
+      if (this.battleScene && this.battleScene.engine) {
         try {
-          this.battle3D.engine.dispose();
+          this.battleScene.engine.dispose();
         } catch (e) {
           console.log('清理战斗场景引擎时出错:', e);
         }
@@ -183,7 +183,7 @@ describe('副本结束Bug修复测试', () => {
         }
       }
 
-      this.battle3D = null;
+      this.battleScene = null;
 
       // 重置战斗状态
       if (this.transientState.battle) {

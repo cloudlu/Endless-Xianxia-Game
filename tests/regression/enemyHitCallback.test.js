@@ -32,7 +32,7 @@ function createGame(Game) {
         },
     };
     // 最小战斗壳：battle2d 的攻击动画只读写 shell.position.x / shell.rotation.z（和原 battle3d 一致）
-    game.battle3D = {
+    game.battleScene = {
         player: { position: { x: 0, y: 0, z: 0, clone() { return { x: this.x, y: this.y, z: this.z }; } }, rotation: { x: 0, y: 0, z: 0 } },
         enemy: { position: { x: 5, y: 0, z: 0, clone() { return { x: this.x, y: this.y, z: this.z }; } }, rotation: { x: 0, y: 0, z: 0 } },
         playerStartX: 0,
@@ -105,7 +105,7 @@ function runOneRound(game, flushRaf) {
 /** 取出「以玩家为目标」的伤害数字调用（玩家攻击敌人那一步也会调用 showDamage，目标是 enemy） */
 function damageShownOnPlayer(game) {
     return game.showDamage.mock.calls
-        .filter(c => c[0] === game.battle3D.player)
+        .filter(c => c[0] === game.battleScene.player)
         .map(c => c[1]);
 }
 
@@ -217,7 +217,7 @@ describe('敌方攻击命中回调（真实 attackEnemy 流程）', () => {
 
         expect(errors).toEqual([]);
         expect(game.persistentState.player.hp).toBe(hpBefore);
-        expect(game.showDodge).toHaveBeenCalledWith(game.battle3D.player, '闪避！');
+        expect(game.showDodge).toHaveBeenCalledWith(game.battleScene.player, '闪避！');
         // 闪避分支也必须走到日志（game.js 自己写，引擎日志不再叠加）
         const hitLogs = enemyHitLogs(game);
         expect(hitLogs).toHaveLength(1);

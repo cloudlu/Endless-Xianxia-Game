@@ -377,12 +377,12 @@ class PetSystem {
     deactivatePet() {
         this.game.transientState.pets = [];
         // Stop bone animations
-        if (this.game.battle3D?.petAnimationGroups) {
-            this.game.battle3D.petAnimationGroups.forEach(ag => ag.stop());
-            this.game.battle3D.petAnimationGroups = null;
+        if (this.game.battleScene?.petAnimationGroups) {
+            this.game.battleScene.petAnimationGroups.forEach(ag => ag.stop());
+            this.game.battleScene.petAnimationGroups = null;
         }
-        if (this.game.battle3D) {
-            this.game.battle3D.petSkeleton = null;
+        if (this.game.battleScene) {
+            this.game.battleScene.petSkeleton = null;
         }
         const petPanel = document.getElementById('pet-health-panel');
         if (petPanel) petPanel.classList.add('hidden');

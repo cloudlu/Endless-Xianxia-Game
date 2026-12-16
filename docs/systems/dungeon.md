@@ -129,7 +129,7 @@ HP/攻/防 = floor( base' × difficultyMod × typeMod )     typeMod: 普通 1.0 
 失败 / 手动退出 → exitDungeonManually：恢复 playerStateBackup，关闭战斗弹窗
 ```
 
-**场景复用规则**：`battle3D.isSceneReady && !battle3D._qmap` 时才 `replaceEnemyInBattle`。qmap 地图壳也带 `isSceneReady = true`，但它是卷轴地图、没有战斗演员，必须用 `_qmap` 排除，否则会把地图壳当战斗场景复用（回归用例 `tests/regression/dungeonQmapScene.test.js`）。
+**场景复用规则**：`this.game.battleScene?.isSceneReady` 时才 `replaceEnemyInBattle`。地图壳在另一个属性 `this.game.mapScene`（2026-12 拆分前两者共用 `battle3D`，靠 `!_qmap` 排除，曾导致进副本偶次崩溃）。回归用例 `tests/regression/dungeonQmapScene.test.js`。
 
 **难度锁**（2026-12 修复）：`level_req` 对「困难」按 `calculateTotalLevel()` 校验，之前用 `player.level` 导致高境界玩家也进不去困难（回归用例 `tests/regression/dungeonDifficultyLock.test.js`）。
 

@@ -25,8 +25,9 @@
 这让迁移风险很低，但留下了下面这些收口工作。
 
 ### A. 场景壳契约统一
-- [ ] `this.battle3D` 改名为与渲染技术无关的名字（如 `this.scene`），一次性 grep 全项目替换
-- [ ] 地图壳（`_qmap`）与战斗壳（`_b2d`）目前共用一个属性、靠标志位分派（`dungeon.js:548`、`battle2d.js` 各 `play*`、`qmap.js` 的 `isQmap`）→ 拆成 `mapScene` / `battleScene` 两个明确属性
+- [x] ~~`this.battle3D` 改名~~ 2026-12-16：拆成 `this.mapScene`（qmap 地图壳）/ `this.battleScene`（battle2d 战斗壳）两个属性，互斥存在。源码 265 处 + 测试 85 处替换；`dungeon.js` 的 `!_qmap`、`map.js` 的 `player._qmap`、`refreshSceneEnemies` 的 `!_b2d` 全部消失；销毁统一到 `map.js::_disposeSceneShells()`。契约测试 `tests/regression/sceneShellSplit.test.js`
+- [ ] `battle2d.js` 各 `play*` 动画的 `!b3d._qmap` 守卫（761/783/810）—— 现在壳只可能是战斗壳，守卫可删
+- [ ] `qmap.js::createHealthBar(s)` / `updateHealthBars` 仍按 `isQmap(this)` 分派到 `BATTLE_IMPL`（加载顺序捕获）→ battle2d 血条方法改独立名，`combatlogic.js` 直调
 - [ ] `Vec3`（x/y/z + `clone/add/copyFrom`）在 2D 里只剩 x/z 有意义、y 是「半个身高的单位数」——改为明确的 2D 坐标类型，`position.y` 的下沉动画改用像素
 - [ ] 3D 时代命名清理：`initMap3DScene` / `animateMap3D` / `createHealthBars`（地图上不再有血条）/ `#battle-modal-3d-container`
 - [x] ~~`sizes.js` 里只剩 3D 模型才用的身体尺寸常量（`QUAD_*` / `SERPENT_*` / `BIRD_BODY_*` / `AQUA_*` / `HUMANOID_*` / `PLANT_*` / `GOLEM_*` / `GHOST_*` / `HEALTH_BAR_Y_*` / `getHealthBarY` / `ENEMY_SCALE_*`）~~ 2026-12-16 删除（142 → 37 行）；`SKY_SIZE` 及其魔法系数派生（`× 0.47`）改为直接声明 `MAP_HALF_WIDTH: 117`，与 `SPAWN_X` / 测试断言的真实基准一致（此前运行时算出 118，测试按 117）。`PLAYER_BOUNDARY` 保留为同值别名

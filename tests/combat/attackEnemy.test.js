@@ -31,7 +31,7 @@ describe('attackEnemy 事件化测试', () => {
           immuneNextAttack: false
         }
       },
-      battle3D: {
+      battleScene: {
         player: {},
         enemy: {},
         scene: {}

@@ -37,7 +37,7 @@
 
     // 文字锚点：目标头顶（血条之上），加一点随机横向 / 纵向偏移避免重叠。
     // 之前锚在躯干（0.55 身高）再往上 40px，飘字压在立绘身上看不清。
-    // target 既可能是角色壳（battle3D.enemy 等），也可能是裸坐标 {x,y,z}，resolvePos 两种都认
+    // target 既可能是角色壳（battleScene.enemy 等），也可能是裸坐标 {x,y,z}，resolvePos 两种都认
     function anchorPos(game, target, jitter) {
         const r = B2D.resolvePos(game, target);
         if (!r) return null;
@@ -59,7 +59,7 @@
         if (typeof eventManager !== 'undefined' && eventManager) {
             eventManager.emit('battle:damage', { target, amount: Math.floor(amount), type, timestamp: Date.now() });
         }
-        const b3d = this.battle3D;
+        const b3d = this.battleScene;
         if (!b3d || !b3d._b2d || !b3d.scene) return;
         const pos = anchorPos(this, target);
         if (!pos) return;
@@ -79,7 +79,7 @@
         if (typeof eventManager !== 'undefined' && eventManager) {
             eventManager.emit('battle:energy', { target, amount: Math.floor(amount), timestamp: Date.now() });
         }
-        const b3d = this.battle3D;
+        const b3d = this.battleScene;
         if (!b3d || !b3d._b2d || !b3d.scene) return;
         const pos = anchorPos(this, target, 12);
         if (!pos) return;
@@ -93,7 +93,7 @@
     };
 
     P.showDodge = function (target, text) {
-        const b3d = this.battle3D;
+        const b3d = this.battleScene;
         if (!b3d || !b3d._b2d || !b3d.scene) return;
         const pos = anchorPos(this, target, 0);
         if (!pos) return;
@@ -108,7 +108,7 @@
 
     P.showBattleTooltip = function (type) {
         this.hideBattleTooltip();
-        const b3d = this.battle3D;
+        const b3d = this.battleScene;
         if (!b3d || !b3d._b2d) return;
 
         let stats, name, currentHp, maxHp, extra = '';

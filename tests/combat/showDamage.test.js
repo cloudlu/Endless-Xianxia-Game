@@ -12,7 +12,7 @@ describe('showDamage 事件化测试', () => {
     eventManager.clear();
 
     mockGame = {
-      battle3D: { scene: {} },
+      battleScene: { scene: {} },
 
       showDamage(target, amount, type = 'red') {
         // 触发事件

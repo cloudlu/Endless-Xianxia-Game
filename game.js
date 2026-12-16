@@ -1572,15 +1572,15 @@ class EndlessCultivationGame {
             if (this.transientState.battle.battleMode === 'multi') {
                 const targetIndex = this.transientState.battle.selectedTargetIndex || 0;
                 const target = this.transientState.enemies?.[targetIndex];
-                const targetMesh = this.battle3D?.battleEnemies?.[targetIndex];
+                const targetMesh = this.battleScene?.battleEnemies?.[targetIndex];
                 if (!target || target.hp <= 0) {
                     this.addBattleLog('无效目标！');
                     return;
                 }
                 // 临时设置单敌人上下文，复用现有attackEnemy完整动画
                 this.transientState.enemy = target;
-                if (this.battle3D) {
-                    this.battle3D.enemy = targetMesh;
+                if (this.battleScene) {
+                    this.battleScene.enemy = targetMesh;
                 }
                 this.attackEnemy();
             } else {
@@ -1630,12 +1630,12 @@ class EndlessCultivationGame {
             if (this.transientState.battle.battleMode === 'multi') {
                 const targetIndex = this.transientState.battle.selectedTargetIndex || 0;
                 const target = this.transientState.enemies?.[targetIndex];
-                const targetMesh = this.battle3D?.battleEnemies?.[targetIndex];
+                const targetMesh = this.battleScene?.battleEnemies?.[targetIndex];
                 if (!target || target.hp <= 0) {
                     this.addBattleLog('无效目标！');
                 } else {
                     this.transientState.enemy = target;
-                    if (this.battle3D) this.battle3D.enemy = targetMesh;
+                    if (this.battleScene) this.battleScene.enemy = targetMesh;
                     this.attackEnemy();
                 }
             } else {
@@ -2206,9 +2206,9 @@ class EndlessCultivationGame {
 
     // 显示玩家被击败的动画（倒地效果）
     showPlayerDefeatedAnimation() {
-        if (!this.battle3D || !this.battle3D.player) return;
+        if (!this.battleScene || !this.battleScene.player) return;
         
-        const player = this.battle3D.player;
+        const player = this.battleScene.player;
         
         // 玩家倒地动画
         let animationProgress = 0;
@@ -8221,7 +8221,7 @@ class EndlessCultivationGame {
         }
 
         // 确保战斗场景已初始化
-        if (!this.battle3D || !this.battle3D.player || !this.battle3D.enemy) {
+        if (!this.battleScene || !this.battleScene.player || !this.battleScene.enemy) {
             this.addBattleLog('战斗场景未初始化！');
             return;
         }
@@ -8257,8 +8257,8 @@ class EndlessCultivationGame {
             () => {
                 if (playerResult.data.isHit) {
                     // 创建冲击特效
-                    if (this.battle3D.enemy) {
-                        const hitPosition = this.battle3D.enemy.position.clone();
+                    if (this.battleScene.enemy) {
+                        const hitPosition = this.battleScene.enemy.position.clone();
                         hitPosition.y = 1.0;
                         const effectColor = playerResult.data.isCrit ? '#ffcc00' : '#ffffff';
                         this.createAttackEffect(hitPosition, effectColor);
@@ -8270,11 +8270,11 @@ class EndlessCultivationGame {
 
                     // 显示伤害和日志
                     if (playerResult.data.isCrit) {
-                        this.showDamage(this.battle3D.enemy, playerResult.data.damage, 'crit');
+                        this.showDamage(this.battleScene.enemy, playerResult.data.damage, 'crit');
                         
                         // 暴击特效
-                        if (this.battle3D && this.battle3D.enemy) {
-                            const critPosition = this.battle3D.enemy.position.clone();
+                        if (this.battleScene && this.battleScene.enemy) {
+                            const critPosition = this.battleScene.enemy.position.clone();
                             critPosition.y = 1.0;
                             this.createCriticalHitEffect(critPosition, 'gold');
                         }
@@ -8283,7 +8283,7 @@ class EndlessCultivationGame {
                         this.cameraShake(0.08, 250);
                         this.lightFlash(3.0, 200, { r: 1.0, g: 0.9, b: 0.6 });
                     } else {
-                        this.showDamage(this.battle3D.enemy, playerResult.data.damage, 'red');
+                        this.showDamage(this.battleScene.enemy, playerResult.data.damage, 'red');
                     }
 
                     this.playEnemyHitAnimation();
@@ -8293,8 +8293,8 @@ class EndlessCultivationGame {
                         console.log('✅ [纯函数式] 敌人HP归零，调用enemyDefeated');
                         
                         // 敌人死亡特效
-                        if (this.battle3D && this.battle3D.enemy) {
-                            const deathPosition = this.battle3D.enemy.position.clone();
+                        if (this.battleScene && this.battleScene.enemy) {
+                            const deathPosition = this.battleScene.enemy.position.clone();
                             deathPosition.y = 1.0;
                             this.createKillEffect(deathPosition);
                         }
@@ -8307,11 +8307,11 @@ class EndlessCultivationGame {
                         return;
                     }
                 } else {
-                    this.showDodge(this.battle3D.enemy, '闪避！');
+                    this.showDodge(this.battleScene.enemy, '闪避！');
                     
                     // 闪避残影特效
-                    if (this.battle3D && this.battle3D.enemy) {
-                        const dodgePosition = this.battle3D.enemy.position.clone();
+                    if (this.battleScene && this.battleScene.enemy) {
+                        const dodgePosition = this.battleScene.enemy.position.clone();
                         dodgePosition.y = 1.0;
                         this.createDodgeEffect(dodgePosition);
                     }
@@ -8370,7 +8370,7 @@ class EndlessCultivationGame {
                     // 敌人碰撞回调
                     () => {
                         if (!enemyResult.data.isHit) {
-                            this.showDodge(this.battle3D.player, '闪避！');
+                            this.showDodge(this.battleScene.player, '闪避！');
                             this.addBattleLog(`${this.transientState.enemy.name}的攻击被你闪避了`);
                         } else {
                             // ========== 处理防御状态 ==========
@@ -8429,8 +8429,8 @@ class EndlessCultivationGame {
                                     this.addBattleLog(`护盾吸收了${absorbed}点伤害，护盾破碎！剩余伤害：${actualDamage}`);
 
                                     // 护盾破碎特效
-                                    if (this.battle3D && this.battle3D.player) {
-                                        const shieldBreakPosition = this.battle3D.player.position.clone();
+                                    if (this.battleScene && this.battleScene.player) {
+                                        const shieldBreakPosition = this.battleScene.player.position.clone();
                                         shieldBreakPosition.y = 1.0;
                                         this.createShieldBreakEffect(shieldBreakPosition);
                                     }
@@ -8442,9 +8442,9 @@ class EndlessCultivationGame {
 
                             if (actualDamage > 0) {
                                 if (enemyResult.data.isCrit) {
-                                    this.showDamage(this.battle3D.player, actualDamage, 'crit');
+                                    this.showDamage(this.battleScene.player, actualDamage, 'crit');
                                 } else {
-                                    this.showDamage(this.battle3D.player, actualDamage, 'red');
+                                    this.showDamage(this.battleScene.player, actualDamage, 'red');
                                 }
 
                                 this.playPlayerHitAnimation();

@@ -44,7 +44,7 @@ describe('战斗结束事件化测试', () => {
           breakthroughStones: 0
         }
       },
-      battle3D: {
+      battleScene: {
         player: {},
         enemy: {},
         scene: {}

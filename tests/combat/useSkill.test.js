@@ -38,7 +38,7 @@ describe('useSkill 事件化测试', () => {
           }
         }
       },
-      battle3D: {
+      battleScene: {
         player: {},
         enemy: {},
         scene: {}

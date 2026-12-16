@@ -22,7 +22,7 @@ function loadRealSizes() {
 }
 
 // generateMiniMap 用到的、map.js 原型上的纯逻辑方法（不碰渲染库/DOM）
-const MAP_METHODS = ['generateMiniMap', '_placeZoneMonsters', 'getZoneBounds', '_mapBoundary', 'getSpawnX', '_recordMapZone', 'refreshZoneIfEmpty', 'refreshSceneEnemies', 'createEnemyDistribution', 'createEnemy', 'getEnemyZonePool', 'renderMiniMap', 'onMiniMapClick', 'highlightMiniMapBoss', 'saveMapState', 'restoreMapScene', 'onMapChanged', '_dist', 'checkSceneMonsterCollision', 'checkCollision', 'findPath', 'forceSpawnQuestBoss', 'registerObstacle'];
+const MAP_METHODS = ['generateMiniMap', '_placeZoneMonsters', 'getZoneBounds', '_mapBoundary', 'getSpawnX', '_recordMapZone', 'refreshZoneIfEmpty', 'refreshSceneEnemies', 'createEnemyDistribution', 'createEnemy', 'getEnemyZonePool', 'renderMiniMap', 'onMiniMapClick', 'highlightMiniMapBoss', 'saveMapState', 'restoreMapScene', '_disposeSceneShells', 'onMapChanged', '_dist', 'checkSceneMonsterCollision', 'checkCollision', 'findPath', 'forceSpawnQuestBoss', 'registerObstacle'];
 
 const ENEMY_TYPES = ['雪原狼', '冰原熊', '山精', '山魈', '山妖', '岩怪', '石精', '神雕', '麒麟', '冰霜巨人']
     .map((name, i) => ({ name, id: 'e' + i, baseHp: 10, baseAttack: 1, baseDefense: 1, baseSpeed: 1, baseLuck: 1, expMultiplier: 1, resourceMultiplier: 1, icon: 'fa-skull' }));
@@ -127,7 +127,7 @@ describe('卷轴地图 · generateMiniMap 布局', () => {
         };
         game.persistentState = { currentBackgroundIndex: 0, player: { level: 1, realm: { currentRealm: 0 } } };
         game.transientState = { sceneMonsters: [] };
-        game.battle3D = { PLAYER_BOUNDARY: 117, SKY_SIZE: 10 };
+        game.mapScene = { PLAYER_BOUNDARY: 117, SKY_SIZE: 10 };
         game.calculateTotalLevel = () => 1;
         game.calculateEnemyCombatPower = () => 1;
         game.calculatePlayerCombatPower = () => 1;
@@ -176,11 +176,11 @@ describe('卷轴地图 · generateMiniMap 布局', () => {
         expect(P.getZoneBounds.call(game, -1, 90)).toEqual([-90, -30]);
     });
 
-    it('battle3D 存在但没带 PLAYER_BOUNDARY 时回退到 SIZES，不能算出 NaN', () => {
-        game.battle3D = { player: {} };
+    it('mapScene 存在但没带 PLAYER_BOUNDARY 时回退到 SIZES，不能算出 NaN', () => {
+        game.mapScene = { player: {} };
         expect(P.getZoneBounds.call(game, 1)).toEqual([-39, 39]);
         expect(P.getSpawnX.call(game)).toBe(-108);
-        game.battle3D = null;
+        game.mapScene = null;
         expect(P.getSpawnX.call(game)).toBe(-108);
     });
 
@@ -362,7 +362,7 @@ describe('卷轴地图 · refreshZoneIfEmpty（分段刷新）', () => {
         };
         game.persistentState = { currentBackgroundIndex: 0, player: { level: 1, realm: { currentRealm: 0 } } };
         game.transientState = { sceneMonsters: [] };
-        game.battle3D = { PLAYER_BOUNDARY: 117, SKY_SIZE: 10 };
+        game.mapScene = { PLAYER_BOUNDARY: 117, SKY_SIZE: 10 };
         game.calculateTotalLevel = () => 1;
         game.calculateEnemyCombatPower = () => 1;
         game.calculatePlayerCombatPower = () => 1;
@@ -434,7 +434,7 @@ describe('卷轴地图 · 小地图长条 renderMiniMap', () => {
         };
         game.persistentState = { currentBackgroundIndex: 0, player: { level: 1, realm: { currentRealm: 0 } } };
         game.transientState = { sceneMonsters: [], battle: { inBattle: false } };
-        game.battle3D = { PLAYER_BOUNDARY: 117, SKY_SIZE: 10, player: { position: { x: 10, z: 0 } }, minimapTheme: ['#111111', '#222222', '#333333'], minimapCamera: { x: 100, viewW: 300, totalW: 6000 } };
+        game.mapScene = { PLAYER_BOUNDARY: 117, SKY_SIZE: 10, player: { position: { x: 10, z: 0 } }, minimapTheme: ['#111111', '#222222', '#333333'], minimapCamera: { x: 100, viewW: 300, totalW: 6000 } };
         game.calculateTotalLevel = () => 1;
         game.calculateEnemyCombatPower = () => 1;
         game.calculatePlayerCombatPower = () => 1;
@@ -544,7 +544,7 @@ describe('卷轴地图 · restoreMapScene（退出战斗）', () => {
         game.clearBattleStates = vi.fn();
         game.clearEnemyInfo = vi.fn();
         // initMap3DScene 的 mock：模拟 qmap 同步创建一个新的 player 壳（位置 0,0,0）
-        game.initMap3DScene = vi.fn(() => { game.battle3D = { PLAYER_BOUNDARY: 117, SKY_SIZE: 10, player: { position: new Vec3(0, 0, 0) }, enemies: [] }; });
+        game.initMap3DScene = vi.fn(() => { game.mapScene = { PLAYER_BOUNDARY: 117, SKY_SIZE: 10, player: { position: new Vec3(0, 0, 0) }, enemies: [] }; });
         game.initMap3DScene();
         P.generateMiniMap.call(game);
     });
@@ -555,7 +555,7 @@ describe('卷轴地图 · restoreMapScene（退出战斗）', () => {
     });
 
     it('击败一只怪后只移除那一只，同段的其它怪保留', () => {
-        game.battle3D.player.position.x = 40;
+        game.mapScene.player.position.x = 40;
         P.saveMapState.call(game);
         const saved = game.mapState.sceneMonsters.length;
         const cell = game.transientState.sceneMonsters.filter(m => m.zone === 1);   // 同段的几只怪
@@ -609,15 +609,15 @@ describe('卷轴地图 · restoreMapScene（退出战斗）', () => {
     });
 
     it('玩家位置在 initMap3DScene 之后同步恢复（不走 setTimeout）', () => {
-        game.battle3D.player.position.x = 77; game.battle3D.player.position.z = -30;
+        game.mapScene.player.position.x = 77; game.mapScene.player.position.z = -30;
         P.saveMapState.call(game);
         game.transientState.enemy = null;   // 没打死怪（逃跑）
         game.initMap3DScene.mockClear();
         P.restoreMapScene.call(game);
         // initMap3DScene 的 mock 把 player 放回 (0,0,0)，restore 应立刻覆盖成保存的位置
         expect(game.initMap3DScene).toHaveBeenCalledTimes(1);
-        expect(game.battle3D.player.position.x).toBe(77);
-        expect(game.battle3D.player.position.z).toBe(-30);
+        expect(game.mapScene.player.position.x).toBe(77);
+        expect(game.mapScene.player.position.z).toBe(-30);
         expect(P.__pendingTimers.length).toBe(0);   // 不靠延迟回调
     });
 
@@ -651,9 +651,9 @@ describe('卷轴地图 · onMapChanged（切图重建场景）', () => {
         game.updateMapBackground = () => {};
         game.persistentState.currentBackgroundIndex = 0;
         game.isMoving = true;
-        game.battle3D = { player: { position: new Vec3(88, 0, -40) }, enemies: [] };
+        game.mapScene = { player: { position: new Vec3(88, 0, -40) }, enemies: [] };
         // mock 的 initMap3DScene 保留传入的坐标（模拟"重建了场景但没人把玩家放回出生点"），坐标归零只能靠 onMapChanged 自己
-        game.initMap3DScene = vi.fn(() => { game.battle3D = { player: { position: game.battle3D.player.position.clone() }, enemies: [] }; });
+        game.initMap3DScene = vi.fn(() => { game.mapScene = { player: { position: game.mapScene.player.position.clone() }, enemies: [] }; });
     });
 
     it('重建场景（卷轴背景/怪物立绘按地图类型加载，不重建会显示旧地图）', () => {
@@ -663,9 +663,9 @@ describe('卷轴地图 · onMapChanged（切图重建场景）', () => {
 
     it('玩家回到新地图出生点（左段入口），不带着旧地图的坐标', () => {
         P.onMapChanged.call(game);
-        expect(game.battle3D.player.position.x).toBe(P.getSpawnX.call(game));
-        expect(game.battle3D.player.position.x).toBeLessThan(-39);
-        expect(game.battle3D.player.position.z).toBe(0);
+        expect(game.mapScene.player.position.x).toBe(P.getSpawnX.call(game));
+        expect(game.mapScene.player.position.x).toBeLessThan(-39);
+        expect(game.mapScene.player.position.z).toBe(0);
     });
 
     it('停止移动（旧地图的点击目的地在新地图没有意义）', () => {
@@ -681,9 +681,9 @@ describe('卷轴地图 · onMapChanged（切图重建场景）', () => {
     it('refreshSceneEnemies（"刷新敌人"按钮）：重新布点后重建场景，旧渲染体不残留；玩家留在原地（不回出生点）', () => {
         const oldX = 42, oldZ = -15;
         game.isMoving = true;
-        game.battle3D.player.position.x = oldX; game.battle3D.player.position.z = oldZ;
+        game.mapScene.player.position.x = oldX; game.mapScene.player.position.z = oldZ;
         // 真实 initMap3DScene 会建一个新壳放在出生点（左段村口 −108）：mock 模拟这个行为
-        game.initMap3DScene = vi.fn(() => { game.battle3D = { player: { position: new Vec3(P.getSpawnX.call(game), 0, 0) }, enemies: [] }; });
+        game.initMap3DScene = vi.fn(() => { game.mapScene = { player: { position: new Vec3(P.getSpawnX.call(game), 0, 0) }, enemies: [] }; });
         game.transientState.sceneMonsters = [];
         P.generateMiniMap.call(game);                                   // 先有一批怪（真实情况：登录时已布好）
         const before = game.transientState.sceneMonsters.map(m => m.uid).join(',');
@@ -691,8 +691,8 @@ describe('卷轴地图 · onMapChanged（切图重建场景）', () => {
         expect(game.initMap3DScene).toHaveBeenCalledTimes(1);              // 必须重建（之前只换数据，画面还是旧怪 → 打死一只渲染体永远删不掉）
         expect(game.transientState.sceneMonsters.map(m => m.uid).join(',')).not.toBe(before);   // 新怪（uid 递增）
         // 重建后玩家回到原来的位置，而不是出生点
-        expect(game.battle3D.player.position.x).toBe(oldX);
-        expect(game.battle3D.player.position.z).toBe(oldZ);
+        expect(game.mapScene.player.position.x).toBe(oldX);
+        expect(game.mapScene.player.position.z).toBe(oldZ);
         expect(game.isMoving).toBe(false);
         // 没场景（逻辑层单独跑）时只布点，不报错
         delete game.initMap3DScene;
@@ -726,7 +726,7 @@ describe('卷轴地图 · 重新登录落在上次所在段的开头（persisten
     it('mapZone 0/1/2 → getSpawnX 落在对应段内（左 / 中 / 右），且在段的左半边（"开头"）', () => {
         for (const [zone, [zx0, zx1]] of [[0, [-117, -39]], [1, [-39, 39]], [2, [39, 117]]]) {
             game.persistentState.mapZone = zone;
-            const x = P.getSpawnX.call(game, game.battle3D && game.battle3D.PLAYER_BOUNDARY, game.persistentState.mapZone);
+            const x = P.getSpawnX.call(game, game.mapScene && game.mapScene.PLAYER_BOUNDARY, game.persistentState.mapZone);
             expect(x, `zone ${zone}`).toBeGreaterThanOrEqual(zx0);
             expect(x, `zone ${zone}`).toBeLessThan(zx0 + (zx1 - zx0) / 2);
         }
@@ -744,21 +744,21 @@ describe('卷轴地图 · 重新登录落在上次所在段的开头（persisten
         expect(body).toMatch(/this\._recordMapZone\(\);[\s\S]*?JSON\.stringify\(\{\s*gameState:\s*this\.persistentState\s*\}\)/);
     });
 
-    it('_recordMapZone：地图场景按玩家 x 算段；战斗场景 / 无场景 / 无 player 不改；越界 x 钳到 0..2', () => {
+    it('_recordMapZone：地图壳（mapScene）按玩家 x 算段；战斗壳 / 无场景 / 无 player 不改；越界 x 钳到 0..2', () => {
         game.persistentState.mapZone = 1;
-        const setX = (x) => { game.battle3D = { player: { _qmap: true, position: { x } }, PLAYER_BOUNDARY: 117 }; };
+        const setX = (x) => { game.mapScene = { player: { position: { x } }, PLAYER_BOUNDARY: 117 }; };
         setX(-80); P._recordMapZone.call(game); expect(game.persistentState.mapZone).toBe(0);
         setX(0);   P._recordMapZone.call(game); expect(game.persistentState.mapZone).toBe(1);
         setX(60);  P._recordMapZone.call(game); expect(game.persistentState.mapZone).toBe(2);
         setX(999); P._recordMapZone.call(game); expect(game.persistentState.mapZone).toBe(2);
         setX(-999); P._recordMapZone.call(game); expect(game.persistentState.mapZone).toBe(0);
-        // 战斗场景（player 没有 _qmap 标志，坐标是画布局部像素）→ 不写
+        // 战斗壳（battleScene.player.position 是画布局部像素）：_recordMapZone 只看 mapScene，不看 battleScene → 不写
         game.persistentState.mapZone = 1;
-        game.battle3D = { player: { position: { x: 900 } } }; P._recordMapZone.call(game);
+        game.mapScene = null; game.battleScene = { player: { position: { x: 900 } } }; P._recordMapZone.call(game);
         expect(game.persistentState.mapZone).toBe(1);
-        game.battle3D = null; P._recordMapZone.call(game);
+        game.battleScene = null; P._recordMapZone.call(game);
         expect(game.persistentState.mapZone).toBe(1);
-        game.battle3D = {}; P._recordMapZone.call(game);
+        game.mapScene = {}; P._recordMapZone.call(game);
         expect(game.persistentState.mapZone).toBe(1);
         // persistentState 没有 mapZone 字段的老存档 → 第一次保存时补上
         delete game.persistentState.mapZone;
@@ -780,7 +780,7 @@ describe('卷轴地图 · 碰撞按屏幕距离（z 方向被压缩 14×，欧�
         game.showEnemyInfo = vi.fn();
         game.clearEnemyInfo = vi.fn();
         // 模拟 qmap 建好场景后的壳：x 26.26 px/单位，z 方向 234 单位 → 438px（walk 带 0.38×1152）
-        game.battle3D = {
+        game.mapScene = {
             _qmap: true, PLAYER_BOUNDARY: 117, GROUND_Y: 0,
             pxPerUnitX: 26.26, pxPerUnitZ: 438 / 234,
             COLLISION_THRESHOLD: 8.4, DETECTION_RANGE: 26.3,
@@ -794,14 +794,14 @@ describe('卷轴地图 · 碰撞按屏幕距离（z 方向被压缩 14×，欧�
         // 欧氏距离是 5 —— z 方向被高估了 14 倍
         expect(P._dist.call(game, 0, 0, 3, 4)).toBeCloseTo(Math.hypot(3, 4 * (438 / 234) / 26.26), 5);
         expect(P._dist.call(game, 0, 0, 3, 4)).toBeLessThan(3.1);
-        delete game.battle3D.pxPerUnitX;
+        delete game.mapScene.pxPerUnitX;
         expect(P._dist.call(game, 0, 0, 3, 4)).toBe(5);
     });
 
     it('玩家站在下排怪的正前方（屏幕上贴着，z 差 55 单位）：算碰撞，能点攻击', () => {
         const monster = { name: '雪原狼', position: { x: 0.5, z: 60 }, hp: 10, maxHp: 10 };
         game.transientState.sceneMonsters = [monster];
-        game.battle3D.player.position = { x: 0, y: 0, z: 0 };   // 屏幕 y 差 = 55 × 1.87 ≈ 103px ≈ 角色高 276px 的 0.37 → 贴着
+        game.mapScene.player.position = { x: 0, y: 0, z: 0 };   // 屏幕 y 差 = 55 × 1.87 ≈ 103px ≈ 角色高 276px 的 0.37 → 贴着
         P.checkSceneMonsterCollision.call(game);
         expect(game.showAttackConfirmation).toHaveBeenCalledWith(monster);
         expect(confirmBtn.classList.remove).toHaveBeenCalled();
@@ -809,7 +809,7 @@ describe('卷轴地图 · 碰撞按屏幕距离（z 方向被压缩 14×，欧�
 
     it('玩家站在怪正上方很远（z 差 234 单位 = 整条 walk 带 = 438px）：在感知内（690px）但不在碰撞内（220px），不弹攻击按钮', () => {
         game.transientState.sceneMonsters = [{ name: '雪原狼', position: { x: 0, z: 117 }, hp: 10, maxHp: 10 }];
-        game.battle3D.player.position = { x: 0, y: 0, z: -117 };
+        game.mapScene.player.position = { x: 0, y: 0, z: -117 };
         P.checkSceneMonsterCollision.call(game);
         expect(game.showAttackConfirmation).toHaveBeenCalledTimes(1);
         expect(confirmBtn.classList.remove).not.toHaveBeenCalled();
@@ -817,15 +817,15 @@ describe('卷轴地图 · 碰撞按屏幕距离（z 方向被压缩 14×，欧�
 
     it('玩家站在怪上方、x 偏半个屏幕（x 差 40 单位 = 1050px）：超出感知范围，清掉敌人信息', () => {
         game.transientState.sceneMonsters = [{ name: '雪原狼', position: { x: 0, z: 0 }, hp: 10, maxHp: 10 }];
-        game.battle3D.player.position = { x: -40, y: 0, z: 0 };
+        game.mapScene.player.position = { x: -40, y: 0, z: 0 };
         P.checkSceneMonsterCollision.call(game);
         expect(game.showAttackConfirmation).not.toHaveBeenCalled();
         expect(game.clearEnemyInfo).toHaveBeenCalled();
     });
 
     it('障碍推挤 = 脚底椭圆：走进怪立绘（x 差 1 单位）被挡住；走到怪身后（z 差 30 单位 ≈ 56px，屏幕上还在立绘里，但已是"脚底之外"）能走——立绘是竖长的，身后要能站人', () => {
-        game.battle3D.obstacles = [{ x: 0, z: 0, radius: 2.2, type: 'enemy', height: 0 }];   // 普通怪：10.5 × 0.6 × 0.35
-        game.battle3D.player.position = { x: -10, y: 0, z: 0 };
+        game.mapScene.obstacles = [{ x: 0, z: 0, radius: 2.2, type: 'enemy', height: 0 }];   // 普通怪：10.5 × 0.6 × 0.35
+        game.mapScene.player.position = { x: -10, y: 0, z: 0 };
         expect(P.checkCollision.call(game, -1, 0)).not.toBeNull();     // 26px < (2.2 + 0.5) × 26.26 = 71px
         expect(P.checkCollision.call(game, 0, 15)).not.toBeNull();     // 28px × 2.2 = 61px < 71px（踩到脚底）
         expect(P.checkCollision.call(game, 0, 30)).toBeNull();         // 56px（屏幕上仍在立绘里）× 2.2 = 123px > 71px → 身后能站
@@ -834,10 +834,10 @@ describe('卷轴地图 · 碰撞按屏幕距离（z 方向被压缩 14×，欧�
 
     it('寻路从怪左边绕到右边：绕行只到"脚底"外（z 偏移 ≤ 25 单位），不会绕到屏幕最上/最下（不放大 z 时两排障碍会连成一堵墙）', () => {
         // 真实布局：上排 z=-30、下排 z=+30，x 间距 6.2；玩家沿 z=0（两排正中间）从左往右穿过去
-        game.battle3D.obstacles = [
+        game.mapScene.obstacles = [
             { x: 0, z: -30, radius: 2.2 }, { x: 6.2, z: 30, radius: 2.2 }, { x: 12.4, z: -30, radius: 2.2 }, { x: 18.6, z: 30, radius: 2.2 },
         ];
-        game.battle3D.player.position = { x: -15, y: 0, z: 0 };
+        game.mapScene.player.position = { x: -15, y: 0, z: 0 };
         const path = P.findPath.call(game, -15, 0, 30, 0);
         expect(path.length).toBeGreaterThan(2);                        // 不是回退直线
         // 路径上每个点都不在任何障碍里
@@ -859,27 +859,27 @@ describe('任务 BOSS 强制召唤（forceSpawnQuestBoss）', () => {
             getCurrentQuestDef: () => ({ id: 'q1', name: '测试任务' }),
             getCurrentQuestState: () => ({ completed: false, objectives: [{ type: 'kill_boss', targetBoss: '麒麟', current: 0 }] })
         };
-        // 模拟 qmap 壳：createEnemyGroup 自己会把敌人条目 push 进 battle3D.enemies 并按立绘半径注册障碍
-        game.battle3D = {
+        // 模拟 qmap 壳：createEnemyGroup 自己会把敌人条目 push 进 mapScene.enemies 并按立绘半径注册障碍
+        game.mapScene = {
             _qmap: true, scene: {}, PLAYER_BOUNDARY: 117,
             player: { position: { x: 0, y: 0, z: 0 } },
             enemies: [], obstacles: [],
         };
         game.createEnemyGroup = vi.fn((info) => {
-            game.battle3D.enemies.push({ model: {}, info, active: true, healthBar: { isVisible: true } });
+            game.mapScene.enemies.push({ model: {}, info, active: true, healthBar: { isVisible: true } });
             game.registerObstacle(info.position.x, info.position.z, 4.64, 'enemy', !!info.isFlying, info.position.y || 0);
-            return game.battle3D.enemies[game.battle3D.enemies.length - 1].model;
+            return game.mapScene.enemies[game.mapScene.enemies.length - 1].model;
         });
         game.createHealthBar = vi.fn(() => ({ scaling: {}, position: {}, isVisible: false }));
     });
 
-    it('召唤后 battle3D.enemies / obstacles 各只多 1 条（以前 createEnemyGroup 已注册，forceSpawnQuestBoss 又用 0.6 半径重复注册一次）', () => {
+    it('召唤后 mapScene.enemies / obstacles 各只多 1 条（以前 createEnemyGroup 已注册，forceSpawnQuestBoss 又用 0.6 半径重复注册一次）', () => {
         expect(P.forceSpawnQuestBoss.call(game)).toBe(true);
-        expect(game.battle3D.enemies).toHaveLength(1);
-        expect(game.battle3D.enemies[0].info.name).toBe('BOSS麒麟');
-        expect(game.battle3D.enemies[0].info.questBoss).toBe(true);
-        expect(game.battle3D.obstacles).toHaveLength(1);
-        expect(game.battle3D.obstacles[0].radius).toBe(4.64);   // 用的是 createEnemyGroup（qmap）按立绘算的半径
+        expect(game.mapScene.enemies).toHaveLength(1);
+        expect(game.mapScene.enemies[0].info.name).toBe('BOSS麒麟');
+        expect(game.mapScene.enemies[0].info.questBoss).toBe(true);
+        expect(game.mapScene.obstacles).toHaveLength(1);
+        expect(game.mapScene.obstacles[0].radius).toBe(4.64);   // 用的是 createEnemyGroup（qmap）按立绘算的半径
         expect(game.createHealthBar).not.toHaveBeenCalled();   // 血条由 qmap 容器自带，不再另造 Babylon 血条
         expect(game.transientState.sceneMonsters).toHaveLength(1);
     });
@@ -889,8 +889,8 @@ describe('任务 BOSS 强制召唤（forceSpawnQuestBoss）', () => {
         expect(P.forceSpawnQuestBoss.call(game)).toBe(false);
         game.mainQuestSystem.getCurrentQuestState = () => ({ completed: true, objectives: [] });
         expect(P.forceSpawnQuestBoss.call(game)).toBe(false);
-        expect(game.battle3D.enemies).toHaveLength(0);
-        expect(game.battle3D.obstacles).toHaveLength(0);
+        expect(game.mapScene.enemies).toHaveLength(0);
+        expect(game.mapScene.obstacles).toHaveLength(0);
     });
 
     it('该 BOSS 已在场景里 → 不重复召唤，只高亮', () => {
@@ -937,7 +937,7 @@ describe('飞行怪判定：数据驱动 enemyTypes.flying（不再按名字猜 
     });
 
     it('forceSpawnQuestBoss：BOSS 按种族判定（沙暴魔 BOSS 飞，岩鹰 BOSS 不飞）', () => {
-        game.battle3D = { _qmap: true, scene: {}, PLAYER_BOUNDARY: 117, player: { position: { x: 0, y: 0, z: 0 } }, enemies: [], obstacles: [] };
+        game.mapScene = { _qmap: true, scene: {}, PLAYER_BOUNDARY: 117, player: { position: { x: 0, y: 0, z: 0 } }, enemies: [], obstacles: [] };
         game.createEnemyGroup = vi.fn(() => ({}));
         const mk = (boss) => ({
             getCurrentQuestDef: () => ({ id: 'q1', name: '测试' }),

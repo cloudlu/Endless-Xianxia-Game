@@ -27,9 +27,9 @@ EndlessCultivationGame.prototype.refreshEnemies = function() {
 // 之前只调 generateMiniMap：sceneMonsters 换成了新 24 只，但 qmap 的渲染体（按旧 info 建的）一个没动——
 // 画面还是旧怪、碰撞按新坐标算，打到一只怪时 scene.remove(model) 按 info 查不到旧渲染体 → 怎么打都"还在"。
 EndlessCultivationGame.prototype.refreshSceneEnemies = function() {
-    const b3d = this.battle3D;
-    // 地图场景：有 player 壳且不是战斗场景（战斗壳带 _b2d；地图壳带 _qmap，但旧 mock 可能没有，所以按 _b2d 排除）
-    const inMapScene = !!(b3d && b3d.player && b3d.player.position && !b3d._b2d);
+    // 只看地图壳（this.mapScene）；战斗壳在 this.battleScene，与刷新地图怪物无关
+    const b3d = this.mapScene;
+    const inMapScene = !!(b3d && b3d.player && b3d.player.position);
     const px = inMapScene ? b3d.player.position.x : 0;
     const pz = inMapScene ? b3d.player.position.z : 0;
     this.isMoving = false;
@@ -38,7 +38,7 @@ EndlessCultivationGame.prototype.refreshSceneEnemies = function() {
     if (typeof this.initMap3DScene === 'function') this.initMap3DScene();   // 重建：旧渲染体随旧场景一起销毁
 
     // 玩家回到刷新前站的位置（initMap3DScene 会把新壳放在出生点）
-    const nb = this.battle3D;
+    const nb = this.mapScene;
     if (inMapScene && nb && nb.player && nb.player.position) {
         nb.player.position.x = px;
         nb.player.position.z = pz;
@@ -311,23 +311,23 @@ EndlessCultivationGame.prototype.encounterEnemy = function(enemyInfo, initScene 
         }
         
         // 从3D场景中移除对应的敌人模型
-        if (this.battle3D && this.battle3D.enemies) {
-            for (let i = this.battle3D.enemies.length - 1; i >= 0; i--) {
-                const enemy = this.battle3D.enemies[i];
+        if (this.mapScene && this.mapScene.enemies) {
+            for (let i = this.mapScene.enemies.length - 1; i >= 0; i--) {
+                const enemy = this.mapScene.enemies[i];
                 if (enemy.info.name === enemyInfo.name && 
                     enemy.info.level === enemyInfo.level &&
                     enemy.info.position.x === enemyInfo.position.x &&
                     enemy.info.position.z === enemyInfo.position.z) {
                     // 从场景中移除敌人模型
                     try {
-                        if (this.battle3D.scene && enemy.model) {
-                            this.battle3D.scene.remove(enemy.model);
+                        if (this.mapScene.scene && enemy.model) {
+                            this.mapScene.scene.remove(enemy.model);
                         }
                     } catch (e) {
 
                     }
                     // 从敌人列表中移除
-                    this.battle3D.enemies.splice(i, 1);
+                    this.mapScene.enemies.splice(i, 1);
                     break;
                 }
             }
@@ -356,7 +356,7 @@ EndlessCultivationGame.prototype.encounterEnemy = function(enemyInfo, initScene 
 //   - 段内按槽位等距，偶数上排 / 奇数下排（z 差 ≈ 一个立绘高），x 小幅固定抖动；相邻怪 x 间距 ≥ 立绘宽，不会前后叠成一团
 //   - 小地图（renderMiniMap）是按 x 轴绘制的卷轴长条，格子（cellIndex）只用于给怪一个稳定的"营地行/列"编号
 EndlessCultivationGame.prototype.generateMiniMap = function() {
-    const boundary = this.battle3D ? this.battle3D.PLAYER_BOUNDARY : SIZES.PLAYER_BOUNDARY;
+    const boundary = this.mapScene ? this.mapScene.PLAYER_BOUNDARY : SIZES.PLAYER_BOUNDARY;
 
     this.transientState.sceneMonsters = [];
     const distribution = this.createEnemyDistribution();
@@ -386,7 +386,7 @@ EndlessCultivationGame.prototype.refreshZoneIfEmpty = function(zone) {
         : (distribution.zones && distribution.zones[z]) || [];
     if (!types.length) return false;
 
-    const boundary = this.battle3D ? this.battle3D.PLAYER_BOUNDARY : SIZES.PLAYER_BOUNDARY;
+    const boundary = this.mapScene ? this.mapScene.PLAYER_BOUNDARY : SIZES.PLAYER_BOUNDARY;
     this._placeZoneMonsters(z, types, boundary, list);
     this.renderMiniMap();
     return true;
@@ -416,10 +416,10 @@ const ZONE_ENTRY_CLEAR_X = 17;
 // 中段 / 右段的"段开头"离段左边界的距离（左段用村口 SPAWN_X = 边界 + 9）
 const ZONE_ENTRY_X = 7;
 
-// 当前地图的边界（±x / ±z，单位）。优先 battle3D.PLAYER_BOUNDARY（qmap / battle2d 壳都提供），回退 SIZES；
-// 注意要逐级回退：battle3D 存在但没有 PLAYER_BOUNDARY 时也要退到 SIZES，否则算出 NaN。
+// 当前地图的边界（±x / ±z，单位）。优先地图壳 mapScene.PLAYER_BOUNDARY（qmap 提供），回退 SIZES；
+// 注意要逐级回退：地图壳存在但没有 PLAYER_BOUNDARY 时也要退到 SIZES，否则算出 NaN。
 EndlessCultivationGame.prototype._mapBoundary = function(boundary) {
-    const B = boundary ?? (this.battle3D && this.battle3D.PLAYER_BOUNDARY) ?? SIZES.MAP_HALF_WIDTH;
+    const B = boundary ?? (this.mapScene && this.mapScene.PLAYER_BOUNDARY) ?? SIZES.MAP_HALF_WIDTH;
     return (typeof B === 'number' && B > 0) ? B : SIZES.MAP_HALF_WIDTH;
 };
 
@@ -436,12 +436,12 @@ EndlessCultivationGame.prototype.getSpawnX = function(boundary, zone) {
 };
 
 // 把玩家当前所在的段写进 persistentState.mapZone（0 左 / 1 中 / 2 右），重新登录时从这里回到该段开头。
-// 只在地图场景里写（player 壳带 _qmap 标志）：战斗场景的 player.position 是画布局部像素，不是地图坐标；
+// 只在地图场景里写（this.mapScene 非空）：战斗壳的 player.position 是画布局部像素，不是地图坐标；
 // 没场景 / 没 player 时不动旧值（保留上一次在地图上的位置）。
 EndlessCultivationGame.prototype._recordMapZone = function() {
-    const b3d = this.battle3D;
+    const b3d = this.mapScene;
     const p = b3d && b3d.player;
-    if (!p || !p._qmap || !p.position || typeof p.position.x !== 'number' || !isFinite(p.position.x)) return;
+    if (!p || !p.position || typeof p.position.x !== 'number' || !isFinite(p.position.x)) return;
     const B = this._mapBoundary(b3d.PLAYER_BOUNDARY);
     const zone = p.position.x < -B / 3 ? 0 : p.position.x < B / 3 ? 1 : 2;   // 和 qmap 跨段检测、getZoneBounds 同一套边界
     this.persistentState.mapZone = zone;
@@ -589,7 +589,7 @@ EndlessCultivationGame.prototype.createEnemyDistribution = function() {
 // 点击长条 → 走到对应 x（z 取点击处的上下位置），保留"点小地图走过去"的交互
 // 由 qmap.animateMap3D 每 ~6 帧调用（玩家移动时视野框/白点要跟着动）；弹窗隐藏时直接跳过
 const MINIMAP_W = 640, MINIMAP_H = 128;
-// 未接 qmap 时的默认主题色（qmap 壳会覆盖 battle3D.minimapTheme = [左, 中, 右]）
+// 未接 qmap 时的默认主题色（qmap 壳会覆盖 mapScene.minimapTheme = [左, 中, 右]）
 const MINIMAP_DEFAULT_THEME = ['#2e7d32', '#43a047', '#1b5e20'];
 
 EndlessCultivationGame.prototype.renderMiniMap = function(force) {
@@ -605,7 +605,7 @@ EndlessCultivationGame.prototype.renderMiniMap = function(force) {
     const W = cv.width, H = cv.height;
     ctx.clearRect(0, 0, W, H);
 
-    const b3d = this.battle3D || {};
+    const b3d = this.mapScene || {};
     const B = b3d.PLAYER_BOUNDARY || SIZES.PLAYER_BOUNDARY;
     const toX = wx => (wx + B) / (B * 2) * W;
 
@@ -671,7 +671,7 @@ EndlessCultivationGame.prototype.renderMiniMap = function(force) {
     }
 
     // ---- 玩家：白点 + 蓝边 + 外圈 ----
-    const pp = (this.battle3D && this.battle3D.player && this.battle3D.player.position) || { x: 0, z: 0 };
+    const pp = (this.mapScene && this.mapScene.player && this.mapScene.player.position) || { x: 0, z: 0 };
     const hx = toX(pp.x), hy = zToY(pp.z);
     ctx.beginPath(); ctx.arc(hx, hy, 10, 0, Math.PI * 2);
     ctx.fillStyle = 'rgba(41,182,246,0.35)'; ctx.fill();
@@ -686,7 +686,7 @@ EndlessCultivationGame.prototype.onMiniMapClick = function(e) {
     const cv = document.getElementById('minimap-canvas');
     if (!cv) return;
     const rect = cv.getBoundingClientRect();
-    const B = (this.battle3D && this.battle3D.PLAYER_BOUNDARY) || SIZES.PLAYER_BOUNDARY;
+    const B = (this.mapScene && this.mapScene.PLAYER_BOUNDARY) || SIZES.PLAYER_BOUNDARY;
     const fx = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
     const fy = Math.max(0, Math.min(1, (e.clientY - rect.top) / rect.height));   // 0=上(远) 1=下(近)
     const x = fx * B * 2 - B;
@@ -814,8 +814,8 @@ EndlessCultivationGame.prototype.createEnemy = function(enemyDistribution, enemy
 // 保存地图场景状态
 EndlessCultivationGame.prototype.saveMapState = function() {
     this.mapState = {
-        playerPosition: this.battle3D ? this.battle3D.player.position.clone() : null,
-        enemies: this.battle3D ? this.battle3D.enemies.filter(e => e.active) : [],
+        playerPosition: this.mapScene ? this.mapScene.player.position.clone() : null,
+        enemies: this.mapScene ? this.mapScene.enemies.filter(e => e.active) : [],
         sceneMonsters: JSON.parse(JSON.stringify(this.transientState.sceneMonsters)),
         needsRefresh: false
     };
@@ -825,13 +825,13 @@ EndlessCultivationGame.prototype.saveMapState = function() {
 // 3D 场景 = 欧氏距离（单位）。
 // 2D 卷轴（qmap）：x 24px/单位、z 1.85px/单位，z 方向在屏幕上被压缩 13×——用欧氏距离会误判：
 // 玩家站在下排怪的"正前方"（屏幕上贴着），z 差 80 单位 → 欧氏 80 远超阈值 → 碰不到；只有 z 几乎相等时才准。
-// qmap 在 battle3D 上挂 pxPerUnitX / pxPerUnitZ，这里把 x、z 各自换算成像素后取 hypot，再除回 pxPerUnitX
+// qmap 在 mapScene 上挂 pxPerUnitX / pxPerUnitZ，这里把 x、z 各自换算成像素后取 hypot，再除回 pxPerUnitX
 // （阈值 COLLISION_THRESHOLD 等都是按 x 单位定的，不用改）。
 // zScale：z 分量的放大系数。障碍推挤 / 寻路传 > 1：立绘是竖长的（高 ≈ 1.3× 宽），玩家可以走到怪的身后
 // （zIndex 画在怪后面），只有踩到"脚底"附近才算碰上；不放大则两排怪的障碍在 z 方向连成一堵墙，玩家绕不过去。
 EndlessCultivationGame.prototype._dist = function(ax, az, bx, bz, zScale) {
     const dx = ax - bx, dz = az - bz;
-    const b3d = this.battle3D;
+    const b3d = this.mapScene;
     if (!b3d || !b3d.pxPerUnitX || !b3d.pxPerUnitZ) return Math.sqrt(dx * dx + dz * dz);
     return Math.hypot(dx * b3d.pxPerUnitX, dz * b3d.pxPerUnitZ * (zScale || 1)) / b3d.pxPerUnitX;
 };
@@ -841,9 +841,9 @@ const OBSTACLE_Z_SCALE = 2.2;
 
 // 检查玩家与场景怪物的碰撞（2D映射碰撞）
 EndlessCultivationGame.prototype.checkSceneMonsterCollision = function() {
-    // 检查 battle3D 和玩家是否存在
-    if (!this.battle3D || !this.battle3D.player) {
-        console.warn('checkSceneMonsterCollision: battle3D 或 player 不存在');
+    // 检查 mapScene 和玩家是否存在
+    if (!this.mapScene || !this.mapScene.player) {
+        console.warn('checkSceneMonsterCollision: mapScene 或 player 不存在');
         return;
     }
 
@@ -856,12 +856,12 @@ EndlessCultivationGame.prototype.checkSceneMonsterCollision = function() {
         return;
     }
 
-    const playerPos = this.battle3D.player.position;
-    // 碰撞/感知距离：优先用 battle3D 上的值（qmap 2D 卷轴按角色高度换算），否则用 3D 的 SIZES
-    const COLLISION_THRESHOLD = this.battle3D.COLLISION_THRESHOLD || SIZES.COLLISION_THRESHOLD;  // 碰撞距离（触发攻击确认）
-    const DETECTION_RANGE = this.battle3D.DETECTION_RANGE || SIZES.DETECTION_RANGE;      // 敌人感知范围（显示敌人信息）
-    const FLY_COLLISION_THRESHOLD = this.battle3D.FLY_COLLISION_THRESHOLD || SIZES.FLY_COLLISION_THRESHOLD;
-    const playerHeightAboveGround = playerPos.y - this.battle3D.GROUND_Y;
+    const playerPos = this.mapScene.player.position;
+    // 碰撞/感知距离：优先用 mapScene 上的值（qmap 2D 卷轴按角色高度换算），否则用 3D 的 SIZES
+    const COLLISION_THRESHOLD = this.mapScene.COLLISION_THRESHOLD || SIZES.COLLISION_THRESHOLD;  // 碰撞距离（触发攻击确认）
+    const DETECTION_RANGE = this.mapScene.DETECTION_RANGE || SIZES.DETECTION_RANGE;      // 敌人感知范围（显示敌人信息）
+    const FLY_COLLISION_THRESHOLD = this.mapScene.FLY_COLLISION_THRESHOLD || SIZES.FLY_COLLISION_THRESHOLD;
+    const playerHeightAboveGround = playerPos.y - this.mapScene.GROUND_Y;
 
     let nearestEnemy = null;
     let nearestDistance = Infinity;
@@ -909,6 +909,28 @@ EndlessCultivationGame.prototype.checkSceneMonsterCollision = function() {
     }
 };
 
+// 销毁当前所有场景壳（地图壳 mapScene / 战斗壳 battleScene），各自置 null。
+// 场景壳生命周期（2026-12 拆分 battle3D 之后）：
+//   this.mapScene    —— qmap.js::initMap3DScene 建的 2D 卷轴地图壳（PLAYER_BOUNDARY / minimapCamera / enemies / obstacles）
+//   this.battleScene —— battle2d.js::createBattleScene 建的 2D 战斗壳（battleEnemies / pet / _b2dState）
+//   两者互斥：任一时刻最多一个非 null。进战斗时 createBattleScene 先销毁地图壳；战后 closeBattleModal 销毁战斗壳，
+//   再 restoreMapScene 重建地图壳。地图状态靠 this.mapState（playerPosition + sceneMonsters）跨战斗保留，不靠壳本身。
+//   particleSystems 两种壳都有，统一在这里清。
+EndlessCultivationGame.prototype._disposeSceneShells = function() {
+    for (const key of ['battleScene', 'mapScene']) {
+        const shell = this[key];
+        if (!shell) continue;
+        if (shell.particleSystems) {
+            shell.particleSystems.forEach(ps => { try { ps.dispose(); } catch (e) { console.log('清理粒子系统失败:', e); } });
+            shell.particleSystems = [];
+        }
+        if (shell.engine) {
+            try { shell.engine.dispose(); } catch (e) { console.log(`清理 ${key} 引擎失败:`, e); }
+        }
+        this[key] = null;
+    }
+};
+
 // 恢复地图场景（从战斗退出时调用）
 EndlessCultivationGame.prototype.restoreMapScene = function() {
     console.log('恢复地图场景...');
@@ -919,33 +941,14 @@ EndlessCultivationGame.prototype.restoreMapScene = function() {
         enemyInfoPanel.classList.remove('hidden');
     }
 
-    // ✅ 先清理所有战斗临时状态（必须在 battle3D = null 之前）
+    // ✅ 先清理所有战斗临时状态（必须在场景壳 = null 之前）
     if (typeof this.clearBattleStates === 'function') {
         this.clearBattleStates();
     }
 
-    // ✅ 然后清理粒子系统
-    if (this.battle3D && this.battle3D.particleSystems) {
-        this.battle3D.particleSystems.forEach(ps => {
-            try {
-                ps.dispose();
-            } catch (e) {
-                console.log('清理粒子系统失败:', e);
-            }
-        });
-        this.battle3D.particleSystems = [];
-    }
-
-    // ✅ 最后清理引擎和 battle3D 对象
-    if (this.battle3D && this.battle3D.engine) {
-        try {
-            this.battle3D.engine.dispose();
-        } catch (e) {
-            console.log('restoreMapScene 清理旧引擎失败:', e);
-        }
-    }
-
-    this.battle3D = null;
+    // ✅ 销毁现有场景壳：从战斗退出时是战斗壳（battleScene）；防御上也清一次地图壳（刷新 / 切图时可能残留）。
+    //   两个壳互斥：任一时刻最多一个非 null（见 docs/systems/map-system.md「场景壳生命周期」）。
+    this._disposeSceneShells();
     this.transientState.battle.inBattle = false;
 
     // 恢复场景怪物状态
@@ -982,8 +985,8 @@ EndlessCultivationGame.prototype.restoreMapScene = function() {
 
     // 恢复玩家位置：initMap3DScene 同步创建 player 壳，这里直接写入；
     // qmap 建场景时会读 player.position 立即定位摄像机，镜头不会先回出生点再滑过来
-    if (this.mapState && this.mapState.playerPosition && this.battle3D && this.battle3D.player) {
-        this.battle3D.player.position.copyFrom(this.mapState.playerPosition);
+    if (this.mapState && this.mapState.playerPosition && this.mapScene && this.mapScene.player) {
+        this.mapScene.player.position.copyFrom(this.mapState.playerPosition);
     }
 };
 
@@ -991,7 +994,7 @@ EndlessCultivationGame.prototype.restoreMapScene = function() {
 
 // 移动玩家到指定位置（通用移动函数）
 EndlessCultivationGame.prototype.movePlayerTo = function(targetPos, onArrival, forceSpeed) {
-    if (!this.battle3D || !this.battle3D.player) return;
+    if (!this.mapScene || !this.mapScene.player) return;
 
     // 取消之前的点击移动
     if (this.moveAnimationId) {
@@ -999,10 +1002,10 @@ EndlessCultivationGame.prototype.movePlayerTo = function(targetPos, onArrival, f
         this.moveAnimationId = null;
     }
 
-    const playerPos = this.battle3D.player.position;
+    const playerPos = this.mapScene.player.position;
     
     // 限制目标位置在地图范围内
-    const boundary = this.battle3D.PLAYER_BOUNDARY;
+    const boundary = this.mapScene.PLAYER_BOUNDARY;
     targetPos.x = Math.max(-boundary, Math.min(boundary, targetPos.x));
     targetPos.z = Math.max(-boundary, Math.min(boundary, targetPos.z));
 
@@ -1021,9 +1024,9 @@ EndlessCultivationGame.prototype.movePlayerTo = function(targetPos, onArrival, f
 
     // 确定速度
     const moveSpeed = forceSpeed ||
-        (this.isFlying ? this.battle3D.FLY_CLICK_SPEED :
-         this.movementMode === 'run' ? this.battle3D.RUN_CLICK_SPEED :
-         this.battle3D.WALK_CLICK_SPEED);
+        (this.isFlying ? this.mapScene.FLY_CLICK_SPEED :
+         this.movementMode === 'run' ? this.mapScene.RUN_CLICK_SPEED :
+         this.mapScene.WALK_CLICK_SPEED);
 
     this.isMoving = true;
     const ARRIVAL_THRESHOLD = 0.5;
@@ -1037,7 +1040,7 @@ EndlessCultivationGame.prototype.movePlayerTo = function(targetPos, onArrival, f
             return;
         }
 
-        if (!this.battle3D || !this.battle3D.player) {
+        if (!this.mapScene || !this.mapScene.player) {
             this.isMoving = false;
             return;
         }
@@ -1045,7 +1048,7 @@ EndlessCultivationGame.prototype.movePlayerTo = function(targetPos, onArrival, f
         const dt = Math.min((currentTime - lastTime) / 1000, 0.1);
         lastTime = currentTime;
 
-        const currentPos = this.battle3D.player.position;
+        const currentPos = this.mapScene.player.position;
 
         // 找到最近的未到达路径点
         while (waypointIndex < path.length - 1) {
@@ -1078,7 +1081,7 @@ EndlessCultivationGame.prototype.movePlayerTo = function(targetPos, onArrival, f
         const dirZ = dz / remaining;
 
         // 更新角色朝向
-        this.battle3D.player.rotation.y = Math.atan2(dx, dz);
+        this.mapScene.player.rotation.y = Math.atan2(dx, dz);
 
         // 计算期望位置（每步不超过路径点间距，且不超过剩余距离——否则低帧率时会越过路径点来回振荡，永远到不了）
         const stepDist = Math.min(moveSpeed * dt, remaining);
@@ -1094,8 +1097,8 @@ EndlessCultivationGame.prototype.movePlayerTo = function(targetPos, onArrival, f
         currentPos.z = desiredZ;
 
         // 更新摄像机
-        if (this.battle3D.camera) {
-            this.battle3D.camera.setTarget(currentPos);
+        if (this.mapScene.camera) {
+            this.mapScene.camera.setTarget(currentPos);
         }
 
         this.moveAnimationId = requestAnimationFrame(step);
@@ -1127,9 +1130,9 @@ EndlessCultivationGame.prototype.updateMapBackground = function() {
 EndlessCultivationGame.prototype.onMapChanged = function () {
     if (typeof this.initMap3DScene !== 'function') return;
     this.isMoving = false;
-    if (this.battle3D && this.battle3D.player) {
-        this.battle3D.player.position.x = this.getSpawnX(this.battle3D.PLAYER_BOUNDARY, this.persistentState && this.persistentState.mapZone);
-        this.battle3D.player.position.z = 0;
+    if (this.mapScene && this.mapScene.player) {
+        this.mapScene.player.position.x = this.getSpawnX(this.mapScene.PLAYER_BOUNDARY, this.persistentState && this.persistentState.mapZone);
+        this.mapScene.player.position.z = 0;
     }
     this.initMap3DScene();
 };
@@ -1205,7 +1208,7 @@ EndlessCultivationGame.prototype.forceSpawnQuestBoss = function() {
         SIZES.BIRD_MIN_HEIGHT + Math.random() * (SIZES.BIRD_MAX_HEIGHT - SIZES.BIRD_MIN_HEIGHT) : 0;
 
     // 在玩家前方随机位置生成（距离15-40单位）
-    const playerPos = this.battle3D ? this.battle3D.player.position : null;
+    const playerPos = this.mapScene ? this.mapScene.player.position : null;
     const spawnAngle = Math.random() * Math.PI * 2;
     const spawnDist = 15 + Math.random() * 25;
     const enemyX = playerPos ? playerPos.x + Math.cos(spawnAngle) * spawnDist : Math.cos(spawnAngle) * spawnDist;
@@ -1249,8 +1252,8 @@ EndlessCultivationGame.prototype.forceSpawnQuestBoss = function() {
     // 添加到场景怪物数据
     this.transientState.sceneMonsters.push(enemyInfo);
 
-    // 创建呈现（qmap 的 createEnemyGroup 自己会把条目 push 进 battle3D.enemies、挂血条、按立绘半径注册障碍）
-    if (this.battle3D && this.battle3D.scene) {
+    // 创建呈现（qmap 的 createEnemyGroup 自己会把条目 push 进 mapScene.enemies、挂血条、按立绘半径注册障碍）
+    if (this.mapScene && this.mapScene.scene) {
         this.createEnemyGroup(enemyInfo);
     }
 
@@ -1268,12 +1271,12 @@ EndlessCultivationGame.prototype.forceSpawnQuestBoss = function() {
 
 // A* 寻路算法
 EndlessCultivationGame.prototype.findPath = function(startX, startZ, endX, endZ) {
-    if (!this.battle3D || !this.battle3D.obstacles) {
+    if (!this.mapScene || !this.mapScene.obstacles) {
         return [{ x: endX, z: endZ }]; // 无障碍物，直接返回终点
     }
 
     const GRID_SIZE = 2; // 网格分辨率（每格2单位）
-    const BOUNDARY = this.battle3D.PLAYER_BOUNDARY || 235;
+    const BOUNDARY = this.mapScene.PLAYER_BOUNDARY || 235;
 
     // 坐标转网格索引
     const toGrid = (coord) => Math.floor((coord + BOUNDARY) / GRID_SIZE);
@@ -1289,7 +1292,7 @@ EndlessCultivationGame.prototype.findPath = function(startX, startZ, endX, endZ)
         }
         // 障碍物检查（_dist：qmap 时按屏幕像素算，否则欧氏——和 checkCollision 同一尺度，否则寻路觉得"能走"的地方实际会被推挤）
         const playerRadius = 0.5;
-        for (const obs of this.battle3D.obstacles) {
+        for (const obs of this.mapScene.obstacles) {
             // 跳过飞行敌人（玩家在地面）
             if (obs.isFlying) continue;
             if (this._dist(wx, wz, obs.x, obs.z, OBSTACLE_Z_SCALE) < obs.radius + playerRadius + 0.3) { // 0.3安全边距
@@ -1415,13 +1418,13 @@ EndlessCultivationGame.prototype.findPath = function(startX, startZ, endX, endZ)
 
 // 检测新位置是否与障碍物碰撞
 EndlessCultivationGame.prototype.checkCollision = function(newX, newZ) {
-    if (!this.battle3D || !this.battle3D.obstacles) return false;
+    if (!this.mapScene || !this.mapScene.obstacles) return false;
 
     const playerRadius = 0.5;  // 玩家碰撞半径
-    const playerY = this.battle3D.player ? this.battle3D.player.position.y : 0;
-    const groundY = this.battle3D.GROUND_Y;
+    const playerY = this.mapScene.player ? this.mapScene.player.position.y : 0;
+    const groundY = this.mapScene.GROUND_Y;
 
-    for (const obstacle of this.battle3D.obstacles) {
+    for (const obstacle of this.mapScene.obstacles) {
         // 飞行敌人：玩家在地面时忽略空中碰撞，反之亦然
         if (obstacle.isFlying) {
             const playerHeightAboveGround = playerY - groundY;
@@ -1449,7 +1452,7 @@ EndlessCultivationGame.prototype.getValidPosition = function(newX, newZ) {
     }
 
     // 有碰撞，尝试只移动X或只移动Z（滑行效果）
-    const playerPos = this.battle3D.player ? this.battle3D.player.position : null;
+    const playerPos = this.mapScene.player ? this.mapScene.player.position : null;
     const currentX = playerPos ? playerPos.x : 0;
     const currentZ = playerPos ? playerPos.z : 0;
 
@@ -1465,7 +1468,7 @@ EndlessCultivationGame.prototype.getValidPosition = function(newX, newZ) {
 
 // 注册障碍物
 EndlessCultivationGame.prototype.registerObstacle = function(x, z, radius, type, isFlying, height) {
-    if (!this.battle3D) return;
-    this.battle3D.obstacles.push({ x, z, radius, type: type || 'obstacle', isFlying: !!isFlying, height: height || 0 });
+    if (!this.mapScene) return;
+    this.mapScene.obstacles.push({ x, z, radius, type: type || 'obstacle', isFlying: !!isFlying, height: height || 0 });
 };
 

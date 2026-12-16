@@ -77,7 +77,7 @@
 | 新增 / 删除文件、改加载顺序 | `README.md` 项目结构 + `guides/development.md` |
 | API | `api/rest-api.md` |
 | 配置结构（`game-metadata.js`） | 对应 `systems/*.md` 的 schema 段 |
-| 2D 场景壳（`battle3D`）形状 / 回调时序 | `guides/combat-architecture.md` + `ui/design.md` + 补回归用例 |
+| 2D 场景壳（`mapScene` / `battleScene`）形状 / 回调时序 | `guides/combat-architecture.md` + `systems/map-system.md` + `tests/regression/sceneShellSplit.test.js` |
 | 测试数量 | `README.md`、`TESTING.md`、`api/rest-api.md`「验证命令」三处一致 |
 
 删掉一份文档前，先 `grep -rn "<文件名>" docs README.md` 确认没有死链。
