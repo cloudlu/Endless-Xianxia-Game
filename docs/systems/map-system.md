@@ -77,7 +77,7 @@
 
 - 首次进入地图：`onMapVisit(mapType)` → 解锁 `player.inventory.waypoints`，奖励 **100 经验 + 50 灵石**
 - `teleportToWaypoint(mapType)`：目标在 `waypoints` 里才能传送
-- 同时调用 `mainQuestSystem.trackMainQuestProgress('map_visited', …)`（注意：是直接调用，**不是** `map:visit` 事件，该事件无发送方，见 [事件系统](../guides/event-system.md)）
+- 同时调用 `mainQuestSystem.trackMainQuestProgress('map_visited', …)` 和 `dailyQuestSystem.trackDailyQuestProgress('map_visited', …)`（直接调用，不走事件；见 [事件系统](../guides/event-system.md)）
 
 ---
 

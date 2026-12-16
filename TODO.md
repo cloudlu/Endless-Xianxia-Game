@@ -55,9 +55,9 @@
 > 分层现状见 [docs/guides/combat-architecture.md](docs/guides/combat-architecture.md)
 
 - [ ] `enemyDefeated` / `playerDefeated` / `processBuffsAtTurnStart` / `processBuffDecay` 仍跑 combatlogic 的 inline 路径（CombatEngine 已有对应纯函数但被同名 prototype 覆盖）→ 切换并删旧路径；单体 / 多敌人两条路径的奖励逻辑目前各写一遍
-- [ ] 两套 context 构建：单体路径（`attackEnemy` / `useSkill` / `triggerEnemyCounterattack`）用 `game.js::buildCombatContext()` 内联版，`CombatContextBuilder.build(game)` 写了但**无调用方** → 统一到 `CombatContextBuilder`
-- [ ] `attackEnemy_Deprecated`（260 行，`buildCombatContext` 失败时兜底）/ `calculateEnemyAttack`（`@deprecated`，仍被前者调）/ `getSkillElementType_Deprecated` 删除
-- [ ] 战斗判定种子化 RNG：`CombatEngine.js` 17 处、`combatlogic.js` 8 处 `Math.random()` 用于命中 / 暴击 / 行为 / 掉落，`map.js` 7 处、`dungeon.js` 4 处用于属性生成 → context 增加 `rng` 注入点
+- [x] ~~两套 context 构建~~ **误报**：单体和多体都走 `game.js::buildCombatContext()` → `CombatContextBuilder.build(game)`（`game.js:8209` / `dungeon.js:1045` / `combatlogic.js`），多敌走 `buildMultiEnemy`。上下文构建已统一（2026-12-16 核实）
+- [x] `attackEnemy_Deprecated`（260 行）/ prototype 版 `calculateEnemyAttack` / `getSkillElementType_Deprecated` 已删（2026-12-16，净删 ~350 行）。`buildCombatContext` 返回 null 改为快速失败，`tests/regression/attackEnemyNoFallback.test.js` 锁定
+- [ ] 战斗判定种子化 RNG：`CombatEngine.js` 17 处、`combatlogic.js` 4 处 `Math.random()` 用于命中 / 暴击 / 行为 / 掉落，`map.js` 7 处、`dungeon.js` 4 处用于属性生成 → context 增加 `rng` 注入点
 - [ ] 暴击 / minDamage 公式不对称（见平衡评审）
 
 ---
@@ -66,10 +66,11 @@
 
 > 事件表见 [docs/guides/event-system.md](docs/guides/event-system.md)
 
-- [ ] 死监听清理：`map:visit`（3 处监听，无 `emit`，进度实际由 `game.js:380/747` 直接调用驱动）、`resource:collect`（`collect` 任务已改成副本任务，监听残留）、`battle:start` / `battle:dodge` / `battle:multiEnemyUpdate` / `battle:targetSelected`（UIManager / AudioManager 注册了但无人发）
-- [ ] 修上面之后 `story-beat-engine` 的「进入地图触发叙事」路径会恢复——要么补 `map:visit` 的 `emit`，要么删掉该监听（当前实际失效）
+- [x] ~~死监听清理：`map:visit`（3 处）、`resource:collect`（1 处）~~ 2026-12-16 已删（全项目从未 `emit`；进度由 `game.js::travelToMap` / `loadGame` 直接调用驱动）
+- [x] ~~`story-beat-engine` 的「进入地图触发叙事」路径~~ 已删该监听；`interQuestBeats` 条件本来就不按地图区分，行为不变
+- [ ] `battle:start` / `battle:dodge` / `battle:multiEnemyUpdate` / `battle:targetSelected`：`UIManager` / `AudioManager` 注册了但无人发——待步 5 整理战斗事件时一并处理
 - [ ] `mainQuest` / `dailyQuest` / `collectionSystem` 构造函数直接 `window.eventManager.on(...)` 不判空（只有 `story-beat-engine` 有延迟重试）；当前靠 `game.js` 在 `window.onload` 才实例化才没出事 → 加判空或把注册延后
-- [ ] `mainQuest.js::selectCollectResource` 名不副实（已改为返回副本 id）→ 改名 `selectDungeonTemplate`
+- [x] `mainQuest.js::selectCollectResource` → `selectDungeonTemplate(levelInStage)`（2026-12-16）；同时删掉 `generateQuestFromTemplate` / `getQuestName` 里不可达的 `collect_*` case 和 `trackMainQuestProgress` 的 `case 'collect'`
 
 ---
 

@@ -9,7 +9,7 @@
 
 | 命令 | 内容 | 耗时 |
 |------|------|------|
-| `npm test` | **Vitest** 单元 / 回归（34 个文件，572 用例） | ~3s |
+| `npm test` | **Vitest** 单元 / 回归（37 个文件，581 用例） | ~3s |
 | `npm run test:api` | API 端到端（`scripts/e2e-api.mjs`，临时目录 + 端口 3997，不碰真实数据） | ~5s |
 | `npm run test:smoke` | 浏览器冒烟（`scripts/smoke-browser.mjs`，Playwright + 真实 Chrome：注册 → 登录 → 2D 战斗 12 回合，零 console 错误、零外网请求） | ~20s |
 

@@ -14,6 +14,8 @@
 ### 修复
 - 💎 **重铸不再吞石头** —— `jadeShop.js::reforgeEquipment` 先扣重铸石再查模板，模板缺失时 `return` 失败不退石头。改为所有校验通过后再扣。顺手把属性洗牌从有偏的 `sort(() => Math.random() - 0.5)` 换成 Fisher–Yates。回归用例 `tests/regression/jadeShopReforge.test.js`。
 - 🏔️ **VIP 11 / 12 副本次数补齐** —— `dungeon.js::getMaxAttempts` 的表只列到 VIP 10，圣者 / 仙尊走 `|| 3` 回退到每天 3 次（比 VIP 7 的 20 次还少）。补 25 / 30 次，并改为「超出表范围取最高档」。回归用例 `tests/regression/dungeonVipAttempts.test.js`。
+- 🧹 **删掉 4 处死监听** —— `map:visit`（`mainQuest` / `dailyQuest` / `story-beat-engine`）和 `resource:collect`（`mainQuest`）全项目从未 `emit`；进度一直由 `game.js` 直接调用驱动。`mainQuest.js::selectCollectResource` 改名 `selectDungeonTemplate`，并删掉不可达的 `collect_*` 分支。
+- ⚔️ **废弃战斗代码退出链路** —— 删除 260 行的 `attackEnemy_Deprecated` 和 prototype 版 `calculateEnemyAttack` / `getSkillElementType_Deprecated`（净删 ~350 行）。`attackEnemy` 在上下文构建失败时不再静默回退旧路径，改为快速失败。回归用例 `tests/regression/attackEnemyNoFallback.test.js`。同时修正文档里的一个误报：`CombatContextBuilder.build` 并非「无调用方」，单体 / 多体路径共用。
 
 ### 新增
 - 🗺️ **重新登录落在上次所在段的开头，不再每次从村口重走** —— 玩家反馈"人物每次登录都从头开始"。怪物分布不进存档（登录 = 整图重新刷怪），所以"上次退出的坐标"没有意义（旁边可能就是刚刷出来的怪），改为记**段**：存档新增 `persistentState.mapZone`（0 左 / 1 中 / 2 右），`saveGameState()` 时在地图场景里按玩家 x 算段写进去（战斗中 / 没场景不动旧值）；登录建场景 / 切图统一走 `getSpawnX(boundary, mapZone)`：左段 = 村口，中 / 右段 = 段左边界 + 7。切图（`travelToMap`）重置为 0；新存档从 0 开始；`SaveMigration.ensureMapState` 校验非法值（删字段 = 回村口），老存档没这个字段照旧村口。配套：**每段左侧 17 单位改为入口带（不放怪）**——之前只有左段村口有缓冲带，登录 / 跨段进中 / 右段会直接站进怪堆里；三段统一后登录点离最近的怪 ≥ 10 单位（实测 13+）。取 17 是为了让右段最挤的情况（5 BOSS + 3 普通）槽位仍 ≥ 6.3 单位 ≥ MIN_SPACING。

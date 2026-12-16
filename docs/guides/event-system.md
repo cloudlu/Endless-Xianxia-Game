@@ -55,12 +55,10 @@
 | `quest:complete` | `mainQuest.js` | `story-beat-engine.js` | 任务信息 |
 | `dungeon:complete` | `dungeon.js` | `mainQuest`、`dailyQuest` | `{ dungeon, difficulty, rewards }` |
 
-**有监听、无发送（死监听，已记入 TODO）**：
-- `map:visit`：`mainQuest` / `dailyQuest` / `story-beat-engine` 三处监听，但全项目没有 `emit`。主线「访问地图」进度实际靠 `game.js:380 / 747` 直接调用 `trackMainQuestProgress('map_visited', …)`，监听是冗余的
-- `resource:collect`：`mainQuest` 监听，无发送。`collect` 类任务已被改成副本任务（`dungeon_stone / herb / iron`），此监听是残留
+**有监听、无发送（死监听）**：
 - `battle:start`、`battle:dodge`、`battle:multiEnemyUpdate`、`battle:targetSelected`：只有 `UIManager` / `AudioManager` 注册，无 `emit`（`battle:dodge` 仅作为 `CombatEngine` 结果对象的 `type` 字段出现，不是事件）
 
-> `story-beat-engine` 的叙事节拍因此只在 `quest:complete` 时触发，「进入地图」触发路径实际失效。
+> 历史（2026-12-16 已清理）：曾有 `map:visit`（`mainQuest` / `dailyQuest` / `story-beat-engine` 三处监听）和 `resource:collect`（`mainQuest`）两组死监听——全项目从未 `emit`。「访问地图」进度一直由 `game.js::travelToMap` / `loadGame` 直接调用 `track*Progress('map_visited', …)` 驱动，监听是冗余的；`collect` 类任务早已改成副本任务（`dungeon_stone / herb / iron`）。现已删除。`story-beat-engine` 的叙事节拍因此只由 `quest:complete` 触发（`interQuestBeats` 的条件本来也只有 `realm / stageRange / chance`，不按地图区分）。
 
 ---
 

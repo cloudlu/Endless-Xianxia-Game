@@ -78,14 +78,8 @@ class DailyQuestSystem {
             }
         });
 
-        // 监听地图访问事件
-        window.eventManager.on('map:visit', (event) => {
-            if (event.data) {
-                this.trackDailyQuestProgress('map_visited', {
-                    mapType: event.data.mapType
-                });
-            }
-        });
+        // 「访问地图」不走事件：game.js::travelToMap 直接调用 trackDailyQuestProgress('map_visited')。
+        // 曾经的 map:visit 监听无人 emit，已删除。
 
         this._eventListenersRegistered = true;
         console.log('✅ DailyQuestSystem事件监听已注册');

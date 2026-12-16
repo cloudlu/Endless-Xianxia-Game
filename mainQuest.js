@@ -62,19 +62,20 @@ class MainQuestSystem {
         }
 
         if (levelInStage % 2 === 1) {
-            const resource = this.selectCollectResource(realmIndex, stageNum, levelInStage);
-            return ['kill_normal', resource];
+            const dungeon = this.selectDungeonTemplate(levelInStage);
+            return ['kill_normal', dungeon];
         }
 
-        const resource = this.selectCollectResource(realmIndex, stageNum, levelInStage);
-        return ['kill_elite', resource];
+        const dungeon = this.selectDungeonTemplate(levelInStage);
+        return ['kill_elite', dungeon];
     }
 
     /**
-     * 选择收集资源类型 - 改为选择副本任务
+     * 选择副本任务模板（3 个资源副本按等级轮换）
+     * @param {number} levelInStage - 阶段内等级
+     * @returns {'dungeon_stone'|'dungeon_herb'|'dungeon_iron'}
      */
-    selectCollectResource(realmIndex, stageNum, levelInStage) {
-        // 3个副本轮换
+    selectDungeonTemplate(levelInStage) {
         const dungeons = ['dungeon_stone', 'dungeon_herb', 'dungeon_iron'];
         return dungeons[levelInStage % 3];
     }
@@ -125,7 +126,6 @@ class MainQuestSystem {
                 storyTrigger = `r${realmIndex}_boss_${bossName}`;
                 break;
             }
-            case 'collect_herbs':
             case 'dungeon_herb': {
                 objectives = [{ type: 'dungeon', dungeonId: 'herb_garden', difficulty: 'easy' }];
                 name = `${stageDisplay}·灵草园通关`;
@@ -133,7 +133,6 @@ class MainQuestSystem {
                 templateTypeKey = 'dungeon';
                 break;
             }
-            case 'collect_iron':
             case 'dungeon_iron': {
                 objectives = [{ type: 'dungeon', dungeonId: 'iron_mine', difficulty: 'easy' }];
                 name = `${stageDisplay}·玄铁矿通关`;
@@ -141,8 +140,6 @@ class MainQuestSystem {
                 templateTypeKey = 'dungeon';
                 break;
             }
-            case 'collect_spiritStones':
-            case 'collect_stones':
             case 'dungeon_stone': {
                 objectives = [{ type: 'dungeon', dungeonId: 'spirit_stone_mine', difficulty: 'easy' }];
                 name = `${stageDisplay}·灵石矿脉通关`;
@@ -393,25 +390,8 @@ class MainQuestSystem {
                 });
             }
         });
-
-        // 监听地图访问事件
-        window.eventManager.on('map:visit', (event) => {
-            if (event.data) {
-                this.trackMainQuestProgress('map_visited', {
-                    mapType: event.data.mapType
-                });
-            }
-        });
-
-        // 监听资源采集事件
-        window.eventManager.on('resource:collect', (event) => {
-            if (event.data) {
-                this.trackMainQuestProgress('resource_collected', {
-                    resource: event.data.resource,
-                    amount: event.data.amount
-                });
-            }
-        });
+        // 「访问地图」不走事件：game.js::travelToMap / loadGame 直接调用 trackMainQuestProgress('map_visited')。
+        // 曾经的 map:visit 监听无人 emit，已删除；resource:collect 监听随 collect_* 任务改副本任务一并删除。
 
         this._eventListenersRegistered = true;
         console.log('✅ MainQuestSystem事件监听已注册');
@@ -470,16 +450,6 @@ class MainQuestSystem {
                             objective.current = (objective.current || 0) + 1;
                             changed = true;
                         }
-                    }
-                    break;
-
-                case 'collect':
-                    if (eventType === 'resource_collected' && eventData.resource === objective.resource) {
-                        objective.current = Math.min(
-                            (objective.current || 0) + eventData.amount,
-                            objective.target
-                        );
-                        changed = true;
                     }
                     break;
 
@@ -1026,14 +996,10 @@ class MainQuestSystem {
             case 'kill_boss':
                 return `${stageDisplay}·Boss挑战`;
             case 'dungeon_herb':
-            case 'collect_herbs':
                 return `${stageDisplay}·灵草园通关`;
             case 'dungeon_iron':
-            case 'collect_iron':
                 return `${stageDisplay}·玄铁矿通关`;
             case 'dungeon_stone':
-            case 'collect_stones':
-            case 'collect_spiritStones':
                 return `${stageDisplay}·灵石矿脉通关`;
             case 'visit_map':
                 return `${stageDisplay}·地图探索`;

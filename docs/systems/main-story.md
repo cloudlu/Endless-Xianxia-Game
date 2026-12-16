@@ -70,7 +70,7 @@
 | 奇数级 | `kill_normal` + `dungeon_{stone,herb,iron}`（按 `level % 3` 轮换） |
 | 偶数级 | `kill_elite` + `dungeon_*` |
 
-共 **7 种模板**：`kill_normal` / `kill_elite` / `kill_boss` / `visit_map` / `dungeon_stone` / `dungeon_herb` / `dungeon_iron`。旧的 `collect_*`（资源采集）已被副本任务替代——`selectCollectResource()` 名不副实，见 TODO。
+共 **7 种模板**：`kill_normal` / `kill_elite` / `kill_boss` / `visit_map` / `dungeon_stone` / `dungeon_herb` / `dungeon_iron`。旧的 `collect_*`（资源采集）已被副本任务替代，由 `selectDungeonTemplate(levelInStage)` 按 `levelInStage % 3` 轮换三个资源副本。
 
 ### 数值（`questTemplateConfig`）
 
@@ -89,7 +89,7 @@ kill_elite 目标 = max(1, floor(2 × stageMult × (1 + level × 0.05)))
 |----------|----------|
 | 击杀（普通 / 精英 / Boss） | `battle:victory` 事件（`combatlogic.js:835` 发）→ `trackMainQuestProgress('enemy_killed', …)` |
 | 副本 | `dungeon:complete` 事件 |
-| 访问地图 | **`map:visit` 无人发送**——实际由 `game.js` 直接调用 `trackMainQuestProgress('map_visited', …)`；`mainQuest.js:398` / `dailyQuest.js:82` / `story-beat-engine.js:43` 的监听是死代码 |
+| 访问地图 | 由 `game.js::travelToMap` / `loadGame` 直接调用 `trackMainQuestProgress('map_visited', …)` 和 `trackDailyQuestProgress('map_visited', …)`（不走事件；曾有 `map:visit` 死监听，2026-12 已删） |
 | 资源采集 | 监听 `resource:collect`（`mainQuest.js:407`），**无人发送**——`collect_*` 任务已改成副本任务后的残留 |
 
 ---

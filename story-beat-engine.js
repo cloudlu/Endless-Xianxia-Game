@@ -28,7 +28,8 @@ class StoryBeatEngine {
             return;
         }
 
-        // 任务完成后检查
+        // 任务完成后检查（目前只有这一种触发；「访问地图」节拍曾监听 map:visit，但无人 emit，已删除——
+        // interQuestBeats 的条件也只有 realm / stageRange / chance，不按地图区分）
         window.eventManager.on('quest:complete', (event) => {
             this.checkAndTriggerBeat({
                 type: 'quest_complete',
@@ -36,15 +37,6 @@ class StoryBeatEngine {
                 stage: this._currentStage(),
                 questId: event?.data?.questId,
                 mapType: this._currentMapType()
-            });
-        });
-
-        // 地图访问
-        window.eventManager.on('map:visit', (event) => {
-            this.checkAndTriggerBeat({
-                type: 'map_visit',
-                mapType: event?.data?.mapType,
-                realm: this._currentRealm()
             });
         });
 

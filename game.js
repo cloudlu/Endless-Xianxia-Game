@@ -8210,10 +8210,7 @@ class EndlessCultivationGame {
     }
 
     /**
-     * 并行测试：纯函数式攻击
-     * 同时运行新旧代码，对比结果
-    /**
-     * 玩家攻击敌人（新版：纯函数式CombatEngine）
+     * 玩家攻击敌人（纯函数式 CombatEngine）
      * 从 combatlogic.js 迁移到纯函数式架构
      */
     attackEnemy() {
@@ -8237,8 +8234,11 @@ class EndlessCultivationGame {
         // ========== 1. 构建战斗上下文 ==========
         const context = this.buildCombatContext();
         if (!context) {
-            console.error('❌ 构建战斗上下文失败，回退到旧代码');
-            return this.attackEnemy_Deprecated();
+            // combatContextBuilder 未初始化是启动期 bug（game.js 构造函数里 new），不是运行时可恢复状态。
+            // 以前这里回退到 260 行的 attackEnemy_Deprecated 旧路径，静默掩盖问题；现在直接报错并结束本次行动。
+            console.error('❌ CombatContextBuilder 未初始化，attackEnemy 中止');
+            this.addBattleLog('战斗引擎未就绪，请刷新页面');
+            return;
         }
 
         // ========== 2. 调用纯函数计算玩家攻击结果 ==========
@@ -8479,17 +8479,6 @@ class EndlessCultivationGame {
                 );
             }
         );
-    }
-
-    /**
-     * 旧版攻击方法（重命名，用于回退）
-     * @deprecated 使用 attackEnemy() 代替
-     */
-    attackEnemy_Deprecated() {
-        console.warn('attackEnemy_Deprecated is deprecated, use attackEnemy() instead');
-        // Fallback: call the old version from combatlogic.js if needed
-        // This is kept for rollback purposes only
-        return this.attackEnemy();
     }
 
     /**

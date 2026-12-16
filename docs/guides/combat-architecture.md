@@ -68,14 +68,14 @@
 ### 🔴 `Math.random()` 在计算层内部
 `CombatEngine.js` 约 14 处（命中 / 暴击 / 敌人行为 / 掉落），`combatlogic.js` 另有 ~6 处，`map.js` / `dungeon.js` 在属性生成里也有。无法做战斗回放 / 种子测试。修法：context 增加 `rng` 函数字段，引擎内一律 `ctx.rng()`；应用层默认传 `Math.random`，测试传确定性序列。详见 [balance-review-2026-07.md](../systems/balance-review-2026-07.md)。
 
-### 🟠 两套 context 构建
-`CombatContextBuilder.buildMultiEnemy(game)`（`src/combat/`）用于多敌人；单体路径（`attackEnemy` / `useSkill` / `triggerEnemyCounterattack`）全用 `game.js::buildCombatContext()` 内联构建，`CombatContextBuilder.build(game)` 写了但**没有任何调用方**。字段若有偏差会出现「单体和副本里同一个技能伤害不一样」。
+### 🟠 单体 / 多体共用 builder，但奖励结算仍各写一遍
+单体路径（`attackEnemy` / `useSkill` / `triggerEnemyCounterattack`）和多体路径都走 `game.js::buildCombatContext()` → `CombatContextBuilder.build(game)`，副本多敌走 `buildMultiEnemy`。上下文构建已统一；**但**单体 `enemyDefeated`（inline 150 行）和多体 `processAllEnemiesDefeated → CombatEngine.calculateEnemyDefeat` 的奖励逻辑仍各写一遍，曾出过一次「多体路径丢突破石」的不一致。
 
-### 🟠 废弃代码仍在链路上
-- `attackEnemy_Deprecated`（combatlogic.js:8–267，260 行）：`buildCombatContext` 返回 falsy 时作为兜底被调
-- `calculateEnemyAttack`（combatlogic.js:644，`@deprecated`）：`attackEnemy_Deprecated` 内部仍调
-- `getSkillElementType_Deprecated`
-- `useSkill` 内「纯函数式引擎不可用，使用旧逻辑」fallback 分支
+### 🟡 已清理：废弃代码不再在链路上（2026-12-16）
+- ~~`attackEnemy_Deprecated`（combatlogic.js，260 行）~~ 已删。`buildCombatContext` 返回 null 现在是**快速失败**：`console.error` + 战斗日志「战斗引擎未就绪」+ return——不再静默回退到旧路径
+- ~~`calculateEnemyAttack`（prototype，`@deprecated`）~~ 已删；引擎版 `CombatEngine.calculateEnemyAttack` 是唯一实现
+- ~~`getSkillElementType_Deprecated`（combatlogic.js 的 prototype 副本）~~ 已删。`game.js` class 内的同名 ~20 行纯函数（按 `effectColor` 推元素）**保留**，作为 `combatEngine` 缺失时的兜底——无副作用，无递归风险
+- `useSkill` 内「纯函数式引擎不可用，使用旧逻辑」fallback 分支：仍在，待步 5 一并处理
 
 ### 🟡 `useSkill` 单方法 ~370 行
 伤害技能 / 非伤害技能 / 效果应用 / Boss 技能 / 护盾吸收 / 灵力扣减全在一个函数；两处 `skill.effects / buffs / debuffs / shield / energyRecover` 应用块完全重复。
