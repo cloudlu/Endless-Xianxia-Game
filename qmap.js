@@ -6,7 +6,7 @@
 //   2. 坐标系沿用 3D 语义：x 横向、z 纵深、y 高度；渲染层把 (x, z) 映射到卷轴像素
 //   3. Pixi Application 是页面级单例；initMapScene 只重建 mapLayer
 //   4. 10 张地图的 Q 版资源登记在 qart.js::MAP_ART；未登记的地图用 MAP_ART_FALLBACK 兜底 + console.warn
-//   5. 战斗场景由 battle2d*.js（同样是 PixiJS）负责；资源表 / 立绘 URL / 朝向 / 纹理缓存 / Vec3 都来自 qart.js，
+//   5. 战斗场景由 battle2d*.js（同样是 PixiJS）负责；资源表 / 立绘 URL 来自 qart.js，朝向 / 纹理缓存 / Vec3 来自 qfacing.js，
 //      血条壳来自 qbar.js —— 本文件只负责地图渲染，不再向 battle2d 暴露任何 window.__qmap* 全局
 (function () {
     'use strict';
@@ -39,6 +39,9 @@
     }
 
     // ==================== 接缝处理 ====================
+
+    // 相邻段重叠像素（交叉淡化 + 雾带遮盖）；makeMapper / buildScene 按它算总宽和段间距
+    const SEAM_OVERLAP = 240;
 
     // 段的 alpha 蒙版纹理：左/右边缘 SEAM_OVERLAP 宽度内线性淡化。
     // 必须用带 alpha 通道的 Sprite 当 mask（Graphics 作 mask 走 stencil，alpha 会被忽略 → 没有渐变）

@@ -9,6 +9,7 @@
  */
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { CombatEngine } from '../../src/combat/CombatEngine.js';
+import { readFileSync } from 'node:fs';
 import { loadRealGame, createGameInstance } from '../utils/loadRealGame.js';
 
 /** mulberry32：确定性 PRNG，返回 [0, 1) */
@@ -62,7 +63,7 @@ describe('CombatEngine.rng · 随机源可注入', () => {
     });
 
     it('rng 不再被任何地方直接 Math.random：引擎源码里只剩默认值一处', () => {
-        const src = require('node:fs').readFileSync(new URL('../../src/combat/CombatEngine.js', import.meta.url), 'utf8');
+        const src = readFileSync(new URL('../../src/combat/CombatEngine.js', import.meta.url), 'utf8');
         const code = src.replace(/\/\/.*$/gm, '');
         const hits = [...code.matchAll(/Math\.random/g)];
         expect(hits.length).toBe(2);                     // static rng = Math.random;  resetRng() { … = Math.random }
@@ -80,7 +81,7 @@ describe('CombatEngine.rng · 随机源可注入', () => {
 
 describe('combatlogic · 随机也走引擎', () => {
     it('combatlogic.js 源码不再直接 Math.random()', () => {
-        const src = require('node:fs').readFileSync(new URL('../../combatlogic.js', import.meta.url), 'utf8');
+        const src = readFileSync(new URL('../../combatlogic.js', import.meta.url), 'utf8');
         expect(src.replace(/\/\/.*$/gm, '')).not.toMatch(/Math\.random\(\)/);
         expect(src).toMatch(/this\.combatEngine\.rand\(\)/);
     });
@@ -163,7 +164,7 @@ describe('useSkill · 引擎不可用时快速失败（不再降级旧逻辑）'
     });
 
     it('源码：fallback 分支已删（不再有"使用旧逻辑"）', () => {
-        const src = require('node:fs').readFileSync(new URL('../../combatlogic.js', import.meta.url), 'utf8');
+        const src = readFileSync(new URL('../../combatlogic.js', import.meta.url), 'utf8');
         expect(src).not.toMatch(/使用旧逻辑/);
     });
 });

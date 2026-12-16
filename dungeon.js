@@ -524,17 +524,8 @@ class DungeonSystem {
             enemyInfoPanel.classList.add('hidden');
         }
 
-        // 设置战斗场景（根据副本类型选择场景）
-        const sceneMap = {
-            spirit_stone_mine: BATTLE_SCENES.LAVA_HELL,      // 矿洞用熔岩场景
-            herb_garden: BATTLE_SCENES.LAKE_SIDE,            // 灵草园用湖畔场景
-            iron_mine: BATTLE_SCENES.LAVA_HELL,              // 铁矿用熔岩场景
-            exp_dungeon: BATTLE_SCENES.IMMORTAL_PEAK         // 悟道秘境用仙峰场景
-        };
-
-        const sceneType = sceneMap[this.currentDungeon] || BATTLE_SCENES.IMMORTAL_PEAK;
-
-        // 显示战斗界面（2D Q 版场景挂在 battleScene）
+        // 显示战斗界面（2D Q 版场景挂在 battleScene；背景由 battle2d._b2dLoadBg 按敌人所在地图段取，
+        // 3D 时代按副本类型选 BATTLE_SCENES 的那段已随 models.js 删除）
         document.getElementById('game-area-container').classList.add('hidden');
         document.getElementById('battle-modal').classList.remove('hidden');
 

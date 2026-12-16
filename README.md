@@ -127,7 +127,8 @@
 - **JSON 文件系统** - 用户数据与游戏存档（`users/`、`saves/`，运行时生成）
 
 ### 开发与测试
-- **Vitest** - 单元/回归测试（623 用例 / 41 个文件，`npm test` 运行）
+- **Vitest** - 单元/回归测试（638 用例 / 42 个文件，`npm test` 运行；先过 lint）
+- **ESLint** - 只开 `no-undef`（页面脚本顺序加载、无 import，所以项目全局在 `eslint.config.js` 里登记成白名单；`npm run lint`）
 - **纯原生 ES6+** - 无打包工具，脚本通过 `<script>` 直接加载，类挂载到 `window.*`
 
 ---
@@ -211,15 +212,15 @@ endlessWinter/
 │   ├── 🖥️ ui/UIManager.js     #   细粒度 UI 更新管理
 │   └── 🔊 audio/AudioManager.js
 │
-├── 📂 tests/                  # Vitest 测试套件（623 用例）
-├── 📂 docs/                   # 项目文档（含 docs/refactor 重构记录）
+├── 📂 tests/                  # Vitest 测试套件（638 用例）
+├── 📂 docs/                   # 项目文档（系统 / 指南 / 开发流程 / 测试）
 ├── 📂 Images/                 # 游戏图片（装备/角色/技能图标；Images/qstyle/ 为 Q 版立绘与地图分段）
 ├── 📂 assets/                 # 静态资源（音效、剧情人物立绘）
 ├── 📂 lib/                    # 第三方库（PixiJS、Tailwind、Font Awesome，均本地化）
 │
 ├── 📂 saves/  📂 users/       # 运行时数据（已 gitignore）
 ├── 📂 config/  📂 data/       # 配置与 token（已 gitignore）
-├── 📄 package.json / vitest.config.js / server.js
+├── 📄 package.json / vitest.config.js / eslint.config.js / server.js
 └── 📄 README.md / TODO.md / CHANGELOG.md
 ```
 

@@ -52,7 +52,7 @@
 | `xianxia-cave` | 洞穴 | 化神 | cave | 闪烁 `spark` |
 | `xianxia-heaven` | 仙境 | 化神 | heaven | 晶尘 `spark` |
 
-金丹 2 张、元婴 3 张，其余各 1 张。资源表在 `qmap.js::MAP_ART`（按 `mapBackgrounds[i].type` 索引，10 张全部登记；`MAP_ART_FALLBACK` 指向雪景，仅供将来新增地图未配资源时兜底 + `console.warn`）。每张地图还登记 `walk`（可行走带）、`heroH`（远/近立绘高度）、`seam`（接缝雾色）、`minimap`（三段主题色）。
+金丹 2 张、元婴 3 张，其余各 1 张。资源表在 `qart.js::MAP_ART`（`window.QArt`，按 `mapBackgrounds[i].type` 索引，10 张全部登记；`MAP_ART_FALLBACK` 指向雪景，仅供将来新增地图未配资源时兜底 + `console.warn`）。每张地图还登记 `walk`（可行走带）、`heroH`（远/近立绘高度）、`seam`（接缝雾色）、`minimap`（三段主题色）。
 
 ---
 
@@ -120,7 +120,7 @@ map.js（逻辑层，不含 PIXI）                 qmap.js（渲染层，IIFE�
 - 唯一基准 `SIZES.MAP_HALF_WIDTH = 117`（可行走半宽）；`GROUND_Y = −25`、`PLAYER_HEIGHT = 2`。`PLAYER_BOUNDARY` 是同值别名（3D 时代的名字，`map.js` / `qmap.js` / `dungeon.js` 仍在读）
 - 逻辑坐标：`x ∈ [−117, 117]` 横向、`z` 纵深（可行走带）、`y` 高度（飞行）。渲染层把 `(x, z)` 映射到卷轴像素
 - **三等分段**：左 `[−B, −B/3)`、中 `[−B/3, B/3)`、右 `[B/3, B]`。`map.js::getZoneBounds`、`map.js` 的玩家段判定、`qmap.js` 的跨段检测三处必须用同一套边界（注释已互相锁定）；`battle2d.js::_b2dLoadBg` 选战斗底图时优先读怪物对象的 `zone` 字段，没有时按同一分界三分
-- 每张地图 3 张 2048×1152 的段图拼接，相邻段重叠 `SEAM_OVERLAP = 240px`（交叉淡化 + 雾带遮盖）
+- 每张地图 3 张 2048×1152 的段图拼接，相邻段重叠 `SEAM_OVERLAP = 240px`（`qmap.js` 顶层常量，交叉淡化 + 雾带遮盖；`tests/map/qmap.test.js` 锁拼接坐标）
 - 出生点 `SPAWN_X = −108`（左段村口，离左边界 9 单位），出生点右侧 `SPAWN_CLEAR_X = 12` 内不放怪；中/右段入口带 `ZONE_ENTRY_CLEAR_X = 17`
 
 ### 怪物分布

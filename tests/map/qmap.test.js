@@ -1,0 +1,273 @@
+/**
+ * qmap.js —— 2D 卷轴地图渲染层的沙箱测试
+ *
+ * 背景：2026-12 步 6 切 qmap.js 时把 `const SEAM_OVERLAP = 240` 切丢了。qmap.js 当时没有任何沙箱测试
+ * （scrollLayout.test.js 只加载 map.js），npm test 全绿，浏览器里建地图场景直接
+ * `ReferenceError: SEAM_OVERLAP is not defined`，游戏不可玩。node --check 只查语法不查引用。
+ *
+ * 本文件在记录式假 PIXI / DOM 里跑真实的 initMapScene → buildScene → animateMapScene，
+ * 锁住：建场景不抛、壳的句柄形状（逻辑层 map.js 依赖）、坐标映射（总宽 / 段间距 / 接缝 / 速度换算）、
+ * 每帧更新调逻辑层的 zone 回调。
+ */
+import { describe, it, expect, vi } from 'vitest';
+import { readFileSync } from 'node:fs';
+import vm from 'node:vm';
+import { loadRealGame, createGameInstance } from '../utils/loadRealGame.js';
+
+// ==================== 记录式假 PIXI ====================
+
+class FakePoint {
+    constructor(owner, key) { this.owner = owner; this.key = key; }
+    get x() { return this.owner[this.key + 'x']; }
+    set x(v) { this.owner[this.key + 'x'] = v; }
+    get y() { return this.owner[this.key + 'y']; }
+    set y(v) { this.owner[this.key + 'y'] = v; }
+    set(x, y) { this.owner[this.key + 'x'] = x; this.owner[this.key + 'y'] = y === undefined ? x : y; return this; }
+    copyFrom(p) { this.owner[this.key + 'x'] = p.x; this.owner[this.key + 'y'] = p.y; return this; }
+}
+function withPoints(o) { o._px = 0; o._py = 0; o._sx = 1; o._sy = 1; o.position = new FakePoint(o, '_p'); o.scale = new FakePoint(o, '_s'); return o; }
+
+class FakeGraphics {
+    constructor() { this.ops = []; this.alpha = 1; this.visible = true; this.destroyed = false; this.parent = null; this.children = []; withPoints(this); this._tint = undefined; this._z = 0; }
+    get x() { return this._px; } set x(v) { this._px = v; }
+    get y() { return this._py; } set y(v) { this._py = v; }
+    get tint() { return this._tint; } set tint(v) { this._tint = v; }
+    get zIndex() { return this._z; } set zIndex(v) { this._z = v; }
+    _chain(name) { return (...a) => { this.ops.push([name, ...a]); return this; }; }
+    get rect() { return this._chain('rect'); } get circle() { return this._chain('circle'); } get ellipse() { return this._chain('ellipse'); }
+    get moveTo() { return this._chain('moveTo'); } get lineTo() { return this._chain('lineTo'); }
+    get fill() { return this._chain('fill'); } get stroke() { return this._chain('stroke'); }
+    clear() { this.ops.length = 0; return this; }
+    on() { }
+    destroy() { this.destroyed = true; }
+    removeFromParent() { if (this.parent) { const i = this.parent.children.indexOf(this); if (i >= 0) this.parent.children.splice(i, 1); this.parent = null; } }
+}
+class FakeContainer extends FakeGraphics {
+    addChild(...cs) { for (const c of cs) { if (c.parent) c.removeFromParent(); c.parent = this; this.children.push(c); } }
+    addChildAt(c, i) { if (c.parent) c.removeFromParent(); c.parent = this; this.children.splice(i, 0, c); }
+    removeChild(c) { const i = this.children.indexOf(c); if (i >= 0) this.children.splice(i, 1); c.parent = null; }
+    removeChildren(...cs) { const list = cs.length ? cs : this.children.slice(); list.forEach(c => this.removeChild(c)); return list; }
+    sortChildren() { }
+}
+class FakeSprite extends FakeContainer {
+    constructor(tex) { super(); this.texture = tex || null; this.anchor = { set() {} }; this.tint = 0xffffff; this.mask = null; this._w = null; this._h = null; }
+    get width() { return this._w ?? (this.texture ? this.texture.width : 0); }
+    set width(v) { this._w = v; }
+    get height() { return this._h ?? (this.texture ? this.texture.height : 0); }
+    set height(v) { this._h = v; }
+}
+
+/** 假 canvas：2D context 全部 no-op 记录；作为 Pixi 画布时带 addEventListener / parentElement */
+function makeFakeCanvas() {
+    const calls = [];
+    const grad = { addColorStop(o, c) { calls.push(['addColorStop', o, c]); } };
+    const ctx = new Proxy({}, {
+        get(_, k) {
+            if (k === 'createLinearGradient' || k === 'createRadialGradient') return (...a) => { calls.push([k, ...a]); return grad; };
+            if (typeof k === 'string' && ['fillRect', 'save', 'restore', 'translate', 'scale', 'clearRect'].includes(k)) return (...a) => { calls.push([k, ...a]); };
+            return undefined;
+        },
+        set(_, k, v) { calls.push(['set', k, v]); return true; },
+    });
+    return { width: 0, height: 0, getContext: () => ctx, calls, addEventListener: vi.fn(), parentElement: {} };
+}
+
+const SEG_W = 2048, SEG_H = 1152, SEAM = 240;
+
+function makeFakePixi() {
+    const apps = [];
+    const loaded = new Map();
+    class Application {
+        constructor() {
+            this.stage = new FakeContainer();
+            this.canvas = makeFakeCanvas();
+            this.screen = { width: 1600, height: 900 };
+            this.destroyed = false;
+            this.ticker = { fns: [], add(fn) { this.fns.push(fn); }, remove(fn) { const i = this.fns.indexOf(fn); if (i >= 0) this.fns.splice(i, 1); } };
+            apps.push(this);
+        }
+        // qmap.js 把 #map-canvas 传进来：记下，_qmapBindInput 在它上面绑 pointerdown
+        init(opts) { if (opts && opts.canvas) this.canvas = opts.canvas; return Promise.resolve(); }
+        destroy() { this.destroyed = true; }
+    }
+    const assets = {
+        load: vi.fn((url) => { if (!loaded.has(url)) loaded.set(url, { url, width: SEG_W, height: SEG_H }); return Promise.resolve(loaded.get(url)); }),
+        get: (url) => loaded.get(url) || null,
+    };
+    const Texture = { from: (src) => ({ from: src, width: src && src.width, height: src && src.height }), EMPTY: { width: 0, height: 0 } };
+    return { PIXI: { Application, Container: FakeContainer, Graphics: FakeGraphics, Sprite: FakeSprite, Assets: assets, Texture }, apps, loaded };
+}
+
+// ==================== 加载 ====================
+
+function loadQmap() {
+    const fp = makeFakePixi();
+    const { Game, sandbox } = loadRealGame({ files: ['map.js', 'qmap.js'] });
+    // loadRealGame 的 PIXI 是空桩：qmap.js 守卫已过（typeof PIXI !== 'undefined'），运行时读 sandbox.PIXI——换成完整的
+    Object.assign(sandbox.PIXI, fp.PIXI);
+    const mapCanvas = makeFakeCanvas();
+    sandbox.document = { getElementById: (id) => (id === 'map-canvas' ? mapCanvas : null), createElement: () => makeFakeCanvas() };
+    sandbox.window = sandbox;
+    // sizes.js 的顶层 const 不是 context 属性（词法声明留在 vm 的全局词法环境里），脚本内可见、宿主不可见——从这里取
+    const SIZES = vm.runInContext('SIZES', sandbox);
+    return { Game, sandbox, mapCanvas, pixi: fp, SIZES };
+}
+
+/** 造实例：最小逻辑层状态 + map.js 真实原型 */
+function mkGame(Game, over = {}) {
+    const g = createGameInstance(Game);
+    g.metadata = { mapBackgrounds: [{ type: 'xianxia-mountain', name: '寒雪山脉' }], realmSkills: [] };
+    g.persistentState = { currentBackgroundIndex: 0, mapZone: 0, player: { gender: '男', realm: { currentRealm: 0 }, hp: 100, maxHp: 100, energy: 50, maxEnergy: 100 } };
+    g.transientState = { battle: { inBattle: false }, sceneMonsters: [], enemy: null, enemies: [] };
+    g.addBattleLog = vi.fn(); g.updateUI = vi.fn();
+    g.getSpawnX = () => -108;
+    g.createPreGeneratedEnemies = vi.fn();      // map.js 的刷怪（把 sceneMonsters 变成立绘）；这里只断言被调
+    g.onPlayerZoneChanged = vi.fn(() => []);
+    Object.assign(g, over);
+    return g;
+}
+
+const flush = () => new Promise(r => setTimeout(r, 0));
+/** 建一个完整的 env 并把场景建好 */
+const buildScene = async () => { const env = loadQmap(); const g = mkGame(env.Game); g.initMapScene(); await flush(); await flush(); return { ...env, g }; };
+
+/** mapLayer = stage 最后一个子节点；[bg, fogLayer, hero, ...enemies] */
+const layers = (env) => env.pixi.apps[0].stage.children.at(-1).children;
+
+describe('qmap.js · initMapScene → buildScene', () => {
+    it('能建出场景（不抛 ReferenceError）：壳同步存在 → 异步就绪；输入绑定 / 刷怪 / ticker 到位', async () => {
+        const errors = [];
+        const origErr = console.error; console.error = (...a) => { errors.push(a.join(' ')); };
+        try {
+            const env = loadQmap();
+            const g = mkGame(env.Game);
+            g.initMapScene();
+            // 同步部分：mapScene 句柄立刻存在（restoreMapScene 依赖）、player 壳在出生点
+            expect(g.mapScene).toBeTruthy();
+            expect(g.mapScene.isSceneReady).toBe(false);
+            expect(g.mapScene.player.position.x).toBe(-108);
+            await flush(); await flush();
+            expect(errors.filter(e => /is not defined|地图背景加载失败|qart\.js/.test(e))).toEqual([]);
+            expect(g.mapScene.isSceneReady).toBe(true);
+            expect(env.mapCanvas.addEventListener).toHaveBeenCalledWith('pointerdown', expect.any(Function));
+            expect(g.createPreGeneratedEnemies).toHaveBeenCalledTimes(1);
+            expect(env.pixi.apps[0].ticker.fns).toHaveLength(1);
+        } finally { console.error = origErr; }
+    });
+
+    it('壳的句柄形状（逻辑层 map.js 读的字段）', async () => {
+        const { g, SIZES } = await buildScene();
+        const B = SIZES.MAP_HALF_WIDTH;
+        const m = g.mapScene;
+        for (const k of ['engine', 'camera', 'canvas', 'container', 'player', 'scene', 'enemies', 'obstacles', 'particleSystems']) expect(m, k).toHaveProperty(k);
+        expect(typeof m.engine.dispose).toBe('function');
+        expect(typeof m.scene.remove).toBe('function');
+        expect(typeof m.scene.pick).toBe('function');
+        expect(m.GROUND_Y).toBe(SIZES.GROUND_Y);
+        expect(m.PLAYER_HEIGHT).toBe(SIZES.PLAYER_HEIGHT);
+        expect(m.PLAYER_BOUNDARY).toBe(B);
+        expect(m.FLY_SPEED).toBe(SIZES.FLY_SPEED);
+        expect(m.DOUBLE_CLICK_THRESHOLD).toBe(SIZES.DOUBLE_CLICK_THRESHOLD);
+        // 玩家 y = 地面 + 身高
+        expect(m.player.position.y).toBe(SIZES.GROUND_Y + SIZES.PLAYER_HEIGHT);
+    });
+
+    it('坐标映射：总宽 = 3×2048 − 2×240 = 5664，pxPerUnit = 5664 / (2×117)；速度 / 交互距离按角色身高换算', async () => {
+        const { g, SIZES, sandbox } = await buildScene();
+        const B = SIZES.MAP_HALF_WIDTH;
+        const art = sandbox.QArt.MAP_ART['xianxia-mountain'];
+        const totalW = 3 * SEG_W - 2 * SEAM;
+        expect(totalW).toBe(5664);
+        const ppu = totalW / (B * 2);
+        expect(g.mapScene.pxPerUnitX).toBeCloseTo(ppu, 9);
+        expect(g.mapScene.pxPerUnitZ).toBeCloseTo((SEG_H * art.walk.yMax - SEG_H * art.walk.yMin) / (B * 2), 9);
+        expect(g.mapScene.minimapCamera.totalW).toBe(totalW);
+        expect(g.mapScene.minimapTheme).toBe(art.minimap);
+        const heroNear = SEG_H * art.heroH.near;
+        expect(g.mapScene.WALK_CLICK_SPEED).toBeCloseTo(heroNear * 2.5 / ppu, 9);
+        expect(g.mapScene.RUN_CLICK_SPEED).toBeCloseTo(g.mapScene.WALK_CLICK_SPEED * 2.4, 9);
+        expect(g.mapScene.FLY_CLICK_SPEED).toBe(g.mapScene.RUN_CLICK_SPEED);
+        expect(g.mapScene.WALK_SPEED).toBeCloseTo(g.mapScene.WALK_CLICK_SPEED * 0.25, 9);
+        expect(g.mapScene.RUN_SPEED).toBeCloseTo(g.mapScene.WALK_CLICK_SPEED * 0.5, 9);
+        const heroUnits = heroNear / ppu;
+        expect(g.mapScene.COLLISION_THRESHOLD).toBeCloseTo(heroUnits * 0.8, 9);
+        expect(g.mapScene.DETECTION_RANGE).toBeCloseTo(heroUnits * 2.5, 9);
+        expect(g.mapScene.FLY_COLLISION_THRESHOLD).toBeCloseTo(heroUnits * 1.5, 9);
+    });
+
+    it('背景三段拼接：sprite 位置 0 / 1808 / 3616；首段只淡出、中段双向、末段只淡入；接缝雾带 2 条 × 3 层', async () => {
+        const env = await buildScene();
+        const [bg, fogLayer, hero] = layers(env);
+        expect(bg.children).toHaveLength(3);
+        const step = SEG_W - SEAM;
+        expect(bg.children.map(s => s.position.x)).toEqual([0, step, 2 * step]);
+        // 每个非首尾段都有 mask（首段 fadeOut 也有；三段全部有：首段只淡出、末段只淡入）
+        for (const s of bg.children) expect(s.mask).toBeTruthy();
+        expect(bg.children[0].children).toHaveLength(1);
+        expect(bg.children[2].children).toHaveLength(1);
+        // 雾带：2 条接缝 × 3 层 = 6 个 sprite，都在接缝中心 ±dx
+        expect(fogLayer.children).toHaveLength(6);
+        const xs = fogLayer.children.map(f => f.position.x);
+        const seam1 = step + SEAM / 2, seam2 = 2 * step + SEAM / 2;
+        expect(xs).toEqual([seam1, seam1 - 40, seam1 + 60, seam2, seam2 - 40, seam2 + 60]);
+        // 宽度 = SEAM × 层系数 × 地图雾量
+        const fogMul = env.sandbox.QArt.MAP_ART['xianxia-mountain'].seam.fog || 1;        expect(fogLayer.children[0].width).toBeCloseTo(SEAM * 4.0 * fogMul, 9);
+        expect(fogLayer.children[1].width).toBeCloseTo(SEAM * 3.4 * fogMul, 9);
+        // 英雄：阴影 + 立绘
+        expect(hero.children).toHaveLength(2);
+        expect(hero.children[1].anchor).toBeTruthy();
+    });
+
+    it('scene.remove(model)：从 mapScene.enemies 移除对应项；没有 _qmap 标志的对象忽略', async () => {
+        const { g } = await buildScene();
+        const info = { id: 'snow_wolf', name: '雪狼' };
+        const model = { _qmap: true, metadata: { info } };
+        g.mapScene.enemies.push({ model });
+        g.mapScene.enemies.push({ model: { _qmap: true, metadata: { info: { id: 'other' } } } });
+        g.mapScene.scene.remove({});                                // 没有 _qmap：忽略
+        expect(g.mapScene.enemies).toHaveLength(2);
+        g.mapScene.scene.remove(model);                              // 没注册到渲染 Map 的 info：不抛，只摘数组
+        expect(g.mapScene.enemies).toHaveLength(1);
+        expect(g.mapScene.enemies[0].model.metadata.info.id).toBe('other');
+    });
+
+    it('animateMapScene：每帧把玩家 x 交给逻辑层 onPlayerZoneChanged（刷不刷由 map.js 决定）；小地图每 6 帧刷一次；不在战斗 / 壳不在时安全', async () => {
+        const { g } = await buildScene();
+        g.renderMiniMap = vi.fn();
+        g._qmapUpdateEnemyBars = vi.fn();
+        g.mapScene.player.position.x = 30;
+        const ticker = () => ({ deltaMS: 16, lastTime: 1000 });
+        for (let i = 0; i < 12; i++) g.animateMapScene(ticker());
+        expect(g.onPlayerZoneChanged).toHaveBeenCalledTimes(12);
+        expect(g.onPlayerZoneChanged).toHaveBeenLastCalledWith(30);
+        expect(g.renderMiniMap).toHaveBeenCalledTimes(2);            // 第 6、12 帧
+        expect(g._qmapUpdateEnemyBars).toHaveBeenCalledTimes(12);
+        // 没有 mapScene：直接 return，不碰逻辑层
+        const saved = g.mapScene; g.mapScene = null;
+        g.onPlayerZoneChanged.mockClear();
+        expect(() => g.animateMapScene(ticker())).not.toThrow();
+        expect(g.onPlayerZoneChanged).not.toHaveBeenCalled();
+        g.mapScene = saved;
+    });
+
+    it('地图缺少 Q 版资源：用 MAP_ART_FALLBACK 兜底 + console.warn，不抛', async () => {
+        const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+        const errors = []; const origErr = console.error; console.error = (...a) => errors.push(a.join(' '));
+        try {
+            const env = loadQmap();
+            const g = mkGame(env.Game);
+            g.metadata.mapBackgrounds = [{ type: 'no-such-map', name: '不存在的地图' }];
+            g.initMapScene();
+            await flush(); await flush();
+            expect(warn).toHaveBeenCalledWith('[qmap] 地图缺少 Q 版资源，暂用', 'Images/qstyle/map-snow-1.webp', '兜底:', 'no-such-map');
+            expect(g.mapScene.isSceneReady).toBe(true);
+            expect(errors).toEqual([]);
+        } finally { console.error = origErr; warn.mockRestore(); }
+    });
+
+    it('SEAM_OVERLAP 常量回归：源码里必须有定义（步 6 曾切丢）', () => {
+        const src = readFileSync(new URL('../../qmap.js', import.meta.url), 'utf8');
+        expect(src).toMatch(/const SEAM_OVERLAP\s*=\s*240;/);
+        expect([...src.matchAll(/\bSEAM_OVERLAP\b/g)].length).toBeGreaterThanOrEqual(7);
+    });
+});

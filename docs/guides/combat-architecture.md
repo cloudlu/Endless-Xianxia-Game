@@ -95,4 +95,6 @@
 
 ## 五、相关测试
 
-`tests/combat/`：`CombatEngine.test.js`（纯函数）、`MultiEnemyCombatEngine.test.js`、`attackEnemy.test.js` / `useSkill.test.js`（应用层，`loadRealGame` + 打桩）、`battleEnd.test.js`、`statCaps.test.js`、`breakthroughDrop.test.js`、`showDamage / showDodge / showEnergyChange / addBattleLog`（表现层接口）。
+`tests/combat/`：`CombatEngine.test.js`（纯函数）、`MultiEnemyCombatEngine.test.js`、`attackEnemy.test.js` / `useSkill.test.js`（应用层，`loadRealGame` + 打桩）、`battleEnd.test.js`、`statCaps.test.js`（真实 `applyStatCaps` + 玩家 / 敌人两侧入口都封顶）、`breakthroughDrop.test.js`、`showDamage / showDodge / showEnergyChange / addBattleLog`（表现层接口）。
+
+`tests/map/qmap.test.js`：地图场景在假 PIXI / DOM 里真实建出来（`initMapScene → buildScene → animateMapScene`），锁 `SEAM_OVERLAP` 拼接、壳句柄形状、帧循环回调 `onPlayerZoneChanged`。

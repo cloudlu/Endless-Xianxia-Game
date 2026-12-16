@@ -2500,7 +2500,7 @@ class EndlessCultivationGame {
         const speed = e.speed || 10;
         const luck = e.luck || 0;
 
-        return {
+        const stats = {
             attack: e.attack || 0,
             defense: e.defense || 0,
             hp: e.hp || 0,
@@ -2521,7 +2521,9 @@ class EndlessCultivationGame {
             critDamage: e.critDamage || 0  // 敌人暴击伤害值
         };
 
-        return EndlessCultivationGame.applyStatCaps(enemyStats);
+        // 与玩家侧 getActualStats() 一致：百分比属性按 STAT_CAPS 封顶
+        // （这行曾写在 return {...} 之后——不可达，敌人命中 / 闪避 / 暴击从未封顶；2026-12 no-undef 扫出来的）
+        return EndlessCultivationGame.applyStatCaps(stats);
     }
 
     /**

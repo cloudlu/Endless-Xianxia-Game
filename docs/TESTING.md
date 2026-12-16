@@ -9,13 +9,18 @@
 
 | 命令 | 内容 | 耗时 |
 |------|------|------|
-| `npm test` | **Vitest** 单元 / 回归（41 个文件，623 用例） | ~3s |
+| `npm run lint` | **ESLint** `no-undef`（页面脚本 + `src/` + 测试，95 个文件；`npm test` 已前置） | ~5s |
+| `npm test` | **Vitest** 单元 / 回归（42 个文件，638 用例；先跑 lint） | ~3s |
 | `npm run test:api` | API 端到端（`scripts/e2e-api.mjs`，临时目录 + 端口 3997，不碰真实数据） | ~5s |
 | `npm run test:smoke` | 浏览器冒烟（`scripts/smoke-browser.mjs`，Playwright + 真实 Chrome：注册 → 登录 → 2D 战斗 12 回合，零 console 错误、零外网请求） | ~20s |
 
 其它：`npm run test:watch`（监听）、`npm run test:coverage`（**当前未安装 `@vitest/coverage-v8`，需先 `npm i -D @vitest/coverage-v8`**）。
 
-提交前至少跑 `npm test`；动了 `server.js` / 存档 / 充值再跑 `test:api`；动了场景、`index.html` 脚本顺序或资源加载再跑 `test:smoke`。
+提交前至少跑 `npm test`（含 lint）；动了 `server.js` / 存档 / 充值再跑 `test:api`；动了场景、`index.html` 脚本顺序或资源加载再跑 `test:smoke`。
+
+### 为什么有 lint
+
+`node --check` 只查语法不查引用。2026-12 的 2D 迁移收口里，`qmap.js` 切文件时把 `const SEAM_OVERLAP = 240` 切丢了（9 处引用悬空，浏览器里地图场景 `ReferenceError`，游戏不可玩），`dungeon.js` 引用已删除的 `models.js::BATTLE_SCENES`——两者 `npm test` 都全绿（前者没沙箱测试，后者的测试沙箱自己塞了桩）。`eslint.config.js` 只开 `no-undef`：页面脚本是 `<script src>` 顺序加载、没有 import/export，所以项目全局（`EndlessCultivationGame` / `SIZES` / `QArt` …）按 `index.html` 的加载顺序登记成白名单。**新增顶层 class / `window.X` 时要在 `eslint.config.js` 的 `PROJECT` 表里登记**，否则会报。
 
 ---
 
@@ -33,7 +38,7 @@ tests/
 ├── core/                      # EventManager、Progression、SaveMigration、ConfigValidator、AuthPolicy
 ├── equipment/                 # equipmentSystem
 ├── dungeon/                   # dungeonCompletion
-├── map/                       # scrollLayout（2D 卷轴布局）
+├── map/                       # scrollLayout（2D 卷轴布局）、qmap（真实 initMapScene → buildScene 沙箱）
 ├── regression/                # 已修复 bug 的回归（见下）
 ├── server/                    # RechargeCodes（卡密）
 ├── ui/                        # UIManager
@@ -55,6 +60,8 @@ tests/
 | 需要隔离的依赖 | 目前**没用** `vi.mock`；用 `Object.create(Game.prototype)` 造实例后按需打桩 | 见 `tests/combat/useSkill.test.js` |
 
 `loadRealGame` 返回 `{ Game, sandbox, flushRaf, clock }`：`Date.now()` 每读一次推进 `frameMs`，`requestAnimationFrame` 回调攒到 `flushRaf()` 一起执行——这是测 `battle2d.js` 动画时序的手段（见 `enemyHitCallback.test.js`）。
+
+`loadRealGame` 的 `PIXI` 是空桩（只够让 `battle2d*.js` 的「PIXI 未加载则跳过」守卫通过）。要真的跑建场景，用记录式假 PIXI `Object.assign(sandbox.PIXI, …)`——`tests/combat/battle2d.test.js`（战斗）和 `tests/map/qmap.test.js`（地图，还补了 `document.getElementById('map-canvas')` 和 `Texture.from(canvas)`）各有一份。另注意 `sizes.js` 的顶层 `const SIZES` 是词法声明，**不是** sandbox 属性：脚本内可见、宿主要用 `vm.runInContext('SIZES', sandbox)` 取。
 
 ---
 
@@ -80,6 +87,7 @@ describe('伤害计算', () => {
 - 测试名写行为（中文即可）：`'闪避后护盾效果应该保留'`
 - 一个用例只测一件事；不要依赖执行顺序；不要 `vi.mock` 整个模块（现有用例都靠真实代码 + 打桩）
 - 回归测试放 `tests/regression/`，文件名对应用例（`dungeonQmapScene.test.js` 对应「副本误复用地图壳」那次修复）
+- **测真实代码，不测镜像**：不要在测试里手抄一份实现再断言它（`statCaps.test.js` 曾这样——`game.js` 里敌人侧封顶从未生效，测试照样绿）。沙箱里塞的全局桩（如 `BATTLE_SCENES`）会掩盖源码对已删除模块的引用，能用 `loadRealGame` 就不要自己拼 ctx
 
 ---
 

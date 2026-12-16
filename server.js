@@ -725,7 +725,6 @@ app.use((req, res) => {
 });
 
 // 统一 JSON 错误响应。Express 默认对畸形 JSON / 超限 body 返回 HTML 错误页并带堆栈。
-// eslint-disable-next-line no-unused-vars
 app.use((err, req, res, next) => {
     if (err?.type === 'entity.parse.failed') {
         return res.status(400).json({ error: 'Malformed JSON body' });

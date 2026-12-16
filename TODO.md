@@ -118,9 +118,11 @@
 ## 🧪 测试
 
 - [ ] `tests/regression/shieldEffect.test.js` 测的是 `MockFactory` 的 mock 而非源码（见「架构收口 → C」），`createTestPlayer` 的 `removeDefenseEffect` / `removeShieldEffect` 行为与 `battle2d.js` 相反 → 改为加载真实 battle2d（`loadRealGame` / `battle2d.test.js` 的沙箱）或删除
+- [ ] 排查其余「测镜像不测源码」的用例：`tests/` 里凡是 `readFileSync` 源码后只做正则 / 字符串匹配的契约测试（`sceneShellSplit` / `combatRng` 的源码段等）只能防回流、防不了行为错；凡是测试里手抄实现的（`statCaps.test.js` 2026-12-16 已改为 `loadRealGame` 真实类）都是假阳性。优先：`tests/combat/CombatEngine.test.js` 之外还有哪些没走 `import` 真实模块
 - [ ] 覆盖率报告（`npm run test:coverage`）目前未装 `@vitest/coverage-v8`，装上后给核心战斗系统定 80% 目标
-- [ ] qmap 帧循环（分段刷新 / 小地图刷新）目前无直接单测，只有 Playwright 冒烟间接覆盖
-- [ ] CI：目前无 `.github/workflows`，`npm test` + `npm run test:api` 应在 push 时自动跑
+- [x] ~~qmap 帧循环（分段刷新 / 小地图刷新）目前无直接单测，只有 Playwright 冒烟间接覆盖~~ 2026-12-16：`tests/map/qmap.test.js`（8 条）在假 PIXI / DOM 里跑真实 `initMapScene → buildScene → animateMapScene`，锁壳句柄形状 / 坐标映射 / 三段拼接 / 每帧回调逻辑层 / 小地图 6 帧节流。起因：步 6 切文件丢 `SEAM_OVERLAP`，626 用例全绿、浏览器里地图场景 `ReferenceError`
+- [ ] CI：目前无 `.github/workflows`，`npm run lint` + `npm test` + `npm run test:api` 应在 push 时自动跑
+- [ ] `eslint.config.js` 的 `PROJECT` 白名单是手工维护的——新增顶层 class / `window.X` 忘登记会 lint 报错（安全方向），但删了全局不会提醒清理白名单；可考虑从 `index.html` 脚本顺序 + 各文件顶层声明自动推导
 
 ---
 

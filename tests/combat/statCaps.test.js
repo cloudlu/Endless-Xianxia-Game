@@ -1,24 +1,16 @@
 import { describe, it, expect } from 'vitest';
+import { loadRealGame, createGameInstance } from '../utils/loadRealGame.js';
 
-// 直接验证 STAT_CAPS 语义（不实例化整个 game，避免 DOM/Babylon 依赖）。
+// 测真实的 game.js：EndlessCultivationGame.STAT_CAPS / applyStatCaps() / getPlayerActualStats() / getEnemyActualStats()
+// （2026-12 之前这里镜像了一份 applyStatCaps 做契约测试——源码被改坏它也绿。现在用 loadRealGame 沙箱跑真实类。）
 // 逻辑：applyStatCaps 是纯函数，应把超限的百分比属性夹回上限，其他属性不动。
 
-// 复用 game.js 类的静态方法 —— game.js 是浏览器全局脚本（依赖 DOM / rAF），这里不去 vm 加载整包，
-// 因此就地镜像同一份极简实现做契约测试，并在注释里指向真实实现位置。
-// 真实实现：game.js EndlessCultivationGame.STAT_CAPS / applyStatCaps()
-const STAT_CAPS = { criticalRate: 0.75, dodgeRate: 0.50, accuracy: 0.95, tenacity: 0.60, critDamage: 150 };
+const { Game } = loadRealGame();
 
-function applyStatCaps(stats) {
-    if (!stats) return stats;
-    for (const [stat, cap] of Object.entries(STAT_CAPS)) {
-        if (cap !== undefined && cap > 0 && typeof stats[stat] === 'number' && stats[stat] > cap) {
-            stats[stat] = cap;
-        }
-    }
-    return stats;
-}
+const CAPS = Game.STAT_CAPS;
+const applyStatCaps = (s) => Game.applyStatCaps(s);
 
-describe('属性封顶 STAT_CAPS (I1)', () => {
+describe('属性封顶 STAT_CAPS (I1) · applyStatCaps 纯函数', () => {
     it('暴击率超过 75% 应夹回 0.75', () => {
         expect(applyStatCaps({ criticalRate: 1.2 }).criticalRate).toBe(0.75);
         expect(applyStatCaps({ criticalRate: 2.0 }).criticalRate).toBe(0.75);
@@ -59,8 +51,59 @@ describe('属性封顶 STAT_CAPS (I1)', () => {
 
     it('STAT_CAPS 上限值合理（策划可调）', () => {
         // 契约：上限必须是 (0,1] 区间，且闪避 < 暴击（闪避更破坏体感）
-        expect(STAT_CAPS.criticalRate).toBeGreaterThan(0);
-        expect(STAT_CAPS.criticalRate).toBeLessThanOrEqual(1);
-        expect(STAT_CAPS.dodgeRate).toBeLessThan(STAT_CAPS.criticalRate);
+        expect(CAPS.criticalRate).toBeGreaterThan(0);
+        expect(CAPS.criticalRate).toBeLessThanOrEqual(1);
+        expect(CAPS.dodgeRate).toBeLessThan(CAPS.criticalRate);
+    });
+});
+
+describe('属性封顶 · 两侧入口都必须走 applyStatCaps', () => {
+    /** 一个全属性都超限的敌人（accuracy / dodge / criticalRate 按百分比存） */
+    const overEnemy = { name: '测试怪', attack: 99999, defense: 1, hp: 1, maxHp: 1, speed: 200, luck: 9999, accuracy: 150, dodge: 95, criticalRate: 120, tenacity: 90, critDamage: 400 };
+
+    it('getEnemyActualStats：超限的命中 / 闪避 / 暴击 / 韧性 / 暴伤全部夹回上限（曾因 return 位置错误从未封顶）', () => {
+        const g = createGameInstance(Game);
+        g.transientState = { enemy: overEnemy };
+        const s = g.getEnemyActualStats();
+        expect(s.accuracy).toBe(CAPS.accuracy);
+        expect(s.dodgeRate).toBe(CAPS.dodgeRate);
+        expect(s.criticalRate).toBe(CAPS.criticalRate);
+        expect(s.tenacity).toBe(CAPS.tenacity);
+        expect(s.critDamage).toBe(CAPS.critDamage);
+        // 非封顶属性不动
+        expect(s.attack).toBe(99999);
+        expect(s.speed).toBe(200);
+    });
+
+    it('getEnemyActualStats：未超限的敌人按百分比换算后保持原值', () => {
+        const g = createGameInstance(Game);
+        g.transientState = { enemy: { name: '测试怪', attack: 10, defense: 3, hp: 30, maxHp: 30, speed: 10, luck: 0, accuracy: 80, dodge: 10, criticalRate: 20, tenacity: 10, critDamage: 50 } };
+        const s = g.getEnemyActualStats();
+        expect(s.accuracy).toBeCloseTo(0.8, 9);
+        expect(s.dodgeRate).toBeCloseTo(0.1, 9);
+        expect(s.criticalRate).toBeCloseTo(0.2, 9);
+        expect(s.tenacity).toBeCloseTo(0.1, 9);
+        expect(s.critDamage).toBe(50);
+    });
+
+    it('getEnemyActualStats：没有敌人 → null', () => {
+        const g = createGameInstance(Game);
+        g.transientState = { enemy: null };
+        expect(g.getEnemyActualStats()).toBeNull();
+    });
+
+    it('getActualStats（玩家侧）同样封顶——对照，保证两侧一致', () => {
+        const g = createGameInstance(Game);
+        g.transientState = { player: {} };
+        g.persistentState = { player: { attack: 100, defense: 50, hp: 500, maxHp: 1000, speed: 10, luck: 0, accuracy: 120, dodgeRate: 80, criticalRate: 95, tenacity: 80, critDamage: 200 } };
+        g._computedCache = { equipmentEffects: {} }; g.metadata = {};
+        g.vipSystem = null;
+        const s = g.getActualStats();
+        expect(s.criticalRate).toBe(CAPS.criticalRate);
+        expect(s.dodgeRate).toBe(CAPS.dodgeRate);
+        expect(s.accuracy).toBe(CAPS.accuracy);
+        expect(s.tenacity).toBe(CAPS.tenacity);
+        expect(s.critDamage).toBe(CAPS.critDamage);
+        expect(s.attack).toBe(100);
     });
 });

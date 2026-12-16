@@ -15,7 +15,8 @@ import vm from 'node:vm';
 
 function loadDungeon() {
     const src = fs.readFileSync(new URL('../../dungeon.js', import.meta.url), 'utf8');
-    const ctx = { console, Math, JSON, Date, Array, Object, setTimeout, Audio: class { play() {} }, document: { getElementById: () => ({ classList: { add() {}, remove() {} } }) }, BATTLE_SCENES: { LAVA_HELL: 'lava', LAKE_SIDE: 'lake', IMMORTAL_PEAK: 'peak' } };
+    // 不给 BATTLE_SCENES：3D 时代的场景枚举已随 models.js 删除，dungeon.js 若再引用会在这里 ReferenceError
+    const ctx = { console, Math, JSON, Date, Array, Object, setTimeout, Audio: class { play() {} }, document: { getElementById: () => ({ classList: { add() {}, remove() {} } }) } };
     vm.createContext(ctx);
     // dungeon.js 是纯浏览器脚本（class 声明不挂到全局），追加一行导出
     vm.runInContext(src + '\nthis.DungeonSystem = DungeonSystem;', ctx, { filename: 'dungeon.js' });
