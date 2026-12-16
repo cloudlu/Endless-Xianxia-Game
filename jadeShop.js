@@ -46,6 +46,14 @@ class JadeShop {
             return { success: false, message: `仙玉不足！需要${item.jade}仙玉，当前${jadeBalance}仙玉` };
         }
 
+        // 装备箱：先校验生成前置条件再扣仙玉（与 reforgeEquipment 同一规则：任何校验失败都不能让已付的资源消失）
+        if (item.type === 'equipment_box') {
+            const check = this.checkEquipmentBoxReady();
+            if (!check.ok) {
+                return { success: false, message: check.message };
+            }
+        }
+
         // 扣除仙玉
         this.game.persistentState.resources.jade -= item.jade;
 
@@ -122,11 +130,26 @@ class JadeShop {
         return result;
     }
 
+    /** 装备箱能否生成：只读校验，不改任何状态（buyItem 在扣仙玉之前调用） */
+    checkEquipmentBoxReady() {
+        if (!this.game.equipmentSystem) {
+            return { ok: false, message: '装备系统未初始化，无法开启装备箱' };
+        }
+        const templates = this.game.metadata?.equipmentTemplates;
+        if (!Array.isArray(templates) || templates.length === 0) {
+            return { ok: false, message: '装备模板未配置，无法开启装备箱' };
+        }
+        if (typeof this.game.persistentState?.player?.realm?.currentRealm !== 'number') {
+            return { ok: false, message: '角色境界数据异常，无法开启装备箱' };
+        }
+        return { ok: true };
+    }
+
     // 生成保底品质装备箱
     generateEquipmentBox(rarity) {
-        // 随机选择装备类型
+        // 随机选择装备类型（走 equipmentSystem 的随机源：与掉落共用可注入的 PRNG）
         const templates = this.game.metadata.equipmentTemplates;
-        const templateIndex = Math.floor(Math.random() * templates.length);
+        const templateIndex = Math.floor(this.game.equipmentSystem.rand() * templates.length);
         const template = templates[templateIndex];
         const type = template.type;
 
@@ -158,32 +181,22 @@ class JadeShop {
         if (!template || !rarityInfo) {
             return { success: false, message: '装备数据异常！' };
         }
+        // 属性公式入口在 equipmentSystem 上（和掉落 / 刷新同一实现）
+        if (!this.game.equipmentSystem) {
+            return { success: false, message: '装备系统未初始化，无法重铸' };
+        }
 
         // 消耗重铸石（所有校验已通过）
         this.game.persistentState.player.consumables.reforge_stone -= 1;
 
-        // 重新随机属性（Fisher–Yates 洗牌：sort(() => Math.random() - 0.5) 的比较器不一致，结果有偏）
+        // 重新随机属性 + 按模板算值：全部走 game.equipmentSystem（shuffle 是均匀洗牌；calculateStatsFromTemplate 是
+        // 掉落生成 / 刷新 / 重铸的**唯一**属性公式入口）。
+        // 2026-12-16 之前这里手抄了一份公式：百分比属性也乘 level、percentageStats 少 critDamage、不走 pctMultiplier / pctFactor，
+        // 真实数据 gold 武器 level 10 critDamage 生成 16–22、重铸一次变 320。
         const statCount = rarityInfo.statCount;
         const allStatNames = Object.keys(template.baseStats);
-        for (let i = allStatNames.length - 1; i > 0; i--) {
-            const j = Math.floor(Math.random() * (i + 1));
-            [allStatNames[i], allStatNames[j]] = [allStatNames[j], allStatNames[i]];
-        }
-        const selectedStats = allStatNames.slice(0, Math.min(statCount, allStatNames.length));
-
-        const percentageStats = ['criticalRate', 'dodgeRate', 'tenacity', 'accuracy', 'moveSpeed', 'energyRegen'];
-        const stats = {};
-        const rarityMultiplier = rarityInfo.multiplier;
-
-        for (const statName of selectedStats) {
-            const baseValue = template.baseStats[statName];
-            const calculatedValue = baseValue * equipment.level * rarityMultiplier;
-            if (percentageStats.includes(statName)) {
-                stats[statName] = Math.round(calculatedValue * 100) / 100;
-            } else {
-                stats[statName] = Math.max(1, Math.floor(calculatedValue));
-            }
-        }
+        const selectedStats = this.game.equipmentSystem.shuffle(allStatNames).slice(0, Math.min(statCount, allStatNames.length));
+        const stats = this.game.equipmentSystem.calculateStatsFromTemplate(template, selectedStats, equipment.level, equipment.rarity);
 
         // 更新装备属性
         equipment.stats = stats;

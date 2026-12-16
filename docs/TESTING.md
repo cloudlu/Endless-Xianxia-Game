@@ -10,7 +10,7 @@
 | 命令 | 内容 | 耗时 |
 |------|------|------|
 | `npm run lint` | **ESLint** `no-undef`（页面脚本 + `src/` + 测试，95 个文件；`npm test` 已前置） | ~5s |
-| `npm test` | **Vitest** 单元 / 回归（39 个文件，623 用例；先跑 lint） | ~3s |
+| `npm test` | **Vitest** 单元 / 回归（26 个文件，651 用例；先跑 lint） | ~3s |
 | `npm run test:api` | API 端到端（`scripts/e2e-api.mjs`，临时目录 + 端口 3997，不碰真实数据） | ~5s |
 | `npm run test:smoke` | 浏览器冒烟（`scripts/smoke-browser.mjs`，Playwright + 真实 Chrome：注册 → 登录 → 2D 战斗 12 回合，零 console 错误、零外网请求） | ~20s |
 
@@ -28,23 +28,34 @@
 
 ```
 tests/
-├── utils/
-│   ├── loadRealGame.js        # 用 vm 加载真实 game.js / battle2d.js（可控 rAF + 时钟）
-│   ├── MockFactory.js         # createTestPlayer / createTestEnemy / createTestSkill / createTestEquipment / sleep
-│   ├── TestHelper.js          # createMockGame / createMockEventManager / wait
-│   └── example.test.js
-├── combat/                    # CombatEngine、useSkill、attackEnemy、battleEnd、statCaps、MultiEnemyCombatEngine
-│   └── battle2d.test.js       # 2D 战斗场景：也锁定 index.html 脚本顺序
-├── core/                      # EventManager、Progression、SaveMigration、ConfigValidator、AuthPolicy
-├── equipment/                 # equipmentSystem（game.js 的 equipItem 事件化）、unequip（真实 EquipmentSystem.unequipEquipment）
-├── dungeon/                   # dungeonCompletion（真实 dungeon.js + closeBattleModal）
-├── map/                       # scrollLayout（2D 卷轴布局）、qmap（真实 initMapScene → buildScene 沙箱）
-├── regression/                # 已修复 bug 的回归（见下）
-├── server/                    # RechargeCodes（卡密）
-├── ui/                        # UIManager
-├── audio/                     # AudioManager
-└── collection/                # CollectionSystem
+├── utils/                       # 测试工具（不是被测对象）
+│   ├── loadRealGame.js          # 用 vm 加载真实 game.js / battle2d.js（可控 rAF + 时钟）
+│   ├── MockFactory.js           # createTestPlayer / createTestEnemy / createTestSkill / createTestEquipment / sleep
+│   ├── MockFactory.test.js      # ↑ 的形状自测
+│   └── TestHelper.js            # createMockGame / createMockEventManager / wait
+│
+│   ── 以下：一个源码文件 ↔ 一个同名测试文件（docs/开发流程.md §3.3 / §9）──
+├── game.test.js                 # game.js：calculateTotalLevel / createDifficultyButtons / performCraft / STAT_CAPS / addBattleLog
+├── combat/
+│   ├── CombatEngine.test.js     # src/combat/CombatEngine.js（含突破石掉落、多敌人 / AOE / 宠物）
+│   ├── combatlogic.test.js      # combatlogic.js（closeBattleModal 顺序、battle:skill / victory / defeat 事件）
+│   └── battle2d.test.js         # battle2d.js + battle2d-fx.js + battle2d-ui.js（同原型的 2D 战斗表现层；也锁定 index.html 脚本顺序）
+├── core/                        # EventManager、Progression、SaveMigration、ConfigValidator、AuthPolicy（同名）
+├── equipment/equipment.test.js  # equipment.js（生成 / 穿脱 / 属性公式）+ game.js 里经 equipmentSystem 的 equipItem
+├── dungeon/dungeon.test.js      # dungeon.js（次数 / VIP / 完成奖励 / 难度）
+├── shop/jadeShop.test.js        # jadeShop.js（购买、重铸、装备箱、守卫不吞仙玉）
+├── quest/dailyQuest.test.js     # dailyQuest.js
+├── map/                         # map.js（卷轴布局 / 碰撞 / 寻路）、qmap.js（真实 initMapScene → buildScene 沙箱）
+├── collection/                  # CollectionSystem（图鉴 + 副本敌人收集）
+├── server/                      # RechargeCodes（卡密）
+├── ui/                          # UIManager
+├── audio/                       # AudioManager
+│
+└── regression/                  # 只放**跨文件契约**（单文件的回归并入同名测试文件）：attackEnemyNoFallback、combatRng、
+                                 #   enemyHitCallback、qartQbar、sceneShellSplit、useSkillHealthBarRefresh
 ```
+
+**命名规则**：测试文件名 = 被测源码文件名，一个源码文件只对应一个测试文件（不按主题拆分）。回归用例修好后并入同名测试文件；`tests/regression/` 只留跨两个以上源码文件的契约。测试文件不受 250 / 300 行限制。
 
 ---
 
@@ -57,13 +68,15 @@ tests/
 | `src/**` ES module | 直接 `import` | `import { CombatEngine } from '../../src/combat/CombatEngine.js'` |
 | 根目录 `game.js` / `battle2d.js` 等 | `loadRealGame()` | `const { Game, flushRaf } = loadRealGame({ frameMs: 250, files: ['battle2d.js'] })` |
 | `vipSystem.js` 等有 `module.exports` 兜底的 | `createRequire` 或 vm | — |
-| 需要隔离的依赖 | 目前**没用** `vi.mock`；用 `Object.create(Game.prototype)` 造实例后按需打桩 | 见 `tests/combat/useSkill.test.js` |
+| 需要隔离的依赖 | 目前**没用** `vi.mock`；用 `Object.create(Game.prototype)` 造实例后按需打桩 | 见 `tests/combat/combatlogic.test.js`（`useSkill` 只在边界打桩） |
 
 `loadRealGame` 返回 `{ Game, sandbox, flushRaf, clock }`：`Date.now()` 每读一次推进 `frameMs`，`requestAnimationFrame` 回调攒到 `flushRaf()` 一起执行——这是测 `battle2d.js` 动画时序的手段（见 `enemyHitCallback.test.js`）。
 
 `loadRealGame` 的 `PIXI` 是空桩（只够让 `battle2d*.js` 的「PIXI 未加载则跳过」守卫通过）。要真的跑建场景，用记录式假 PIXI `Object.assign(sandbox.PIXI, …)`——`tests/combat/battle2d.test.js`（战斗）和 `tests/map/qmap.test.js`（地图，还补了 `document.getElementById('map-canvas')` 和 `Texture.from(canvas)`）各有一份。另注意 `sizes.js` 的顶层 `const SIZES` 是词法声明，**不是** sandbox 属性：脚本内可见、宿主要用 `vm.runInContext('SIZES', sandbox)` 取。
 
-沙箱默认带一个「什么元素都没有」的 `document`（`getElementById → null`，走源码的 `if (element)` 守卫）和透传宿主的 `setTimeout`（`vi.useFakeTimers()` 能接管）。源码在 vm 里跑，`vi.stubGlobal('document', …)` 挂的是宿主 `globalThis`、沙箱看不见——要断言「写到了哪个元素」就覆盖 `sandbox.document.getElementById`（见 `tests/dungeon/dungeonCompletion.test.js` 的 `fakeDom`）。`class X {}` 声明的模块（如 `dungeon.js`）加载后用 `vm.runInContext('X', sandbox)` 取。
+沙箱默认带一个「什么元素都没有」的 `document`（`getElementById → null`，走源码的 `if (element)` 守卫）和透传宿主的 `setTimeout`（`vi.useFakeTimers()` 能接管）。源码在 vm 里跑，`vi.stubGlobal('document', …)` 挂的是宿主 `globalThis`、沙箱看不见——要断言「写到了哪个元素」就覆盖 `sandbox.document.getElementById`（见 `tests/dungeon/dungeon.test.js` 的 `fakeDom`）。`class X {}` 声明的模块（如 `dungeon.js`）加载后用 `vm.runInContext('X', sandbox)` 取。
+
+**vm 实例不互通**：`loadRealGame()` 每调一次新建一个 sandbox，里面定义的 `Game` 永远在**它自己的** sandbox 里解析 `document` / `CombatEngine` / `eventManager`。给某个 `env.Game` 的方法提供 DOM 或全局，必须挂到**同一个** `env.sandbox` 上（`env.sandbox.eventManager = eventManager`、`env.sandbox.CombatEngine = CombatEngine`），不能挂到另一个 `loadRealGame()` 实例上，也不能指望 `vi.stubGlobal`。只有直接 `import` 进宿主的模块（如 `equipment.js`）才读 `globalThis`（`globalThis.SIZES` / `globalThis.CombatEngine`）。
 
 ---
 
@@ -88,8 +101,8 @@ describe('伤害计算', () => {
 - 用 `vi.spyOn(console, 'error')` 断言「不该报错」或吞掉预期内的错误输出
 - 测试名写行为（中文即可）：`'闪避后护盾效果应该保留'`
 - 一个用例只测一件事；不要依赖执行顺序；不要 `vi.mock` 整个模块（现有用例都靠真实代码 + 打桩）
-- 回归测试放 `tests/regression/`，文件名对应用例（`dungeonQmapScene.test.js` 对应「副本误复用地图壳」那次修复）
-- **测真实代码，不测镜像**：不要在测试里手抄一份实现再断言它（`statCaps.test.js` 曾这样——`game.js` 里敌人侧封顶从未生效，测试照样绿）。沙箱里塞的全局桩（如 `BATTLE_SCENES`）会掩盖源码对已删除模块的引用，能用 `loadRealGame` 就不要自己拼 ctx
+- 回归用例写进被测源码的同名测试文件（规则见上「目录结构」）；只有跨两个以上源码文件的契约才放 `tests/regression/`，文件名写契约（`sceneShellSplit.test.js` 对应「场景壳拆分」）
+- **测真实代码，不测镜像**：不要把被测方法手抄进 mock 再断言 mock 发了事件——源码坏了测试照样绿。2026-12 清理的 `statCaps`（敌人侧封顶从未生效）、`addBattleLog` / `attackEnemy` / `battleEnd` / `useSkill` / `showDamage` / `showDodge` / `showEnergyChange`（后 7 个只 import 了 EventManager，被测方法全是手抄，其中 `showDodge` 测的 `battle:dodge` 事件源码里根本不存在）都是这样。要发事件就在 `sandbox` 上挂真实 `eventManager`（`src/core/EventManager.js` 的单例）。沙箱里塞的全局桩（如 `BATTLE_SCENES`）会掩盖源码对已删除模块的引用，能用 `loadRealGame` 就不要自己拼 ctx
 
 ---
 
@@ -97,8 +110,8 @@ describe('伤害计算', () => {
 
 1. 写一个**重现 bug** 的用例 → 跑 `npm test` 确认它**失败**
 2. 修代码 → 再跑确认通过
-3. **永远不要删回归用例**。它同时是「这个场景壳契约是什么」的活文档（`battle2d.test.js` 锁脚本顺序、`dungeonQmapScene.test.js` 锁 `_qmap` 排除逻辑）
-4. **修的是旧代码里的 bug、测试是新写的**时（不是修刚引入的回归），第 1 步改为「把 bug 手动放回去 → 确认新用例红 → 还原 → 绿」——否则你不知道这个用例到底能不能抓住那个 bug。2026-12 清理的 5 个假阳性测试，每一个都是因为当初没做这一步
+3. **永远不要删回归用例**。它同时是「这个场景壳契约是什么」的活文档（`battle2d.test.js` 锁脚本顺序、`dungeon.test.js` 锁副本只复用 `_b2d` 壳不复用 `_qmap` 壳）
+4. **修的是旧代码里的 bug、测试是新写的**时（不是修刚引入的回归），第 1 步改为「把 bug 手动放回去 → 确认新用例红 → 还原 → 绿」——否则你不知道这个用例到底能不能抓住那个 bug。2026-12 清理的假阳性测试（见「写测试」），每一个都是因为当初没做这一步
 
 ---
 
@@ -107,8 +120,8 @@ describe('伤害计算', () => {
 - `battle2d.test.js`：沙箱按 `index.html` 顺序加载真实的 `qart.js` / `qfacing.js` / `qbar.js` / `battle2d*.js`（记录式假 PIXI），另读 `index.html` 断言加载顺序、`battle3d.js` / `models.js` 不再出现
 - `qartQbar.test.js`：`qart.js` / `qfacing.js` / `qbar.js` 的行为契约（立绘分档、URL 三种 info 形状、朝向镜像、纹理缓存单次加载、血条残影 / 朴素模式）
 - `sceneShellSplit.test.js`：源码级契约（文本扫描）——`battle3D` / `window.__*` / `_qmap` 标志 / `BATTLE_IMPL` / `initMap3DScene` 等 3D 时代命名不得回流；资源表只在 `qart.js`、朝向只在 `qfacing.js`、血条壳只在 `qbar.js`；战斗热路径无 debug `console.log`
-- `scrollLayout.test.js`：纯函数断言 2D 卷轴的三段布局 / 玩家边界（`SIZES.GROUND_Y` / `PLAYER_BOUNDARY`）
-- `enemyHitCallback.test.js` / `dungeonQmapScene.test.js`：`loadRealGame` + 可控时钟，断言「命中回调在第几帧触发」「副本只复用 `_b2d` 壳不复用 `_qmap` 壳」
+- `map.test.js`：纯函数断言 2D 卷轴的三段布局 / 玩家边界（`SIZES.GROUND_Y` / `PLAYER_BOUNDARY`）、碰撞与寻路、场景壳复用
+- `enemyHitCallback.test.js` / `dungeon.test.js`：`loadRealGame` + 可控时钟，断言「命中回调在第几帧触发」「副本只复用 `_b2d` 壳不复用 `_qmap` 壳」
 - 浏览器真实渲染（PixiJS、WebGL、立绘加载）**只能靠 `test:smoke`**，node 里测不到
 
 ---
@@ -117,7 +130,7 @@ describe('伤害计算', () => {
 
 `vitest.config.js` 的阈值：lines / functions / statements 60%，branches 50%（需先装 coverage provider）。目前**没有**覆盖率门禁接入提交流程，数值仅供参考。
 
-已知薄弱覆盖：`vipSystem.js`、`jadeShop.js`、`dailyQuest.js` 完全无测试；`qmap.js` 只有资源表 / 布局 / 场景壳选择被测到（`scrollLayout` / `dungeonQmapScene`），帧循环、分段刷新、小地图仅 smoke 间接覆盖；`mainQuest.js` 仅少量。
+已知薄弱覆盖：`vipSystem.js` 完全无测试；`qmap.js` 只有资源表 / 布局 / 场景壳选择被测到（`map.test.js` / `dungeon.test.js`），帧循环、分段刷新、小地图仅 smoke 间接覆盖；`mainQuest.js` / `petSystem.js` / `story-engine.js` / `realmSkillSystem.js` 仅少量或没有。
 
 ---
 
@@ -128,7 +141,7 @@ describe('伤害计算', () => {
 - 超时：默认 10s（`vitest.config.js`），单个用例可 `test('…', async () => { … }, 20000)`
 - `combatRng.test.js`：`CombatEngine.rng` 注入契约（同 seed 同结果、源码无裸 `Math.random()`）+ `useSkill` 引擎不可用时快速失败（不扣蓝 / 不设防御 / 日志提示）
 - `loadRealGame` 的用例若依赖动画帧，记得 `flushRaf()`，否则回调不会执行
-- `restoreMocks: true` 会还原 **所有** spy——同一用例内 `mockReturnValue` 之后又调了别的方法，返回值可能已被重置
+- `restoreMocks: true` 在**每个用例结束后**还原所有 spy；同一用例内多次 `vi.spyOn(CombatEngine, 'rng').mockReturnValue(x)` 是允许的（后面的覆盖前面的），但用例之间不会保留
 
 ---
 

@@ -1,0 +1,265 @@
+/**
+ * combatlogic.js —— 真实 combatlogic.js（loadRealGame 沙箱加载 game.js + combatlogic.js）
+ *
+ * 命名规则：测试文件与被测源码同名（docs/开发流程.md §9）。
+ * 2026-12-16 并入：tests/dungeon/dungeonCompletion.test.js 的 closeBattleModal 块；原 tests/combat/useSkill.test.js /
+ * battleEnd.test.js 把方法手抄在 mock 里再断言 mock 发了事件（源码坏了照样绿；useSkill 版还漏了灵力门槛 / 减耗 /
+ * soundUrl 等字段，battleEnd 版把 battle:victory 的 enemy 写成了名字——真实是对象），已删，改为下面的真实源码用例。
+ *
+ * Bug（2026-03，closeBattleModal）：
+ *   1. 战斗背景音乐在战斗结束后继续播放
+ *   2. 战斗结束后无法移动，提示"正在战斗中"（inBattle 没复位）
+ *   3. 战斗结束后探索地图变成背景色（game-area-container 没显示 / 地图壳没恢复）
+ *
+ * 契约（closeBattleModal 的顺序）：
+ *   tooltip → 隐藏 modal → 显示地图 → 停战斗音乐 → 清战斗临时状态 → 销毁战斗壳 → 清容器 → inBattle=false → 恢复地图
+ *
+ * 事件契约（AudioManager / UIManager / CollectionSystem 都靠这些事件）：
+ *   battle:skill  { skillType, skillId, skillName, energyCost(减耗后), soundUrl, skillTreeType, skillElement, timestamp }——
+ *                只在灵力够、_beginCombatTurn 之后发；不发的情况：不在战斗 / 没装备 / 未学习 / 灵力不足
+ *   battle:victory{ enemy(对象), isBoss, isElite, expGained = floor(level×20×expMultiplier), timestamp }
+ *   battle:defeat { enemy(名字), expLoss = floor(exp×0.2), timestamp }
+ *
+ * 只在边界打桩：audioSystem / restoreMapScene / DOM（记录式，挂在 sandbox 上——源码在 sandbox 里跑，不走宿主 globalThis）。
+ */
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { loadRealGame, createGameInstance } from '../utils/loadRealGame.js';
+import { eventManager } from '../../src/core/EventManager.js';
+import { CombatEngine } from '../../src/combat/CombatEngine.js';
+
+/** 记录式 DOM：只有 classList.add / remove / firstChild / removeChild，记录每次操作 */
+function fakeDom(sandbox, ids) {
+    const els = Object.fromEntries(ids.map(id => {
+        const el = { id, hidden: false, ops: [], children: [], firstChild: null,
+            classList: { add: (...c) => { el.ops.push(['add', ...c]); if (c.includes('hidden')) el.hidden = true; }, remove: (...c) => { el.ops.push(['remove', ...c]); if (c.includes('hidden')) el.hidden = false; } },
+            removeChild(c) { el.ops.push(['removeChild', c]); el.children = el.children.filter(x => x !== c); el.firstChild = el.children[0] || null; return c; } };
+        return [id, el];
+    }));
+    sandbox.document = { getElementById: vi.fn((id) => els[id] || null) };
+    return els;
+}
+
+/** 真实 game 原型 + 最小状态；边界打桩 */
+function mkGame(Game, { inBattle = true } = {}) {
+    const g = createGameInstance(Game);
+    g.transientState = { battle: { inBattle, isPlayerTurn: true, turnCount: 3 }, enemy: { name: 'BOSS', hp: 0, maxHp: 100 }, enemies: [{ hp: 0 }], pets: [] };
+    g.persistentState = { player: { hp: 100, maxHp: 100, energy: 50, maxEnergy: 100 } };
+    g.audioSystem = { stopBattleMusic: vi.fn() };
+    g.restoreMapScene = vi.fn();
+    g.hideBattleTooltip = vi.fn();
+    g.clearBattleStates = vi.fn(() => { g.transientState.pets = []; g.transientState.enemies = []; });
+    g._disposeSceneShells = vi.fn(() => { g.battleScene = null; });
+    g.battleScene = { engine: { dispose: vi.fn() }, _b2d: true };
+    return g;
+}
+
+describe('closeBattleModal（真实 combatlogic.js）—— 三个 bug 的修复都在这里', () => {
+    let env, g, sandbox;
+    beforeEach(() => { env = loadRealGame({ files: ['combatlogic.js'] }); g = mkGame(env.Game); sandbox = env.sandbox; });
+
+    it('bug 3：隐藏 battle-modal、显示 game-area-container、清空 battle-scene-container', () => {
+        const els = fakeDom(sandbox, ['battle-modal', 'game-area-container', 'battle-scene-container', 'exit-dungeon-btn']);
+        const canvas = { tag: 'canvas' };
+        els['battle-scene-container'].children = [canvas]; els['battle-scene-container'].firstChild = canvas;
+        g.closeBattleModal();
+        expect(els['battle-modal'].hidden).toBe(true);
+        expect(els['game-area-container'].hidden).toBe(false);
+        expect(els['game-area-container'].ops).toContainEqual(['remove', 'hidden']);
+        expect(els['battle-scene-container'].children).toEqual([]);
+        expect(g.restoreMapScene).toHaveBeenCalledTimes(1);
+    });
+
+    it('bug 1：停战斗音乐（audioSystem.stopBattleMusic）', () => {
+        fakeDom(sandbox, []);
+        g.closeBattleModal();
+        expect(g.audioSystem.stopBattleMusic).toHaveBeenCalledTimes(1);
+    });
+
+    it('bug 2：inBattle 复位为 false，且 clearBattleStates 在销毁战斗壳之前调用', () => {
+        fakeDom(sandbox, []);
+        const order = [];
+        g.clearBattleStates = vi.fn(() => order.push('clear'));
+        g._disposeSceneShells = vi.fn(() => { order.push('dispose'); g.battleScene = null; });
+        g.closeBattleModal();
+        expect(g.transientState.battle.inBattle).toBe(false);
+        expect(order).toEqual(['clear', 'dispose']);
+        expect(g.battleScene).toBeNull();
+    });
+
+    it('没有 _disposeSceneShells 时降级直接 dispose 引擎（dispose 抛错也不中断收尾）', () => {
+        fakeDom(sandbox, []);
+        delete g._disposeSceneShells;
+        g.battleScene = { engine: { dispose: vi.fn(() => { throw new Error('boom'); }) }, _b2d: true };
+        const log = vi.spyOn(console, 'log').mockImplementation(() => {});
+        expect(() => g.closeBattleModal()).not.toThrow();
+        expect(g.battleScene).toBeNull();
+        expect(g.transientState.battle.inBattle).toBe(false);
+        expect(g.restoreMapScene).toHaveBeenCalledTimes(1);
+        log.mockRestore();
+    });
+
+    it('DOM 元素缺失 / transientState.battle 缺失时安全', () => {
+        fakeDom(sandbox, []);
+        g.transientState.battle = undefined;
+        g.battleScene = null;
+        expect(() => g.closeBattleModal()).not.toThrow();
+    });
+
+    it('顺序契约：停音乐 → 清临时状态 → 销毁壳 → inBattle=false → 恢复地图', () => {
+        fakeDom(sandbox, ['battle-modal']);
+        const order = [];
+        g.audioSystem.stopBattleMusic = vi.fn(() => order.push('music'));
+        g.clearBattleStates = vi.fn(() => order.push('clear'));
+        g._disposeSceneShells = vi.fn(() => { order.push('dispose'); g.battleScene = null; });
+        g.restoreMapScene = vi.fn(() => order.push('restore'));
+        g.closeBattleModal();
+        expect(order).toEqual(['music', 'clear', 'dispose', 'restore']);
+        expect(g.transientState.battle.inBattle).toBe(false);
+    });
+});
+
+// ==================== useSkill → battle:skill（真实 _useSkillImpl；替代原 tests/combat/useSkill.test.js）====================
+describe('useSkill → battle:skill 事件（真实源码）', () => {
+    let env, g;
+    beforeEach(() => { eventManager.clear(); env = loadRealGame({ files: ['combatlogic.js'] }); env.sandbox.eventManager = eventManager; g = mkSkillGame(env); });
+    afterEach(() => eventManager.clear());
+
+    /** 真实 game 原型 + 单敌人战斗状态；防御技能走引擎分支（buildCombatContext 返回 null → 发完事件后快速失败，正好只测事件） */
+    function mkSkillGame(env) {
+        const g = createGameInstance(env.Game);
+        g.transientState = { battle: { inBattle: true, battleMode: 'single' }, enemy: { hp: 100, name: '怪' } };
+        g.persistentState = { player: { energy: 50, maxEnergy: 100, hp: 50, maxHp: 100, skills: { equipped: { attack: 'power_strike', defense: 'iron_body' }, levels: { power_strike: 2, iron_body: 1 } } } };
+        g.logs = []; g.addBattleLog = (s) => g.logs.push(s);
+        g.metadata = { realmSkills: [
+            { id: 'power_strike', type: 'attack', baseDisplayName: '蓄力击', levels: [{ name: '蓄力击 Lv1', energyCost: 10 }, { name: '蓄力击 Lv2', energyCost: 20, damageMultiplier: 1.5, soundUrl: 'sfx/power.mp3' }] },
+            { id: 'iron_body', type: 'defense', levels: [{ name: '铁躯', energyCost: 10, defenseBonus: 0.3 }] },
+        ] };
+        g.getSkillCostReduce = () => 0;
+        g.getSkillElementType = () => 'metal';
+        g._beginCombatTurn = vi.fn();
+        g.buildCombatContext = vi.fn(() => null);           // 伤害类技能：上下文构建失败 → 发完事件 return
+        g.battleScene = { player: { position: { clone() { return { x: 0, y: 0 }; } } } };
+        g.playDefenseAnimation = (cb) => cb();
+        g.showDamage = vi.fn(); g.showEnergyChange = vi.fn();
+        g.createHealEffect = vi.fn(); g.createDodgeEffect = vi.fn(); g.createDefenseEffect = vi.fn();
+        g.combatEngine = { calculateDefenseSkill: vi.fn(), calculateHealSkill: vi.fn(), calculateDodgeSkill: vi.fn(), rand: () => 0.5 };
+        return g;
+    }
+
+    it('攻击技能：发 battle:skill，data = { skillType, skillId, skillName(baseDisplayName), energyCost, soundUrl, skillTreeType, skillElement, timestamp }', () => {
+        const cb = vi.fn(); eventManager.on('battle:skill', cb);
+        g.useSkill('attack');
+        expect(cb).toHaveBeenCalledTimes(1);
+        const ev = cb.mock.calls[0][0];
+        expect(ev.name).toBe('battle:skill');
+        expect(ev.data).toMatchObject({ skillType: 'attack', skillId: 'power_strike', skillName: '蓄力击', energyCost: 20, soundUrl: 'sfx/power.mp3', skillTreeType: 'attack', skillElement: 'metal' });
+        expect(ev.data.timestamp).toBeGreaterThan(0);
+    });
+
+    it('防御技能同样发事件（skillTreeType = defense，soundUrl 缺省为 null）；_beginCombatTurn 在事件之前调用', () => {
+        const order = [];
+        g._beginCombatTurn = vi.fn(() => order.push('turn'));
+        eventManager.on('battle:skill', () => order.push('event'));
+        g.useSkill('defense');
+        expect(order).toEqual(['turn', 'event']);
+        let payload = null; eventManager.on('battle:skill', (e) => { payload = e.data; });
+        g.persistentState.player.energy = 50;
+        g.useSkill('defense');
+        expect(payload).toMatchObject({ skillType: 'defense', skillId: 'iron_body', skillName: '铁躯', energyCost: 10, soundUrl: null, skillTreeType: 'defense' });
+    });
+
+    it('energyCost 是减耗后的值：减耗 50% → 20 变 10', () => {
+        let payload = null; eventManager.on('battle:skill', (e) => { payload = e.data; });
+        g.getSkillCostReduce = () => 0.5;
+        g.useSkill('attack');
+        expect(payload.energyCost).toBe(10);
+    });
+
+    it('不发事件的情况：不在战斗 / 槽位没装备 / 技能未学习 / 灵力不足（且不进入回合）', () => {
+        const cb = vi.fn(); eventManager.on('battle:skill', cb);
+        g.transientState.battle.inBattle = false; g.useSkill('attack');           // 不在战斗
+        g.transientState.battle.inBattle = true; g.useSkill('recovery');          // recovery 槽没装备
+        g.persistentState.player.skills.levels.power_strike = 0; g.useSkill('attack'); // 未学习
+        g.persistentState.player.skills.levels.power_strike = 2; g.persistentState.player.energy = 5; g.useSkill('attack'); // 灵力不足
+        expect(cb).not.toHaveBeenCalled();
+        expect(g._beginCombatTurn).not.toHaveBeenCalled();
+        expect(g.logs).toContain('灵力不足！需要20灵力');
+    });
+
+    it('eventManager 不存在时不抛（typeof 守卫），技能照常结算', () => {
+        delete env.sandbox.eventManager;
+        expect(() => g.useSkill('attack')).not.toThrow();
+        expect(g._beginCombatTurn).toHaveBeenCalledTimes(1);
+    });
+});
+
+// ==================== enemyDefeated / playerDefeated → battle:victory / battle:defeat（替代原 tests/combat/battleEnd.test.js）====================
+describe('enemyDefeated / playerDefeated 事件（真实源码）', () => {
+    let env, g;
+    beforeEach(() => {
+        eventManager.clear();
+        env = loadRealGame({ files: ['combatlogic.js', 'battle2d-ui.js'] }); env.sandbox.eventManager = eventManager; env.sandbox.CombatEngine = CombatEngine;
+        g = createGameInstance(env.Game);
+        g.transientState = { battle: { inBattle: true, battleMode: 'single' }, enemy: { hp: 0, maxHp: 100, maxEnergy: 50, name: '测试敌人', level: 3, isBoss: false, isElite: true, expMultiplier: 1.5 } };
+        g.persistentState = { player: { exp: 100, hp: 0, maxHp: 100, energy: 0, maxEnergy: 100 }, resources: { herbs: 0, iron: 0, spiritStones: 0, breakthroughStones: 0 } };
+        g.logs = []; g.addBattleLog = (s) => g.logs.push(s);
+        g.battleScene = {};
+        g.showEnemyDefeatedAnimation = vi.fn(); g.showPlayerDefeatedAnimation = vi.fn();
+        g.closeBattleModal = vi.fn();
+        g.getActualStats = () => ({ maxHp: 100 });
+        g.metadata = {};                                   // 无 breakthroughDropRates → 跳过突破石掉落分支
+        g.combatEngine = CombatEngine;                     // 资源掉落用 this.combatEngine.rand()（浏览器里就是 CombatEngine 类）
+        g.equipmentSystem = { generateEquipmentDrop: vi.fn(() => null) };   // 装备掉落（equipment.test.js 已测）这里只打桩
+    });
+    afterEach(() => eventManager.clear());
+
+    it('enemyDefeated：发 battle:victory，enemy 是对象（不是名字）、isBoss / isElite、expGained = floor(level×20×expMultiplier)', () => {
+        const cb = vi.fn(); eventManager.on('battle:victory', cb);
+        g.enemyDefeated();
+        expect(cb).toHaveBeenCalledTimes(1);
+        const ev = cb.mock.calls[0][0];
+        expect(ev.name).toBe('battle:victory');
+        expect(ev.data.enemy).toBe(g.transientState.enemy);
+        expect(ev.data.isBoss).toBe(false);
+        expect(ev.data.isElite).toBe(true);
+        expect(ev.data.expGained).toBe(Math.floor(3 * 20 * 1.5));
+        expect(ev.data.timestamp).toBeGreaterThan(0);
+        expect(g.persistentState.player.exp).toBe(100 + 90);
+        expect(g.battleScene.enemyDefeated).toBe(true);
+    });
+
+    it('enemyDefeated：没有 expMultiplier 按 1；事件在加经验之前发出', () => {
+        delete g.transientState.enemy.expMultiplier;
+        let expAtEmit = null;
+        eventManager.on('battle:victory', (e) => { expAtEmit = g.persistentState.player.exp; });
+        g.enemyDefeated();
+        expect(expAtEmit).toBe(100);
+        expect(g.persistentState.player.exp).toBe(160);
+    });
+
+    it('playerDefeated：发 battle:defeat，enemy 是名字、expLoss = floor(exp×0.2)；之后扣经验、HP / 灵力回满、敌人回满', () => {
+        const cb = vi.fn(); eventManager.on('battle:defeat', cb);
+        g.playerDefeated();
+        expect(cb).toHaveBeenCalledTimes(1);
+        const ev = cb.mock.calls[0][0];
+        expect(ev.name).toBe('battle:defeat');
+        expect(ev.data).toMatchObject({ enemy: '测试敌人', expLoss: 20 });
+        expect(ev.data.timestamp).toBeGreaterThan(0);
+        expect(g.persistentState.player.exp).toBe(80);
+        expect(g.persistentState.player.hp).toBe(100);
+        expect(g.persistentState.player.energy).toBe(100);
+        expect(g.transientState.enemy.hp).toBe(100);
+        expect(g.transientState.enemy.energy).toBe(50);
+        expect(g.battleScene.playerDefeated).toBe(true);
+    });
+
+    it('多敌人模式的 enemyDefeated 不发 battle:victory（走 processAllEnemiesDefeated 分支）', () => {
+        const cb = vi.fn(); eventManager.on('battle:victory', cb);
+        g.transientState.battle.battleMode = 'multi';
+        g.transientState.enemies = [{ name: 'A' }];
+        g.removeEnemyModel = vi.fn(); g.allEnemiesDefeated = () => false; g.autoSelectNextTarget = vi.fn();
+        g.enemyDefeated();
+        expect(cb).not.toHaveBeenCalled();
+        expect(g.autoSelectNextTarget).toHaveBeenCalledTimes(1);
+    });
+});

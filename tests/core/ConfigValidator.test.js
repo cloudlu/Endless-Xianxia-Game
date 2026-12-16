@@ -1,6 +1,10 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
+import { readFileSync } from 'node:fs';
+import vm from 'node:vm';
 import { ConfigValidator } from '../../src/core/ConfigValidator.js';
 import realMetadata from '../../game-metadata.js';
+import EquipmentSystem from '../../equipment.js';
+import { CombatEngine } from '../../src/combat/CombatEngine.js';
 
 describe('ConfigValidator · 真实 game-metadata.js', () => {
     it('线上配置应 0 错误（含 mapEnemyZones 引用完整性）', () => {
@@ -170,6 +174,151 @@ describe('ConfigValidator', () => {
         m.dropRates.normal.white = 1.5;
         const { errors } = ConfigValidator.validate(m, {});
         expect(errors.some(e => e.includes('dropRates') && e.includes('white'))).toBe(true);
+    });
+
+    describe('装备表（equipment.js::generateEquipment / calculateStatsFromTemplate 消费的路径）', () => {
+        /** 维数与真实配置一致：6 境界；数值缩小 */
+        const goodEquipment = () => ({
+            equipmentTemplates: [
+                { type: 'weapon', baseStats: { attack: 10, criticalRate: 0.01 }, nameSuffixes: Array.from({ length: 6 }, (_, r) => [`剑${r}`, `刀${r}`]) },
+                { type: 'armor', baseStats: { defense: 5 }, nameSuffixes: Array.from({ length: 6 }, (_, r) => [`甲${r}`]) }
+            ],
+            equipmentRarities: [
+                { name: 'white', displayName: '凡品', statCount: 1, multiplier: 1, pctMultiplier: 1 },
+                { name: 'blue', displayName: '灵品', statCount: 2, multiplier: 1.5, pctMultiplier: 1.5 }
+            ],
+            equipmentPrefixesByRealm: Array.from({ length: 6 }, () => ['', '青']),
+            equipmentSlotConfig: { weapon: { name: '武器' }, armor: { name: '护甲' } },
+            dropRates: { normal: { white: 0.5, blue: 0.5 } }
+        });
+        const withEq = () => { const m = goodMetadata(); Object.assign(m, goodEquipment()); return m; };
+
+        it('合法装备表通过（0 错误 0 警告）', () => {
+            const { errors, warnings } = ConfigValidator.validate(withEq(), {});
+            expect(errors).toEqual([]);
+            expect(warnings).toEqual([]);
+        });
+
+        it('装备表整体缺失时不报错（goodMetadata 里没有这些表，validator 只校验存在的表）', () => {
+            const { errors } = ConfigValidator.validate(goodMetadata(), {});
+            expect(errors).toHaveLength(0);
+        });
+
+        it('nameSuffixes 维数 != equipmentPrefixesByRealm 维数报错（超出时 generateEquipment 取 nameSuffixes[realm] 为 undefined → TypeError）', () => {
+            const m = withEq();
+            m.equipmentTemplates[0].nameSuffixes = [['剑'], ['刀']];      // 2 维 vs 6 维
+            const { errors } = ConfigValidator.validate(m, {});
+            expect(errors.some(e => e.includes('weapon') && e.includes('nameSuffixes') && e.includes('6'))).toBe(true);
+        });
+
+        it('nameSuffixes 是一维数组报错（generateEquipment 按 Array.isArray(nameSuffixes[0]) 判二维，一维时 realm>0 取到字符串）', () => {
+            const m = withEq();
+            m.equipmentTemplates[1].nameSuffixes = ['甲', '衣'];
+            const { errors } = ConfigValidator.validate(m, {});
+            expect(errors.some(e => e.includes('armor') && e.includes('nameSuffixes'))).toBe(true);
+        });
+
+        it('某境界 nameSuffixes 为空数组报错（suffixPool.length 为 0 → 永远叫"装备"）', () => {
+            const m = withEq();
+            m.equipmentTemplates[0].nameSuffixes[3] = [];
+            const { errors } = ConfigValidator.validate(m, {});
+            expect(errors.some(e => e.includes('weapon') && e.includes('nameSuffixes') && e.includes('[3]'))).toBe(true);
+        });
+
+        it('baseStats 缺失 / 为空报错（Object.keys(undefined) 抛）', () => {
+            for (const bad of [undefined, {}, null]) {
+                const m = withEq();
+                if (bad === undefined) delete m.equipmentTemplates[0].baseStats; else m.equipmentTemplates[0].baseStats = bad;
+                const { errors } = ConfigValidator.validate(m, {});
+                expect(errors.some(e => e.includes('weapon') && e.includes('baseStats')), `baseStats=${JSON.stringify(bad)}`).toBe(true);
+            }
+        });
+
+        it('baseStats 里有非有限数值报错', () => {
+            const m = withEq();
+            m.equipmentTemplates[0].baseStats.attack = -Infinity;
+            const { errors } = ConfigValidator.validate(m, {});
+            expect(errors.some(e => e.includes('weapon') && e.includes('attack'))).toBe(true);
+        });
+
+        it('模板 type 重复报错（generateEquipment 用 find 取第一个，第二个永远生成不到）', () => {
+            const m = withEq();
+            m.equipmentTemplates.push({ ...m.equipmentTemplates[1] });
+            const { errors } = ConfigValidator.validate(m, {});
+            expect(errors.some(e => e.includes('equipmentTemplates') && e.includes('重复') && e.includes('armor'))).toBe(true);
+        });
+
+        it('equipmentPrefixesByRealm 某维为空数组报错（prefix 永远 ""，境界命名失效）', () => {
+            const m = withEq();
+            m.equipmentPrefixesByRealm[2] = [];
+            const { errors } = ConfigValidator.validate(m, {});
+            expect(errors.some(e => e.includes('equipmentPrefixesByRealm') && e.includes('[2]'))).toBe(true);
+        });
+
+        it('equipmentRarities：name 重复 / statCount 非正整数 / multiplier 或 pctMultiplier 非正数 报错', () => {
+            const m = withEq();
+            m.equipmentRarities.push({ name: 'white', statCount: 1, multiplier: 1, pctMultiplier: 1 });
+            m.equipmentRarities[1].statCount = 0;
+            const r1 = ConfigValidator.validate(m, {});
+            expect(r1.errors.some(e => e.includes('equipmentRarities') && e.includes('重复') && e.includes('white'))).toBe(true);
+            expect(r1.errors.some(e => e.includes('blue') && e.includes('statCount'))).toBe(true);
+
+            const m2 = withEq();
+            m2.equipmentRarities[1].multiplier = -1;
+            m2.equipmentRarities[0].pctMultiplier = 0;
+            const r2 = ConfigValidator.validate(m2, {});
+            expect(r2.errors.some(e => e.includes('blue') && e.includes('multiplier'))).toBe(true);
+            expect(r2.errors.some(e => e.includes('white') && e.includes('pctMultiplier'))).toBe(true);
+        });
+
+        it('dropRates 引用了 equipmentRarities 里没有的品质报错（generateEquipment 拿不到 rarityInfo → 静默按 statCount 1 / multiplier 1 生成）', () => {
+            const m = withEq();
+            m.dropRates.normal.purple = 0.1;
+            const { errors } = ConfigValidator.validate(m, {});
+            expect(errors.some(e => e.includes('purple') && e.includes('equipmentRarities'))).toBe(true);
+        });
+
+        it('equipmentSlotConfig 的槽位在模板表里不存在报错（该槽位掉落永远走"默认装备"分支）', () => {
+            const m = withEq();
+            m.equipmentSlotConfig.ring = { name: '戒指' };
+            const { errors } = ConfigValidator.validate(m, {});
+            expect(errors.some(e => e.includes('ring') && e.includes('equipmentTemplates'))).toBe(true);
+        });
+
+        it('真实 game-metadata.js 的装备表全部通过新规则', () => {
+            const { errors, warnings } = ConfigValidator.validate(realMetadata, {});
+            expect(errors.filter(e => /equipment|nameSuffixes|baseStats/.test(e))).toEqual([]);
+            expect(warnings.filter(w => /equipment|nameSuffixes|baseStats/.test(w))).toEqual([]);
+        });
+
+        // 下面两条证明「validator 报的 = 运行时真的会坏」，不是凭空想象的规则。
+        // 用真实 EquipmentSystem 跑同一份坏数据：运行时抛 / 静默生成垃圾 ⇔ validator 必须报错。
+        const REAL_SIZES = (() => { const ctx = { module: { exports: {} } }; vm.runInNewContext(readFileSync(new URL('../../sizes.js', import.meta.url), 'utf8'), ctx); return ctx.module.exports; })();
+        const mkRealSystem = (metadata) => {
+            globalThis.SIZES = REAL_SIZES; globalThis.CombatEngine = CombatEngine;
+            return new EquipmentSystem({ persistentState: { player: { realm: { currentRealm: 0 }, luck: 0, equipment: {}, inventory: [] }, resources: {} }, transientState: { enemy: {} }, metadata, addBattleLog() {}, invalidateEquipmentEffectsCache() {} });
+        };
+
+        it('nameSuffixes 维数不足：运行时真的抛 TypeError ⇔ validator 报错', () => {
+            const broken = JSON.parse(JSON.stringify(realMetadata));
+            const w = broken.equipmentTemplates.find(t => t.type === 'weapon');
+            w.nameSuffixes = w.nameSuffixes.slice(0, 2);                          // 砍到 2 维
+            const { errors } = ConfigValidator.validate(broken, {});
+            expect(errors.some(e => e.includes('weapon') && e.includes('nameSuffixes'))).toBe(true);
+            const s = mkRealSystem(broken);
+            expect(() => s.generateEquipment('weapon', 2, 'blue')).not.toThrow();   // 境界 1 仍在范围内
+            expect(() => s.generateEquipment('weapon', 3, 'blue')).toThrow(TypeError); // 境界 2 超出 → undefined.length
+        });
+
+        it('dropRates 引用不存在的品质：运行时静默生成 1 条属性 / 倍率 1 的装备 ⇔ validator 报错', () => {
+            const broken = JSON.parse(JSON.stringify(realMetadata));
+            broken.dropRates.normal.purple_x = 0.1;
+            const { errors } = ConfigValidator.validate(broken, {});
+            expect(errors.some(e => e.includes('purple_x') && e.includes('equipmentRarities'))).toBe(true);
+            const e = mkRealSystem(broken).generateEquipment('weapon', 1, 'purple_x');
+            expect(Object.keys(e.stats)).toHaveLength(1);
+            expect(e.rarityMultiplier).toBe(1);
+        });
     });
 
     it('FAIL_FAST=true 时有错误则抛出', () => {

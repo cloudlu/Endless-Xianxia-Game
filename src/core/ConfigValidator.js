@@ -159,6 +159,75 @@ class ConfigValidator {
             });
         }
 
+        // 9. 装备表：equipment.js::generateEquipment / calculateStatsFromTemplate 消费的路径。
+        //    这些表的错误以前要等玩家打怪掉落才在运行时抛 TypeError（或静默生成垃圾装备），所以在这里拦。
+        //    装备表整体缺失时不校验（和上面几张表一致：只校验存在的表）。
+        if (Array.isArray(metadata.equipmentTemplates)) {
+            const realmCount = Array.isArray(metadata.equipmentPrefixesByRealm) ? metadata.equipmentPrefixesByRealm.length : 0;
+            const templateTypeSet = new Set();
+            for (const t of metadata.equipmentTemplates) {
+                const typeName = t && typeof t.type === 'string' ? t.type : JSON.stringify(t);
+                if (!t || typeof t.type !== 'string' || !t.type) {
+                    errors.push(`equipmentTemplates 存在无 type 的模板: ${JSON.stringify(t).slice(0, 80)}`);
+                    continue;
+                }
+                if (templateTypeSet.has(t.type)) errors.push(`equipmentTemplates type 重复: ${t.type}（generateEquipment 用 find 只取第一个，后面的永远生成不到）`);
+                templateTypeSet.add(t.type);
+                // baseStats：Object.keys(undefined) 会抛；属性值参与乘法必须是有限数
+                if (!t.baseStats || typeof t.baseStats !== 'object' || Array.isArray(t.baseStats) || Object.keys(t.baseStats).length === 0) {
+                    errors.push(`equipmentTemplates[${t.type}] baseStats 缺失或为空`);
+                } else {
+                    for (const [k, v] of Object.entries(t.baseStats)) {
+                        if (!Number.isFinite(v)) errors.push(`equipmentTemplates[${t.type}].baseStats.${k} 非有限数值: ${v}`);
+                    }
+                }
+                // nameSuffixes：二维数组 [境界][序号]，维数必须 = equipmentPrefixesByRealm 维数。
+                // generateEquipment 直接取 nameSuffixes[realmIdx]，超出 → undefined.length 抛 TypeError。
+                if (!Array.isArray(t.nameSuffixes) || t.nameSuffixes.length === 0 || !t.nameSuffixes.every(Array.isArray)) {
+                    errors.push(`equipmentTemplates[${t.type}].nameSuffixes 必须是二维数组 [[境界0 的后缀...], [境界1 的后缀...], ...]`);
+                } else if (realmCount > 0 && t.nameSuffixes.length !== realmCount) {
+                    errors.push(`equipmentTemplates[${t.type}].nameSuffixes 维数 ${t.nameSuffixes.length} != equipmentPrefixesByRealm 维数 ${realmCount}（境界 ${Math.min(t.nameSuffixes.length, realmCount - 1)} 起生成装备会抛 TypeError）`);
+                } else {
+                    t.nameSuffixes.forEach((suffixes, r) => {
+                        if (!Array.isArray(suffixes) || suffixes.length === 0) errors.push(`equipmentTemplates[${t.type}].nameSuffixes[${r}] 为空（该境界的装备永远叫"装备"）`);
+                    });
+                }
+            }
+            if (metadata.equipmentSlotConfig && typeof metadata.equipmentSlotConfig === 'object') {
+                for (const slot of Object.keys(metadata.equipmentSlotConfig)) {
+                    if (!templateTypeSet.has(slot)) errors.push(`equipmentSlotConfig 槽位 "${slot}" 在 equipmentTemplates 里没有对应模板（该槽位的掉落永远走"默认装备"分支）`);
+                }
+            }
+        }
+        if (Array.isArray(metadata.equipmentPrefixesByRealm)) {
+            metadata.equipmentPrefixesByRealm.forEach((prefixes, i) => {
+                if (!Array.isArray(prefixes) || prefixes.length === 0) errors.push(`equipmentPrefixesByRealm[${i}] 为空（该境界的装备没有前缀）`);
+            });
+        }
+        const rarityNameSet = new Set();
+        if (Array.isArray(metadata.equipmentRarities)) {
+            for (const r of metadata.equipmentRarities) {
+                if (!r || typeof r.name !== 'string' || !r.name) {
+                    errors.push(`equipmentRarities 存在无 name 的品质: ${JSON.stringify(r).slice(0, 80)}`);
+                    continue;
+                }
+                if (rarityNameSet.has(r.name)) errors.push(`equipmentRarities name 重复: ${r.name}`);
+                rarityNameSet.add(r.name);
+                if (!Number.isInteger(r.statCount) || r.statCount < 1) errors.push(`equipmentRarities[${r.name}].statCount 必须是正整数: ${r.statCount}`);
+                for (const f of ['multiplier', 'pctMultiplier']) {
+                    if (!(Number.isFinite(r[f]) && r[f] > 0)) errors.push(`equipmentRarities[${r.name}].${f} 必须是正数: ${r[f]}`);
+                }
+            }
+        }
+        if (rarityNameSet.size > 0 && metadata.dropRates && typeof metadata.dropRates === 'object') {
+            for (const [tier, rates] of Object.entries(metadata.dropRates)) {
+                if (!rates || typeof rates !== 'object') continue;
+                for (const rarity of Object.keys(rates)) {
+                    if (!rarityNameSet.has(rarity)) errors.push(`dropRates.${tier}.${rarity} 引用了 equipmentRarities 里没有的品质（generateEquipment 拿不到品质信息，会静默按 1 条属性 / 倍率 1 生成）`);
+                }
+            }
+        }
+
         return ConfigValidator._finalize(errors, warnings);
     }
 

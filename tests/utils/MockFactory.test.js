@@ -1,5 +1,6 @@
 /**
- * 测试工具自测 - 只验证 MockFactory 造出来的数据形状和覆盖语义
+ * MockFactory.js —— 测试工具自测：只验证 MockFactory 造出来的数据形状和覆盖语义
+ * 命名规则：测试文件与被测文件同名（docs/开发流程.md §9）。原文件名 example.test.js（模板示例），2026-12-16 改名。
  *
  * 这里不测任何游戏逻辑（以前测的是 mock 自带的 takeDamage / updateHealthBars，2026-12-16 已删——
  * mock 不应该内置被测逻辑，见 MockFactory.js 顶部说明）。游戏逻辑的真实测试在各子目录。
@@ -12,7 +13,7 @@ import {
   createTestSkill,
   createTestEquipment,
   createTestDungeon
-} from '../utils/MockFactory.js';
+} from './MockFactory.js';
 
 describe('MockFactory', () => {
   test('Vitest 应该正常运行', () => {

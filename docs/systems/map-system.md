@@ -165,7 +165,7 @@ map.js（逻辑层，不含 PIXI）                 qmap.js（渲染层，IIFE�
 
 ## 🧪 测试
 
-- `tests/map/scrollLayout.test.js`：三段边界 / 出生点 / 入口带 / 玩家边界（`SIZES.GROUND_Y`、`PLAYER_BOUNDARY`）纯函数断言
+- `tests/map/map.test.js`：三段边界 / 出生点 / 入口带 / 玩家边界（`SIZES.GROUND_Y`、`PLAYER_BOUNDARY`）纯函数断言
 - `tests/regression/dungeonQmapScene.test.js`：副本不得复用 `_qmap` 地图壳
 - 浏览器渲染（PixiJS / 立绘加载 / 摄像机）靠 `npm run test:smoke`
 - 手动：山峰 → 海滩应成功、山峰 → 沙漠应失败；首访新图得 100 exp + 50 灵石；传送到未解锁地图应失败

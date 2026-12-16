@@ -127,7 +127,7 @@
 - **JSON 文件系统** - 用户数据与游戏存档（`users/`、`saves/`，运行时生成）
 
 ### 开发与测试
-- **Vitest** - 单元/回归测试（623 用例 / 39 个文件，`npm test` 运行；先过 lint）
+- **Vitest** - 单元/回归测试（651 用例 / 26 个文件，`npm test` 运行；先过 lint。测试文件与被测源码同名，见 `docs/TESTING.md`）
 - **ESLint** - 只开 `no-undef`（页面脚本顺序加载、无 import，所以项目全局在 `eslint.config.js` 里登记成白名单；`npm run lint`）
 - **纯原生 ES6+** - 无打包工具，脚本通过 `<script>` 直接加载，类挂载到 `window.*`
 
@@ -212,7 +212,7 @@ endlessWinter/
 │   ├── 🖥️ ui/UIManager.js     #   细粒度 UI 更新管理
 │   └── 🔊 audio/AudioManager.js
 │
-├── 📂 tests/                  # Vitest 测试套件（623 用例）
+├── 📂 tests/                  # Vitest 测试套件（651 用例；一个源码文件 ↔ 一个同名测试文件）
 ├── 📂 docs/                   # 项目文档（系统 / 指南 / 开发流程 / 测试）
 ├── 📂 Images/                 # 游戏图片（装备/角色/技能图标；Images/qstyle/ 为 Q 版立绘与地图分段）
 ├── 📂 assets/                 # 静态资源（音效、剧情人物立绘）
@@ -392,12 +392,15 @@ src/combat/CombatEngine.js  纯函数层：伤害/命中/暴击计算，无副�
 ### 属性封顶
 - `EndlessCultivationGame.STAT_CAPS` 对暴击率(≤0.75)/闪避(≤0.50)/命中(≤0.95)/暴抗(≤0.60) 封顶，防装备+境界+VIP+buff 叠加破平衡。
 
+### 装备属性公式
+- **唯一入口** `EquipmentSystem.calculateStatsFromTemplate()`（`equipment.js`）：掉落生成 / 刷新 / 仙玉商店重铸 / 合成四条路径共用；百分比属性（`EquipmentSystem.PERCENTAGE_STATS`）按 `base × pctMultiplier × pctFactor` 算、不乘等级。随机源 `CombatEngine.rand()`，洗牌 `CombatEngine.shuffle()`（均匀 Fisher–Yates）。配置表由 `ConfigValidator` 规则 9 校验。
+
 ### 已知技术债
-- `game.js` 仍是 ~8500 行的「上帝类」，是后续拆分的重点
-- **场景壳已拆成两个属性、表现层共享部分已抽出**（2026-12-16）：`this.mapScene`（qmap 地图壳）/ `this.battleScene`（battle2d 战斗壳），互斥存在，调用方不再读 `_qmap` / `_b2d` 标志；资源表 / 立绘 URL / 朝向 / 纹理缓存 / Vec3 / 血条壳收在 `qart.js` / `qfacing.js` / `qbar.js`，`window.__*` 全局归零，qmap 不再覆盖 battle2d 的血条方法（`tests/regression/sceneShellSplit.test.js` + `qartQbar.test.js` 锁定）。遗留：`qmap.js` 800 行 / `battle2d.js` 1066 行仍偏大。详见 [docs/开发流程.md](docs/开发流程.md) §7 阶段 4
+- `game.js` 仍是 ~8400 行的「上帝类」，是后续拆分的重点
+- **场景壳已拆成两个属性、表现层共享部分已抽出**（2026-12-16）：`this.mapScene`（qmap 地图壳）/ `this.battleScene`（battle2d 战斗壳），互斥存在，调用方不再读 `_qmap` / `_b2d` 标志；资源表 / 立绘 URL / 朝向 / 纹理缓存 / Vec3 / 血条壳收在 `qart.js` / `qfacing.js` / `qbar.js`，`window.__*` 全局归零，qmap 不再覆盖 battle2d 的血条方法（`tests/regression/sceneShellSplit.test.js` + `qartQbar.test.js` 锁定）。遗留：`qmap.js` 800 行 / `battle2d.js` 1063 行仍偏大。详见 [docs/开发流程.md](docs/开发流程.md) §7 阶段 4
 - 后端用 JSON 文件存储，存在并发写入风险，不可横向扩展
 - 立绘/地图原图（png/jpg）已 gitignore，只提交 webp；大文件若再多应改用 Git LFS 或 CDN
-- 战斗判定已种子化（`CombatEngine.rng`，2026-12-16）；暴击/minDamage 公式不对称、单体 / 多体奖励结算各写一遍等见 [docs/systems/balance-review-2026-07.md](docs/systems/balance-review-2026-07.md)
+- 战斗判定 + 装备生成 / 商店 / 每日任务已种子化（`CombatEngine.rng`，2026-12-16）；`map.js` / `dungeon.js` 的怪物属性生成仍直接 `Math.random()`；暴击/minDamage 公式不对称、单体 / 多体奖励结算各写一遍等见 [docs/systems/balance-review-2026-07.md](docs/systems/balance-review-2026-07.md)
 
 ---
 

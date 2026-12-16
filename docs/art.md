@@ -119,7 +119,7 @@
 | 平原 | 草原狼、鹰妖、野牛精 | 游侠、草原狮、花豹、风狼 | 草原巨兽、草原之王 |
 | 峡谷 | 峡谷蜥蜴、秃鹫、岩蛇、峡谷巨鹰 | 风灵、裂石兽、石巨人 | 鹰王、峡谷领主 |
 
-> `tests/map/scrollLayout.test.js` 会校验：10 张图都配齐、每段是 `mapEnemyMapping` 子集、并集 = mapping、名字都在 `enemyTypes` 里。新增怪物时两边一起改。
+> `tests/map/map.test.js` 会校验：10 张图都配齐、每段是 `mapEnemyMapping` 子集、并集 = mapping、名字都在 `enemyTypes` 里。新增怪物时两边一起改。
 
 #### 怪物"活起来"（程序动画，不需要额外生成图）
 

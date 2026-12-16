@@ -45,10 +45,11 @@
 - [ ] `battle2d.js` 防御姿态（`defenseActive`）和护盾（`shieldValue`）在视觉上是**同一个**蓝色椭圆（`createDefenseEffect` 不区分、`defenseEffect === defenseShield`），`updateHealthBars` 按 `defenseActive || shieldValue > 0` 显隐。3D 时代是两个独立效果（黄球 + 蓝环）。要么视觉上分开，要么文档写明"2D 版合并"。当前「合并」行为已由 `tests/combat/battle2d.test.js` 的真实用例锁定（2026-12-16）；原来断言相反行为（`removeDefenseEffect` 保留护盾）的 `shieldEffect.test.js` 测的是 `MockFactory` 自带方法，已删除——决定分开时改那条真实用例即可
 
 ### D. 文件体量（开发流程 §3.1：类 ≤250 行、新文件 ≤300 行）
-- [ ] `game.js` 8567 行：按职责拆（状态/存档、背包/商店/合成、任务、UI 事件绑定、设置），原型方法分文件挂载
-- [ ] `combatlogic.js` 1865 行：`useSkill` 单方法 ~370 行，伤害技能/非伤害技能/效果应用拆函数；两处 `skill.effects / buffs / debuffs / shield / energyRecover` 应用块完全重复
-- [ ] `equipment.js` 1551 行：生成 / 精炼 / 合成 / 图鉴拆分
-- [ ] `map.js` 1470 行：布局生成 / 寻路碰撞 / 场景生命周期 / 小地图拆分
+- [ ] `game.js` 8412 行：按职责拆（状态/存档、背包/商店/合成、任务、UI 事件绑定、设置），原型方法分文件挂载
+- [ ] `combatlogic.js` 1507 行：`useSkill` 单方法 ~370 行，伤害技能/非伤害技能/效果应用拆函数；两处 `skill.effects / buffs / debuffs / shield / energyRecover` 应用块完全重复
+- [ ] `equipment.js` 1572 行：生成 / 精炼 / 合成 / 图鉴拆分（2026-12-16 已先把属性公式收敛到 `calculateStatsFromTemplate` 一个入口，拆分时不会再复制公式）
+- [ ] `map.js` 1496 行：布局生成 / 寻路碰撞 / 场景生命周期 / 小地图拆分
+- [ ] `qmap.js` 803 行 / `battle2d.js` 1063 行：见 A / B 节
 
 ---
 
@@ -60,7 +61,9 @@
 - [x] ~~两套 context 构建~~ **误报**：单体和多体都走 `game.js::buildCombatContext()` → `CombatContextBuilder.build(game)`（`game.js:8209` / `dungeon.js:1045` / `combatlogic.js`），多敌走 `buildMultiEnemy`。上下文构建已统一（2026-12-16 核实）
 - [x] `attackEnemy_Deprecated`（260 行）/ prototype 版 `calculateEnemyAttack` / `getSkillElementType_Deprecated` 已删（2026-12-16，净删 ~350 行）。`buildCombatContext` 返回 null 改为快速失败，`tests/regression/attackEnemyNoFallback.test.js` 锁定
 - [x] ~~战斗判定种子化 RNG：`CombatEngine.js` 17 处、`combatlogic.js` 4 处 `Math.random()` 用于命中 / 暴击 / 行为 / 掉落~~ 2026-12-16：全部走 `CombatEngine.rand()`（静态 `CombatEngine.rng`，默认 `Math.random`；测试 / 回放替换成种子化 PRNG，`resetRng()` 复位）。没用 context 字段：`rollCritDamage` / `rollBreakthroughDrop` / `rollInt` 不接收 context，`combatlogic.js` 的掉落 / 自动战斗循环也在 context 之外，静态入口一处覆盖。契约 `tests/regression/combatRng.test.js`；40 处测试 stub 从 `vi.spyOn(Math, 'random')` 改为正式接口 `vi.spyOn(CombatEngine, 'rng')`
-- [ ] 属性生成种子化 RNG：`map.js` 7 处、`dungeon.js` 4 处 `Math.random()`（怪物属性 / 副本掉落）、`game.js` 5 处、`petSystem.js` 2 处 → 同样走可注入入口（待决定是否与 `CombatEngine.rng` 共用一个全局种子，还是各系统独立）
+- [x] ~~装备 / 商店 / 任务的随机源~~ 2026-12-16：`equipment.js` 11 处、`jadeShop.js`、`game.js`（合成掷骰 / 随机装备箱）、`dailyQuest.js` 的洗牌全部走 `CombatEngine.rand()` / `CombatEngine.shuffle()`；`tests/equipment/equipment.test.js` / `tests/shop/jadeShop.test.js` / `tests/game.test.js` 锁定 `Math.random` 0 次
+- [ ] 属性生成种子化 RNG：`map.js` 7 处、`dungeon.js` 4 处 `Math.random()`（怪物属性 / 副本掉落）、`petSystem.js` 2 处、`mainQuest.js` / `collectionSystem.js` 各 1 处、`dailyQuest.js` L209（`visit_map` 目标随机取一张已解锁地图）→ 同样走可注入入口（待决定是否与 `CombatEngine.rng` 共用一个全局种子，还是各系统独立）
+- [ ] `src/combat/CombatEngine.js` 的 `ProgressionCurve` 在浏览器里永远是 `null`：IIFE 在文件加载时求值，而 `index.html` L1958 才加载 `src/core/Progression.js`（L1955 先加载 CombatEngine）→ `require` 分支只在 vitest（node）里走通，浏览器永远走内联回退分支（语义等价，不是 bug）。要么调整 `index.html` 顺序，要么删掉 IIFE 直接内联
 - [ ] 暴击 / minDamage 公式不对称（见平衡评审）
 
 ---
@@ -79,8 +82,8 @@
 
 ## 💰 VIP / 仙玉商店
 
-- [x] `jadeShop.js::reforgeEquipment` 先扣重铸石再查模板，模板缺失时 `return` 失败——**石头被吞**。先校验再扣（2026-12-16 修复，`tests/regression/jadeShopReforge.test.js`）
-- [ ] `vipSystem.js` / `jadeShop.js` 等级计算、`applyBonuses`、扣款发货仍**零单元测试**（重铸已有回归用例）
+- [x] ~~`jadeShop.js::reforgeEquipment` 先扣重铸石再查模板，模板缺失时 `return` 失败——**石头被吞**。先校验再扣~~ 2026-12-16 修复；同日 `buyItem('equipment_box')` 的同类问题（先扣仙玉再生成装备）一起修：`checkEquipmentBoxReady()` 只读守卫。`tests/shop/jadeShop.test.js`（18 条：购买 / 仙玉不足 / 突破石 / 经验升级 / 重铸石合成石入 consumables / 装备箱等级品质 / 守卫失败不扣仙玉 / 重铸走统一公式）
+- [ ] `vipSystem.js` 等级计算、`applyBonuses`、扣款发货仍**零单元测试**；`jadeShop.js` 的 `buyItem` 已有覆盖，`getItems` 展示 / 仙玉余额同步未测
 - [x] `dungeon.js::getMaxAttempts` 只列到 VIP 10，VIP 11–12 回退到 3 次/天（2026-12-16 补齐 25/30 并改为取最高档，`tests/regression/dungeonVipAttempts.test.js`）
 - [ ] `dungeon.js::generateDungeonEnemy` 的 HP/攻防公式里 `(1 + bonus) × … / (1 + bonus)` 互相抵消，等价于不乘；速度/幸运又真的乘了 `(1 + bonus)`——注释与公式不一致，确认设计意图后删掉冗余
 
@@ -117,8 +120,11 @@
 
 ## 🧪 测试
 
-- [x] ~~排查其余「测镜像不测源码」的用例~~ 2026-12-16 全量审计 42 个测试文件：4 个假阳性（`equipmentUnequip` / `equipmentStatsUpdate` / `enemyHealthBar` / `shieldEffect`）全在 `MockFactory` 自带方法上演示逻辑再断言自己，`dungeonCompletion` 12 条 mock 了真正的修复点 `closeBattleModal`，`example.test.js` 测 mock 的 `takeDamage`。处理：前 4 个删除（真实行为分别落到 `tests/equipment/unequip.test.js` 新建 7 条、`UIManager.test.js` +3、`battle2d.test.js` +1、已有用例），`dungeonCompletion` 重写为真实 `dungeon.js + combatlogic.closeBattleModal`（10 条），`MockFactory` 改为纯数据工厂（删掉全部内置方法）。每个替换都做了反向验证（把原 bug 放回去必红）。源码契约类（`sceneShellSplit` / `combatRng` 源码段 / `qartQbar`）保留——它们只声称防回流，文件头已写明
-- [ ] `CollectionSystem` 的 3 个测试文件和 `equipmentSystem.test.js` 仍用 `TestHelper.createMockGame`——被测对象是真源码、mock 的是依赖，合法；但 `equipment.js` 1548 行只有 `unequip` 7 条真实覆盖，`refineEquipment` / `calculateEquipmentStats` / `generateEquipmentDrop` / `calculateDisassembleReturns` / `autoEquipBestGear` 等纯逻辑方法值得补真实测试
+- [x] ~~排查其余「测镜像不测源码」的用例~~ 2026-12-16 全量审计 42 个测试文件：4 个假阳性（`equipmentUnequip` / `equipmentStatsUpdate` / `enemyHealthBar` / `shieldEffect`）全在 `MockFactory` 自带方法上演示逻辑再断言自己，`dungeonCompletion` 12 条 mock 了真正的修复点 `closeBattleModal`，`example.test.js` 测 mock 的 `takeDamage`。处理：前 4 个删除（真实行为分别落到真实 `EquipmentSystem`（后并入 `tests/equipment/equipment.test.js`）、`UIManager.test.js` +3、`battle2d.test.js` +1、已有用例），`dungeonCompletion` 重写为真实 `dungeon.js + combatlogic.closeBattleModal`（后并入 `tests/dungeon/dungeon.test.js` + `tests/combat/combatlogic.test.js`），`MockFactory` 改为纯数据工厂（删掉全部内置方法）。每个替换都做了反向验证（把原 bug 放回去必红）。源码契约类（`sceneShellSplit` / `combatRng` 源码段 / `qartQbar`）保留——它们只声称防回流，文件头已写明
+- [x] ~~第二轮：7 个「事件化」假阳性 + 测试文件按主题命名~~ 2026-12-16：`addBattleLog` / `attackEnemy` / `battleEnd` / `useSkill` / `showDamage` / `showDodge` / `showEnergyChange` 只 import EventManager、被测方法手抄在 mock 里（`showDodge` 测的 `battle:dodge` 事件源码里不存在）→ 删除，真实事件契约落到 `tests/game.test.js` / `tests/combat/combatlogic.test.js`。同时立规则「测试文件名 = 被测源码文件名」（`docs/开发流程.md` §3.3 / §9），42 → 26 个文件；`scrollLayout` → `map.test.js`、`example` → `MockFactory.test.js`、`statCaps` / `breakthroughDrop` / `MultiEnemyCombatEngine` 并入同名文件。全部 26 个文件经审计脚本核对命名
+- [ ] `equipment.js` 1572 行现有 53 条真实用例（生成 / 公式 / 穿脱 / 合成公式 / 随机源），但 `refineEquipment` / `calculateDisassembleReturns` / `autoEquipBestGear` / 图鉴展示仍未测；`combatlogic.js` 1507 行只有 `closeBattleModal` + 事件契约 15 条，`useSkill` 的各技能类型结算（护盾 / 闪避 / 持续伤害 / buff）依赖 `tests/regression/combatRng.test.js` 的快速失败用例间接覆盖
+- [ ] `battle2d.test.js`（1183 行）把 `battle2d.js` / `battle2d-fx.js` / `battle2d-ui.js` 三个文件的表现层用例放一起——`battle2d-ui.js` / `battle2d-fx.js` 是 `P.x = function` 挂在同一个原型上、没有独立 import 面，按「一个源码文件 ↔ 一个测试文件」应各自拆出（需要 `loadRealGame({ files: [...] })` 单独加载；`battle2d-ui.js` 在 `combatlogic.test.js` 里已能作为额外文件加载，`battle2d-fx.js` 需验证依赖）
+- [ ] `vipSystem.js` 仍完全无测试（`applyBonuses` / 等级计算）
 - [ ] 覆盖率报告（`npm run test:coverage`）目前未装 `@vitest/coverage-v8`，装上后给核心战斗系统定 80% 目标
 - [x] ~~qmap 帧循环（分段刷新 / 小地图刷新）目前无直接单测，只有 Playwright 冒烟间接覆盖~~ 2026-12-16：`tests/map/qmap.test.js`（8 条）在假 PIXI / DOM 里跑真实 `initMapScene → buildScene → animateMapScene`，锁壳句柄形状 / 坐标映射 / 三段拼接 / 每帧回调逻辑层 / 小地图 6 帧节流。起因：步 6 切文件丢 `SEAM_OVERLAP`，626 用例全绿、浏览器里地图场景 `ReferenceError`
 - [ ] CI：目前无 `.github/workflows`，`npm run lint` + `npm test` + `npm run test:api` 应在 push 时自动跑

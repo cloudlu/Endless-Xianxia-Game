@@ -1,7 +1,28 @@
 // 装备系统模块
+//
+// 随机源：本文件所有随机（掉落判定 / 模板与品质抽取 / 属性洗牌 / 名字后缀 / id / 刷新浮动）都走 CombatEngine.rand()，
+// 与战斗判定共用同一个可注入的随机源（tests 用种子化 PRNG 复现掉落）。equipment.js 在 index.html 里先于
+// src/combat/CombatEngine.js 加载，但这些引用都在方法体内、运行时才解析，不受加载顺序影响。
 class EquipmentSystem {
     constructor(game) {
         this.game = game;
+    }
+
+    /** [0, 1) 随机数，统一入口（便于测试替换随机源） */
+    rand() {
+        return CombatEngine.rand();
+    }
+
+    /**
+     * 均匀洗牌（Fisher–Yates），委托 CombatEngine.shuffle——项目里所有「随机挑 N 个」的唯一洗牌实现。
+     * 曾用 `arr.sort(() => Math.random() - 0.5)`：有偏，实测 6 个元素时首元素落到第 0 位的频率 28.6%、第二个只有 10.9%
+     * （期望各 16.7%）。装备模板第一个属性是 attack / defense，白装（statCount=1）拿到攻击 / 防御的概率比设计高出四成。
+     * @param {T[]} arr
+     * @returns {T[]}
+     * @template T
+     */
+    shuffle(arr) {
+        return CombatEngine.shuffle(arr);
     }
 
     // ==================== 装备槽位辅助方法 ====================
@@ -30,6 +51,46 @@ class EquipmentSystem {
         return rarityOrder.indexOf(rarity);
     }
 
+    /** 百分比类属性：按 pctMultiplier × pctFactor 算，不随 level 线性放大 */
+    static PERCENTAGE_STATS = ['criticalRate', 'dodgeRate', 'tenacity', 'accuracy', 'moveSpeed', 'energyRegen', 'critDamage'];
+
+    /**
+     * 按模板算一组属性的最终值 —— generateEquipment（掉落生成）和 previewRefreshStats（刷新）的**唯一**公式入口。
+     *
+     * 2026-12-16 之前两处各写一份，刷新那份把百分比属性也按 `base × level × rarityMultiplier` 算了：
+     * 真实数据 gold 武器 level 10 暴击率生成 0.112、刷新一次变 1.60（160%），critDamage 22 → 320。
+     * 现在只保留这一个实现。
+     *
+     * @param {{baseStats: Record<string, number>}} template
+     * @param {string[]} statNames                  已选好的属性名
+     * @param {number} level                        装备等级（从 1 开始）
+     * @param {string} rarity                       品质名
+     * @param {() => number} [varianceFn]           可选，每条属性调用一次返回 [~0.8, ~1.2) 的浮动系数（刷新用）
+     * @returns {Record<string, number>}
+     */
+    calculateStatsFromTemplate(template, statNames, level, rarity, varianceFn) {
+        const rarityInfo = this.game.metadata.equipmentRarities.find(r => r.name === rarity);
+        const rarityMultiplier = rarityInfo ? rarityInfo.multiplier : 1;
+        const pctMultiplier = rarityInfo ? rarityInfo.pctMultiplier : 1;
+        const realmIndex = Math.max(0, level - 1);
+        const pctFactor = this.game.metadata.realmConfig?.[realmIndex]?.pctFactor || 1.0;
+        const stats = {};
+
+        for (const statName of statNames) {
+            const baseValue = template.baseStats[statName];
+            const variance = varianceFn ? varianceFn() : 1;
+
+            if (EquipmentSystem.PERCENTAGE_STATS.includes(statName)) {
+                // 百分比属性：base × pctMultiplier × pctFactor（不乘 level），保留 3 位小数
+                stats[statName] = Math.round(baseValue * pctMultiplier * pctFactor * variance * 1000) / 1000;
+            } else {
+                // 整数属性：base × level × multiplier，至少 1
+                stats[statName] = Math.max(1, Math.floor(baseValue * level * rarityMultiplier * variance));
+            }
+        }
+        return stats;
+    }
+
     // ==================== 装备掉落与生成 ====================
     
     // 生成装备掉落
@@ -45,12 +106,12 @@ class EquipmentSystem {
         }
 
         // 随机决定是否掉落
-        if (Math.random() > baseDropChance) {
+        if (this.rand() > baseDropChance) {
             return null;
         }
 
         // 随机选择装备类型
-        const templateIndex = Math.floor(Math.random() * this.game.metadata.equipmentTemplates.length);
+        const templateIndex = Math.floor(this.rand() * this.game.metadata.equipmentTemplates.length);
         const template = this.game.metadata.equipmentTemplates[templateIndex];
         const type = template.type;
 
@@ -101,7 +162,7 @@ class EquipmentSystem {
         }
 
         // 随机选择品质
-        const rand = Math.random();
+        const rand = this.rand();
         let cumulativeProbability = 0;
 
         for (const [rarity, probability] of Object.entries(normalizedRates)) {
@@ -120,14 +181,13 @@ class EquipmentSystem {
         const rarityMultiplier = rarityInfo ? rarityInfo.multiplier : 1;
 
         // 定义百分比属性列表（这些属性值小于1，表示百分比）
-        const percentageStats = ['criticalRate', 'dodgeRate', 'tenacity', 'accuracy', 'moveSpeed', 'energyRegen', 'critDamage'];
 
         // 计算基础属性
         for (const stat in template.baseStats) {
             const baseValue = template.baseStats[stat];
             const calculatedValue = baseValue * level * rarityMultiplier;
 
-            if (percentageStats.includes(stat)) {
+            if (EquipmentSystem.PERCENTAGE_STATS.includes(stat)) {
                 // 百分比属性：保留2位小数
                 stats[stat] = Math.round(calculatedValue * 100) / 100;
             } else {
@@ -709,11 +769,10 @@ class EquipmentSystem {
             critDamage: '暴击伤害'
         };
 
-        const percentageStats = ['criticalRate', 'dodgeRate', 'tenacity', 'accuracy', 'moveSpeed', 'energyRegen', 'critDamage'];
 
         // 格式化属性值
         const formatValue = (stat, value) => {
-            if (percentageStats.includes(stat)) {
+            if (EquipmentSystem.PERCENTAGE_STATS.includes(stat)) {
                 return `${(value * 100).toFixed(1)}%`;
             }
             return Math.floor(value);
@@ -735,7 +794,7 @@ class EquipmentSystem {
             // 精炼加成：百分比属性用百分比加成，整数属性用百分比+保底
             let bonusValue = 0;
             if (refineLevel > 0) {
-                if (percentageStats.includes(stat)) {
+                if (EquipmentSystem.PERCENTAGE_STATS.includes(stat)) {
                     // 百分比属性：纯百分比加成，不做保底
                     bonusValue = baseValue * refineLevel * 0.1;
                 } else {
@@ -911,26 +970,14 @@ class EquipmentSystem {
 
         // 从模板的baseStats中随机选择statCount个属性
         const allStatNames = Object.keys(template.baseStats);
-        const shuffledStats = allStatNames.sort(() => Math.random() - 0.5);
+        const shuffledStats = this.shuffle(allStatNames);
         const selectedStats = shuffledStats.slice(0, Math.min(statCount, allStatNames.length));
 
-        // 计算选中属性的值
-        const rarityMultiplier = rarityInfo ? rarityInfo.multiplier : 1;
-        const percentageStats = ['criticalRate', 'dodgeRate', 'tenacity', 'accuracy', 'moveSpeed', 'energyRegen', 'critDamage'];
-        const newStats = {};
-
-        for (const statName of selectedStats) {
-            const baseValue = template.baseStats[statName];
-            // 添加随机浮动（80%~120%），使每次刷新结果不同
-            const variance = 0.8 + Math.random() * 0.4;
-            const calculatedValue = baseValue * item.level * rarityMultiplier * variance;
-
-            if (percentageStats.includes(statName)) {
-                newStats[statName] = Math.round(calculatedValue * 100) / 100;
-            } else {
-                newStats[statName] = Math.floor(calculatedValue);
-            }
-        }
+        // 计算选中属性的值（与 generateEquipment 同一公式；variance 是刷新特有的逐条 ±20% 浮动）
+        const newStats = this.calculateStatsFromTemplate(
+            template, selectedStats, item.level, item.rarity,
+            () => 0.8 + this.rand() * 0.4
+        );
 
         // 生成新名称（按境界×品质分级）
         const rarityIdx = this.getRarityIndex(item.rarity);
@@ -942,7 +989,7 @@ class EquipmentSystem {
         const suffixPool = Array.isArray(template.nameSuffixes[0])
             ? template.nameSuffixes[realmIdx]
             : template.nameSuffixes;
-        const suffixIndex = Math.floor(Math.random() * suffixPool.length);
+        const suffixIndex = Math.floor(this.rand() * suffixPool.length);
         const suffix = suffixPool[suffixIndex] || "装备";
         const newName = prefix + suffix;
 
@@ -1044,11 +1091,10 @@ class EquipmentSystem {
             critDamage: '暴击伤害'
         };
 
-        const percentageStats = ['criticalRate', 'dodgeRate', 'tenacity', 'accuracy', 'moveSpeed', 'energyRegen', 'critDamage'];
 
         // 格式化属性值
         const formatValue = (stat, value) => {
-            if (percentageStats.includes(stat)) {
+            if (EquipmentSystem.PERCENTAGE_STATS.includes(stat)) {
                 return `+${(value * 100).toFixed(1)}%`;
             }
             return `+${value}`;
@@ -1144,14 +1190,13 @@ class EquipmentSystem {
             critDamage: '暴击伤害'
         };
 
-        const percentageStats = ['criticalRate', 'dodgeRate', 'tenacity', 'accuracy', 'moveSpeed', 'energyRegen', 'critDamage'];
 
         const lines = [];
         for (const stat in stats) {
             if (statNames[stat]) {
                 const value = stats[stat];
                 let valueStr;
-                if (percentageStats.includes(stat)) {
+                if (EquipmentSystem.PERCENTAGE_STATS.includes(stat)) {
                     valueStr = `+${(value * 100).toFixed(1)}%`;
                 } else {
                     valueStr = `+${value}`;
@@ -1182,7 +1227,7 @@ class EquipmentSystem {
         // 应用新属性（资源已在预览时扣除）
         item.stats = newStats;
         item.name = newName;
-        item.id = `${item.type}_${item.level}_${item.rarity}_${Math.floor(Math.random() * 100000)}`;
+        item.id = `${item.type}_${item.level}_${item.rarity}_${Math.floor(this.rand() * 100000)}`;
 
         // ✅ 更新suffix字段，确保图鉴能正确记录
         if (this.pendingRefresh.newSuffix) {
@@ -1267,7 +1312,6 @@ class EquipmentSystem {
             const item = this.game.persistentState.player.equipment[slot];
             if (item && item.stats) {
                 // 计算基础属性
-                const percentageStats = ['criticalRate', 'dodgeRate', 'tenacity', 'accuracy', 'moveSpeed', 'energyRegen', 'critDamage'];
                 for (const stat in item.stats) {
                     // 跳过 null 值
                     if (item.stats[stat] === null) continue;
@@ -1275,7 +1319,7 @@ class EquipmentSystem {
                     const refineLevel = item.refineLevel || 0;
                     let bonus = 0;
                     if (refineLevel > 0) {
-                        if (percentageStats.includes(stat)) {
+                        if (EquipmentSystem.PERCENTAGE_STATS.includes(stat)) {
                             // 百分比属性：固定成长（每级+0.5%），不受装备基础值影响
                             bonus = 0.005 * refineLevel;
                         } else {
@@ -1319,13 +1363,12 @@ class EquipmentSystem {
         };
 
         // 百分比属性列表
-        const percentageStats = ['criticalRate', 'dodgeRate', 'tenacity', 'accuracy', 'moveSpeed', 'energyRegen', 'critDamage'];
 
         const descriptions = [];
         for (const stat in stats) {
             if (statNames[stat]) {
                 const value = stats[stat];
-                if (percentageStats.includes(stat)) {
+                if (EquipmentSystem.PERCENTAGE_STATS.includes(stat)) {
                     // 百分比属性：转换为百分比显示
                     const percentage = (value * 100).toFixed(1);
                     descriptions.push(`${statNames[stat]}: +${percentage}%`);
@@ -1432,7 +1475,7 @@ class EquipmentSystem {
             console.warn(`未找到装备类型 ${type} 的模板，生成默认装备`);
             // 如果找不到模板，返回一个基础装备
             return {
-                id: `${type}_${level}_${rarity}_${Math.floor(Math.random() * 1000)}`,
+                id: `${type}_${level}_${rarity}_${Math.floor(this.rand() * 1000)}`,
                 name: `${rarity} ${type}`,
                 type: type,
                 level: level,
@@ -1451,38 +1494,16 @@ class EquipmentSystem {
         // 获取品质信息
         const rarityInfo = this.game.metadata.equipmentRarities.find(r => r.name === rarity);
         const rarityMultiplier = rarityInfo ? rarityInfo.multiplier : 1;
-        const pctMultiplier = rarityInfo ? rarityInfo.pctMultiplier : 1;  // 百分比属性乘数
-
-        // 获取境界系数（用于百分比属性）
-        const realmIndex = Math.max(0, level - 1);  // level从1开始，realm从0开始
-        const realmConfig = this.game.metadata.realmConfig?.[realmIndex];
-        const pctFactor = realmConfig?.pctFactor || 1.0;
 
         // 根据品质获取属性条数限制
         const statCount = rarityInfo ? rarityInfo.statCount : 1;
 
         // 从模板的baseStats中随机选择statCount个属性
         const allStatNames = Object.keys(template.baseStats);
-        const shuffledStats = allStatNames.sort(() => Math.random() - 0.5);
-        const selectedStats = shuffledStats.slice(0, Math.min(statCount, allStatNames.length));
+        const selectedStats = this.shuffle(allStatNames).slice(0, Math.min(statCount, allStatNames.length));
 
         // 计算选中属性的值
-        const percentageStats = ['criticalRate', 'dodgeRate', 'tenacity', 'accuracy', 'moveSpeed', 'energyRegen', 'critDamage'];
-        const stats = {};
-
-        for (const statName of selectedStats) {
-            const baseValue = template.baseStats[statName];
-
-            if (percentageStats.includes(statName)) {
-                // 百分比属性：baseValue × pctMultiplier × pctFactor（不乘level）
-                const calculatedValue = baseValue * pctMultiplier * pctFactor;
-                stats[statName] = Math.round(calculatedValue * 1000) / 1000;  // 保留3位小数
-            } else {
-                // 整数属性：baseValue × level × multiplier（原公式）
-                const calculatedValue = baseValue * level * rarityMultiplier;
-                stats[statName] = Math.max(1, Math.floor(calculatedValue));
-            }
-        }
+        const stats = this.calculateStatsFromTemplate(template, selectedStats, level, rarity);
 
         // 生成装备名称（按境界×品质分级）
         const rarityIdx = this.getRarityIndex(rarity);
@@ -1491,7 +1512,7 @@ class EquipmentSystem {
         const prefix = prefixes[rarityIdx] || "";
         // 二维数组：nameSuffixes[realmIdx][suffixIndex]
         const suffixPool = Array.isArray(template.nameSuffixes[0]) ? template.nameSuffixes[realmIdx] : template.nameSuffixes;
-        const suffixIndex = Math.floor(Math.random() * suffixPool.length);
+        const suffixIndex = Math.floor(this.rand() * suffixPool.length);
         const suffix = suffixPool[suffixIndex] || "装备";
         const name = prefix + suffix;
 
@@ -1501,7 +1522,7 @@ class EquipmentSystem {
 
         // 创建装备对象
         return {
-            id: `${type}_${level}_${rarity}_${Math.floor(Math.random() * 1000)}`,
+            id: `${type}_${level}_${rarity}_${Math.floor(this.rand() * 1000)}`,
             name: name,
             type: type,
             suffix: suffix,

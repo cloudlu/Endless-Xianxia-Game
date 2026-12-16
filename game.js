@@ -5797,7 +5797,8 @@ class EndlessCultivationGame {
         // 合成结果
         const resultSlot = document.getElementById('craft-result-slot');
 
-        if (Math.random() * 100 < totalRate) {
+        // 随机源走 CombatEngine.rand()（和装备生成同一可注入 PRNG）
+        if (CombatEngine.rand() * 100 < totalRate) {
             // 合成成功
             this.persistentState.player.inventory.push(newEquipment);
 
@@ -6125,126 +6126,20 @@ class EndlessCultivationGame {
         return rarityNames[rarity] || '';
     }
     
-    // 合成装备
-    craftEquipment(craftable, useFusionStone = false) {
-        // 从背包中取出3个装备
-        const inventory = this.persistentState.player.inventory;
-        const itemsToRemove = [];
-        const originalItems = [];
-
-        // 检查是否使用合成石
-        let bonusRate = 0;
-        let fusionStoneUsed = false;
-        if (useFusionStone) {
-            const fusionStones = this.persistentState.player.consumables?.fusion_stone || 0;
-            if (fusionStones > 0) {
-                bonusRate = 0.2; // 合成石提供20%成功率加成
-                fusionStoneUsed = true;
-            }
-        }
-
-        for (let i = 0; i < inventory.length && itemsToRemove.length < 3; i++) {
-            const item = inventory[i];
-            if ((item.type === 'equipment' || item.equipmentType) &&
-                (item.equipmentType || item.type) === craftable.type &&
-                (item.level || 1) === craftable.level &&
-                (item.rarity || 'white') === craftable.rarity) {
-                itemsToRemove.push(i);
-                originalItems.push(item);
-            }
-        }
-
-        // 移除选中的装备（从后往前移除，避免索引混乱）
-        itemsToRemove.reverse().forEach(index => {
-            inventory.splice(index, 1);
-        });
-
-        // 确定合成后的品质（根据原始装备品质升级）
-        const baseRarity = craftable.rarity || 'white';
-        const newRarity = this.getNextRarity(baseRarity);
-
-        // 检查合成是否成功
-        const success = this.checkCraftSuccess(baseRarity, bonusRate);
-
-        // 消耗合成石（在合成前消耗，无论成功失败）
-        if (fusionStoneUsed) {
-            this.persistentState.player.consumables.fusion_stone -= 1;
-        }
-
-        if (success) {
-            // 合成成功：生成新装备（同等级，更高品质）
-            const newEquipment = this.generateCraftedEquipment(craftable.type, craftable.level, newRarity);
-
-            // 图鉴：记录合成获得的新装备
-            if (this.collectionSystem) {
-                this.collectionSystem.recordEquipment(newEquipment);
-            }
-
-            // 检查并提示用户是否装备更好的装备（非战斗场景）
-            const equipped = this.checkAndEquipBetterGearWithPrompt(newEquipment);
-            if (!equipped) {
-                // 将新装备添加到背包
-                inventory.push(newEquipment);
-                this.addBattleLog(`成功合成${craftable.typeName}！`);
-                const stoneMsg = fusionStoneUsed ? '（使用了合成石）' : '';
-                this.addBattleLog(`消耗了3个${craftable.level}级${this.getRarityDisplayName(baseRarity)}${craftable.typeName}，获得了1个${craftable.level}级${this.getRarityDisplayName(newRarity)}${newEquipment.name}，已放入背包！${stoneMsg}`);
-            } else {
-                this.addBattleLog(`成功合成${craftable.typeName}！`);
-                const stoneMsg = fusionStoneUsed ? '（使用了合成石）' : '';
-                this.addBattleLog(`消耗了3个${craftable.level}级${this.getRarityDisplayName(baseRarity)}${craftable.typeName}，获得了1个${craftable.level}级${this.getRarityDisplayName(newRarity)}${newEquipment.name}！${stoneMsg}`);
-            }
-        } else {
-            // 合成失败：返还一个原品质的装备
-            const failedEquipment = this.generateCraftedEquipment(craftable.type, craftable.level, baseRarity);
-            inventory.push(failedEquipment);
-            this.addBattleLog(`合成${craftable.typeName}失败！`);
-            const stoneMsg = fusionStoneUsed ? '（使用了合成石）' : '';
-            this.addBattleLog(`消耗了3个${craftable.level}级${this.getRarityDisplayName(baseRarity)}${craftable.typeName}，只获得了1个${craftable.level}级${this.getRarityDisplayName(baseRarity)}${failedEquipment.name}！${stoneMsg}`);
-        }
-
-    }
-    
     // 自动合成装备
 
     
 
     
-    // 计算合成装备属性的公共函数（用于合成装备，随机选择属性）
+    // 计算合成装备属性：走 equipmentSystem.calculateStatsFromTemplate（掉落 / 刷新 / 重铸 / 合成的**唯一**属性公式入口）。
+    // 2026-12-16 之前这里是第四份手抄公式：所有属性都 base × level × multiplier 再 Math.max(level, …)，boots 再 ×1.5——
+    // 真实数据 gold 武器 level 10 合成出来 criticalRate = 10（1000% 暴击）、critDamage = 320；同等级掉落是 0.112 / 22。
+    // boots ×1.5 与「保底 = 等级」两条加成是历史遗留（文档无记载，2026-12-16 确认删除）：合成本身已是 3 件 → 1 件升品质。
     calculateCraftedEquipmentStats(template, level, rarityInfo) {
-        // 计算属性（基础属性 * 等级 * 品质倍数）
-        const stats = {};
-
-        // 获取该品质的属性数量
-        const statCount = rarityInfo.statCount || 3;
-
-        // 获取所有基础属性的键
+        const statCount = (rarityInfo && rarityInfo.statCount) || 3;
         const statKeys = Object.keys(template.baseStats);
-
-        // 随机选择指定数量的属性
-        const selectedStats = [];
-        const tempKeys = [...statKeys];
-
-        for (let i = 0; i < statCount && tempKeys.length > 0; i++) {
-            const randomIndex = Math.floor(Math.random() * tempKeys.length);
-            selectedStats.push(tempKeys.splice(randomIndex, 1)[0]);
-        }
-
-        // 为选中的属性计算值
-        for (const stat of selectedStats) {
-            let value = template.baseStats[stat] * level * rarityInfo.multiplier;
-
-            // 为基础属性较低的装备类型增加额外系数
-            if (template.type === 'boots') {
-                // 靴子基础属性较低，增加额外系数
-                value *= 1.5;
-            }
-
-            // 使用Math.max确保最低属性值
-            const minValue = level; // 最低值至少为装备等级
-            stats[stat] = Math.max(minValue, Math.floor(value));
-        }
-
-        return stats;
+        const selectedStats = this.equipmentSystem.shuffle(statKeys).slice(0, Math.min(statCount, statKeys.length));
+        return this.equipmentSystem.calculateStatsFromTemplate(template, selectedStats, level, rarityInfo ? rarityInfo.name : undefined);
     }
 
     // 生成合成后的装备
@@ -6255,19 +6150,22 @@ class EndlessCultivationGame {
             return null;
         }
 
-        // 使用指定的品质
+        // 使用指定的品质（不在表里时 multiplier / displayName 回退，和 generateEquipment 一致）
         const rarityInfo = this.metadata.equipmentRarities.find(r => r.name === rarity);
+        const rarityDisplayName = rarityInfo ? rarityInfo.displayName : rarity;
+        const rarityMultiplier = rarityInfo ? rarityInfo.multiplier : 1;
 
         // 使用公共函数计算装备属性
         const stats = this.calculateCraftedEquipmentStats(template, level, rarityInfo);
         
-        // 生成装备名称（按境界×品质分级）
+        // 生成装备名称（按境界×品质分级；nameSuffixes 规则与 generateEquipment 相同：二维按境界池取一个）
         const rarityIdx = this.equipmentSystem.getRarityIndex(rarity);
         const realmIdx = Math.min(Math.max(0, level - 1), (this.metadata.equipmentPrefixesByRealm?.length || 1) - 1);
         const prefixes = this.metadata.equipmentPrefixesByRealm?.[realmIdx] || ["", "", "", "", ""];
         const prefix = prefixes[rarityIdx] || "";
-        const suffixIndex = Math.floor(Math.random() * template.nameSuffixes.length);
-        const suffix = template.nameSuffixes[suffixIndex] || "装备";
+        const suffixPool = Array.isArray(template.nameSuffixes[0]) ? template.nameSuffixes[realmIdx] : template.nameSuffixes;
+        const suffixIndex = Math.floor(this.equipmentSystem.rand() * suffixPool.length);
+        const suffix = suffixPool[suffixIndex] || "装备";
         const name = prefix + suffix;
         
         // 创建装备对象
@@ -6279,37 +6177,10 @@ class EndlessCultivationGame {
             level: level,
             stats: stats,
             rarity: rarity,
-            rarityDisplayName: rarityInfo.displayName,
-            rarityMultiplier: rarityInfo.multiplier,
+            rarityDisplayName: rarityDisplayName,
+            rarityMultiplier: rarityMultiplier,
             refineLevel: 0
         };
-    }
-    
-    // 获取下一个品质（固定升级路径）
-    getNextRarity(currentRarity) {
-        const rarityOrder = ['white', 'blue', 'purple', 'gold', 'rainbow'];
-        const currentIndex = rarityOrder.indexOf(currentRarity);
-        
-        if (currentIndex < rarityOrder.length - 1) {
-            return rarityOrder[currentIndex + 1];
-        }
-        
-        // 已经是最高品质，返回当前品质
-        return currentRarity;
-    }
-    
-    // 检查合成是否成功
-    checkCraftSuccess(currentRarity, bonusRate = 0) {
-        const successRates = {
-            white: 1.0,    // 白色到蓝色：100%成功
-            blue: 0.8,     // 蓝色到紫色：80%成功
-            purple: 0.6,   // 紫色到黄金：60%成功
-            gold: 0.3,     // 黄金到彩色：30%成功
-            rainbow: 1.0   // 彩色已经是最高品质，返回当前品质
-        };
-
-        const successRate = successRates[currentRarity] || 1.0;
-        return Math.random() < (successRate + bonusRate);
     }
     
     // 登出
@@ -6940,9 +6811,9 @@ class EndlessCultivationGame {
             const realm = this.persistentState.player.realm;
             const equipmentLevel = realm.currentRealm + 1;
 
-            // 随机选择装备类型
+            // 随机选择装备类型（随机源走 CombatEngine.rand()）
             const types = Object.keys(this.metadata.equipmentSlotConfig || {});
-            const randomType = types[Math.floor(Math.random() * types.length)];
+            const randomType = types[Math.floor(CombatEngine.rand() * types.length)];
 
             // 使用装备系统生成随机装备
             const equipment = this.equipmentSystem.generateEquipment(

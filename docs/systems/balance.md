@@ -5,7 +5,7 @@
 本文档详细记录了《无尽修仙》游戏的平衡性设计，包括玩家属性成长、敌人属性生成、战斗伤害计算、战力系统。
 
 **最后更新**: 2026-12-16
-**版本**: v2.5
+**版本**: v2.6
 **维护者**: 游戏平衡团队
 
 > 本文只保留**现行公式与配置**和**调整历史摘要**。2026-03-17 的平衡分析报告、装备需求修改提案、v2.4 暴击实施过程记录已删除（结论均已落地，见「调整历史」节）；已知未修复的平衡问题见 [balance-review-2026-07.md](./balance-review-2026-07.md)。
@@ -983,6 +983,32 @@ accuracy = (base/100) + (luck × 0.002)
 
 ## 📈 平衡性调整历史
 
+### v2.6 - 2026-12-16 装备属性公式统一 + 随机源收口
+
+**问题描述**（3D→2D 迁移代码 review 8.3）：
+- ❌ 装备属性公式有 **4 份手抄**：掉落生成（`equipment.js::generateEquipment`）、刷新（`previewRefreshStats`）、仙玉商店重铸（`jadeShop.js::reforgeEquipment`）、合成（`game.js` 的合成属性计算）。刷新 / 重铸那份把百分比属性也按 `base × level × multiplier` 算——真实数据 gold 武器 lv10 暴击率生成 0.112（11.2%），刷新一次变 **1.60（160%）**、critDamage 22 → **320**；旧合成路径暴击率直接写 **10（1000%）**
+- ❌ 合成路径另有两条历史规则：「鞋类攻防 ×1.5」和「智力类属性下限 = 装备等级」，只存在于合成、掉落 / 刷新 / 重铸都不知道
+- ❌ 洗牌用 `sort(() => Math.random() - 0.5)`（有偏）：装备属性挑选（挑选哪 `statCount` 条属性）×2、仙玉商店重铸、每日任务抽取
+- ❌ 仙玉商店 `buyItem('equipment_box')` 先扣仙玉再生成装备；生成失败（模板空 / 境界数据坏）时仙玉被吞
+
+**调整内容**：
+1. **唯一公式入口** `EquipmentSystem.calculateStatsFromTemplate(template, statNames, level, rarity, varianceFn?)`：
+   - 整数属性：`max(1, floor(base × level × multiplier × variance))`
+   - 百分比属性（`PERCENTAGE_STATS`：暴击率 / 闪避 / 韧性 / 命中 / 移速 / 灵力回复 / 暴伤）：`round3(base × pctMultiplier × pctFactor[realm] × variance)`，**不乘 level**
+   - 掉落生成 / 刷新 / 重铸 / 合成四条路径全部经由它；刷新的 ±20% 浮动通过 `varianceFn` 传入
+2. **删除合成专属规则**（鞋 ×1.5、智力下限 = 等级）——合成产物 = 同模板同等级同品质的掉落物（用户决策：历史遗留）
+3. **洗牌统一** `CombatEngine.shuffle()`（均匀 Fisher–Yates，走 `rand()`）；`EquipmentSystem.shuffle` 委托给它
+4. **随机源**：`equipment.js`（11 处）/ `jadeShop.js` / `game.js`（合成掷骰、随机装备箱）/ `dailyQuest.js` 的 `Math.random()` 全部改 `CombatEngine.rand()`
+5. **仙玉商店守卫**：`buyItem('equipment_box')` 先 `checkEquipmentBoxReady()`（只读：有 equipmentSystem、模板非空、境界是数字）再扣仙玉；与重铸同一规则——**校验失败不得吞已付资源**
+6. **ConfigValidator 规则 9**（装备表）：模板 `type` 唯一、`baseStats` 非空有限、`nameSuffixes` 为二维且维度 = 境界数、品质 `statCount` 正整数 / 倍率为正、`dropRates` 引用的品质存在、每个槽位有模板
+7. **删死代码**：`game.js::craftEquipment` + `checkCraftSuccess`（第二份成功率表，无调用者；`performCraft` 是唯一活路径）
+8. **存档修正**：`saves/萌萌.json` 里 14 条旧刷新公式算出的百分比属性（全部 rainbow lv1）按 `base × pctMultiplier × pctFactor` 重算；直接改存档文件，不加迁移代码
+
+**调整效果**：
+- ✅ 同一件装备无论怎么得来，属性公式一致；刷新 / 重铸不再产出 160% 暴击
+- ✅ 装备生成可种子化回放（`CombatEngine.rng = seeded` → 同 seed 同产物），`tests/equipment/equipment.test.js` / `tests/shop/jadeShop.test.js` 锁定 `Math.random` 调用 0 次
+- ✅ 装备表配错（品质倍率为 0、后缀维度不对）启动即报错，而不是玩家点刷新时 `undefined[0]`
+
 ### v2.5 - 2026-12-13 成长曲线与突破石经济重做
 
 **问题描述**：
@@ -1185,6 +1211,15 @@ hpRecoveryPercent = 0.2
 
 ## 🎲 随机性设计
 
+### 随机源
+
+| 路径 | 来源 | 可注入 |
+|------|------|--------|
+| 战斗判定（命中 / 暴击 / 行为 / 掉落）、装备生成 / 刷新 / 重铸 / 合成掷骰、每日任务抽取、洗牌 | `CombatEngine.rand()` → 静态 `CombatEngine.rng`（默认 `Math.random`） | ✅ `CombatEngine.rng = seededFn`；`CombatEngine.resetRng()` 复位 |
+| 怪物属性浮动（`map.js` / `dungeon.js`）、精英判定、其它零散 | 直接 `Math.random()` | ❌（见 TODO） |
+
+`CombatEngine.shuffle(arr)` 是均匀 Fisher–Yates（走 `rand()`），项目里**不要**再写 `arr.sort(() => Math.random() - 0.5)`——它有偏：6 个元素时首元素落到第 0 位的概率 28.6%、第二个只有 10.9%（期望各 16.7%）。2026-12-16 之前装备属性挑选（`equipment.js` ×2）、仙玉商店重铸、每日任务抽取都用的是这种有偏洗牌。
+
 ### 随机浮动机制
 
 ```javascript
@@ -1330,6 +1365,13 @@ const hp = Math.floor((baseHp + (level - 1) * baseHp * 0.5 * levelFactor) * rand
 - 暴伤封顶：`src/core/Progression.js::capCritDamage`
 - 技能伤害 / 击杀恢复 / 掉落：`combatlogic.js`（`useSkill` / `enemyDefeated`，仍为 inline 路径，见 [README 架构现状](../../README.md)）
 
+### 装备生成与合成
+- 属性公式（**唯一入口**）：`equipment.js::calculateStatsFromTemplate(template, statNames, level, rarity, varianceFn?)`——掉落生成 / 刷新 / 重铸（仙玉商店）/ 合成四条路径全部经由它；百分比属性清单 `EquipmentSystem.PERCENTAGE_STATS`
+- 品质 → `statCount` / `multiplier` / `pctMultiplier`：`game-metadata.js` → `equipmentRarities`；境界 → `pctFactor`：`realmConfig[i].pctFactor`；前缀 / 后缀：`equipmentPrefixesByRealm` + 模板 `nameSuffixes[realm][...]`
+- 随机源：`EquipmentSystem.rand()` → `CombatEngine.rand()`（静态可注入 PRNG）；洗牌 `CombatEngine.shuffle()`（均匀 Fisher–Yates）
+- 合成：`game.js::performCraft`（成功率按品质查表 + 合成石 +20%，随机源 `CombatEngine.rand()`）；`getNextRarity` 固定升级路径。旧 `craftEquipment` / `checkCraftSuccess`（第二份、数值不同的成功率表，无调用者）2026-12-16 已删
+- 配置校验：`src/core/ConfigValidator.js` 规则 9（装备表）
+
 ---
 
 ## 🔍 调试与监控
@@ -1450,7 +1492,7 @@ HP
 
 ---
 
-**文档版本**: v2.5
+**文档版本**: v2.6
 **最后更新**: 2026-12-16
 
 如有平衡性问题反馈，请提 Issue 并标注 `balance` 标签。

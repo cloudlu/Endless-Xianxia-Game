@@ -1,7 +1,13 @@
 /**
- * 卷轴地图怪物布局测试
+ * map.js —— 真实 EndlessCultivationGame.prototype 上的地图逻辑（vm 沙箱加载 map.js，取真实原型方法）
+ * 命名规则：测试文件与被测源码同名（docs/开发流程.md §9）。原文件名 scrollLayout.test.js（按主题命名），2026-12-16 改名。
+ * qmap.js（副本地形）的测试在 tests/map/qmap.test.js。
+ *
+ * 覆盖：
  *   - getEnemyZonePool：种族分区（配置优先 / 未配置三等分 / 越界钳位 / 过滤不存在的怪）
  *   - generateMiniMap：确定性（两次布局坐标一致）、区域 → 种族对应、BOSS 只在右段
+ *   - mapEnemyZones（真实 metadata）/ refreshZoneIfEmpty / renderMiniMap / restoreMapScene / onMapChanged /
+ *     persistentState.mapZone / 碰撞与寻路 / forceSpawnQuestBoss / 飞行怪（数据驱动）
  *
  * map.js 是无 export 的浏览器全局脚本，这里用 vm 在沙箱里加载。
  */

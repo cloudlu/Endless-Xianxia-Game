@@ -28,6 +28,25 @@ class CombatEngine {
     static resetRng() { CombatEngine.rng = Math.random; }
 
     /**
+     * Fisher–Yates 均匀洗牌，返回新数组（随机源走 rand()，所以种子化 PRNG 对它同样生效）。
+     *
+     * 项目里凡是「从模板池里随机挑 N 个」的地方都必须用它。`arr.sort(randomComparator)` 这种写法是有偏的：
+     * 比较器不一致，实测 6 个元素时首元素落到第 0 位的频率 28.6%、第二个只有 10.9%（期望各 16.7%）。
+     * 2026-12 清理时在 equipment.js（属性抽取 ×2）、jadeShop.js（重铸）、dailyQuest.js（每日任务抽取）各发现一处。
+     * @param {T[]} arr
+     * @returns {T[]}
+     * @template T
+     */
+    static shuffle(arr) {
+        const a = arr.slice();
+        for (let i = a.length - 1; i > 0; i--) {
+            const j = Math.floor(CombatEngine.rand() * (i + 1));
+            [a[i], a[j]] = [a[j], a[i]];
+        }
+        return a;
+    }
+
+    /**
      * 计算玩家攻击
      * 纯函数：输入上下文 → 输出结果
      *

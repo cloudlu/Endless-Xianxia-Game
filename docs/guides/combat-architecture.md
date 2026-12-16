@@ -66,7 +66,9 @@
 经验 / 掉落 / 突破石 / 任务事件 / 背包写入全在 combatlogic.js 的 150+ 行方法里，`calculateEnemyDefeat` 只在多敌人流程被调用。单体和多敌人两条路径的奖励逻辑**各写一遍**。
 
 ### ~~🔴 `Math.random()` 在计算层内部~~ → 🟢 已清理（2026-12-16）
-~~`CombatEngine.js` 约 14 处（命中 / 暴击 / 敌人行为 / 掉落），`combatlogic.js` 另有 ~6 处，`map.js` / `dungeon.js` 在属性生成里也有。无法做战斗回放 / 种子测试。~~ 现在 `CombatEngine.js` 17 处 + `combatlogic.js` 4 处全部走 `CombatEngine.rand()`——静态 `CombatEngine.rng`（默认 `Math.random`），测试 / 回放替换成种子化 PRNG，`CombatEngine.resetRng()` 复位。**没用 context 字段**：`rollCritDamage` / `rollBreakthroughDrop` / `rollInt` 不接收 context，`combatlogic.js` 的掉落 / 自动战斗循环也在 context 之外，静态入口一处覆盖、调用方零改动。遗留：`map.js` / `dungeon.js` 的怪物属性生成仍直接 `Math.random()`（不是战斗判定，见 TODO）。契约 `tests/regression/combatRng.test.js`。详见 [balance-review-2026-07.md](../systems/balance-review-2026-07.md)。
+~~`CombatEngine.js` 约 14 处（命中 / 暴击 / 敌人行为 / 掉落），`combatlogic.js` 另有 ~6 处，`map.js` / `dungeon.js` 在属性生成里也有。无法做战斗回放 / 种子测试。~~ 现在 `CombatEngine.js` 17 处 + `combatlogic.js` 4 处全部走 `CombatEngine.rand()`——静态 `CombatEngine.rng`（默认 `Math.random`），测试 / 回放替换成种子化 PRNG，`CombatEngine.resetRng()` 复位。**没用 context 字段**：`rollCritDamage` / `rollBreakthroughDrop` / `rollInt` 不接收 context，`combatlogic.js` 的掉落 / 自动战斗循环也在 context 之外，静态入口一处覆盖、调用方零改动。契约 `tests/regression/combatRng.test.js`。详见 [balance-review-2026-07.md](../systems/balance-review-2026-07.md)。
+
+**2026-12-16 扩展到战斗之外**：装备生成 / 刷新 / 重铸 / 合成掷骰（`equipment.js`、`jadeShop.js`、`game.js::performCraft` / 随机装备箱）、每日任务抽取（`dailyQuest.js`）也全部走 `CombatEngine.rand()`；洗牌统一 `CombatEngine.shuffle(arr)`（静态，均匀 Fisher–Yates，走 `rand()`，`EquipmentSystem.shuffle` 委托给它）——**项目里不要再写 `arr.sort(() => Math.random() - 0.5)`**（有偏）。这些路径的测试锁定 `Math.random` 调用 0 次（`tests/equipment/equipment.test.js`、`tests/shop/jadeShop.test.js`、`tests/game.test.js`）。遗留：`map.js` / `dungeon.js` 的怪物属性生成、精英判定仍直接 `Math.random()`（见 TODO）。
 
 ### 🟠 单体 / 多体共用 builder，但奖励结算仍各写一遍
 单体路径（`attackEnemy` / `useSkill` / `triggerEnemyCounterattack`）和多体路径都走 `game.js::buildCombatContext()` → `CombatContextBuilder.build(game)`，副本多敌走 `buildMultiEnemy`。上下文构建已统一；**但**单体 `enemyDefeated`（inline 150 行）和多体 `processAllEnemiesDefeated → CombatEngine.calculateEnemyDefeat` 的奖励逻辑仍各写一遍，曾出过一次「多体路径丢突破石」的不一致。
@@ -95,6 +97,6 @@
 
 ## 五、相关测试
 
-`tests/combat/`：`CombatEngine.test.js`（纯函数）、`MultiEnemyCombatEngine.test.js`、`attackEnemy.test.js` / `useSkill.test.js`（应用层，`loadRealGame` + 打桩）、`battleEnd.test.js`、`statCaps.test.js`（真实 `applyStatCaps` + 玩家 / 敌人两侧入口都封顶）、`breakthroughDrop.test.js`、`showDamage / showDodge / showEnergyChange / addBattleLog`（表现层接口）。
+`tests/combat/`：`CombatEngine.test.js`（纯函数：计算 / 突破石掉落 / 多敌人·AOE·宠物）、`combatlogic.test.js`（应用层 `combatlogic.js`：`loadRealGame` + 边界打桩，`useSkill` → `battle:skill`、`enemyDefeated` / `playerDefeated` → `battle:victory` / `battle:defeat` 的 payload 契约、`closeBattleModal` 顺序）、`battle2d.test.js`（表现层 `battle2d*.js`：`battle:damage` / `battle:energy` 事件 + 脚本顺序）。`game.js` 的 `attackEnemy`（经 `CombatEngine.calculatePlayerAttack` 产出的 `battle:attack`）、`STAT_CAPS` / `applyStatCaps`、`addBattleLog` 在 `tests/game.test.js`。
 
 `tests/map/qmap.test.js`：地图场景在假 PIXI / DOM 里真实建出来（`initMapScene → buildScene → animateMapScene`），锁 `SEAM_OVERLAP` 拼接、壳句柄形状、帧循环回调 `onPlayerZoneChanged`。

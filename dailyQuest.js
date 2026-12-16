@@ -139,7 +139,8 @@ class DailyQuestSystem {
         const stageMult = tc.stageMultiplier[stageNum - 1];
         const realmMult = tc.realmMultiplier[realmIndex];
 
-        const shuffled = [...templates].sort(() => Math.random() - 0.5);
+        // Fisher–Yates 均匀洗牌（曾用 sort(() => Math.random() - 0.5)：8 个模板选 3 个，排在前面的模板出现频率偏高）
+        const shuffled = CombatEngine.shuffle(templates);
         const selected = shuffled.slice(0, config.questsPerDay);
 
         const dq = this.game.persistentState.dailyQuests;
