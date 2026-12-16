@@ -58,7 +58,8 @@
 - [ ] `enemyDefeated` / `playerDefeated` / `processBuffsAtTurnStart` / `processBuffDecay` 仍跑 combatlogic 的 inline 路径（CombatEngine 已有对应纯函数但被同名 prototype 覆盖）→ 切换并删旧路径；单体 / 多敌人两条路径的奖励逻辑目前各写一遍
 - [x] ~~两套 context 构建~~ **误报**：单体和多体都走 `game.js::buildCombatContext()` → `CombatContextBuilder.build(game)`（`game.js:8209` / `dungeon.js:1045` / `combatlogic.js`），多敌走 `buildMultiEnemy`。上下文构建已统一（2026-12-16 核实）
 - [x] `attackEnemy_Deprecated`（260 行）/ prototype 版 `calculateEnemyAttack` / `getSkillElementType_Deprecated` 已删（2026-12-16，净删 ~350 行）。`buildCombatContext` 返回 null 改为快速失败，`tests/regression/attackEnemyNoFallback.test.js` 锁定
-- [ ] 战斗判定种子化 RNG：`CombatEngine.js` 17 处、`combatlogic.js` 4 处 `Math.random()` 用于命中 / 暴击 / 行为 / 掉落，`map.js` 7 处、`dungeon.js` 4 处用于属性生成 → context 增加 `rng` 注入点
+- [x] ~~战斗判定种子化 RNG：`CombatEngine.js` 17 处、`combatlogic.js` 4 处 `Math.random()` 用于命中 / 暴击 / 行为 / 掉落~~ 2026-12-16：全部走 `CombatEngine.rand()`（静态 `CombatEngine.rng`，默认 `Math.random`；测试 / 回放替换成种子化 PRNG，`resetRng()` 复位）。没用 context 字段：`rollCritDamage` / `rollBreakthroughDrop` / `rollInt` 不接收 context，`combatlogic.js` 的掉落 / 自动战斗循环也在 context 之外，静态入口一处覆盖。契约 `tests/regression/combatRng.test.js`；40 处测试 stub 从 `vi.spyOn(Math, 'random')` 改为正式接口 `vi.spyOn(CombatEngine, 'rng')`
+- [ ] 属性生成种子化 RNG：`map.js` 7 处、`dungeon.js` 4 处 `Math.random()`（怪物属性 / 副本掉落）、`game.js` 5 处、`petSystem.js` 2 处 → 同样走可注入入口（待决定是否与 `CombatEngine.rng` 共用一个全局种子，还是各系统独立）
 - [ ] 暴击 / minDamage 公式不对称（见平衡评审）
 
 ---

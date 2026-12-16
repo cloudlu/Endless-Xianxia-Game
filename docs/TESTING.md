@@ -9,7 +9,7 @@
 
 | 命令 | 内容 | 耗时 |
 |------|------|------|
-| `npm test` | **Vitest** 单元 / 回归（40 个文件，612 用例） | ~3s |
+| `npm test` | **Vitest** 单元 / 回归（41 个文件，623 用例） | ~3s |
 | `npm run test:api` | API 端到端（`scripts/e2e-api.mjs`，临时目录 + 端口 3997，不碰真实数据） | ~5s |
 | `npm run test:smoke` | 浏览器冒烟（`scripts/smoke-browser.mjs`，Playwright + 真实 Chrome：注册 → 登录 → 2D 战斗 12 回合，零 console 错误、零外网请求） | ~20s |
 
@@ -75,7 +75,7 @@ describe('伤害计算', () => {
 ```
 
 **约定**
-- 用 `vi.spyOn(Math, 'random').mockReturnValue(0.99)` 控制命中 / 暴击 / 掉落判定；`vitest.config.js` 已设 `restoreMocks: true`，不必手动 restore
+- 用 `vi.spyOn(CombatEngine, 'rng').mockReturnValue(0.99)` 控制命中 / 暴击 / 掉落判定（正式注入点，**不要**再 stub `Math.random`——引擎持有的是 `Math.random` 的引用副本，spy 不会生效）；`vitest.config.js` 已设 `restoreMocks: true`，不必手动 restore；直接赋值 `CombatEngine.rng = …` 的用例在 `afterEach` 里 `CombatEngine.resetRng()`
 - 用 `vi.spyOn(console, 'error')` 断言「不该报错」或吞掉预期内的错误输出
 - 测试名写行为（中文即可）：`'闪避后护盾效果应该保留'`
 - 一个用例只测一件事；不要依赖执行顺序；不要 `vi.mock` 整个模块（现有用例都靠真实代码 + 打桩）
@@ -115,6 +115,7 @@ describe('伤害计算', () => {
 - 单跑一个文件：`npx vitest run tests/regression/shieldEffect.test.js`
 - 只跑名字匹配的用例：`npx vitest run -t "护盾"`
 - 超时：默认 10s（`vitest.config.js`），单个用例可 `test('…', async () => { … }, 20000)`
+- `combatRng.test.js`：`CombatEngine.rng` 注入契约（同 seed 同结果、源码无裸 `Math.random()`）+ `useSkill` 引擎不可用时快速失败（不扣蓝 / 不设防御 / 日志提示）
 - `loadRealGame` 的用例若依赖动画帧，记得 `flushRaf()`，否则回调不会执行
 - `restoreMocks: true` 会还原 **所有** spy——同一用例内 `mockReturnValue` 之后又调了别的方法，返回值可能已被重置
 

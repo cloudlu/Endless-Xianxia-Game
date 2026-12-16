@@ -10,10 +10,10 @@ describe('CombatEngine 纯函数式测试', () => {
     let context;
 
     beforeEach(() => {
-        // 确定性 RNG：默认强制命中（Math.random()*100=0.1 < hitChance[5,95]），
-        // 消除"命中类用例偶发 miss"的抖动。需要 miss/特定 crit 的用例自行覆盖 Math.random。
+        // 确定性 RNG：默认强制命中（CombatEngine.rand()*100=0.1 < hitChance[5,95]），
+        // 消除"命中类用例偶发 miss"的抖动。需要 miss/特定 crit 的用例自行覆盖 CombatEngine.rng（正式注入点，不再 stub Math.random）。
         // restoreMocks:true 会在每个用例后自动还原。
-        vi.spyOn(Math, 'random').mockReturnValue(0.001);
+        vi.spyOn(CombatEngine, 'rng').mockReturnValue(0.001);
         // 创建标准的战斗上下文
         context = {
             player: {
@@ -124,8 +124,8 @@ describe('CombatEngine 纯函数式测试', () => {
 
         it('未命中时敌人HP应该不变', () => {
             // Mock Math.random to ensure miss
-            const originalRandom = Math.random;
-            Math.random = () => 0.9; // High value to ensure miss
+            const originalRandom = CombatEngine.rng;
+            CombatEngine.rng = () => 0.9; // High value to ensure miss
 
             try {
                 // Mock必定未命中（accuracy极低）
@@ -141,15 +141,15 @@ describe('CombatEngine 纯函数式测试', () => {
                 expect(result.updatedEnemy.hp).toBe(context.enemy.hp);
                 expect(result.data.damage).toBe(0);
             } finally {
-                Math.random = originalRandom;
+                CombatEngine.rng = originalRandom;
             }
         });
 
         it('暴击应该造成更高伤害', () => {
             // Mock Math.random 确保必定命中和暴击
-            const originalRandom = Math.random;
+            const originalRandom = CombatEngine.rng;
             let callCount = 0;
-            Math.random = () => {
+            CombatEngine.rng = () => {
                 callCount++;
                 // First call (hit check): return value that ensures hit
                 // Second call (crit check): return value that ensures crit
@@ -168,7 +168,7 @@ describe('CombatEngine 纯函数式测试', () => {
                 expect(result.data.isCrit).toBe(true);
                 expect(result.data.damage).toBeGreaterThan(context.player.attack);
             } finally {
-                Math.random = originalRandom;
+                CombatEngine.rng = originalRandom;
             }
         });
 
@@ -215,9 +215,9 @@ describe('CombatEngine 纯函数式测试', () => {
 
         it('韧性应该减少暴击伤害', () => {
             // Mock Math.random to ensure consistent crit rolls
-            const originalRandom = Math.random;
+            const originalRandom = CombatEngine.rng;
             let callCount = 0;
-            Math.random = () => {
+            CombatEngine.rng = () => {
                 callCount++;
                 // First call (hit check): return value that ensures hit
                 // Second call (crit check): return value that ensures crit
@@ -247,7 +247,7 @@ describe('CombatEngine 纯函数式测试', () => {
                 expect(resultWithTenacity.data.damage).toBeLessThan(resultNoTenacity.data.damage);
                 expect(resultWithTenacity.data.tenacityReduction).toBeGreaterThan(0);
             } finally {
-                Math.random = originalRandom;
+                CombatEngine.rng = originalRandom;
             }
         });
     });
@@ -331,7 +331,7 @@ describe('CombatEngine 纯函数式测试', () => {
 
         it('多次调用应该产生不同结果', () => {
             // 本用例专门验证随机性，还原真实 Math.random（覆盖 beforeEach 的确定性 spy）
-            vi.spyOn(Math, 'random').mockRestore();
+            vi.spyOn(CombatEngine, 'rng').mockRestore();
             const results = [];
             for (let i = 0; i < 10; i++) {
                 results.push(CombatEngine.rollCritDamage(0).multiplier);
@@ -437,8 +437,8 @@ describe('CombatEngine 纯函数式测试', () => {
 
         it('命中时应该造成伤害', () => {
             // Mock Math.random to ensure hit
-            const originalRandom = Math.random;
-            Math.random = () => 0.1; // Low value for hit check
+            const originalRandom = CombatEngine.rng;
+            CombatEngine.rng = () => 0.1; // Low value for hit check
 
             try {
                 const hitContext = {
@@ -459,14 +459,14 @@ describe('CombatEngine 纯函数式测试', () => {
                 expect(result.data.damage).toBeGreaterThan(0);
                 expect(result.updatedEnemy.hp).toBeLessThan(context.enemy.hp);
             } finally {
-                Math.random = originalRandom;
+                CombatEngine.rng = originalRandom;
             }
         });
 
         it('未命中时敌人HP应该不变', () => {
             // Mock Math.random to ensure miss
-            const originalRandom = Math.random;
-            Math.random = () => 0.9; // High value for miss
+            const originalRandom = CombatEngine.rng;
+            CombatEngine.rng = () => 0.9; // High value for miss
 
             try {
                 const missContext = {
@@ -487,7 +487,7 @@ describe('CombatEngine 纯函数式测试', () => {
                 expect(result.data.damage).toBe(0);
                 expect(result.updatedEnemy.hp).toBe(context.enemy.hp);
             } finally {
-                Math.random = originalRandom;
+                CombatEngine.rng = originalRandom;
             }
         });
 
@@ -834,8 +834,8 @@ describe('CombatEngine 纯函数式测试', () => {
 
         it('BOSS应该有几率掉落突破石', () => {
             // Mock Math.random for consistent testing
-            const originalRandom = Math.random;
-            Math.random = () => 0.1; // Low value to ensure drop
+            const originalRandom = CombatEngine.rng;
+            CombatEngine.rng = () => 0.1; // Low value to ensure drop
 
             try {
                 const bossContext = {
@@ -851,7 +851,7 @@ describe('CombatEngine 纯函数式测试', () => {
                 // 突破石可能掉落也可能不掉落（因为逻辑较复杂）
                 expect(result.data).toHaveProperty('breakthroughStonesGained');
             } finally {
-                Math.random = originalRandom;
+                CombatEngine.rng = originalRandom;
             }
         });
 
@@ -1111,14 +1111,14 @@ describe('CombatEngine 纯函数式测试', () => {
     describe('纯函数特性验证', () => {
         it('相同输入应该产生相同输出（确定性）', () => {
             // Mock Math.random() 保持确定性
-            const originalRandom = Math.random;
+            const originalRandom = CombatEngine.rng;
             let callCount = 0;
-            Math.random = () => 0.5; // 固定随机值
+            CombatEngine.rng = () => 0.5; // 固定随机值
 
             const result1 = CombatEngine.calculatePlayerAttack(context);
             const result2 = CombatEngine.calculatePlayerAttack(context);
 
-            Math.random = originalRandom;
+            CombatEngine.rng = originalRandom;
 
             expect(result1.data.isHit).toBe(result2.data.isHit);
             expect(result1.data.damage).toBe(result2.data.damage);

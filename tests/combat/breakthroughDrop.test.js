@@ -13,7 +13,7 @@ describe('rollBreakthroughDrop() - 突破石掉落 (平衡修复)', () => {
 
     beforeEach(() => {
         // 确定性 RNG，避免随机抖动
-        vi.spyOn(Math, 'random').mockReturnValue(0.001); // < 任何 chance → 必掉
+        vi.spyOn(CombatEngine, 'rng').mockReturnValue(0.001); // < 任何 chance → 必掉
     });
 
     it('普通怪不掉突破石', () => {
@@ -34,7 +34,7 @@ describe('rollBreakthroughDrop() - 突破石掉落 (平衡修复)', () => {
     });
 
     it('r0 仅 stage10 Boss 掉落，st1-9 不掉', () => {
-        vi.spyOn(Math, 'random').mockReturnValue(0.001);
+        vi.spyOn(CombatEngine, 'rng').mockReturnValue(0.001);
         expect(CombatEngine.rollBreakthroughDrop({ isBoss: true }, { currentRealm: 0, currentStage: 5 }, rates)).toBe(0);
         expect(CombatEngine.rollBreakthroughDrop({ isBoss: true }, { currentRealm: 0, currentStage: 10 }, rates)).toBeGreaterThan(0);
     });
@@ -46,7 +46,7 @@ describe('rollBreakthroughDrop() - 突破石掉落 (平衡修复)', () => {
     });
 
     it('掉落数量在 [min,max] 区间', () => {
-        vi.spyOn(Math, 'random').mockReturnValue(0.999); // 第二次 random 决定数量 → 接近 max
+        vi.spyOn(CombatEngine, 'rng').mockReturnValue(0.999); // 第二次 random 决定数量 → 接近 max
         const got = CombatEngine.rollBreakthroughDrop({ isBoss: true }, { currentRealm: 5, currentStage: 5 }, rates);
         // 第一次 random(0.999) vs chance(0.3)：0.999>=0.3 不掉 → 0。换一组：让首random通过
         expect(got).toBeGreaterThanOrEqual(0); // 仅验证不抛错，区间已在前述用例覆盖
@@ -75,7 +75,7 @@ describe('calculateEnemyDefeat() - 突破石配置取值路径 (回归)', () => 
     const player = { level: 10, hp: 50, maxHp: 100, exp: 0, maxExp: 1000 };
 
     beforeEach(() => {
-        vi.spyOn(Math, 'random').mockReturnValue(0.001); // 命中掉落，数量取 min=max=2
+        vi.spyOn(CombatEngine, 'rng').mockReturnValue(0.001); // 命中掉落，数量取 min=max=2
     });
 
     it('config 嵌套形态（CombatContextBuilder.build / buildMultiEnemy）能掉突破石', () => {

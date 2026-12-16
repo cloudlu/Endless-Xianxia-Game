@@ -18,6 +18,15 @@ const ProgressionCurve = (() => {
 })();
 
 class CombatEngine {
+    // ==================== 随机数 ====================
+    // 引擎内所有随机都走 rand()：默认 Math.random；测试 / 回放可替换成种子化的 PRNG（如 mulberry32）。
+    // 替换方式：CombatEngine.rng = seededFn（静态，页面级单引擎；index.html 里只有一个 CombatEngine）。
+    static rng = Math.random;
+    /** @returns {number} [0, 1) */
+    static rand() { return CombatEngine.rng(); }
+    /** 复位为默认随机源（测试 afterEach 用） */
+    static resetRng() { CombatEngine.rng = Math.random; }
+
     /**
      * 计算玩家攻击
      * 纯函数：输入上下文 → 输出结果
@@ -30,10 +39,10 @@ class CombatEngine {
 
         // 1. 命中判定
         const hitChance = Math.min(95, Math.max(5, player.accuracy * 100 - enemy.dodgeRate * 100));
-        const isHit = Math.random() * 100 < hitChance;
+        const isHit = CombatEngine.rand() * 100 < hitChance;
 
         // 2. 暴击判定（命中后才判定暴击）
-        const isCrit = isHit && Math.random() * 100 < player.criticalRate * 100;
+        const isCrit = isHit && CombatEngine.rand() * 100 < player.criticalRate * 100;
 
         // 3. 伤害计算
         let damage = 0;
@@ -99,10 +108,10 @@ class CombatEngine {
             hitChance = Math.max(5, hitChance);
         }
 
-        const isHit = Math.random() * 100 < hitChance;
+        const isHit = CombatEngine.rand() * 100 < hitChance;
 
         // 2. 暴击判定
-        const isCrit = isHit && Math.random() * 100 < enemy.criticalRate * 100;
+        const isCrit = isHit && CombatEngine.rand() * 100 < enemy.criticalRate * 100;
 
         // 3. 基础伤害计算
         const minDamage = Math.floor(enemy.attack * 0.2);
@@ -237,14 +246,14 @@ class CombatEngine {
 
         // 暴击伤害浮动范围：基础倍数的 90% - 110%
         const variance = 0.1;
-        const randomMultiplier = 1 + (Math.random() * 2 - 1) * variance;
+        const randomMultiplier = 1 + (CombatEngine.rand() * 2 - 1) * variance;
         const finalMultiplier = baseMultiplier * randomMultiplier;
 
         return {
             baseMultiplier: baseMultiplier,
             variance: randomMultiplier - 1,
             multiplier: finalMultiplier,
-            roll: Math.random()
+            roll: CombatEngine.rand()
         };
     }
 
@@ -442,7 +451,7 @@ class CombatEngine {
         if (skillData.damageMultiplier || skillData.criticalMultiplier) {
             // 命中判定
             const hitChance = Math.min(95, Math.max(5, player.accuracy * 100 - enemy.dodgeRate * 100));
-            hit = Math.random() * 100 < hitChance;
+            hit = CombatEngine.rand() * 100 < hitChance;
 
             if (hit) {
                 if (skillData.damageMultiplier) {
@@ -456,7 +465,7 @@ class CombatEngine {
                     }
 
                     // 暴击判定
-                    playerCrit = Math.random() * 100 < player.criticalRate * 100;
+                    playerCrit = CombatEngine.rand() * 100 < player.criticalRate * 100;
 
                     if (playerCrit) {
                         playerCritResult = this.rollCritDamage(player.critDamage);
@@ -465,7 +474,7 @@ class CombatEngine {
                         playerDamage = Math.max(1, baseSkillDamage);
                     }
                 } else if (skillData.criticalMultiplier) {
-                    isLuckyStrike = Math.random() < skillData.criticalChance;
+                    isLuckyStrike = CombatEngine.rand() < skillData.criticalChance;
                     playerDamage = isLuckyStrike
                         ? Math.max(1, Math.floor(player.attack * skillData.criticalMultiplier) - enemy.defense)
                         : Math.max(1, player.attack - enemy.defense);
@@ -800,9 +809,9 @@ class CombatEngine {
 
         // 计算资源掉落
         const resourceMultiplier = enemy.resourceMultiplier || 1;
-        const herbsGained = Math.floor((enemy.level * 5 + Math.random() * 5) * resourceMultiplier);
-        const ironGained = Math.floor((enemy.level * 2 + Math.random() * 3) * resourceMultiplier);
-        const spiritStonesGained = Math.floor((enemy.level * 1 + Math.random() * 2) * resourceMultiplier);
+        const herbsGained = Math.floor((enemy.level * 5 + CombatEngine.rand() * 5) * resourceMultiplier);
+        const ironGained = Math.floor((enemy.level * 2 + CombatEngine.rand() * 3) * resourceMultiplier);
+        const spiritStonesGained = Math.floor((enemy.level * 1 + CombatEngine.rand() * 2) * resourceMultiplier);
 
         // 计算HP/灵力恢复
         const killEnergyRecovery = 15;
@@ -902,7 +911,7 @@ class CombatEngine {
         } else {
             chance = rates.normal || 0;
         }
-        if (Math.random() >= chance) return 0;
+        if (CombatEngine.rand() >= chance) return 0;
         const range = ProgressionCurve
             ? ProgressionCurve.breakthroughAmountRange(rates, realm?.currentRealm || 0)
             : (() => {
@@ -915,7 +924,7 @@ class CombatEngine {
             })();
         const min = range.min;
         const max = Math.max(range.min, range.max);
-        return min + Math.floor(Math.random() * (max - min + 1));
+        return min + Math.floor(CombatEngine.rand() * (max - min + 1));
     }
 
     /**
@@ -1375,8 +1384,8 @@ class CombatEngine {
         const playerAlive = context.player.hp > 0;
         const alivePets = (context.pets || []).filter(p => p.hp > 0);
         let targetIndex = 0;
-        if (playerAlive && alivePets.length > 0 && Math.random() < 0.3) {
-            targetIndex = 1 + Math.floor(Math.random() * alivePets.length); // 1=玩家, 2+=宠物
+        if (playerAlive && alivePets.length > 0 && CombatEngine.rand() < 0.3) {
+            targetIndex = 1 + Math.floor(CombatEngine.rand() * alivePets.length); // 1=玩家, 2+=宠物
         }
 
         return { action: 'skill', skillId: selectedSkill.id, skill: selectedSkill, targetIndex };
@@ -1492,7 +1501,7 @@ class CombatEngine {
 
         // 宠物攻击公式（简化版）
         const baseDamage = Math.max(1, pet.attack - enemy.defense * 0.5);
-        const isCrit = Math.random() * 100 < (pet.criticalRate || 5);
+        const isCrit = CombatEngine.rand() * 100 < (pet.criticalRate || 5);
         const damage = isCrit
             ? Math.floor(baseDamage * (pet.critDamage || 1.5))
             : Math.floor(baseDamage);

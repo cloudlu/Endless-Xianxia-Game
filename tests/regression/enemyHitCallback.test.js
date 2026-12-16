@@ -138,7 +138,7 @@ describe('敌方攻击命中回调（真实 attackEnemy 流程）', () => {
 
     test('敌人命中玩家：不抛 ReferenceError，HP 扣减，且执行到死亡判定', () => {
         // Math.random 固定 → 玩家必命中、敌人必命中且不暴击
-        vi.spyOn(Math, 'random').mockReturnValue(0.5);
+        vi.spyOn(CombatEngine, 'rng').mockReturnValue(0.5);
         const hpBefore = game.persistentState.player.hp;
 
         const errors = runOneRound(game, flushRaf);
@@ -152,7 +152,7 @@ describe('敌方攻击命中回调（真实 attackEnemy 流程）', () => {
     });
 
     test('普攻命中：战斗日志里这一击只记一行（引擎日志不再叠加）', () => {
-        vi.spyOn(Math, 'random').mockReturnValue(0.5);
+        vi.spyOn(CombatEngine, 'rng').mockReturnValue(0.5);
         const hpBefore = game.persistentState.player.hp;
 
         runOneRound(game, flushRaf);
@@ -168,7 +168,7 @@ describe('敌方攻击命中回调（真实 attackEnemy 流程）', () => {
         game.transientState.enemy.criticalRate = 0.5;
         game.transientState.enemy.critDamage = 1.5;
         // Math.random 固定 0.49 → 敌人命中(49 < 90)且暴击(49 < 50)；0.5 会卡在 50<50 的边界上不暴击
-        vi.spyOn(Math, 'random').mockReturnValue(0.49);
+        vi.spyOn(CombatEngine, 'rng').mockReturnValue(0.49);
 
         runOneRound(game, flushRaf);
 
@@ -178,7 +178,7 @@ describe('敌方攻击命中回调（真实 attackEnemy 流程）', () => {
     });
 
     test('敌人攻击致死：必须调用 playerDefeated()（异常曾导致该判定被跳过）', () => {
-        vi.spyOn(Math, 'random').mockReturnValue(0.5);
+        vi.spyOn(CombatEngine, 'rng').mockReturnValue(0.5);
         game.persistentState.player.hp = 1;
 
         const errors = runOneRound(game, flushRaf);
@@ -189,7 +189,7 @@ describe('敌方攻击命中回调（真实 attackEnemy 流程）', () => {
     });
 
     test('玩家处于防御状态：减伤生效、防御被消耗、日志不重复', () => {
-        vi.spyOn(Math, 'random').mockReturnValue(0.5);
+        vi.spyOn(CombatEngine, 'rng').mockReturnValue(0.5);
         game.persistentState.player.defenseActive = true;
         game.persistentState.player.defenseBonusValue = 0.5;
 
@@ -210,7 +210,7 @@ describe('敌方攻击命中回调（真实 attackEnemy 流程）', () => {
     test('玩家闪避：不扣血、不抛异常（闪避分支不进入 else 块，是旧声明位置的错误触发点）', () => {
         // Math.random 调用顺序：①玩家命中 ②玩家暴击 ③敌人命中(0.999*100 > hitChance → 未命中)
         const seq = [0.5, 0.5, 0.999];
-        vi.spyOn(Math, 'random').mockImplementation(() => (seq.length ? seq.shift() : 0.999));
+        vi.spyOn(CombatEngine, 'rng').mockImplementation(() => (seq.length ? seq.shift() : 0.999));
         const hpBefore = game.persistentState.player.hp;
 
         const errors = runOneRound(game, flushRaf);
@@ -227,7 +227,7 @@ describe('敌方攻击命中回调（真实 attackEnemy 流程）', () => {
     // ---------- 护盾吸收（曾缺失：主攻击路径无视护盾直接扣血） ----------
 
     test('护盾全额吸收：HP 不变、护盾按伤害扣减、不播受击动画', () => {
-        vi.spyOn(Math, 'random').mockReturnValue(0.5);
+        vi.spyOn(CombatEngine, 'rng').mockReturnValue(0.5);
         game.persistentState.player.shieldValue = 1000;
         const hpBefore = game.persistentState.player.hp;
 
@@ -243,7 +243,7 @@ describe('敌方攻击命中回调（真实 attackEnemy 流程）', () => {
     });
 
     test('护盾部分吸收：护盾清零、溢出伤害扣 HP、播放破碎特效', () => {
-        vi.spyOn(Math, 'random').mockReturnValue(0.5);
+        vi.spyOn(CombatEngine, 'rng').mockReturnValue(0.5);
         game.persistentState.player.shieldValue = 5; // 敌人伤害 = 30 - 5 = 25 > 5
         const hpBefore = game.persistentState.player.hp;
 
@@ -261,7 +261,7 @@ describe('敌方攻击命中回调（真实 attackEnemy 流程）', () => {
     });
 
     test('护盾 + 防御：先防御减免、再护盾吸收', () => {
-        vi.spyOn(Math, 'random').mockReturnValue(0.5);
+        vi.spyOn(CombatEngine, 'rng').mockReturnValue(0.5);
         game.persistentState.player.defenseActive = true;
         game.persistentState.player.defenseBonusValue = 0.5;
         game.persistentState.player.shieldValue = 1000;

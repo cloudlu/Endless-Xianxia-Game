@@ -65,8 +65,8 @@
 ### 🔴 `enemyDefeated` / `playerDefeated` 仍是 inline 路径
 经验 / 掉落 / 突破石 / 任务事件 / 背包写入全在 combatlogic.js 的 150+ 行方法里，`calculateEnemyDefeat` 只在多敌人流程被调用。单体和多敌人两条路径的奖励逻辑**各写一遍**。
 
-### 🔴 `Math.random()` 在计算层内部
-`CombatEngine.js` 约 14 处（命中 / 暴击 / 敌人行为 / 掉落），`combatlogic.js` 另有 ~6 处，`map.js` / `dungeon.js` 在属性生成里也有。无法做战斗回放 / 种子测试。修法：context 增加 `rng` 函数字段，引擎内一律 `ctx.rng()`；应用层默认传 `Math.random`，测试传确定性序列。详见 [balance-review-2026-07.md](../systems/balance-review-2026-07.md)。
+### ~~🔴 `Math.random()` 在计算层内部~~ → 🟢 已清理（2026-12-16）
+~~`CombatEngine.js` 约 14 处（命中 / 暴击 / 敌人行为 / 掉落），`combatlogic.js` 另有 ~6 处，`map.js` / `dungeon.js` 在属性生成里也有。无法做战斗回放 / 种子测试。~~ 现在 `CombatEngine.js` 17 处 + `combatlogic.js` 4 处全部走 `CombatEngine.rand()`——静态 `CombatEngine.rng`（默认 `Math.random`），测试 / 回放替换成种子化 PRNG，`CombatEngine.resetRng()` 复位。**没用 context 字段**：`rollCritDamage` / `rollBreakthroughDrop` / `rollInt` 不接收 context，`combatlogic.js` 的掉落 / 自动战斗循环也在 context 之外，静态入口一处覆盖、调用方零改动。遗留：`map.js` / `dungeon.js` 的怪物属性生成仍直接 `Math.random()`（不是战斗判定，见 TODO）。契约 `tests/regression/combatRng.test.js`。详见 [balance-review-2026-07.md](../systems/balance-review-2026-07.md)。
 
 ### 🟠 单体 / 多体共用 builder，但奖励结算仍各写一遍
 单体路径（`attackEnemy` / `useSkill` / `triggerEnemyCounterattack`）和多体路径都走 `game.js::buildCombatContext()` → `CombatContextBuilder.build(game)`，副本多敌走 `buildMultiEnemy`。上下文构建已统一；**但**单体 `enemyDefeated`（inline 150 行）和多体 `processAllEnemiesDefeated → CombatEngine.calculateEnemyDefeat` 的奖励逻辑仍各写一遍，曾出过一次「多体路径丢突破石」的不一致。
@@ -75,7 +75,7 @@
 - ~~`attackEnemy_Deprecated`（combatlogic.js，260 行）~~ 已删。`buildCombatContext` 返回 null 现在是**快速失败**：`console.error` + 战斗日志「战斗引擎未就绪」+ return——不再静默回退到旧路径
 - ~~`calculateEnemyAttack`（prototype，`@deprecated`）~~ 已删；引擎版 `CombatEngine.calculateEnemyAttack` 是唯一实现
 - ~~`getSkillElementType_Deprecated`（combatlogic.js 的 prototype 副本）~~ 已删。`game.js` class 内的同名 ~20 行纯函数（按 `effectColor` 推元素）**保留**，作为 `combatEngine` 缺失时的兜底——无副作用，无递归风险
-- ~~`useSkill` 内「纯函数式引擎不可用，使用旧逻辑」fallback 分支~~：仍在，待步 7 一并处理
+- ~~`useSkill` 内「纯函数式引擎不可用，使用旧逻辑」fallback 分支~~ 2026-12-16 已删：引擎缺失 / 上下文构建失败 / 结果不可识别三种情况都走**快速失败**（`console.error` + 战斗日志「战斗引擎未就绪，请刷新页面」+ 不动状态），与 `attackEnemy` 一致。旧 fallback 绕过 `CombatEngine` 直接改 `persistentState`（扣蓝 / 设防御 / 回血），是平衡验证的盲区。契约 `tests/regression/combatRng.test.js`
 - **`useSkill` 的结构**（2026-12-16）：对外入口是薄包装 `useSkill = _useSkillImpl(...) + updateHealthBars()`。技能结算在 `_useSkillImpl`（~500 行，单体；多敌人转 `useSkillMultiEnemy`），返回前统一刷一次血条 / 灵力条（防御 / 治疗 / 闪避类技能同步扣蓝，不等敌人回合结束）。以前这件事由 `battle2d.js::_b2dWrapUseSkill` 运行时 monkey-patch 完成——渲染层改逻辑层 prototype，已删。契约由 `tests/regression/useSkillHealthBarRefresh.test.js` 锁定
 
 ### 🟡 `useSkill` 单方法 ~370 行

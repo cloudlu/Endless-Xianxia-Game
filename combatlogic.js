@@ -249,6 +249,7 @@ EndlessCultivationGame.prototype._useSkillImpl = function(skillType = 'attack') 
             const context = this.buildCombatContext();
             if (!context) {
                 console.error('❌ 构建战斗上下文失败');
+                this.addBattleLog('战斗引擎未就绪，请刷新页面');
                 return;
             }
 
@@ -318,36 +319,18 @@ EndlessCultivationGame.prototype._useSkillImpl = function(skillType = 'attack') 
                 // 灵力不足等错误
                 this.addBattleLog(result.logs[0]);
                 return;
+            } else {
+                // 引擎不可用 / 返回了无法识别的结果：快速失败（2026-12 删除了"降级到旧逻辑"的 fallback——
+                // 它绕过 CombatEngine 直接改 persistentState，是平衡验证的盲区）。日志给玩家，状态不动。
+                console.error('战斗引擎未返回技能结算结果:', skillType, skill && skill.id, result);
+                this.addBattleLog('战斗引擎未就绪，请刷新页面');
+                return;
             }
         } else {
-            // ❌ 降级到旧逻辑（如果纯函数式引擎不可用）
-            console.warn('⚠️ 纯函数式引擎不可用，使用旧逻辑');
-            this.persistentState.player.energy -= skill.energyCost;
-            this.showEnergyChange(this.battleScene.player, -skill.energyCost);
-
-            if (skill.defenseBonus) {
-                this.persistentState.player.defenseActive = true;
-                this.persistentState.player.defenseBonusValue = skill.defenseBonus;
-                this.addBattleLog(`你使用了${skillDisplayName}，防御姿态已激活！下次受到的伤害减少${Math.floor(skill.defenseBonus * 100)}%！`);
-            } else if (skill.healPercentage) {
-                const actualMaxHp = this.getActualStats().maxHp;
-                const healAmount = Math.floor(actualMaxHp * skill.healPercentage);
-                this.persistentState.player.hp = Math.min(this.persistentState.player.hp + healAmount, actualMaxHp);
-                this.addBattleLog(`你使用了${skillDisplayName}，恢复了${healAmount}点生命值！`);
-                this.showDamage(this.battleScene.player, healAmount, 'green');
-                if (typeof this.createHealEffect === 'function') {
-                    this.createHealEffect();
-                }
-            } else if (skill.dodgeBonus) {
-                this.persistentState.player.dodgeActive = true;
-                this.persistentState.player.dodgeBonus = skill.dodgeBonus;
-                this.addBattleLog(`你使用了${skillDisplayName}，提高了闪避率！`);
-                if (this.battleScene && this.battleScene.player && typeof this.createDodgeEffect === 'function') {
-                    const playerPosition = this.battleScene.player.position.clone();
-                    playerPosition.y = 1.0;
-                    this.createDodgeEffect(playerPosition);
-                }
-            }
+            // 引擎本身没挂上（CombatEngine.js / CombatContextBuilder.js 未加载）：同样快速失败，不走旧逻辑
+            console.error('战斗引擎未加载，无法使用技能:', skillType);
+            this.addBattleLog('战斗引擎未就绪，请刷新页面');
+            return;
         }
 
         // 处理其他效果（护盾、能量恢复、buff/debuff等）
@@ -567,9 +550,9 @@ EndlessCultivationGame.prototype.enemyDefeated = function() {
 
     // 获得资源（v2.0资源系统统一 - 使用新资源）
     const resourceMultiplier = this.transientState.enemy.resourceMultiplier || 1;
-    const herbsGained = Math.floor((this.transientState.enemy.level * 5 + Math.random() * 5) * resourceMultiplier);
-    const ironGained = Math.floor((this.transientState.enemy.level * 2 + Math.random() * 3) * resourceMultiplier);
-    const spiritStonesGained = Math.floor((this.transientState.enemy.level * 1 + Math.random() * 2) * resourceMultiplier);
+    const herbsGained = Math.floor((this.transientState.enemy.level * 5 + this.combatEngine.rand() * 5) * resourceMultiplier);
+    const ironGained = Math.floor((this.transientState.enemy.level * 2 + this.combatEngine.rand() * 3) * resourceMultiplier);
+    const spiritStonesGained = Math.floor((this.transientState.enemy.level * 1 + this.combatEngine.rand() * 2) * resourceMultiplier);
 
     this.persistentState.resources.herbs += herbsGained;
     this.persistentState.resources.iron += ironGained;
@@ -822,7 +805,7 @@ EndlessCultivationGame.prototype.startAutoBattle = function() {
     this.persistentState.settings.autoBattle = true;
     this.transientState.battle.autoBattleLoop = setInterval(() => {
         // 简单的自动攻击逻辑
-        if (Math.random() < 0.3) {
+        if (this.combatEngine.rand() < 0.3) {
             this.attackEnemy();
         }
     }, 1000);

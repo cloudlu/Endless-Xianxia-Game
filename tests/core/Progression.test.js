@@ -91,14 +91,14 @@ describe('Progression - 暴击伤害封顶', () => {
     });
 
     it('CombatEngine.rollCritDamage 同样封顶（防止绕过 applyStatCaps）', () => {
-        vi.spyOn(Math, 'random').mockReturnValue(0.5); // 浮动 = 1.0
+        vi.spyOn(CombatEngine, 'rng').mockReturnValue(0.5); // 浮动 = 1.0
         const result = CombatEngine.rollCritDamage(999);
         expect(result.baseMultiplier).toBeCloseTo(3.0, 5);
         expect(result.multiplier).toBeCloseTo(3.0, 5);
     });
 
     it('封顶不影响 0 / 50 / 100 等正常区间', () => {
-        vi.spyOn(Math, 'random').mockReturnValue(0.5);
+        vi.spyOn(CombatEngine, 'rng').mockReturnValue(0.5);
         expect(CombatEngine.rollCritDamage(0).baseMultiplier).toBeCloseTo(1.5, 5);
         expect(CombatEngine.rollCritDamage(50).baseMultiplier).toBeCloseTo(2.0, 5);
         expect(CombatEngine.rollCritDamage(100).baseMultiplier).toBeCloseTo(2.5, 5);
@@ -122,7 +122,7 @@ describe('Progression - 突破石掉落数量按境界增长', () => {
 
     it('CombatEngine.rollBreakthroughDrop 使用境界加成区间', () => {
         // 第一次 random 命中掉落，第二次 random 取区间上限
-        const spy = vi.spyOn(Math, 'random');
+        const spy = vi.spyOn(CombatEngine, 'rng');
         spy.mockReturnValueOnce(0).mockReturnValueOnce(0.999);
         const got = CombatEngine.rollBreakthroughDrop(
             { isBoss: false, isElite: true },
