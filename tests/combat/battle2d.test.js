@@ -797,35 +797,46 @@ describe('battle2d-ui · 伤害数字 / 灵力 / 闪避 / tooltip', () => {
 });
 
 describe('battle2d · 技能即时反馈（蓝条 / 防御护盾不等动画）', () => {
-    // 模拟 combatlogic.useSkill 的契约（combatlogic 在 battle2d 之后加载：建场景时才包装）：
-    // 扣蓝同步生效；防御类走 playDefenseAnimation(cb)，cb 里设 defenseActive
-    function fakeUseSkill(type) {
+    // 模拟 _useSkillImpl 的契约：扣蓝同步生效；防御类走 playDefenseAnimation(cb)，cb 里设 defenseActive
+    function fakeUseSkillImpl(type) {
         this.persistentState.player.energy -= 20;
         const cb = () => { this.persistentState.player.defenseActive = true; };
         if (type === 'defense') this.playDefenseAnimation(cb); else cb();
     }
 
-    it('useSkill 返回时蓝条已刷新（防御 / 治疗 / 闪避类技能原来要等敌人回合结束才刷）', async () => {
-        const { game, b3d, Game } = await setup({}, { beforeScene: (g) => { Object.getPrototypeOf(g).useSkill = fakeUseSkill; } });
+    it('useSkill 返回时蓝条已刷新：刷新由 combatlogic.useSkill 显式调用 updateHealthBars，battle2d 不再 monkey-patch', async () => {
+        // 这个沙箱只有 battle2d*.js（不加载 combatlogic.js），所以 here 模拟 combatlogic 的包装形状：
+        // useSkill = _useSkillImpl + updateHealthBars。验证的是"逻辑层调一次 updateHealthBars 蓝条就立刻刷"。
+        const { game, b3d, Game } = await setup({}, { beforeScene: (g) => {
+            const P = Object.getPrototypeOf(g);
+            P._useSkillImpl = fakeUseSkillImpl;
+            P.useSkill = function (type) { const r = this._useSkillImpl(type); this.updateHealthBars(); return r; };
+        } });
         try {
             const bar = b3d.playerEnergyBar;
             expect(bar.ratio).toBeCloseTo(0.5);                        // 50 / 100
             game.useSkill('heal');
             expect(game.persistentState.player.energy).toBe(30);
             expect(bar.ratio).toBeCloseTo(0.3);                        // 立刻刷，不等回合结束
-            // 重复进战斗不重复包装（包装链只挂一层）
+            // 重复进战斗不会再被包装（useSkill 引用不变）
             const w = game.useSkill;
             game.createBattleScene(); await new Promise(r => setTimeout(r, 0));
             expect(game.useSkill).toBe(w);
-        } finally { delete Game.prototype.useSkill; }
+            // battle2d 不再定义 _b2dWrapUseSkill
+            expect(typeof Game.prototype._b2dWrapUseSkill).toBe('undefined');
+        } finally { delete Game.prototype.useSkill; delete Game.prototype._useSkillImpl; }
     });
 
     it('防御技能：护盾与防御姿态在点下按钮的同一帧生效，姿态动画随后播；场景未就绪时回调也不丢', async () => {
-        const { game, b3d, sandbox, Game } = await setup({}, { beforeScene: (g) => { Object.getPrototypeOf(g).useSkill = fakeUseSkill; } });
+        const { game, b3d, sandbox, Game } = await setup({}, { beforeScene: (g) => {
+            const P = Object.getPrototypeOf(g);
+            P._useSkillImpl = fakeUseSkillImpl;
+            P.useSkill = function (type) { const r = this._useSkillImpl(type); this.updateHealthBars(); return r; };
+        } });
         try {
             sandbox.__rafQueue.length = 0;
             game.useSkill('defense');
-            // 同步：防御姿态 + 护盾已显示 + 蓝条已扣
+            // 同步：防御姿态 + 护盾已显示 + 蓝条已扣（combatlogic.useSkill 返回前 updateHealthBars）
             expect(game.persistentState.player.defenseActive).toBe(true);
             expect(b3d.defenseShield).toBeTruthy();
             expect(b3d.playerEnergyBar.ratio).toBeCloseTo(0.3);
@@ -842,7 +853,7 @@ describe('battle2d · 技能即时反馈（蓝条 / 防御护盾不等动画）'
             game.playDefenseAnimation(() => { called = true; });
             expect(called).toBe(true);
             game.battleScene = b3d0;
-        } finally { delete Game.prototype.useSkill; }
+        } finally { delete Game.prototype.useSkill; delete Game.prototype._useSkillImpl; }
     });
 });
 

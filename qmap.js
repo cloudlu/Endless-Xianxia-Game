@@ -804,7 +804,7 @@
         const sw = pixiApp.screen.width;
         const camScale = Math.max(pixiApp.screen.height / m.segH, 0.5);
         state.cam = Math.max(0, Math.min(m.totalW - sw / camScale, px.x - sw / camScale * 0.42));
-        delete state.playerZone;   // 下帧按当前位置重新记录（跨段刷新的基准）
+        this._lastMapZone = undefined;   // 逻辑层的跨段基准：下帧按当前位置重新记录（刚建场景不触发刷新）
 
         // 渲染循环
         const self = this;
@@ -943,22 +943,12 @@
             e.container.zIndex = e.container.y;
         }
 
-        // ---- 分段刷新：玩家跨段进入某段时，该段若已打空就重新刷出来 ----
-        // 段边界和 3 段背景图对齐（x 三等分）；刚跨过边界时新段大半在屏幕外，刷出来的怪玩家走近才看到（雾带 + 出场动画兜底）
-        // 站在原地不会凭空刷怪：只有跨段那一下才检查
+        // ---- 跨段检测：玩家进入新段时，由逻辑层决定刷不刷（map.js::onPlayerZoneChanged）；
+        //      这里只负责为"还没有渲染体的怪"建立绘。----
         {
-            const B = b3d.PLAYER_BOUNDARY;
-            const zone = p.x < -B / 3 ? 0 : p.x < B / 3 ? 1 : 2;
-            if (s.playerZone === undefined) s.playerZone = zone;
-            else if (zone !== s.playerZone) {
-                s.playerZone = zone;
-                if (typeof this.refreshZoneIfEmpty === 'function' && this.refreshZoneIfEmpty(zone)) {
-                    // 只生成这一段里还没有渲染体的怪（不重建整个场景）
-                    for (const info of (this.transientState.sceneMonsters || [])) {
-                        if (info.zone === zone && !state.enemies.has(info)) this._qmapSpawnEnemy(info);
-                    }
-                    this.addBattleLog && this.addBattleLog('雾气散去，远处又传来了妖兽的气息……');
-                }
+            const spawned = this.onPlayerZoneChanged(p.x);
+            if (spawned) {
+                for (const info of spawned) if (!state.enemies.has(info)) this._qmapSpawnEnemy(info);
             }
         }
 

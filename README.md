@@ -127,7 +127,7 @@
 - **JSON 文件系统** - 用户数据与游戏存档（`users/`、`saves/`，运行时生成）
 
 ### 开发与测试
-- **Vitest** - 单元/回归测试（589 用例 / 38 个文件，`npm test` 运行）
+- **Vitest** - 单元/回归测试（594 用例 / 39 个文件，`npm test` 运行）
 - **纯原生 ES6+** - 无打包工具，脚本通过 `<script>` 直接加载，类挂载到 `window.*`
 
 ---
@@ -210,7 +210,7 @@ endlessWinter/
 │   ├── 🖥️ ui/UIManager.js     #   细粒度 UI 更新管理
 │   └── 🔊 audio/AudioManager.js
 │
-├── 📂 tests/                  # Vitest 测试套件（589 用例）
+├── 📂 tests/                  # Vitest 测试套件（594 用例）
 ├── 📂 docs/                   # 项目文档（含 docs/refactor 重构记录）
 ├── 📂 Images/                 # 游戏图片（装备/角色/技能图标；Images/qstyle/ 为 Q 版立绘与地图分段）
 ├── 📂 assets/                 # 静态资源（音效、剧情人物立绘）

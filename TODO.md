@@ -26,7 +26,7 @@
 
 ### A. 场景壳契约统一
 - [x] ~~`this.battle3D` 改名~~ 2026-12-16：拆成 `this.mapScene`（qmap 地图壳）/ `this.battleScene`（battle2d 战斗壳）两个属性，互斥存在。源码 265 处 + 测试 85 处替换；`dungeon.js` 的 `!_qmap`、`map.js` 的 `player._qmap`、`refreshSceneEnemies` 的 `!_b2d` 全部消失；销毁统一到 `map.js::_disposeSceneShells()`。契约测试 `tests/regression/sceneShellSplit.test.js`
-- [ ] `battle2d.js` 各 `play*` 动画的 `!b3d._qmap` 守卫（761/783/810）—— 现在壳只可能是战斗壳，守卫可删
+- [x] ~~`battle2d.js` 各 `play*` 动画的 `!b3d._qmap` 守卫~~ 2026-12-16 已删（壳只可能是战斗壳）
 - [ ] `qmap.js::createHealthBar(s)` / `updateHealthBars` 仍按 `isQmap(this)` 分派到 `BATTLE_IMPL`（加载顺序捕获）→ battle2d 血条方法改独立名，`combatlogic.js` 直调
 - [ ] `Vec3`（x/y/z + `clone/add/copyFrom`）在 2D 里只剩 x/z 有意义、y 是「半个身高的单位数」——改为明确的 2D 坐标类型，`position.y` 的下沉动画改用像素
 - [ ] 3D 时代命名清理：`initMap3DScene` / `animateMap3D` / `createHealthBars`（地图上不再有血条）/ `#battle-modal-3d-container`
@@ -39,8 +39,8 @@
 - [ ] `qmap.js` 单文件 1197 行混了资源表 / 程序化纹理 / 坐标映射 / 场景壳 / 输入 / 帧循环 / 分段刷新 / 小地图 → 按职责拆分
 
 ### C. 表现层不越界进逻辑层
-- [ ] `battle2d.js::_b2dWrapUseSkill` 运行时 monkey-patch `useSkill` → 改为 `useSkill` 末尾显式调用 `this.updateHealthBars()`（或发事件）
-- [ ] `qmap.js` 帧循环里直接调 `refreshZoneIfEmpty` + `addBattleLog` → 移回 `map.js`（帧循环只发「玩家跨段」事件或调用一个逻辑层入口）
+- [x] ~~`battle2d.js::_b2dWrapUseSkill` 运行时 monkey-patch `useSkill`~~ 2026-12-16 已删：`combatlogic.js` 里 `useSkill` 成为薄包装（`_useSkillImpl` + `updateHealthBars()`），`tests/regression/useSkillHealthBarRefresh.test.js` 锁定
+- [x] ~~`qmap.js` 帧循环里直接调 `refreshZoneIfEmpty` + `addBattleLog`~~ 2026-12-16 移回 `map.js::onPlayerZoneChanged(playerX)`：帧循环只传玩家 x、为返回的怪建立绘；刷不刷 / 日志在逻辑层
 - [ ] `qmap.js::handleKeyPress` 复制了 `map.js` 的技能快捷键表 `h/j/k/l/;` → 保留一处
 
 ### D. 文件体量（开发流程 §3.1：类 ≤250 行、新文件 ≤300 行）
@@ -87,7 +87,7 @@
 ## 🎨 表现层功能
 
 - [x] ~~`battle2d.js::_b2dLoadBg` 的 `117 * 2` 硬编码~~ 2026-12-16：优先读 `eInfo.zone`，回退按 `getZoneBounds` / `SIZES.MAP_HALF_WIDTH` 三分
-- [ ] 三等分段边界 `-B/3` 仍在 `map.js`（`getZoneBounds` / `_recordMapZone`）和 `qmap.js`（帧循环跨段检测）各写一遍，应共享一个 `zoneOf(x)` 函数（步 5 处理）
+- [x] ~~三等分段边界 `-B/3` 在多处各写一遍~~ 2026-12-16 收敛到 `map.js::zoneOfX(x, boundary)`：`_recordMapZone` / `onPlayerZoneChanged` / `battle2d._b2dLoadBg` 都用它（`getZoneBounds` 返回区间，和它互补）
 - [ ] qmap 的 `ART_FACING`（114 张立绘朝向表）手工维护，目前靠测试比对 `Images/qstyle/` 文件数兜底 → 考虑从文件名/侧车文件生成
 - [ ] 飘字 / tooltip 仍是 HTML 元素挂在 Pixi 容器上（`battle2d-ui.js`），依赖容器 `position: relative`，缩放/多分辨率时坐标需复核
 

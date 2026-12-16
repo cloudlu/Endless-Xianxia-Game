@@ -160,26 +160,11 @@
     };
 
     // ==================== 场景生命周期 ====================
-
-    // useSkill 包装（挂一次）：防御 / 治疗 / 闪避类技能在 useSkill 里同步扣蓝 / 回蓝 / 设防御姿态，
-    // 但 combatlogic 只发飘字不刷条（要等敌人回合结束）。呈现层在它返回时立刻刷一次（幂等）。
-    // combatlogic.js 在 battle2d.js 之后加载，所以不能在文件加载时包装——第一次建战斗场景时挂
-    P._b2dWrapUseSkill = function () {
-        const proto = Object.getPrototypeOf(this);
-        const orig = proto && proto.useSkill;
-        if (typeof orig !== 'function' || orig.__b2dWrapped) return;
-        const wrapped = function (...args) {
-            const r = orig.apply(this, args);
-            if (this.battleScene && this.battleScene._b2d && typeof this.updateHealthBars === 'function') this.updateHealthBars();
-            return r;
-        };
-        wrapped.__b2dWrapped = true;
-        Object.defineProperty(proto, 'useSkill', { value: wrapped, writable: true, configurable: true, enumerable: orig.enumerable !== false });
-    };
+    // （曾经这里有 _b2dWrapUseSkill：运行时 monkey-patch 逻辑层 useSkill 以在返回时刷血条。
+    //   2026-12 拆分场景壳时收回 combatlogic.js —— useSkill 自己在结算后调 updateHealthBars()。）
 
     // 创建 2D 战斗场景（替代 battle3d.createBattleScene）
     P.createBattleScene = function (enemyInfo) {
-        this._b2dWrapUseSkill();
         if (this.moveAnimationId) { cancelAnimationFrame(this.moveAnimationId); this.moveAnimationId = null; }
         if (this.movementInterval) { clearInterval(this.movementInterval); this.movementInterval = null; }
         if (this.moveTimer) { clearTimeout(this.moveTimer); this.moveTimer = null; }
@@ -301,10 +286,13 @@
         if (eInfo && Number.isInteger(eInfo.zone) && eInfo.zone >= 0 && eInfo.zone <= 2) {
             seg = eInfo.zone;
         } else if (eInfo && eInfo.position && typeof eInfo.position.x === 'number') {
-            // 分界 = ±B/3（getZoneBounds(1) 的右端）；没有 map.js 时直接按 SIZES 算
-            const B = (typeof this.getZoneBounds === 'function') ? this.getZoneBounds(1)[1] * 3
-                     : (typeof SIZES !== 'undefined' && SIZES.MAP_HALF_WIDTH) || 117;
-            seg = eInfo.position.x < -B / 3 ? 0 : eInfo.position.x > B / 3 ? 2 : 1;
+            // 没有段号就按 x 三分；边界走 map.js::zoneOfX（与 sizes.js / map.js 同源），没有 map.js 时按 SIZES 算
+            if (typeof this.zoneOfX === 'function') {
+                seg = this.zoneOfX(eInfo.position.x);
+            } else {
+                const B = (typeof SIZES !== 'undefined' && SIZES.MAP_HALF_WIDTH) || 117;
+                seg = eInfo.position.x < -B / 3 ? 0 : eInfo.position.x > B / 3 ? 2 : 1;
+            }
         }
         st.bgSeg = seg;
         let tex = art ? await B2D.loadTex(art.segments[seg]) : null;
@@ -761,7 +749,7 @@
 
     P.playAttackAnimation = function (hitCallback, endCallback) {
         const b3d = this.battleScene;
-        if (!b3d || b3d._qmap || !b3d.player || !b3d.enemy) return;   // _qmap = 探险地图壳，不是战斗场景
+        if (!b3d || !b3d.player || !b3d.enemy) return;   // 场景中途被销毁（_b2dDestroy 置 null）→ 不播
         if (b3d.isAttacking) return;   // 动画进行中忽略新操作（不执行任何回调，防止位置偏移）
         b3d.isAttacking = true;
         const player = b3d.player, enemy = b3d.enemy;
@@ -783,7 +771,7 @@
 
     P.playSkillAttackAnimation = function (isLuckyStrike = false, skillColor = { r: 0, g: 0.5, b: 1 }, hitCallback, endCallback) {
         const b3d = this.battleScene;
-        if (!b3d || b3d._qmap || !b3d.player || !b3d.enemy) return;   // _qmap = 探险地图壳，不是战斗场景
+        if (!b3d || !b3d.player || !b3d.enemy) return;
         if (b3d.isAttacking) return;
         b3d.isAttacking = true;
         const player = b3d.player, enemy = b3d.enemy;
@@ -810,7 +798,7 @@
 
     P.playEnemyAttackAnimation = function (hitCallback, endCallback) {
         const b3d = this.battleScene;
-        if (!b3d || b3d._qmap || !b3d.enemy || !b3d.player) return;   // _qmap = 探险地图壳，不是战斗场景
+        if (!b3d || !b3d.enemy || !b3d.player) return;
         if (b3d.isAttacking) return;
         b3d.isAttacking = true;
         const enemy = b3d.enemy, player = b3d.player;

@@ -3,8 +3,21 @@
 
 // ==================== 战斗控制 ====================
 
-// 使用技能攻击敌人（按类型使用装备的技能）
+// 使用技能（对外入口）：结算 + 表现收口。
+// 技能释放后立即刷一次血条 / 灵力条（命中回调里扣了 hp，不等整个回合结束）。
+// 以前这件事由 battle2d.js::_b2dWrapUseSkill 在运行时 monkey-patch 本方法完成（渲染层改逻辑层的 prototype），
+// 2026-12 拆分场景壳时收回逻辑层：这里显式调用，battle2d 不再碰 useSkill。
 EndlessCultivationGame.prototype.useSkill = function(skillType = 'attack') {
+    const r = this._useSkillImpl(skillType);
+    if (this.transientState && this.transientState.battle && this.transientState.battle.inBattle
+        && this.battleScene && typeof this.updateHealthBars === 'function') {
+        this.updateHealthBars();
+    }
+    return r;
+};
+
+// 技能结算实现（攻击 / 防御 / 恢复 / 特殊；单体；多敌人转 useSkillMultiEnemy）
+EndlessCultivationGame.prototype._useSkillImpl = function(skillType = 'attack') {
     if (!this.transientState.battle.inBattle) {
         this.addBattleLog('只有在战斗模式中才能使用技能！');
         return;

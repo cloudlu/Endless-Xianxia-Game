@@ -22,7 +22,7 @@ function loadRealSizes() {
 }
 
 // generateMiniMap 用到的、map.js 原型上的纯逻辑方法（不碰渲染库/DOM）
-const MAP_METHODS = ['generateMiniMap', '_placeZoneMonsters', 'getZoneBounds', '_mapBoundary', 'getSpawnX', '_recordMapZone', 'refreshZoneIfEmpty', 'refreshSceneEnemies', 'createEnemyDistribution', 'createEnemy', 'getEnemyZonePool', 'renderMiniMap', 'onMiniMapClick', 'highlightMiniMapBoss', 'saveMapState', 'restoreMapScene', '_disposeSceneShells', 'onMapChanged', '_dist', 'checkSceneMonsterCollision', 'checkCollision', 'findPath', 'forceSpawnQuestBoss', 'registerObstacle'];
+const MAP_METHODS = ['generateMiniMap', '_placeZoneMonsters', 'getZoneBounds', 'zoneOfX', '_mapBoundary', 'getSpawnX', '_recordMapZone', 'onPlayerZoneChanged', 'refreshZoneIfEmpty', 'refreshSceneEnemies', 'createEnemyDistribution', 'createEnemy', 'getEnemyZonePool', 'renderMiniMap', 'onMiniMapClick', 'highlightMiniMapBoss', 'saveMapState', 'restoreMapScene', '_disposeSceneShells', 'onMapChanged', '_dist', 'checkSceneMonsterCollision', 'checkCollision', 'findPath', 'forceSpawnQuestBoss', 'registerObstacle'];
 
 const ENEMY_TYPES = ['雪原狼', '冰原熊', '山精', '山魈', '山妖', '岩怪', '石精', '神雕', '麒麟', '冰霜巨人']
     .map((name, i) => ({ name, id: 'e' + i, baseHp: 10, baseAttack: 1, baseDefense: 1, baseSpeed: 1, baseLuck: 1, expMultiplier: 1, resourceMultiplier: 1, icon: 'fa-skull' }));

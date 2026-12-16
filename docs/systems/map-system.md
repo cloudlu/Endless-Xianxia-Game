@@ -89,7 +89,7 @@
 map.js（逻辑层，不含 PIXI）                 qmap.js（渲染层，IIFE，覆盖 map.js 的呈现方法）
 ├─ createEnemyDistribution  按境界/地图生成分布   ├─ initMap3DScene     建 Pixi 容器、铺 3 段背景、小地图
 ├─ createEnemy              属性 / 位置 / 段      ├─ createPreGeneratedEnemies  为 sceneMonsters 建立绘 + 血条
-├─ getZoneBounds / _mapBoundary  三段边界      ├─ animateMap3D       帧循环：立绘动画 / 跨段刷新 / 摄像机 / 小地图
+├─ getZoneBounds / zoneOfX / _mapBoundary  三段边界  ├─ animateMap3D       帧循环：立绘动画 / 调 onPlayerZoneChanged(p.x) / 摄像机 / 小地图
 ├─ refreshZoneIfEmpty       某段打空后重刷       ├─ handleKeyPress / handleMouseClick / toggleFlight
 ├─ 寻路 / 碰撞 / 飞行                             ├─ createHealthBar(s) / updateHealthBars  isQmap(this) 时刷地图敌人血条，否则委托 BATTLE_IMPL
 └─ 场景生命周期（init / dispose：_disposeSceneShells）└─ 方法名是 3D 时代遗留，内容全是 PixiJS
@@ -143,8 +143,9 @@ map.js（逻辑层，不含 PIXI）                 qmap.js（渲染层，IIFE�
 | `initMap3DScene` / `animateMap3D` / `createHealthBars` | 名字是 3D 时代 | `initMapScene` / `animateMap` |
 | `qmap.js` 与 `battle2d.js` 各一份 `Vec3` / `makeBarShell` / `HERO_TIERS` / `texCache` | 靠 `window.__qmap*` 全局共享 | 抽 `qart.js` / `qbar.js` |
 | `qmap.js` 加载时捕获 `battle2d` 的血条方法（`BATTLE_IMPL`） | 隐含脚本顺序（有测试锁定）；`qmap.js::createHealthBar(s)` / `updateHealthBars` 仍按 `isQmap(this)` 分派 | battle2d 的血条方法改成独立方法名（`_b2dCreateHealthBar` 等），`combatlogic.js` 直接调，分派消失 |
-| `_b2dWrapUseSkill`（`battle2d.js:167`） | 运行时 monkey-patch 逻辑层 `useSkill`，返回时刷血条 | 删掉，`useSkill` 末尾显式 `updateHealthBars()` |
-| `qmap.js` 帧循环里 `refreshZoneIfEmpty` + `addBattleLog` | 表现层驱动玩法逻辑 | 跨段检测移到 `map.js` 的玩家移动逻辑 |
+| ~~`_b2dWrapUseSkill`~~ | **已删**（2026-12-16）：`combatlogic.useSkill` 是薄包装（`_useSkillImpl` + `updateHealthBars()`），渲染层不再碰逻辑层 prototype | `useSkillHealthBarRefresh.test.js` |
+| ~~`qmap.js` 帧循环里 `refreshZoneIfEmpty` + `addBattleLog`~~ | **已移回**（2026-12-16）：`map.js::onPlayerZoneChanged(playerX)` 决定刷不刷 + 打日志，帧循环只为返回的怪建立绘 | — |
+| 段边界 `-B/3` 多处各写 | `map.js::zoneOfX` 是唯一实现；`getZoneBounds` 返回区间 | — |
 | `ART_FACING` 114 条手工维护 | 测试比对磁盘文件数兜底 | 从文件名生成 |
 
 ---

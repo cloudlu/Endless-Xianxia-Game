@@ -435,6 +435,30 @@ EndlessCultivationGame.prototype.getSpawnX = function(boundary, zone) {
     return this.getZoneBounds(zone, B)[0] + ZONE_ENTRY_X * k;
 };
 
+// x 坐标 → 段号（0 左 / 1 中 / 2 右）。三等分边界唯一实现：_recordMapZone / onPlayerZoneChanged / qmap 帧循环 / battle2d 选底图都用它。
+EndlessCultivationGame.prototype.zoneOfX = function(x, boundary) {
+    const B = this._mapBoundary(boundary);
+    return x < -B / 3 ? 0 : x < B / 3 ? 1 : 2;
+};
+
+// 玩家跨段（左 / 中 / 右）时调用：目标段若已打空就重新刷怪，返回该段的怪物 info 列表（渲染层按需为还没有渲染体的怪建立绘）；
+// 没跨段 / 没刷新返回 null。
+// 段边界和 3 段背景图对齐（x 三等分）；刚跨过边界时新段大半在屏幕外，刷出来的怪玩家走近才看到（雾带 + 出场动画兜底）
+// 站在原地不会凭空刷怪：只有跨段那一下才检查。
+// 跨段检测本身由渲染层的帧循环驱动（它知道玩家每帧的坐标），但"刷不刷、刷哪些、打什么日志"在这里——
+// 以前这段逻辑写在 qmap.js 的 animateMap3D 里（表现层驱动玩法），2026-12 收回逻辑层。
+EndlessCultivationGame.prototype.onPlayerZoneChanged = function(playerX) {
+    if (typeof playerX !== 'number' || !isFinite(playerX)) return null;
+    const z = this.zoneOfX(playerX);
+    if (this._lastMapZone === undefined) { this._lastMapZone = z; return null; }   // 刚建场景：只记录，不刷
+    if (z === this._lastMapZone) return null;
+    this._lastMapZone = z;
+    if (typeof this.refreshZoneIfEmpty !== 'function' || !this.refreshZoneIfEmpty(z)) return null;
+    this.addBattleLog('雾气散去，远处又传来了妖兽的气息……');
+    const list = this.transientState && this.transientState.sceneMonsters;
+    return (list || []).filter(m => m.zone === z);
+};
+
 // 把玩家当前所在的段写进 persistentState.mapZone（0 左 / 1 中 / 2 右），重新登录时从这里回到该段开头。
 // 只在地图场景里写（this.mapScene 非空）：战斗壳的 player.position 是画布局部像素，不是地图坐标；
 // 没场景 / 没 player 时不动旧值（保留上一次在地图上的位置）。
@@ -442,9 +466,7 @@ EndlessCultivationGame.prototype._recordMapZone = function() {
     const b3d = this.mapScene;
     const p = b3d && b3d.player;
     if (!p || !p.position || typeof p.position.x !== 'number' || !isFinite(p.position.x)) return;
-    const B = this._mapBoundary(b3d.PLAYER_BOUNDARY);
-    const zone = p.position.x < -B / 3 ? 0 : p.position.x < B / 3 ? 1 : 2;   // 和 qmap 跨段检测、getZoneBounds 同一套边界
-    this.persistentState.mapZone = zone;
+    this.persistentState.mapZone = this.zoneOfX(p.position.x, b3d.PLAYER_BOUNDARY);
 };
 
 // 在第 z 段（0 左 / 1 中 / 2 右）按类型列表布点，追加到 out。

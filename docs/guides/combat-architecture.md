@@ -75,7 +75,8 @@
 - ~~`attackEnemy_Deprecated`（combatlogic.js，260 行）~~ 已删。`buildCombatContext` 返回 null 现在是**快速失败**：`console.error` + 战斗日志「战斗引擎未就绪」+ return——不再静默回退到旧路径
 - ~~`calculateEnemyAttack`（prototype，`@deprecated`）~~ 已删；引擎版 `CombatEngine.calculateEnemyAttack` 是唯一实现
 - ~~`getSkillElementType_Deprecated`（combatlogic.js 的 prototype 副本）~~ 已删。`game.js` class 内的同名 ~20 行纯函数（按 `effectColor` 推元素）**保留**，作为 `combatEngine` 缺失时的兜底——无副作用，无递归风险
-- `useSkill` 内「纯函数式引擎不可用，使用旧逻辑」fallback 分支：仍在，待步 5 一并处理
+- ~~`useSkill` 内「纯函数式引擎不可用，使用旧逻辑」fallback 分支~~：仍在，待步 7 一并处理
+- **`useSkill` 的结构**（2026-12-16）：对外入口是薄包装 `useSkill = _useSkillImpl(...) + updateHealthBars()`。技能结算在 `_useSkillImpl`（~500 行，单体；多敌人转 `useSkillMultiEnemy`），返回前统一刷一次血条 / 灵力条（防御 / 治疗 / 闪避类技能同步扣蓝，不等敌人回合结束）。以前这件事由 `battle2d.js::_b2dWrapUseSkill` 运行时 monkey-patch 完成——渲染层改逻辑层 prototype，已删。契约由 `tests/regression/useSkillHealthBarRefresh.test.js` 锁定
 
 ### 🟡 `useSkill` 单方法 ~370 行
 伤害技能 / 非伤害技能 / 效果应用 / Boss 技能 / 护盾吸收 / 灵力扣减全在一个函数；两处 `skill.effects / buffs / debuffs / shield / energyRecover` 应用块完全重复。
