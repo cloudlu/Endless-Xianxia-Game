@@ -10,7 +10,7 @@
 | 命令 | 内容 | 耗时 |
 |------|------|------|
 | `npm run lint` | **ESLint** `no-undef`（页面脚本 + `src/` + 测试，95 个文件；`npm test` 已前置） | ~5s |
-| `npm test` | **Vitest** 单元 / 回归（26 个文件，651 用例；先跑 lint） | ~3s |
+| `npm test` | **Vitest** 单元 / 回归（28 个文件，653 用例；先跑 lint） | ~3s |
 | `npm run test:api` | API 端到端（`scripts/e2e-api.mjs`，临时目录 + 端口 3997，不碰真实数据） | ~5s |
 | `npm run test:smoke` | 浏览器冒烟（`scripts/smoke-browser.mjs`，Playwright + 真实 Chrome：注册 → 登录 → 2D 战斗 12 回合，零 console 错误、零外网请求） | ~20s |
 
@@ -29,7 +29,8 @@
 ```
 tests/
 ├── utils/                       # 测试工具（不是被测对象）
-│   ├── loadRealGame.js          # 用 vm 加载真实 game.js / battle2d.js（可控 rAF + 时钟）
+│   ├── loadRealGame.js          # 用 vm 加载真实 game.js / battle2d.js（可控 rAF + 时钟；PIXI 是空桩）
+│   ├── loadBattle2d.js          # 用 vm 加载真实 qart / qfacing / qbar + battle2d 三件（记录式假 PIXI），mkGame / seedArt / setupScene
 │   ├── MockFactory.js           # createTestPlayer / createTestEnemy / createTestSkill / createTestEquipment / sleep
 │   ├── MockFactory.test.js      # ↑ 的形状自测
 │   └── TestHelper.js            # createMockGame / createMockEventManager / wait
@@ -39,7 +40,9 @@ tests/
 ├── combat/
 │   ├── CombatEngine.test.js     # src/combat/CombatEngine.js（含突破石掉落、多敌人 / AOE / 宠物）
 │   ├── combatlogic.test.js      # combatlogic.js（closeBattleModal 顺序、battle:skill / victory / defeat 事件）
-│   └── battle2d.test.js         # battle2d.js + battle2d-fx.js + battle2d-ui.js（同原型的 2D 战斗表现层；也锁定 index.html 脚本顺序）
+│   ├── battle2d.test.js         # battle2d.js（场景生命周期 / 动画时序 / 血条 / 多敌人 / 氛围层；也锁定 index.html 脚本顺序）
+│   ├── battle2d-fx.test.js      # battle2d-fx.js（特效 / 抖屏 / 闪光）
+│   └── battle2d-ui.test.js      # battle2d-ui.js（飘字 / tooltip / 技能按钮 / PetPreview2D）；fixture 见 utils/loadBattle2d.js
 ├── core/                        # EventManager、Progression、SaveMigration、ConfigValidator、AuthPolicy（同名）
 ├── equipment/equipment.test.js  # equipment.js（生成 / 穿脱 / 属性公式）+ game.js 里经 equipmentSystem 的 equipItem
 ├── dungeon/dungeon.test.js      # dungeon.js（次数 / VIP / 完成奖励 / 难度）
@@ -72,7 +75,9 @@ tests/
 
 `loadRealGame` 返回 `{ Game, sandbox, flushRaf, clock }`：`Date.now()` 每读一次推进 `frameMs`，`requestAnimationFrame` 回调攒到 `flushRaf()` 一起执行——这是测 `battle2d.js` 动画时序的手段（见 `enemyHitCallback.test.js`）。
 
-`loadRealGame` 的 `PIXI` 是空桩（只够让 `battle2d*.js` 的「PIXI 未加载则跳过」守卫通过）。要真的跑建场景，用记录式假 PIXI `Object.assign(sandbox.PIXI, …)`——`tests/combat/battle2d.test.js`（战斗）和 `tests/map/qmap.test.js`（地图，还补了 `document.getElementById('map-canvas')` 和 `Texture.from(canvas)`）各有一份。另注意 `sizes.js` 的顶层 `const SIZES` 是词法声明，**不是** sandbox 属性：脚本内可见、宿主要用 `vm.runInContext('SIZES', sandbox)` 取。
+`loadRealGame` 的 `PIXI` 是空桩（只够让 `battle2d*.js` 的「PIXI 未加载则跳过」守卫通过）。要真的跑建场景，用 `tests/utils/loadBattle2d.js`：**记录式假 PIXI**（`FakeGraphics` 记录绘图调用、`FakeContainer` 记录 parent / children / destroy，元素级 DOM 也用同一个实现）+ 可控时钟 / rAF / 定时器，默认按 `index.html` 顺序加载 `qart / qfacing / qbar + battle2d 三件`，附 `mkGame()`（最小状态）/ `seedArt()`（两张地图两只怪的 QArt）/ `setupScene()`。三个 `battle2d*.test.js` 共用它。`tests/map/qmap.test.js` 另有一份（地图场景还补了 `document.getElementById('map-canvas')` 和 `Texture.from(canvas)`）。另注意 `sizes.js` 的顶层 `const SIZES` 是词法声明，**不是** sandbox 属性：脚本内可见、宿主要用 `vm.runInContext('SIZES', sandbox)` 取。
+
+**`battle2d.js` 不是自足的**：`createBattleScene` 会调 `battle2d-ui.js` 的 `_b2dBuildSkillButtons` / `showBattleTooltip` / `hideBattleTooltip`，而 fx / ui 又用 `battle2d.js` 建的 `window.B2D`——所以沙箱里三件总是一起加载，测试文件按「被测」拆成三个同名文件即可。
 
 沙箱默认带一个「什么元素都没有」的 `document`（`getElementById → null`，走源码的 `if (element)` 守卫）和透传宿主的 `setTimeout`（`vi.useFakeTimers()` 能接管）。源码在 vm 里跑，`vi.stubGlobal('document', …)` 挂的是宿主 `globalThis`、沙箱看不见——要断言「写到了哪个元素」就覆盖 `sandbox.document.getElementById`（见 `tests/dungeon/dungeon.test.js` 的 `fakeDom`）。`class X {}` 声明的模块（如 `dungeon.js`）加载后用 `vm.runInContext('X', sandbox)` 取。
 
@@ -117,7 +122,7 @@ describe('伤害计算', () => {
 
 ## 2D 场景相关的测试手段
 
-- `battle2d.test.js`：沙箱按 `index.html` 顺序加载真实的 `qart.js` / `qfacing.js` / `qbar.js` / `battle2d*.js`（记录式假 PIXI），另读 `index.html` 断言加载顺序、`battle3d.js` / `models.js` 不再出现
+- `battle2d.test.js` / `battle2d-fx.test.js` / `battle2d-ui.test.js`：沙箱按 `index.html` 顺序加载真实的 `qart.js` / `qfacing.js` / `qbar.js` / `battle2d 三件`（记录式假 PIXI，fixture `tests/utils/loadBattle2d.js`）；`battle2d.test.js` 另读 `index.html` 断言加载顺序、`battle3d.js` / `models.js` 不再出现
 - `qartQbar.test.js`：`qart.js` / `qfacing.js` / `qbar.js` 的行为契约（立绘分档、URL 三种 info 形状、朝向镜像、纹理缓存单次加载、血条残影 / 朴素模式）
 - `sceneShellSplit.test.js`：源码级契约（文本扫描）——`battle3D` / `window.__*` / `_qmap` 标志 / `BATTLE_IMPL` / `initMap3DScene` 等 3D 时代命名不得回流；资源表只在 `qart.js`、朝向只在 `qfacing.js`、血条壳只在 `qbar.js`；战斗热路径无 debug `console.log`
 - `map.test.js`：纯函数断言 2D 卷轴的三段布局 / 玩家边界（`SIZES.GROUND_Y` / `PLAYER_BOUNDARY`）、碰撞与寻路、场景壳复用

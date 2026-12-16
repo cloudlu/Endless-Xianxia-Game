@@ -785,7 +785,7 @@ critPercent = Math.floor((multiplier - 1) * 100)
 
 ### 暴伤封顶（2026-12）
 
-暴击伤害加成封顶 **150**（倍率 ≤ 3.0），在 `STAT_CAPS.critDamage`、`applyStatCaps()` 与 `CombatEngine.rollCritDamage()` 三处同时生效，数值定义集中在 `src/core/Progression.js`（`Progression.MAX_CRIT_DAMAGE`）。原因是装备可无限堆叠暴伤，不封顶则后期数值失控。
+暴击伤害加成封顶 **150**（倍率 ≤ 3.0），在 `STAT_CAPS.critDamage`、`applyStatCaps()` 与 `CombatEngine.rollCritDamage()` 三处同时生效。`CombatEngine.js` 里是内联的 `min(150, max(0, x))`（不依赖 `Progression.js` 的加载顺序），`src/core/Progression.js` 另有同名实现 `Progression.capCritDamage` / `MAX_CRIT_DAMAGE`，`tests/core/Progression.test.js` 守卫两份一致。原因是装备可无限堆叠暴伤，不封顶则后期数值失控。
 
 ### 战斗日志显示
 
@@ -1362,7 +1362,7 @@ const hp = Math.floor((baseHp + (level - 1) * baseHp * 0.5 * levelFactor) * rand
 
 ### 战斗系统
 - 伤害 / 命中 / 暴击 / 韧性公式：`src/combat/CombatEngine.js`（`calculatePlayerAttack` / `calculateEnemyAttack` / `rollCritDamage`）
-- 暴伤封顶：`src/core/Progression.js::capCritDamage`
+- 暴伤封顶：`CombatEngine.rollCritDamage()` 内联 `min(150, max(0, x))`；常量定义在 `src/core/Progression.js`（`Progression.MAX_CRIT_DAMAGE` / `capCritDamage`），两份实现由 `tests/core/Progression.test.js` 守卫一致。突破石掉落区间同理（`Progression.breakthroughAmountRange` ↔ `CombatEngine.rollBreakthroughDrop` 内联）
 - 技能伤害 / 击杀恢复 / 掉落：`combatlogic.js`（`useSkill` / `enemyDefeated`，仍为 inline 路径，见 [README 架构现状](../../README.md)）
 
 ### 装备生成与合成

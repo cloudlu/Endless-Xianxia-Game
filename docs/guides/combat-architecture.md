@@ -97,6 +97,6 @@
 
 ## 五、相关测试
 
-`tests/combat/`：`CombatEngine.test.js`（纯函数：计算 / 突破石掉落 / 多敌人·AOE·宠物）、`combatlogic.test.js`（应用层 `combatlogic.js`：`loadRealGame` + 边界打桩，`useSkill` → `battle:skill`、`enemyDefeated` / `playerDefeated` → `battle:victory` / `battle:defeat` 的 payload 契约、`closeBattleModal` 顺序）、`battle2d.test.js`（表现层 `battle2d*.js`：`battle:damage` / `battle:energy` 事件 + 脚本顺序）。`game.js` 的 `attackEnemy`（经 `CombatEngine.calculatePlayerAttack` 产出的 `battle:attack`）、`STAT_CAPS` / `applyStatCaps`、`addBattleLog` 在 `tests/game.test.js`。
+`tests/combat/`：`CombatEngine.test.js`（纯函数：计算 / 突破石掉落 / 多敌人·AOE·宠物；不依赖 `Progression.js` 加载顺序）、`combatlogic.test.js`（应用层 `combatlogic.js`：`loadRealGame` + 边界打桩，`useSkill` → `battle:skill`、`enemyDefeated` / `playerDefeated` → `battle:victory` / `battle:defeat` 的 payload 契约、`closeBattleModal` 顺序）、`battle2d.test.js` / `battle2d-fx.test.js` / `battle2d-ui.test.js`（表现层三件各一个同名文件：句柄契约 / 动画时序 / 特效 / 飘字与 `battle:damage` / `battle:energy` 事件 / 脚本顺序）。`game.js` 的 `attackEnemy`（经 `CombatEngine.calculatePlayerAttack` 产出的 `battle:attack`）、`STAT_CAPS` / `applyStatCaps`、`addBattleLog` 在 `tests/game.test.js`。
 
 `tests/map/qmap.test.js`：地图场景在假 PIXI / DOM 里真实建出来（`initMapScene → buildScene → animateMapScene`），锁 `SEAM_OVERLAP` 拼接、壳句柄形状、帧循环回调 `onPlayerZoneChanged`。

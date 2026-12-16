@@ -6,16 +6,12 @@
  * 2. 返回结果对象，由调用方（game.js）应用状态变化
  * 3. 所有副作用（日志、UI更新）以事件形式返回
  * 4. 易于测试：输入数据 → 输出结果，无需mock
+ *
+ * 数值曲线：暴伤封顶 150 / 突破石掉落区间直接内联在用到的方法里（与 src/core/Progression.js 的
+ * capCritDamage / breakthroughAmountRange 等价，Progression.test.js 守卫两者一致）。曾用 IIFE 在文件加载时取
+ * window.Progression，但 index.html 里 Progression.js 在本文件之后加载 → 浏览器永远走回退分支、vitest 走 require
+ * 分支，两套路径。本文件不依赖任何其它脚本的加载顺序。
  */
-
-// 数值曲线依赖：浏览器由 <script src="src/core/Progression.js"> 提供；Node/Vitest 走 require。
-const ProgressionCurve = (() => {
-    if (typeof window !== 'undefined' && window.Progression) return window.Progression;
-    if (typeof require !== 'undefined') {
-        try { return require('../core/Progression.js').Progression; } catch (_) { /* ignore */ }
-    }
-    return null;
-})();
 
 class CombatEngine {
     // ==================== 随机数 ====================
@@ -255,10 +251,8 @@ class CombatEngine {
      * @returns {Object} 暴击结果
      */
     static rollCritDamage(critDamage) {
-        // 暴击伤害加成值封顶 150 → 基础倍率 ≤ 3.0，避免装备无限堆叠导致数值失控
-        const cappedCritDamage = ProgressionCurve
-            ? ProgressionCurve.capCritDamage(critDamage)
-            : Math.min(150, Math.max(0, Number(critDamage) || 0));
+        // 暴击伤害加成值封顶 150 → 基础倍率 ≤ 3.0，避免装备无限堆叠导致数值失控（= Progression.capCritDamage）
+        const cappedCritDamage = Math.min(150, Math.max(0, Number(critDamage) || 0));
         // 暴击伤害计算：基础1.5倍 + (critDamage / 100)
         // critDamage 是暴击伤害加成值（装备属性），每100点增加1倍暴击倍率
         const baseMultiplier = 1.5 + (cappedCritDamage / 100);
@@ -931,18 +925,13 @@ class CombatEngine {
             chance = rates.normal || 0;
         }
         if (CombatEngine.rand() >= chance) return 0;
-        const range = ProgressionCurve
-            ? ProgressionCurve.breakthroughAmountRange(rates, realm?.currentRealm || 0)
-            : (() => {
-                // 无 Progression 模块时保持同等语义（境界加成仍生效）
-                const baseMin = rates.amount?.min ?? 1;
-                const baseMax = rates.amount?.max ?? 3;
-                const perRealm = Math.max(0, Number(rates.amountPerRealm) || 0);
-                const bonus = Math.max(0, Number(realm?.currentRealm) || 0) * perRealm;
-                return { min: baseMin + bonus, max: baseMax + bonus };
-            })();
-        const min = range.min;
-        const max = Math.max(range.min, range.max);
+        // 掉落数量区间：基础区间 + 境界加成（每境界 +amountPerRealm）（= Progression.breakthroughAmountRange）
+        const baseMin = rates.amount?.min ?? 1;
+        const baseMax = rates.amount?.max ?? 3;
+        const perRealm = Math.max(0, Number(rates.amountPerRealm) || 0);
+        const bonus = Math.max(0, Number(realm?.currentRealm) || 0) * perRealm;
+        const min = baseMin + bonus;
+        const max = Math.max(min, baseMax + bonus);
         return min + Math.floor(CombatEngine.rand() * (max - min + 1));
     }
 

@@ -1,0 +1,64 @@
+/**
+ * battle2d-fx.js —— 2D 战斗特效（刀光 / 暴击 / 技能爆发 / 治疗 / 闪避 / 击杀 / 护盾破裂；抖屏 / 闪光）
+ * 命名规则：测试文件与被测源码同名（docs/开发流程.md §9）。2026-12-16 从 battle2d.test.js 拆出。
+ *
+ * battle2d-fx.js 全部用 PIXI.Graphics 程序化绘制，推进到 battleScene._b2dState.effects，由 battle2d.js 的 tick 驱动。
+ * 它依赖 battle2d.js 建的 window.B2D（resolvePos / state），而 battle2d.js 又在 createBattleScene 里调 battle2d-ui.js 的
+ * 技能按钮——所以沙箱里三件总是一起加载（见 tests/utils/loadBattle2d.js）；「被测」是本文件。
+ * 这里锁的契约：
+ *   - 每个 create*Effect 进 st.effects，并在各自时长后 destroy 且从数组移除
+ *   - cameraShake 抖 root 位置、时长后归零；lightFlash 加闪光层、时长后移除
+ */
+import { describe, it, expect, vi } from 'vitest';
+import { readFileSync, readdirSync, existsSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { loadBattle2d, mkGame, seedArt, setupScene } from '../utils/loadBattle2d.js';
+
+function load(opts = {}) { return loadBattle2d(opts); }
+
+/** 建场景并等到就绪（createBattleScene 是异步的：app.init → 纹理 → 角色） */
+async function setup(opts = {}, over = {}) {
+    const env = load(opts);
+    seedArt(env);
+    const game = mkGame(env.Game, over);
+    return setupScene(env, game, over.enemyArg);
+}
+
+// ==================== 测试 ====================
+
+describe('battle2d-fx · 特效与屏幕效果', () => {
+    it('createAttackEffect / CriticalHit / SkillBurst / Heal / Dodge / ShieldBreak / Kill 都进 effects 并在时长后销毁', async () => {
+        const { game, b3d, st } = await setup({ frameMs: 50 });
+        const pos = { x: b3d.enemy.position.x, y: 1, z: 0 };
+        const n0 = st.effects.length;
+        game.createAttackEffect(pos, '#ffcc00');
+        game.createCriticalHitEffect(pos, 'gold');
+        game.createSkillBurstEffect(pos, 'fire');
+        game.createSkillChargeEffect(pos, { r: 0, g: 1, b: 0 }, 400);
+        game.createHealEffect();
+        game.createDodgeEffect(pos);
+        game.createShieldBreakEffect(pos);
+        game.createKillEffect(pos);
+        expect(st.effects.length).toBe(n0 + 8);
+        const before = st.effects.map(e => e.g);
+        // 推进 ≥ 1 秒（最长的特效 900ms）
+        for (let i = 0; i < 30; i++) game._b2dTick(b3d);
+        expect(st.effects.length).toBe(0);
+        expect(before.every(g => g.destroyed)).toBe(true);
+    });
+
+    it('cameraShake 抖动 root 位置并在时长后归零、lightFlash 加闪光层并在时长后移除', async () => {
+        const { game, b3d, st } = await setup({ frameMs: 50 });
+        game.cameraShake(0.08, 250);
+        game.lightFlash(3, 200, { r: 1, g: 0.9, b: 0.6 });
+        let moved = false;
+        for (let i = 0; i < 3; i++) { game._b2dTick(b3d); if (st.root.x !== 0 || st.root.y !== 0) moved = true; }
+        expect(moved).toBe(true);
+        expect(st.flash).toBeTruthy();
+        for (let i = 0; i < 12; i++) game._b2dTick(b3d);
+        expect(st.flash).toBe(null);
+        expect(st.shake).toBe(null);
+        expect(st.root.x).toBe(0);
+        expect(st.root.y).toBe(0);
+    });
+});

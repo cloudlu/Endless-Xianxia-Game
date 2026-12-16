@@ -1,224 +1,42 @@
 /**
- * 2D 战斗场景（battle2d.js / battle2d-fx.js / battle2d-ui.js）契约测试
+ * battle2d.js —— 真实 2D 战斗场景（vm 沙箱 + 记录式假 PIXI，fixture 见 tests/utils/loadBattle2d.js）
+ * 命名规则：测试文件与被测源码同名（docs/开发流程.md §9）。battle2d-fx.js / battle2d-ui.js 各有自己的同名测试文件；
+ * 2026-12-16 从本文件拆出（原文件把三个原型脚本的用例放在一起）。
  *
- * 这三个文件替换了原 Babylon 3D 战斗（battle3d.js / models.js / enemy-models.js）。
- * 逻辑层（combatlogic.js / game.js / dungeon.js / petSystem.js）零改动，所以这里锁的是**句柄契约**：
+ * battle2d.js 替换了原 Babylon 3D 战斗（battle3d.js / models.js / enemy-models.js）。逻辑层（combatlogic.js / game.js /
+ * dungeon.js / petSystem.js）零改动，所以这里锁的是**句柄契约**：
  *   - this.battleScene 的形状：player / enemy / battleEnemies[] / pet / engine.dispose() / isAttacking / enemyDefeated ...
  *   - 动画回调时序：hitCallback 在 ~45% 进度、endCallback 在 100%；动画进行中忽略新操作
  *   - 血条 scaling.x → 填充比例；battleEnemies[index] = null 保留下标
  *   - 飞行怪悬浮、背景按怪物所在地图分段、标题 = 地图名
  *   - 副本连战 replaceEnemyInBattle 重置 enemyDefeated；无灵宠时 playPetAttackAnimation 同步回调
  *
- * 三个文件是无 export 的浏览器全局脚本，这里用 vm + 记录式假 PIXI 加载，执行的是真实实现。
+ * 另有一条「3D 时代残留清理」的源码级契约（index.html 脚本表 / 删掉的文件不回流）——它跨 battle2d*.js + index.html，
+ * 放在这里因为 battle2d 正是那批替换的主体。
  */
-import { describe, it, expect, beforeEach, vi } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import { readFileSync, readdirSync, existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import vm from 'node:vm';
+import { loadBattle2d, mkGame, seedArt, setupScene } from '../utils/loadBattle2d.js';
 
-// 先加载真实的 qart.js / qbar.js（资源表 / URL 计算 / 朝向 / 血条壳是被测代码的一部分，不再在测试里手抄），
-// 再加载 battle2d*.js。脚本顺序与 index.html 一致（qart / qbar 在 battle2d 之前）。
-const SRC = ['qart.js', 'qfacing.js', 'qbar.js', 'battle2d.js', 'battle2d-fx.js', 'battle2d-ui.js'].map(f => [f, readFileSync(new URL(`../../${f}`, import.meta.url), 'utf8')]);
+// 被测：battle2d.js（loadBattle2d 默认加载 index.html 里成组的 qart / qfacing / qbar + battle2d 三件，见该工具的说明）
+function load(opts = {}) { return loadBattle2d(opts); }
 
-// ==================== 记录式假 PIXI ====================
-
-// 记录式假 PIXI：position / scale 是带 set(x,y) 的点对象（对应 Pixi 的 ObservablePoint / Point）
-class FakePoint {
-    constructor(owner, key) { this.owner = owner; this.key = key; }
-    get x() { return this.owner[this.key + 'x']; }
-    set x(v) { this.owner[this.key + 'x'] = v; }
-    get y() { return this.owner[this.key + 'y']; }
-    set y(v) { this.owner[this.key + 'y'] = v; }
-    set(x, y) { this.owner[this.key + 'x'] = x; this.owner[this.key + 'y'] = y === undefined ? x : y; return this; }
-    copyFrom(p) { this.owner[this.key + 'x'] = p.x; this.owner[this.key + 'y'] = p.y; return this; }
-}
-function withPoints(o) { o._px = 0; o._py = 0; o._sx = 1; o._sy = 1; o.position = new FakePoint(o, '_p'); o.scale = new FakePoint(o, '_s'); return o; }
-
-class FakeGraphics {
-    constructor() {
-        this.ops = []; this.alpha = 1; this.visible = true; this.destroyed = false; this.parent = null; this.children = [];
-        withPoints(this);
-        this._tint = undefined; this._rot = 0;
-    }
-    get x() { return this._px; }
-    set x(v) { this._px = v; }
-    get y() { return this._py; }
-    set y(v) { this._py = v; }
-    get tint() { return this._tint; }
-    set tint(v) { this._tint = v; }
-    get rotation() { return this._rot; }
-    set rotation(v) { this._rot = v; }
-    // 链式绘图 API：只记录调用
-    _chain(name) { return (...a) => { this.ops.push([name, ...a]); return this; }; }
-    get rect() { return this._chain('rect'); }
-    get circle() { return this._chain('circle'); }
-    get ellipse() { return this._chain('ellipse'); }
-    get moveTo() { return this._chain('moveTo'); }
-    get lineTo() { return this._chain('lineTo'); }
-    get quadraticCurveTo() { return this._chain('quadraticCurveTo'); }
-    get closePath() { return this._chain('closePath'); }
-    get fill() { return this._chain('fill'); }
-    get stroke() { return this._chain('stroke'); }
-    clear() { this.ops.length = 0; return this; }
-    on() { }   // Graphics 也支持事件（Pixi）；测试桩不需要真的派发
-    destroy() { this.destroyed = true; }
-    removeFromParent() { if (this.parent) { const i = this.parent.children.indexOf(this); if (i >= 0) this.parent.children.splice(i, 1); this.parent = null; } }
-}
-
-class FakeContainer extends FakeGraphics {
-    addChild(...cs) { for (const c of cs) { if (c.parent) c.removeFromParent(); c.parent = this; this.children.push(c); } }
-    addChildAt(c, i) { if (c.parent) c.removeFromParent(); c.parent = this; this.children.splice(i, 0, c); }
-    removeChild(c) { const i = this.children.indexOf(c); if (i >= 0) this.children.splice(i, 1); c.parent = null; }
-    removeChildren(...cs) { const list = cs.length ? cs : this.children.slice(); list.forEach(c => this.removeChild(c)); return list; }
-    get firstChild() { return this.children[0] || null; }
-}
-
-class FakeSprite extends FakeContainer {
-    constructor(tex) { super(); this.texture = tex || null; this.anchor = { set() {} }; this.tint = 0xffffff; this.eventMode = 'auto'; this._h = {}; }
-    get width() { return this.texture ? this.texture.width : 0; }
-    get height() { return this.texture ? this.texture.height : 0; }
-    on(ev, fn) { (this._h[ev] = this._h[ev] || []).push(fn); }
-    emit(ev) { (this._h[ev] || []).forEach(f => f()); }
-}
-
-function makeFakePixi() {
-    const apps = [];
-    const texLoaded = [];
-    class Application {
-        constructor() { this.stage = new FakeContainer(); this.renderer = { width: 800, height: 600 }; this.destroyed = false; this.renderCount = 0; this.ticker = { add(fn) { (this._fns = this._fns || []).push(fn); } }; apps.push(this); }
-        async init(opts) { this.opts = opts; }
-        resize() { }
-        render() { this.renderCount++; }
-        destroy(removeCanvas) { this.destroyed = true; this.destroyRemoveCanvas = removeCanvas; }
-    }
-    return {
-        apps, texLoaded,
-        PIXI: {
-            Application,
-            Graphics: FakeGraphics,
-            Container: FakeContainer,
-            Sprite: FakeSprite,
-            Assets: { load: (url) => { texLoaded.push(url); return Promise.resolve({ width: 300, height: 900, url }); } }
-        }
-    };
-}
-
-// ==================== 沙箱 ====================
-
-function loadBattle2d({ frameMs = 100, failUrls = null } = {}) {
-    const { PIXI, apps, texLoaded } = makeFakePixi();
-    // failUrls：匹配的图片 URL 加载失败（模拟断网 / 图片缺失）——Assets.load reject，和真实 PixiJS 一致
-    if (failUrls) {
-        const orig = PIXI.Assets.load;
-        PIXI.Assets.load = (url) => (failUrls.test(url) ? Promise.reject(new Error('net::ERR_CONNECTION_REFUSED ' + url)) : orig(url));
-    }
-    const clock = { now: 1700000000000 };
-    const FakeDate = class FakeDate extends Date {
-        constructor(...args) { if (args.length === 0) super(clock.now); else super(...args); }
-        static now() { const t = clock.now; clock.now += frameMs; return t; }
-    };
-    const rafQueue = [];
-    const timerQueue = [];
-    const els = {};
-    const mkEl = (id) => {
-        const e = new FakeContainer();
-        e.id = id; e.classList = { add() {}, remove() {} }; e.style = {}; e.textContent = ''; e.innerHTML = '';
-        e.appendChild = (c) => { if (c.parentNode) c.parentNode.removeChild(c); c.parentNode = e; e.children.push(c); return c; };
-        e.removeChild = (c) => { const i = e.children.indexOf(c); if (i >= 0) e.children.splice(i, 1); c.parentNode = null; return c; };
-        e.remove = () => { if (e.parentNode) e.parentNode.removeChild(e); };
-        e.contains = (c) => e.children.includes(c);
-        return e;
-    };
-    ['battle-scene-container', 'battle-modal', 'enemy-info-panel', 'battle-scene-title'].forEach(id => { els[id] = mkEl(id); });
-    const body = mkEl('body');
-    const document = {
-        getElementById: (id) => els[id] || (body.children.find(c => c.id === id)) || null,
-        createElement: (tag) => { const e = mkEl('created-' + Math.random().toString(36).slice(2)); e.tagName = tag; return e; },
-        body
-    };
-    class EndlessCultivationGame { }
-    const sandbox = {
-        EndlessCultivationGame, PIXI, document,
-        // 地图坐标基准（与 sizes.js 一致）：_b2dLoadBg 在没有 map.js::getZoneBounds 时用它算段分界
-        SIZES: { MAP_HALF_WIDTH: 117, PLAYER_BOUNDARY: 117 },
-        requestAnimationFrame: (cb) => { rafQueue.push(cb); return rafQueue.length; },
-        cancelAnimationFrame: () => {},
-        console, Date: FakeDate, Math, JSON, performance: { now: () => FakeDate.now() },
-        setTimeout: (fn) => { timerQueue.push(fn); return timerQueue.length; },
-        clearTimeout: () => {},
-        addEventListener: () => {}, removeEventListener: () => {},
-    };
-    sandbox.window = sandbox; sandbox.globalThis = sandbox; sandbox.__rafQueue = rafQueue; sandbox.__timerQueue = timerQueue;
-    const ctx = vm.createContext(sandbox);
-    for (const [name, src] of SRC) vm.runInContext(src, ctx, { filename: name });
-    const Game = vm.runInContext('EndlessCultivationGame', ctx);
-    const flushRaf = () => { let g = 0; while (rafQueue.length && g++ < 200) { const cbs = rafQueue.splice(0, rafQueue.length); cbs.forEach(cb => cb()); } };
-    const flushTimers = () => { let g = 0; while (timerQueue.length && g++ < 200) { const fns = timerQueue.splice(0, timerQueue.length); fns.forEach(fn => fn()); } };
-    const flushAll = async () => { for (let i = 0; i < 16; i++) { await Promise.resolve(); await Promise.resolve(); await Promise.resolve(); flushTimers(); flushRaf(); } };
-    return { Game, sandbox, flushRaf, flushTimers, flushAll, apps, texLoaded, els, clock };
-}
-
-function mkGame(Game, over = {}) {
-    const g = Object.create(Game.prototype);
-    g.audioSystem = { playSound: vi.fn() };
-    g.transientState = {
-        battle: { inBattle: false, battleMode: 'single', selectedTargetIndex: 0 },
-        enemy: over.enemy || { name: '雪原狼', id: 'snow_wolf', hp: 30, maxHp: 30, energy: 0, maxEnergy: 100, isBoss: false, isElite: false, isFlying: false, position: { x: 10, z: 0, y: 0 }, level: 1 },
-        pets: over.pets || [],
-        sceneMonsters: []
-    };
-    g.persistentState = {
-        currentBackgroundIndex: over.bgIndex || 0,
-        player: { hp: 100, maxHp: 100, energy: 50, maxEnergy: 100, realm: { currentRealm: 0 }, defenseActive: false, shieldValue: 0, settings: {} }
-    };
-    g._user = { gender: over.gender || '男', username: '测试' };
-    if (over.realm !== undefined) g.persistentState.player.realm.currentRealm = over.realm;
-    g.metadata = {
-        mapBackgrounds: [
-            { type: 'xianxia-mountain', name: '仙侠山峰' }, { type: 'xianxia-beach', name: '仙侠海滩' },
-            { type: 'xianxia-desert', name: '仙侠沙漠' }, { type: 'xianxia-forest', name: '仙侠森林' },
-            { type: 'xianxia-cave', name: '仙侠洞穴' }, { type: 'xianxia-heaven', name: '仙侠仙境' }, { type: 'xianxia-volcano', name: '仙侠火山' }
-        ]
-    };
-    g.getActualStats = () => ({ attack: 10, defense: 5, speed: 10, luck: 5, maxHp: 100, maxEnergy: 100, accuracy: 0.9, dodgeRate: 0.1, criticalRate: 0.05, critDamage: 0, tenacity: 0 });
-    g.getEnemyActualStats = () => ({ attack: 7, defense: 2, speed: 12, luck: 0, maxHp: 30, accuracy: 0.95, dodgeRate: 0.15, criticalRate: 0, critDamage: 0, tenacity: 0 });
-    g.addBattleLog = vi.fn();
-    return g;
-}
-
-// 往沙箱里的 QArt 注入两张测试地图 + 两只测试怪（真实表有 10 张地图 / 89 只怪，测试只需要最小集）。
-// facing === null：显式清空朝向表，模拟"没有 ART_FACING 的旧数据"（qart 的 artFacing 读 QArt.ART_FACING，替换立即生效）
-function seedArt(env, facing) {
-    const Q = env.sandbox.QArt;
-    Q.ENEMY_ART = { snow_wolf: 'Images/qstyle/enemy-xuelang-cut.webp', eagle_demon: 'Images/qstyle/enemy-yingyao-cut.webp' };
-    Q.MAP_ART = {
-        'xianxia-mountain': { segments: ['m0.webp', 'm1.webp', 'm2.webp'] },
-        'xianxia-beach': { segments: ['b0.webp', 'b1.webp', 'b2.webp'] }
-    };
-    if (facing === null) env.sandbox.QFacing.ART_FACING = {};
-    else if (facing) env.sandbox.QFacing.ART_FACING = facing;
-}
-
-// 建场景并等到就绪（createBattleScene 是异步的：app.init → 纹理 → 角色）。facing：null = 无朝向表（旧数据）
+/** 建场景并等到就绪（createBattleScene 是异步的：app.init → 纹理 → 角色）。facing：null = 无朝向表（旧数据） */
 async function setup(opts = {}, over = {}, facing = undefined) {
-    const env = loadBattle2d(opts);
+    const env = load(opts);
     seedArt(env, facing);
     const game = mkGame(env.Game, over);
     if (over.beforeScene) over.beforeScene(game);
-    game.createBattleScene(over.enemyArg);
-    await env.flushAll();
-    return { ...env, game, b3d: game.battleScene, st: game.battleScene && game.battleScene._b2dState };
+    return setupScene(env, game, over.enemyArg);
 }
-// 带立绘朝向表的场景（直接改 QArt.ART_FACING，artScaleX 用 qart.js 的真实实现）
+// 带立绘朝向表的场景（直接改 QArt.ART_FACING，artScaleX 用 qfacing.js 的真实实现）
 async function setupWithFacing(facing, opts = {}, over = {}) {
-    const env = loadBattle2d(opts);
+    const env = load(opts);
     seedArt(env, facing);
     const game = mkGame(env.Game, over);
-    game.createBattleScene(over.enemyArg);
-    await env.flushAll();
-    return { ...env, game, b3d: game.battleScene, st: game.battleScene && game.battleScene._b2dState };
+    return setupScene(env, game, over.enemyArg);
 }
-function read(f) { return readFileSync(new URL(`../../${f}`, import.meta.url), 'utf8'); }
 
 // ==================== 测试 ====================
 
@@ -662,42 +480,9 @@ describe('battle2d · 飞行怪 / 胜负演出 / 帧循环', () => {
     });
 });
 
-describe('battle2d-fx · 特效与屏幕效果', () => {
-    it('createAttackEffect / CriticalHit / SkillBurst / Heal / Dodge / ShieldBreak / Kill 都进 effects 并在时长后销毁', async () => {
-        const { game, b3d, st } = await setup({ frameMs: 50 });
-        const pos = { x: b3d.enemy.position.x, y: 1, z: 0 };
-        const n0 = st.effects.length;
-        game.createAttackEffect(pos, '#ffcc00');
-        game.createCriticalHitEffect(pos, 'gold');
-        game.createSkillBurstEffect(pos, 'fire');
-        game.createSkillChargeEffect(pos, { r: 0, g: 1, b: 0 }, 400);
-        game.createHealEffect();
-        game.createDodgeEffect(pos);
-        game.createShieldBreakEffect(pos);
-        game.createKillEffect(pos);
-        expect(st.effects.length).toBe(n0 + 8);
-        const before = st.effects.map(e => e.g);
-        // 推进 ≥ 1 秒（最长的特效 900ms）
-        for (let i = 0; i < 30; i++) game._b2dTick(b3d);
-        expect(st.effects.length).toBe(0);
-        expect(before.every(g => g.destroyed)).toBe(true);
-    });
 
-    it('cameraShake 抖动 root 位置并在时长后归零、lightFlash 加闪光层并在时长后移除', async () => {
-        const { game, b3d, st } = await setup({ frameMs: 50 });
-        game.cameraShake(0.08, 250);
-        game.lightFlash(3, 200, { r: 1, g: 0.9, b: 0.6 });
-        let moved = false;
-        for (let i = 0; i < 3; i++) { game._b2dTick(b3d); if (st.root.x !== 0 || st.root.y !== 0) moved = true; }
-        expect(moved).toBe(true);
-        expect(st.flash).toBeTruthy();
-        for (let i = 0; i < 12; i++) game._b2dTick(b3d);
-        expect(st.flash).toBe(null);
-        expect(st.shake).toBe(null);
-        expect(st.root.x).toBe(0);
-        expect(st.root.y).toBe(0);
-    });
-
+// ==================== 防御护盾 / 血条（原在 fx / ui 块里，被测都是 battle2d.js）====================
+describe('battle2d · 防御护盾与血条', () => {
     it('防御护盾：createDefenseEffect 加护盾；removeDefenseEffect 移除（不再有 removeShieldEffect / removeAll 别名）', async () => {
         const { game, b3d, st } = await setup();
         game.createDefenseEffect();
@@ -718,64 +503,6 @@ describe('battle2d-fx · 特效与屏幕效果', () => {
         game.updateHealthBars();
         expect(b3d.defenseShield).toBe(null);
     });
-});
-
-describe('battle2d-ui · 伤害数字 / 灵力 / 闪避 / tooltip', () => {
-    it('showDamage：crit / red / green 文案与样式，元素挂到容器并随时间移除', async () => {
-        const { game, b3d, els, flushRaf } = await setup({ frameMs: 60 });
-        const box = els['battle-scene-container'];
-        const n0 = box.children.length;   // 容器里已有 canvas
-        game.showDamage(b3d.enemy, 12.7, 'crit');
-        game.showDamage(b3d.player, 5, 'red');
-        game.showDamage(b3d.player, 30, 'green');
-        expect(box.children.length).toBe(n0 + 3);
-        const [c, r, g] = box.children.slice(n0);
-        expect(c.textContent).toBe('💥12');
-        expect(r.textContent).toBe('-5');
-        expect(g.textContent).toBe('+30');
-        expect(c.style.cssText).toContain('font-size:42px');
-        // 位置在敌人附近（画布局部坐标），不是 0
-        expect(parseFloat(c.style.left)).toBeGreaterThan(0);
-        flushRaf();
-        expect(box.children.length).toBe(n0);
-    });
-
-    it('showEnergyChange / showDodge 文案', async () => {
-        const { game, b3d, els } = await setup();
-        game.showEnergyChange(b3d.player, -20);
-        game.showDodge(b3d.enemy, '闪避！');
-        const [e, d] = els['battle-scene-container'].children.slice(1);
-        expect(e.textContent).toBe('-20 灵力');
-        expect(d.textContent).toBe('闪避！');
-    });
-
-    it('showBattleTooltip：玩家 / 敌人 / 灵宠 三种，含名字与 HP；hideBattleTooltip 移除', async () => {
-        const pet = { typeId: 'x', level: 1, name: '灵狐', qualityName: '灵品', quality: 1, hp: 10, maxHp: 20, energy: 5, maxEnergy: 100 };
-        const { game, b3d, sandbox } = await setup({}, { pets: [pet] });
-        game.showBattleTooltip('player');
-        let tip = sandbox.document.getElementById('battle-tooltip');
-        expect(tip.innerHTML).toContain('测试');
-        expect(tip.innerHTML).toContain('HP: 100 / 100');
-        expect(tip.innerHTML).toContain('灵力: 50 / 100');
-        game.showBattleTooltip('enemy');
-        tip = sandbox.document.getElementById('battle-tooltip');
-        expect(tip.innerHTML).toContain('雪原狼');
-        game.showBattleTooltip('pet');
-        tip = sandbox.document.getElementById('battle-tooltip');
-        expect(tip.innerHTML).toContain('灵狐 (灵品)');
-        expect(tip.innerHTML).toContain('能量: 5 / 100');
-        game.hideBattleTooltip();
-        expect(sandbox.document.getElementById('battle-tooltip')).toBe(null);
-    });
-
-    it('伤害数字触发 battle:damage 事件（事件系统依赖）', async () => {
-        const { game, b3d, sandbox } = await setup();
-        const emitted = [];
-        sandbox.eventManager = { emit: (ev, d) => emitted.push([ev, d]) };
-        game.showDamage(b3d.enemy, 9, 'red');
-        expect(emitted[0][0]).toBe('battle:damage');
-        expect(emitted[0][1]).toMatchObject({ amount: 9, type: 'red' });
-    });
 
     it('灵宠血条颜色和玩家 / 敌人一致（红色）：之前灵宠是绿色，像另一个阵营', async () => {
         const { game, b3d, st } = await setup({}, { pets: [{ typeId: 'spirit_fox', level: 5, quality: 1, name: '灵狐', hp: 30, maxHp: 30, attack: 5 }] });
@@ -785,46 +512,6 @@ describe('battle2d-ui · 伤害数字 / 灵力 / 闪避 / tooltip', () => {
         expect(a.bar.color).toBe(st.actors.get(b3d.player).bar.color);
         expect(a.bar.color).toBe(st.actors.get(b3d.enemy).bar.color);
         expect(a.bar.color).toBe(0xff5252);
-    });
-
-    it('灵力变化触发 battle:energy 事件（HUD 顶栏蓝条靠它刷新；之前从没人发 → 战斗中顶栏蓝条永远不动），场景没就绪也发', async () => {
-        const { game, b3d, sandbox } = await setup();
-        const emitted = [];
-        sandbox.eventManager = { emit: (ev, d) => emitted.push([ev, d]) };
-        game.showEnergyChange(b3d.player, -20);
-        game.showEnergyChange(b3d.player, 5);
-        expect(emitted.map(e => e[0])).toEqual(['battle:energy', 'battle:energy']);
-        expect(emitted[0][1]).toMatchObject({ amount: -20 });
-        expect(emitted[1][1]).toMatchObject({ amount: 5 });
-        // 场景销毁后（battleScene 为空）仍然发：HUD 不依赖战斗场景
-        emitted.length = 0;
-        game.battleScene = null;
-        game.showEnergyChange(null, -3);
-        expect(emitted[0][0]).toBe('battle:energy');
-    });
-
-    it('飘字锚点在头顶（血条之上），不在躯干上；角色冲出去时跟着走', async () => {
-        const { game, b3d, els } = await setup();
-        const st = b3d._b2dState;
-        const a = st.actors.get(b3d.enemy);
-        const headTop = a.container.y - a.height - 60;          // 脚底 - 身高 - 血条区(34+14) - 间隙
-        game.showDamage(b3d.enemy, 9, 'red');
-        game.showEnergyChange(b3d.player, -20);
-        game.showDodge(b3d.enemy, '闪避！');
-        const [d, e, dg] = els['battle-scene-container'].children.slice(1);
-        const top = (el) => parseFloat(el.style.top);
-        // 三种飘字都在头顶线附近（随机抖动 ≤ 26px），离躯干（0.55 身高处）远
-        for (const el of [d, e, dg]) {
-            expect(top(el)).toBeLessThanOrEqual(headTop + 26);
-            expect(top(el)).toBeLessThan(a.container.y - a.height * 0.8);
-        }
-        // 灵力飘字与伤害飘字在同一高度带（之前灵力从脚下往上飘）
-        expect(Math.abs(top(e) - top(d))).toBeLessThan(40);
-        // 敌人冲出去（受击 / 攻击中位置变了）→ 飘字 x 跟着壳的实时位置
-        b3d.enemy.position.x = 500;
-        game.showDamage(b3d.enemy, 9, 'red');
-        const d2 = els['battle-scene-container'].children.slice(-1)[0];
-        expect(Math.abs(parseFloat(d2.style.left) - 500)).toBeLessThan(30);
     });
 });
 
@@ -976,146 +663,6 @@ describe('battle2d · 氛围层（画面不再单调：地面 / 环境粒子 / �
         // dispose 时白条一起销毁
         b3d.engine.dispose();
         expect(bar.ghost.node.destroyed).toBe(true);
-    });
-});
-
-describe('PetPreview2D · 灵宠面板预览（替换 ModelPreview）', () => {
-    function mkPreviewCanvas(sandbox) {
-        const canvas = { tagName: 'canvas', style: {}, parentElement: { clientWidth: 400, clientHeight: 256 }, appendChild() { }, removeChild() { } };
-        sandbox.document.getElementById = (id) => id === 'pet-preview-canvas' ? canvas : (sandbox.document.__origGet ? sandbox.document.__origGet(id) : null);
-        return canvas;
-    }
-    const flush = async () => { for (let i = 0; i < 12; i++) await Promise.resolve(); };
-
-    it('接口与原 ModelPreview 一致：init / show / showGeometry / clear / dispose', async () => {
-        const env = loadBattle2d();
-        const { PetPreview2D } = env.sandbox;
-        expect(typeof PetPreview2D).toBe('function');
-        const p = new PetPreview2D();
-        for (const m of ['init', 'show', 'showGeometry', 'clear', 'dispose', '_tick', '_showSprite', '_clearCurrent']) {
-            expect(typeof p[m], m).toBe('function');
-        }
-        mkPreviewCanvas(env.sandbox);
-        p.init('pet-preview-canvas');
-        await flush();
-        expect(env.apps).toHaveLength(1);
-        expect(p.root).toBeTruthy();
-    });
-
-    it('show：按 typeId + level 推进化的立绘（35 级 → 第 3 形态）；无 typeId → 光团兜底', async () => {
-        const env = loadBattle2d();
-        const { PetPreview2D } = env.sandbox;
-        mkPreviewCanvas(env.sandbox);
-        const p = new PetPreview2D();
-        p.init('pet-preview-canvas');
-        await flush();
-        p.show({ typeId: 'spirit_fox', level: 35, evolveLevels: [1, 10, 30], quality: 3, color: { r: 1, g: 0.5, b: 0 } });
-        await flush();
-        expect(env.texLoaded).toContain('Images/qstyle/pet-spirit_fox-3-cut.webp');
-        expect(p._current).toBeTruthy();
-        expect(p._current.aura).toBeTruthy();          // quality 3 → 光圈
-        // 再次 show 会替换（不叠加）：根容器始终只有 阴影 / 光圈 / 立绘 最多 3 个子节点
-        p.show({ typeId: 'mystic_turtle', level: 5, evolveLevels: [1, 10, 30], quality: 0, color: { r: 0.2, g: 0.6, b: 0.8 } });
-        await flush();
-        expect(env.texLoaded).toContain('Images/qstyle/pet-mystic_turtle-1-cut.webp');
-        expect(p.root.children.length).toBe(2);           // quality 0 → 无光圈：阴影 + 立绘
-        expect(p._current.aura).toBe(null);
-        // showGeometry：光团兜底
-        p.showGeometry({ color: { r: 0.3, g: 0.7, b: 0.4 } });
-        await flush();
-        expect(p._current).toBeTruthy();
-        expect(p._current.sprite.texture).toBeUndefined();   // Graphics 光团，无纹理
-        // 自定义 evolveLevels 也能算（B2D.stageOf 是 QArt.stageOf 的别名）
-        expect(env.sandbox.B2D.stageOf(15, [1, 5, 15, 40])).toBe(3);
-        expect(env.sandbox.B2D.stageOf(1)).toBe(1);
-        expect(env.sandbox.QArt.stageOf).toBe(env.sandbox.B2D.stageOf);
-    });
-
-    it('clear / dispose 不抛错；dispose 后再 show 无副作用', async () => {
-        const env = loadBattle2d();
-        const { PetPreview2D } = env.sandbox;
-        mkPreviewCanvas(env.sandbox);
-        const p = new PetPreview2D();
-        p.init('pet-preview-canvas');
-        await flush();
-        p.show({ typeId: 'fire_crow', level: 12, quality: 1 });
-        await flush();
-        p.clear();
-        expect(p._current).toBe(null);
-        p.dispose();
-        expect(p.app).toBe(null);
-        expect(() => p.show({ typeId: 'fire_crow', level: 12 })).not.toThrow();
-        await flush();
-        expect(() => p.dispose()).not.toThrow();
-    });
-
-    // ---------------- 修正：面板 innerHTML 重建后 canvas 换新 → 预览空白；关闭时 destroy 后 ticker 还在跑 → 崩 ----------------
-
-    it('attach(canvasId)：面板重建 innerHTML 后换到新 canvas，app 复用、立绘继续显示（不出战 / 出战后预览消失的根因）', async () => {
-        const env = loadBattle2d();
-        const { PetPreview2D } = env.sandbox;
-        const c1 = mkPreviewCanvas(env.sandbox);
-        const p = new PetPreview2D();
-        p.init('pet-preview-canvas');
-        await flush();
-        p.show({ typeId: 'spirit_fox', level: 5, quality: 1 });
-        await flush();
-        expect(p.canvas).toBe(c1);
-        expect(p._current).toBeTruthy();
-        const tickerFns = p.app.ticker._fns.slice();
-        // 面板重建：DOM 里出现了一个新的 canvas（旧的被 innerHTML 覆盖掉了）
-        const c2 = mkPreviewCanvas(env.sandbox);
-        expect(c2).not.toBe(c1);
-        const app1 = p.app;
-        const removed = [];
-        app1.ticker.remove = (fn) => { removed.push(fn); };
-        const destroyed = [];
-        app1.destroy = function (removeCanvas, opts) { destroyed.push(removeCanvas); this.destroyed = true; };
-        p.attach('pet-preview-canvas');
-        await flush();
-        // PixiJS 8 的 app 不能换 canvas：旧 app 必须被关掉（ticker 先停、不移除 canvas 节点），新 app 绑到新 canvas
-        expect(destroyed).toEqual([false]);
-        expect(removed).toEqual(tickerFns);
-        expect(p.canvas).toBe(c2);
-        expect(p.app).not.toBe(app1);
-        expect(p.app.opts.canvas).toBe(c2);
-        // 再 show：立绘仍然画到新 canvas 的 app 里
-        p.show({ typeId: 'spirit_fox', level: 15, quality: 2 });
-        await flush();
-        expect(p._current).toBeTruthy();
-        expect(p._current.sprite.parent).toBe(p.root);
-        expect(p.root.parent).toBe(p.app.stage);
-        // 同一个 canvas 再 attach：什么都不做
-        const app2 = p.app;
-        p.attach('pet-preview-canvas');
-        await flush();
-        expect(p.app).toBe(app2);
-        expect(env.apps).toHaveLength(2);
-    });
-
-    it('dispose()：先停 ticker 再销毁，不移除 canvas（面板下次打开可复用）；dispose 后 ticker 回调不再执行', async () => {
-        const env = loadBattle2d();
-        const { PetPreview2D } = env.sandbox;
-        const canvas = mkPreviewCanvas(env.sandbox);
-        const p = new PetPreview2D();
-        p.init('pet-preview-canvas');
-        await flush();
-        p.show({ typeId: 'spirit_fox', level: 5, quality: 1 });
-        await flush();
-        const tickerFns = p.app.ticker._fns.slice();
-        expect(tickerFns.length).toBeGreaterThan(0);
-        const removed = [];
-        p.app.ticker.remove = (fn) => { removed.push(fn); };
-        const destroyed = [];
-        p.app.destroy = function (removeCanvas, opts) { destroyed.push([removeCanvas, opts]); this.destroyed = true; };
-        p.dispose();
-        expect(removed).toEqual(tickerFns);                        // ticker 回调先被移除
-        expect(destroyed).toHaveLength(1);
-        expect(destroyed[0][0]).toBe(false);                       // 不移除 canvas
-        expect(canvas.removed).toBeUndefined();
-        expect(p.app).toBe(null);
-        // 已排队的回调（如果有一帧已经进入队列）执行时不应抛错
-        expect(() => tickerFns.forEach(fn => fn())).not.toThrow();
     });
 });
 

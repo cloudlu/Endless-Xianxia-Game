@@ -131,4 +131,17 @@ describe('Progression - 突破石掉落数量按境界增长', () => {
         );
         expect(got).toBe(8);
     });
+
+    it('CombatEngine 内联的掉落区间与 Progression.breakthroughAmountRange 逐点等价（CombatEngine.js 不再引用 Progression，两边各一份实现，这里守卫一致）', () => {
+        vi.spyOn(CombatEngine, 'rng');
+        for (const realm of [0, 1, 5, 12]) {
+            for (const r of [rates, { amount: { min: 2, max: 5 }, amountPerRealm: 2 }, { amount: { min: 4, max: 4 } }, { elite: 1 }]) {
+                const range = Progression.breakthroughAmountRange(r, realm);
+                CombatEngine.rng.mockReturnValueOnce(0).mockReturnValueOnce(0);        // 第一次命中掉落，第二次 → 区间下限
+                expect(CombatEngine.rollBreakthroughDrop({ isElite: true }, { currentRealm: realm }, { ...r, elite: 1 })).toBe(range.min);
+                CombatEngine.rng.mockReturnValueOnce(0).mockReturnValueOnce(0.999999);  // → 区间上限
+                expect(CombatEngine.rollBreakthroughDrop({ isElite: true }, { currentRealm: realm }, { ...r, elite: 1 })).toBe(range.max);
+            }
+        }
+    });
 });

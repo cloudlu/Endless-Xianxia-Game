@@ -10,6 +10,7 @@
  */
 
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import { readFileSync } from 'node:fs';
 import { CombatEngine } from '../../src/combat/CombatEngine.js';
 
 describe('CombatEngine 纯函数式测试', () => {
@@ -1140,6 +1141,16 @@ describe('CombatEngine 纯函数式测试', () => {
 
             expect(context).toEqual(originalContext);
         });
+    });
+    it('源码不再依赖 Progression.js 的加载顺序（曾用 IIFE 在文件加载时取 window.Progression，而 index.html 里 Progression.js 在 CombatEngine.js 之后 → 浏览器永远走内联回退分支；vitest 下却走 require 分支——两套路径）', () => {
+        const src = readFileSync(new URL('../../src/combat/CombatEngine.js', import.meta.url), 'utf8');
+        expect(src).not.toMatch(/\bProgressionCurve\b/);
+        expect(src).not.toMatch(/require\(/);
+        // 内联实现与 Progression.capCritDamage / breakthroughAmountRange 等价：同一输入同结果
+        expect(CombatEngine.rollCritDamage(999).baseMultiplier).toBeCloseTo(1.5 + 150 / 100, 9);
+        const rates = { boss: { baseChance: 1 }, amount: { min: 2, max: 5 }, amountPerRealm: 2 };
+        vi.spyOn(CombatEngine, 'rng').mockReturnValue(0);
+        expect(CombatEngine.rollBreakthroughDrop({ isBoss: true }, { currentRealm: 3 }, rates)).toBe(2 + 3 * 2);
     });
 });
 
