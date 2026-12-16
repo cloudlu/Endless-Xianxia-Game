@@ -29,7 +29,7 @@
 - [x] ~~`battle2d.js` 各 `play*` 动画的 `!b3d._qmap` 守卫~~ 2026-12-16 已删（壳只可能是战斗壳）
 - [x] ~~`qmap.js::createHealthBar(s)` / `updateHealthBars` 仍按 `isQmap(this)` 分派到 `BATTLE_IMPL`~~ 2026-12-16：qmap 不再覆盖这三个方法（它们是 battle2d / 逻辑层的战斗血条契约），地图敌人血条改由帧循环调 `_qmapUpdateEnemyBars()`；`BATTLE_IMPL` 和 `isQmap` 删除（异步守卫改名 `hasMapScene`）。`createHealthBar(s)` 在 battle2d 之外零调用，不需要改独立名
 - [ ] `Vec3`（x/y/z + `clone/add/copyFrom`）在 2D 里只剩 x/z 有意义、y 是「半个身高的单位数」——改为明确的 2D 坐标类型，`position.y` 的下沉动画改用像素
-- [ ] 3D 时代命名清理：`initMap3DScene` / `animateMap3D` / `createHealthBars`（地图上不再有血条）/ `#battle-modal-3d-container`
+- [x] ~~3D 时代命名清理：`initMap3DScene` / `animateMap3D` / `#battle-modal-3d-container`~~ 2026-12-16：改为 `initMapScene` / `animateMapScene` / `#battle-scene-container`（源码 + 测试 + 文档 76 处；`createHealthBars` 是 battle2d 多敌人血条的真实方法，不是遗留，不改名）
 - [x] ~~`sizes.js` 里只剩 3D 模型才用的身体尺寸常量（`QUAD_*` / `SERPENT_*` / `BIRD_BODY_*` / `AQUA_*` / `HUMANOID_*` / `PLANT_*` / `GOLEM_*` / `GHOST_*` / `HEALTH_BAR_Y_*` / `getHealthBarY` / `ENEMY_SCALE_*`）~~ 2026-12-16 删除（142 → 37 行）；`SKY_SIZE` 及其魔法系数派生（`× 0.47`）改为直接声明 `MAP_HALF_WIDTH: 117`，与 `SPAWN_X` / 测试断言的真实基准一致（此前运行时算出 118，测试按 117）。`PLAYER_BOUNDARY` 保留为同值别名
 
 ### B. 表现层去重
@@ -41,7 +41,8 @@
 ### C. 表现层不越界进逻辑层
 - [x] ~~`battle2d.js::_b2dWrapUseSkill` 运行时 monkey-patch `useSkill`~~ 2026-12-16 已删：`combatlogic.js` 里 `useSkill` 成为薄包装（`_useSkillImpl` + `updateHealthBars()`），`tests/regression/useSkillHealthBarRefresh.test.js` 锁定
 - [x] ~~`qmap.js` 帧循环里直接调 `refreshZoneIfEmpty` + `addBattleLog`~~ 2026-12-16 移回 `map.js::onPlayerZoneChanged(playerX)`：帧循环只传玩家 x、为返回的怪建立绘；刷不刷 / 日志在逻辑层
-- [ ] `qmap.js::handleKeyPress` 复制了 `map.js` 的技能快捷键表 `h/j/k/l/;` → 保留一处
+- [x] ~~`qmap.js::handleKeyPress` 复制了 `map.js` 的技能快捷键表 `h/j/k/l/;` → 保留一处~~ 2026-12-16 核实：`map.js` 已没有 `handleKeyPress`（逻辑层单独跑时不处理键盘），`qmap.js` 是唯一实现，注释已改
+- [ ] `battle2d.js` 防御姿态（`defenseActive`）和护盾（`shieldValue`）在视觉上是**同一个**蓝色椭圆（`createDefenseEffect` 不区分、`defenseEffect === defenseShield`），`updateHealthBars` 按 `defenseActive || shieldValue > 0` 显隐。3D 时代是两个独立效果（黄球 + 蓝环）。要么视觉上分开，要么文档写明"2D 版合并"。顺带：`tests/regression/shieldEffect.test.js`（"防御和护盾应该是独立的效果"）测的是 `MockFactory.createTestPlayer` 的 mock 实现，**不是源码**——它断言 `removeDefenseEffect` 保留护盾，而源码是同时移除。假阳性保护，应改成测真实 `battle2d.js` 或删除
 
 ### D. 文件体量（开发流程 §3.1：类 ≤250 行、新文件 ≤300 行）
 - [ ] `game.js` 8567 行：按职责拆（状态/存档、背包/商店/合成、任务、UI 事件绑定、设置），原型方法分文件挂载
@@ -116,6 +117,7 @@
 
 ## 🧪 测试
 
+- [ ] `tests/regression/shieldEffect.test.js` 测的是 `MockFactory` 的 mock 而非源码（见「架构收口 → C」），`createTestPlayer` 的 `removeDefenseEffect` / `removeShieldEffect` 行为与 `battle2d.js` 相反 → 改为加载真实 battle2d（`loadRealGame` / `battle2d.test.js` 的沙箱）或删除
 - [ ] 覆盖率报告（`npm run test:coverage`）目前未装 `@vitest/coverage-v8`，装上后给核心战斗系统定 80% 目标
 - [ ] qmap 帧循环（分段刷新 / 小地图刷新）目前无直接单测，只有 Playwright 冒烟间接覆盖
 - [ ] CI：目前无 `.github/workflows`，`npm test` + `npm run test:api` 应在 push 时自动跑

@@ -6,7 +6,7 @@
  * - 3个难度：简单(3敌人)、普通(5敌人)、困难(7敌人)
  * - VIP特权：更多次数 + 扫荡功能
  * - 境界加成：高境界获得更多资源
- * - 连续战斗：复用3D战斗场景
+ * - 连续战斗：复用 2D 战斗场景（battle2d），一关接一关不重建
  */
 
 class DungeonSystem {
@@ -534,7 +534,7 @@ class DungeonSystem {
 
         const sceneType = sceneMap[this.currentDungeon] || BATTLE_SCENES.IMMORTAL_PEAK;
 
-        // 显示3D战斗界面
+        // 显示战斗界面（2D Q 版场景挂在 battleScene）
         document.getElementById('game-area-container').classList.add('hidden');
         document.getElementById('battle-modal').classList.remove('hidden');
 

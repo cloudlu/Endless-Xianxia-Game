@@ -115,7 +115,7 @@ class SaveMigration {
     /**
      * 保证存档里有合法的 currentBackgroundIndex（就地修改，幂等）。
      * 老账号的存档可能没有这个字段；地图列表调整后旧索引也可能越界。
-     * 卷轴地图（qmap）按这个索引取地图类型来加载背景 / 怪物，缺了会在 initMap3DScene 崩溃。
+     * 卷轴地图（qmap）按这个索引取地图类型来加载背景 / 怪物，缺了会在 initMapScene 崩溃。
      * 顺带校验 mapZone（重新登录落在哪一段：0 左 / 1 中 / 2 右）：非法值直接删字段（= 村口），老存档没有这个字段也不补。
      * @param {Object} persistentState
      * @param {Array} [mapBackgrounds] - metadata.mapBackgrounds；缺省时只校验是非负整数

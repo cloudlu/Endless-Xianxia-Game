@@ -94,8 +94,8 @@
         if (this.battleScene) this._b2dDestroy(this.battleScene);
         if (this.mapScene) { try { this.mapScene.engine.dispose(); } catch (e) { /* ignore */ } this.mapScene = null; }
 
-        const container = document.getElementById('battle-modal-3d-container');
-        if (!container) { console.error('找不到 battle-modal-3d-container'); return; }
+        const container = document.getElementById('battle-scene-container');
+        if (!container) { console.error('找不到 battle-scene-container'); return; }
         while (container.firstChild) container.removeChild(container.firstChild);
 
         // 标题：怪物所在地图名
@@ -1049,11 +1049,11 @@
             b3d.petHealthBar.scaling.x = pct(pt.hp, pt.maxHp);
             if (b3d.petEnergyBar) b3d.petEnergyBar.scaling.x = pct(pt.energy || 0, pt.maxEnergy || 100);
         }
-        // 防御护盾的有无（原 models.js 在这里同步护盾显隐）
+        // 防御护盾的有无（原 models.js 在这里同步护盾显隐；2D 版防御姿态和护盾是同一个蓝色椭圆，见 createDefenseEffect）
         if (ps.defenseActive || ps.shieldValue > 0) {
-            if (!b3d.defenseShield && typeof this.createDefenseEffect === 'function') this.createDefenseEffect();
-        } else if (b3d.defenseShield && typeof this.removeShieldEffect === 'function') {
-            this.removeShieldEffect();
+            if (!b3d.defenseShield) this.createDefenseEffect();
+        } else if (b3d.defenseShield) {
+            this.removeDefenseEffect();
         }
     };
 
@@ -1087,8 +1087,6 @@
             b3d.defenseShield = null; b3d.defenseEffect = null;
         }
     };
-    P.removeShieldEffect = P.removeDefenseEffect;
-    P.removeAllDefenseEffects = function () { this.removeDefenseEffect(); };
 
     // ==================== 胜负演出（逻辑层 combatlogic.showEnemyDefeatedAnimation / game.showPlayerDefeatedAnimation 自己改 position/rotation） ====================
 

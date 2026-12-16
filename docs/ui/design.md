@@ -38,7 +38,7 @@
 
 ### 战斗弹窗（`#battle-modal`）
 
-- 画布容器 `#battle-modal-3d-container`（id 是 3D 时代遗留，内容是 PixiJS 2D）
+- 画布容器 `#battle-scene-container`（id 是 3D 时代遗留，内容是 PixiJS 2D）
 - 背景 = 怪物所在地图那一段的底图（按 `position.x` 三分），弹窗标题 = 地图名
 - 玩家立绘左、多敌人扇形站位右侧；飞行怪抬高 0.4 身高、阴影留在地面
 - 血条（红 `ff5252`，玩家 / 敌人 / 灵宠统一）+ 灵力条（蓝，`maxEnergy` 为 0 时隐藏）+ 防御护盾

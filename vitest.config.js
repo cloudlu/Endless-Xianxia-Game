@@ -6,8 +6,6 @@ export default defineConfig({
     include: ['tests/**/*.test.js'],
     // 排除的文件
     exclude: ['node_modules', 'dist'],
-    // 排除的文件
-    exclude: ['node_modules', 'dist'],
     // 全局变量
     globals: true,
     // 每个测试后自动还原 vi.spyOn / mock，避免跨用例泄漏（CombatEngine.rng 等）

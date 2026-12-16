@@ -95,7 +95,7 @@ describe('伤害计算', () => {
 
 - `battle2d.test.js`：沙箱按 `index.html` 顺序加载真实的 `qart.js` / `qfacing.js` / `qbar.js` / `battle2d*.js`（记录式假 PIXI），另读 `index.html` 断言加载顺序、`battle3d.js` / `models.js` 不再出现
 - `qartQbar.test.js`：`qart.js` / `qfacing.js` / `qbar.js` 的行为契约（立绘分档、URL 三种 info 形状、朝向镜像、纹理缓存单次加载、血条残影 / 朴素模式）
-- `sceneShellSplit.test.js`：源码级契约（文本扫描）——`battle3D` / `window.__*` / `_qmap` 标志 / `BATTLE_IMPL` 不得回流；资源表只在 `qart.js`、朝向只在 `qfacing.js`、血条壳只在 `qbar.js`
+- `sceneShellSplit.test.js`：源码级契约（文本扫描）——`battle3D` / `window.__*` / `_qmap` 标志 / `BATTLE_IMPL` / `initMap3DScene` 等 3D 时代命名不得回流；资源表只在 `qart.js`、朝向只在 `qfacing.js`、血条壳只在 `qbar.js`；战斗热路径无 debug `console.log`
 - `scrollLayout.test.js`：纯函数断言 2D 卷轴的三段布局 / 玩家边界（`SIZES.GROUND_Y` / `PLAYER_BOUNDARY`）
 - `enemyHitCallback.test.js` / `dungeonQmapScene.test.js`：`loadRealGame` + 可控时钟，断言「命中回调在第几帧触发」「副本只复用 `_b2d` 壳不复用 `_qmap` 壳」
 - 浏览器真实渲染（PixiJS、WebGL、立绘加载）**只能靠 `test:smoke`**，node 里测不到
@@ -112,7 +112,7 @@ describe('伤害计算', () => {
 
 ## 故障排查
 
-- 单跑一个文件：`npx vitest run tests/regression/shieldEffect.test.js`
+- 单跑一个文件：`npx vitest run tests/regression/sceneShellSplit.test.js`
 - 只跑名字匹配的用例：`npx vitest run -t "护盾"`
 - 超时：默认 10s（`vitest.config.js`），单个用例可 `test('…', async () => { … }, 20000)`
 - `combatRng.test.js`：`CombatEngine.rng` 注入契约（同 seed 同结果、源码无裸 `Math.random()`）+ `useSkill` 引擎不可用时快速失败（不扣蓝 / 不设防御 / 日志提示）

@@ -543,9 +543,9 @@ describe('卷轴地图 · restoreMapScene（退出战斗）', () => {
         game.updateMapBackground = () => {};
         game.clearBattleStates = vi.fn();
         game.clearEnemyInfo = vi.fn();
-        // initMap3DScene 的 mock：模拟 qmap 同步创建一个新的 player 壳（位置 0,0,0）
-        game.initMap3DScene = vi.fn(() => { game.mapScene = { PLAYER_BOUNDARY: 117, SKY_SIZE: 10, player: { position: new Vec3(0, 0, 0) }, enemies: [] }; });
-        game.initMap3DScene();
+        // initMapScene 的 mock：模拟 qmap 同步创建一个新的 player 壳（位置 0,0,0）
+        game.initMapScene = vi.fn(() => { game.mapScene = { PLAYER_BOUNDARY: 117, SKY_SIZE: 10, player: { position: new Vec3(0, 0, 0) }, enemies: [] }; });
+        game.initMapScene();
         P.generateMiniMap.call(game);
     });
 
@@ -608,14 +608,14 @@ describe('卷轴地图 · restoreMapScene（退出战斗）', () => {
         expect(game.transientState.sceneMonsters.filter(m => m.zone === 1).length).toBe(8);
     });
 
-    it('玩家位置在 initMap3DScene 之后同步恢复（不走 setTimeout）', () => {
+    it('玩家位置在 initMapScene 之后同步恢复（不走 setTimeout）', () => {
         game.mapScene.player.position.x = 77; game.mapScene.player.position.z = -30;
         P.saveMapState.call(game);
         game.transientState.enemy = null;   // 没打死怪（逃跑）
-        game.initMap3DScene.mockClear();
+        game.initMapScene.mockClear();
         P.restoreMapScene.call(game);
-        // initMap3DScene 的 mock 把 player 放回 (0,0,0)，restore 应立刻覆盖成保存的位置
-        expect(game.initMap3DScene).toHaveBeenCalledTimes(1);
+        // initMapScene 的 mock 把 player 放回 (0,0,0)，restore 应立刻覆盖成保存的位置
+        expect(game.initMapScene).toHaveBeenCalledTimes(1);
         expect(game.mapScene.player.position.x).toBe(77);
         expect(game.mapScene.player.position.z).toBe(-30);
         expect(P.__pendingTimers.length).toBe(0);   // 不靠延迟回调
@@ -652,13 +652,13 @@ describe('卷轴地图 · onMapChanged（切图重建场景）', () => {
         game.persistentState.currentBackgroundIndex = 0;
         game.isMoving = true;
         game.mapScene = { player: { position: new Vec3(88, 0, -40) }, enemies: [] };
-        // mock 的 initMap3DScene 保留传入的坐标（模拟"重建了场景但没人把玩家放回出生点"），坐标归零只能靠 onMapChanged 自己
-        game.initMap3DScene = vi.fn(() => { game.mapScene = { player: { position: game.mapScene.player.position.clone() }, enemies: [] }; });
+        // mock 的 initMapScene 保留传入的坐标（模拟"重建了场景但没人把玩家放回出生点"），坐标归零只能靠 onMapChanged 自己
+        game.initMapScene = vi.fn(() => { game.mapScene = { player: { position: game.mapScene.player.position.clone() }, enemies: [] }; });
     });
 
     it('重建场景（卷轴背景/怪物立绘按地图类型加载，不重建会显示旧地图）', () => {
         P.onMapChanged.call(game);
-        expect(game.initMap3DScene).toHaveBeenCalledTimes(1);
+        expect(game.initMapScene).toHaveBeenCalledTimes(1);
     });
 
     it('玩家回到新地图出生点（左段入口），不带着旧地图的坐标', () => {
@@ -673,8 +673,8 @@ describe('卷轴地图 · onMapChanged（切图重建场景）', () => {
         expect(game.isMoving).toBe(false);
     });
 
-    it('没有 initMap3DScene（逻辑层单独跑）时不报错', () => {
-        delete game.initMap3DScene;
+    it('没有 initMapScene（逻辑层单独跑）时不报错', () => {
+        delete game.initMapScene;
         expect(() => P.onMapChanged.call(game)).not.toThrow();
     });
 
@@ -682,20 +682,20 @@ describe('卷轴地图 · onMapChanged（切图重建场景）', () => {
         const oldX = 42, oldZ = -15;
         game.isMoving = true;
         game.mapScene.player.position.x = oldX; game.mapScene.player.position.z = oldZ;
-        // 真实 initMap3DScene 会建一个新壳放在出生点（左段村口 −108）：mock 模拟这个行为
-        game.initMap3DScene = vi.fn(() => { game.mapScene = { player: { position: new Vec3(P.getSpawnX.call(game), 0, 0) }, enemies: [] }; });
+        // 真实 initMapScene 会建一个新壳放在出生点（左段村口 −108）：mock 模拟这个行为
+        game.initMapScene = vi.fn(() => { game.mapScene = { player: { position: new Vec3(P.getSpawnX.call(game), 0, 0) }, enemies: [] }; });
         game.transientState.sceneMonsters = [];
         P.generateMiniMap.call(game);                                   // 先有一批怪（真实情况：登录时已布好）
         const before = game.transientState.sceneMonsters.map(m => m.uid).join(',');
         P.refreshSceneEnemies.call(game);
-        expect(game.initMap3DScene).toHaveBeenCalledTimes(1);              // 必须重建（之前只换数据，画面还是旧怪 → 打死一只渲染体永远删不掉）
+        expect(game.initMapScene).toHaveBeenCalledTimes(1);              // 必须重建（之前只换数据，画面还是旧怪 → 打死一只渲染体永远删不掉）
         expect(game.transientState.sceneMonsters.map(m => m.uid).join(',')).not.toBe(before);   // 新怪（uid 递增）
         // 重建后玩家回到原来的位置，而不是出生点
         expect(game.mapScene.player.position.x).toBe(oldX);
         expect(game.mapScene.player.position.z).toBe(oldZ);
         expect(game.isMoving).toBe(false);
         // 没场景（逻辑层单独跑）时只布点，不报错
-        delete game.initMap3DScene;
+        delete game.initMapScene;
         expect(() => P.refreshSceneEnemies.call(game)).not.toThrow();
     });
 
@@ -720,7 +720,7 @@ describe('卷轴地图 · 重新登录落在上次所在段的开头（persisten
     class Vec3 { constructor(x, y, z) { this.x = x; this.y = y; this.z = z; } clone() { return new Vec3(this.x, this.y, this.z); } copyFrom(v) { this.x = v.x; this.y = v.y; this.z = v.z; return this; } }
     beforeEach(() => {
         game = withMapMethods(createMockGame(), P);
-        game.initMap3DScene = vi.fn();
+        game.initMapScene = vi.fn();
     });
 
     it('mapZone 0/1/2 → getSpawnX 落在对应段内（左 / 中 / 右），且在段的左半边（"开头"）', () => {

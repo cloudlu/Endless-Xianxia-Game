@@ -4,7 +4,7 @@
 // 设计要点：
 //   1. 保持 this.mapScene 的字段形状：player.position.{x,y,z}（带 clone/add/copyFrom）、engine.dispose 等
 //   2. 坐标系沿用 3D 语义：x 横向、z 纵深、y 高度；渲染层把 (x, z) 映射到卷轴像素
-//   3. Pixi Application 是页面级单例；initMap3DScene 只重建 mapLayer
+//   3. Pixi Application 是页面级单例；initMapScene 只重建 mapLayer
 //   4. 10 张地图的 Q 版资源登记在 qart.js::MAP_ART；未登记的地图用 MAP_ART_FALLBACK 兜底 + console.warn
 //   5. 战斗场景由 battle2d*.js（同样是 PixiJS）负责；资源表 / 立绘 URL / 朝向 / 纹理缓存 / Vec3 都来自 qart.js，
 //      血条壳来自 qbar.js —— 本文件只负责地图渲染，不再向 battle2d 暴露任何 window.__qmap* 全局
@@ -119,7 +119,7 @@
     // ==================== 兼容壳 ====================
     // Vec3 在 qart.js（与 battle2d 共用）；血条壳在 qbar.js::makeShell（地图条不要残影，frame 用地图配色）
 
-    // 精英光环：脚底一圈金色光晕（正圆，由 scale.y 压扁成透视椭圆；animateMap3D 里做 alpha 脉动）
+    // 精英光环：脚底一圈金色光晕（正圆，由 scale.y 压扁成透视椭圆；animateMapScene 里做 alpha 脉动）
     function makeEliteAura() {
         const g = new PIXI.Graphics();
         g.circle(0, 0, 100).fill({ color: 0xffb300, alpha: 0.26 });
@@ -132,7 +132,7 @@
         return g;
     }
 
-    // BOSS 法阵：双层旋转环 + 符文刻度 + 外圈紫金光晕（animateMap3D 里旋转 + 脉动）
+    // BOSS 法阵：双层旋转环 + 符文刻度 + 外圈紫金光晕（animateMapScene 里旋转 + 脉动）
     // 画成正圆、由 root.scale.y 压扁成透视椭圆——这样环的 rotation 旋转不会变形
     // 雪地/沙地等浅色背景上金色对比弱，所以每条亮线下面垫一层深色描边
     function makeBossRing() {
@@ -235,7 +235,7 @@
 
     // 玩家壳：mapScene.player。position/rotation 是独立 Vec3，渲染层每帧读
     function makePlayerShell(spawnX) {
-        // 初始位置 = 出生点（左段入口）：initMap3DScene 建场景时按这个位置定位摄像机，
+        // 初始位置 = 出生点（左段入口）：initMapScene 建场景时按这个位置定位摄像机，
         // 首次启动玩家就站在村口，而不是地图中段的怪群中间
         return {
             _qmap: true,
@@ -295,7 +295,7 @@
 
     // ==================== 场景入口 ====================
 
-    P.initMap3DScene = function () {
+    P.initMapScene = function () {
         const bg = this.metadata && this.metadata.mapBackgrounds
             ? this.metadata.mapBackgrounds[this.persistentState.currentBackgroundIndex] : null;
         let art = bg && MAP_ART[bg.type];
@@ -362,7 +362,7 @@
         // 出生点（左段村口）或"上次所在段的开头"（persistentState.mapZone，由 getSpawnX 统一算）
         this.mapScene.player = makePlayerShell(typeof this.getSpawnX === 'function' ? this.getSpawnX(this.mapScene.PLAYER_BOUNDARY, this.persistentState && this.persistentState.mapZone) : 0);
 
-        // 预加载 → 建场景（restoreMapScene 在 initMap3DScene 后 100ms 恢复位置，所以 player 壳必须同步存在）
+        // 预加载 → 建场景（restoreMapScene 在 initMapScene 后 100ms 恢复位置，所以 player 壳必须同步存在）
         const heroUrl = QArt.heroUrl(this);
         const enemyIds = (this.transientState.sceneMonsters || []).map(m => m.id);
         // 同性别 5 组立绘全部预加载，境界突破时热切换无延迟
@@ -470,7 +470,7 @@
         mapLayer.addChild(fogLayer);
         state.fogLayer = fogLayer;
 
-        // 角色：阴影 + 立绘（锚点脚底中心）。纹理已由 initMap3DScene 预加载
+        // 角色：阴影 + 立绘（锚点脚底中心）。纹理已由 initMapScene 预加载
         const hero = new PIXI.Container();
         const shadow = new PIXI.Graphics();
         const heroTex = PIXI.Assets.get(heroUrl) || PIXI.Texture.EMPTY;
@@ -507,7 +507,7 @@
         if (state.tickerFn) pixiApp.ticker.remove(state.tickerFn);
         state.tickerFn = (ticker) => {
             if (!hasMapScene(self)) { pixiApp.ticker.remove(state.tickerFn); state.tickerFn = null; return; }
-            self.animateMap3D(ticker);
+            self.animateMapScene(ticker);
         };
         pixiApp.ticker.add(state.tickerFn);
 
@@ -532,7 +532,7 @@
 
     // ==================== 每帧更新 ====================
 
-    P.animateMap3D = function (ticker) {
+    P.animateMapScene = function (ticker) {
         const s = state;
         if (!hasMapScene(this) || !s.hero || !s.heroSprite.texture || !s.heroSprite.texture.width) return;
         const dt = ticker ? Math.min(ticker.deltaMS / 1000, 0.05) : 0.016;
@@ -735,7 +735,7 @@
             ph._placeholder = true;
             body.addChild(ph);
             entry.sprite = ph;
-            // 占位图高度 ~190px，给一个虚拟纹理尺寸供 animateMap3D 计算
+            // 占位图高度 ~190px，给一个虚拟纹理尺寸供 animateMapScene 计算
             ph.texture = { width: 124, height: 190 };
             if (url) {
                 loadTex(url).then(t => {
@@ -812,7 +812,7 @@
     };
 
     P.handleKeyPress = function (e) {
-        // 战斗中的技能快捷键（与 map.js 一致）
+        // 战斗中的技能快捷键（唯一的键盘入口：game.js 的 keydown 监听调到这里，qmap 覆盖了原 3D 版）
         if (this.transientState.battle.inBattle) {
             const c = document.getElementById('attack-skills');
             if (c) {

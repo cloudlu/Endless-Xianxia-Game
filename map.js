@@ -1,6 +1,6 @@
 // 探险场景模块 (map.js)
 // 探险地图的逻辑层：怪物分布（卷轴营地布局）、寻路/移动、碰撞检测、场景状态保存与恢复。
-// 2D Q 版渲染（PixiJS）在 qmap.js 里，它覆盖了本模块的 initMap3DScene / animateMap3D / handleXxx 等呈现方法。
+// 2D Q 版渲染（PixiJS）在 qmap.js 里，它覆盖了本模块的 initMapScene / animateMapScene / handleXxx 等呈现方法。
 // ⚠️ 注意：这个文件只负责探险场景，不包含任何战斗相关代码（战斗场景在 battle2d*.js）。
 
 // ==================== 刷新系统 ====================
@@ -35,9 +35,9 @@ EndlessCultivationGame.prototype.refreshSceneEnemies = function() {
     this.isMoving = false;
 
     this.generateMiniMap();
-    if (typeof this.initMap3DScene === 'function') this.initMap3DScene();   // 重建：旧渲染体随旧场景一起销毁
+    if (typeof this.initMapScene === 'function') this.initMapScene();   // 重建：旧渲染体随旧场景一起销毁
 
-    // 玩家回到刷新前站的位置（initMap3DScene 会把新壳放在出生点）
+    // 玩家回到刷新前站的位置（initMapScene 会把新壳放在出生点）
     const nb = this.mapScene;
     if (inMapScene && nb && nb.player && nb.player.position) {
         nb.player.position.x = px;
@@ -310,7 +310,7 @@ EndlessCultivationGame.prototype.encounterEnemy = function(enemyInfo, initScene 
             }
         }
         
-        // 从3D场景中移除对应的敌人模型
+        // 从地图场景中移除对应的敌人立绘
         if (this.mapScene && this.mapScene.enemies) {
             for (let i = this.mapScene.enemies.length - 1; i >= 0; i--) {
                 const enemy = this.mapScene.enemies[i];
@@ -344,7 +344,7 @@ EndlessCultivationGame.prototype.encounterEnemy = function(enemyInfo, initScene 
 
 }
 
-// ==================== 探险3D场景初始化 ====================
+// ==================== 探险地图场景初始化（initMapScene 由 qmap.js 覆盖） ====================
 
 // ==================== 小地图系统 ====================
 
@@ -446,7 +446,7 @@ EndlessCultivationGame.prototype.zoneOfX = function(x, boundary) {
 // 段边界和 3 段背景图对齐（x 三等分）；刚跨过边界时新段大半在屏幕外，刷出来的怪玩家走近才看到（雾带 + 出场动画兜底）
 // 站在原地不会凭空刷怪：只有跨段那一下才检查。
 // 跨段检测本身由渲染层的帧循环驱动（它知道玩家每帧的坐标），但"刷不刷、刷哪些、打什么日志"在这里——
-// 以前这段逻辑写在 qmap.js 的 animateMap3D 里（表现层驱动玩法），2026-12 收回逻辑层。
+// 以前这段逻辑写在 qmap.js 的 animateMapScene 里（表现层驱动玩法），2026-12 收回逻辑层。
 EndlessCultivationGame.prototype.onPlayerZoneChanged = function(playerX) {
     if (typeof playerX !== 'number' || !isFinite(playerX)) return null;
     const z = this.zoneOfX(playerX);
@@ -609,7 +609,7 @@ EndlessCultivationGame.prototype.createEnemyDistribution = function() {
 // 卷轴小地图长条（#minimap-canvas）：x 轴 = 世界 x 轴（左→右 = 弱→强），z 轴用点的上下偏移表示远近。
 // 元素：3 段主题色背景条 · 当前视野框 · 怪物点（红=普通 / 橙=精英 / 金=BOSS / 灰=已击败）· 玩家白点 · 任务 BOSS 脉冲圈
 // 点击长条 → 走到对应 x（z 取点击处的上下位置），保留"点小地图走过去"的交互
-// 由 qmap.animateMap3D 每 ~6 帧调用（玩家移动时视野框/白点要跟着动）；弹窗隐藏时直接跳过
+// 由 qmap.animateMapScene 每 ~6 帧调用（玩家移动时视野框/白点要跟着动）；弹窗隐藏时直接跳过
 const MINIMAP_W = 640, MINIMAP_H = 128;
 // 未接 qmap 时的默认主题色（qmap 壳会覆盖 mapScene.minimapTheme = [左, 中, 右]）
 const MINIMAP_DEFAULT_THEME = ['#2e7d32', '#43a047', '#1b5e20'];
@@ -933,7 +933,7 @@ EndlessCultivationGame.prototype.checkSceneMonsterCollision = function() {
 
 // 销毁当前所有场景壳（地图壳 mapScene / 战斗壳 battleScene），各自置 null。
 // 场景壳生命周期（2026-12 拆分 battle3D 之后）：
-//   this.mapScene    —— qmap.js::initMap3DScene 建的 2D 卷轴地图壳（PLAYER_BOUNDARY / minimapCamera / enemies / obstacles）
+//   this.mapScene    —— qmap.js::initMapScene 建的 2D 卷轴地图壳（PLAYER_BOUNDARY / minimapCamera / enemies / obstacles）
 //   this.battleScene —— battle2d.js::createBattleScene 建的 2D 战斗壳（battleEnemies / pet / _b2dState）
 //   两者互斥：任一时刻最多一个非 null。进战斗时 createBattleScene 先销毁地图壳；战后 closeBattleModal 销毁战斗壳，
 //   再 restoreMapScene 重建地图壳。地图状态靠 this.mapState（playerPosition + sceneMonsters）跨战斗保留，不靠壳本身。
@@ -1003,9 +1003,9 @@ EndlessCultivationGame.prototype.restoreMapScene = function() {
     this.clearEnemyInfo();
 
     // 重新初始化探险场景
-    this.initMap3DScene();
+    this.initMapScene();
 
-    // 恢复玩家位置：initMap3DScene 同步创建 player 壳，这里直接写入；
+    // 恢复玩家位置：initMapScene 同步创建 player 壳，这里直接写入；
     // qmap 建场景时会读 player.position 立即定位摄像机，镜头不会先回出生点再滑过来
     if (this.mapState && this.mapState.playerPosition && this.mapScene && this.mapScene.player) {
         this.mapScene.player.position.copyFrom(this.mapState.playerPosition);
@@ -1129,7 +1129,7 @@ EndlessCultivationGame.prototype.movePlayerTo = function(targetPos, onArrival, f
     this.moveAnimationId = requestAnimationFrame(step);
 };
 
-// 更新地图背景（UI 入口；2D 卷轴背景由 qmap.js 的 initMap3DScene 按地图类型加载）
+// 更新地图背景（UI 入口；2D 卷轴背景由 qmap.js 的 initMapScene 按地图类型加载）
 EndlessCultivationGame.prototype.updateMapBackground = function() {
     if (this.metadata.mapBackgrounds.length === 0) return;
     const currentBackground = this.metadata.mapBackgrounds[this.persistentState.currentBackgroundIndex];
@@ -1148,15 +1148,15 @@ EndlessCultivationGame.prototype.updateMapBackground = function() {
 // 切图（travelToMap）后的呈现层处理：卷轴背景、怪物立绘、镜头都是按地图类型加载的，
 // 不重建场景的话左上角名字换了、画面还是旧地图。travelToMap 已把 mapZone 重置为 0，玩家回到新地图的出生点（左段入口）。
 // 由 game.travelToMap 在 generateMiniMap 之后调用；启动（game.js init）和退出战斗（restoreMapScene）
-// 各自直接走 initMap3DScene，不经过这里。
+// 各自直接走 initMapScene，不经过这里。
 EndlessCultivationGame.prototype.onMapChanged = function () {
-    if (typeof this.initMap3DScene !== 'function') return;
+    if (typeof this.initMapScene !== 'function') return;
     this.isMoving = false;
     if (this.mapScene && this.mapScene.player) {
         this.mapScene.player.position.x = this.getSpawnX(this.mapScene.PLAYER_BOUNDARY, this.persistentState && this.persistentState.mapZone);
         this.mapScene.player.position.z = 0;
     }
-    this.initMap3DScene();
+    this.initMapScene();
 };
 
 // ==================== 寻路 / 碰撞 ====================

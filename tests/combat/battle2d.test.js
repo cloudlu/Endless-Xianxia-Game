@@ -129,7 +129,7 @@ function loadBattle2d({ frameMs = 100, failUrls = null } = {}) {
         e.contains = (c) => e.children.includes(c);
         return e;
     };
-    ['battle-modal-3d-container', 'battle-modal', 'enemy-info-panel', 'battle-scene-title'].forEach(id => { els[id] = mkEl(id); });
+    ['battle-scene-container', 'battle-modal', 'enemy-info-panel', 'battle-scene-title'].forEach(id => { els[id] = mkEl(id); });
     const body = mkEl('body');
     const document = {
         getElementById: (id) => els[id] || (body.children.find(c => c.id === id)) || null,
@@ -290,7 +290,7 @@ describe('battle2d · 场景生命周期与句柄形状', () => {
         expect(apps[0].destroyed).toBe(true);
         expect(game.battleScene).toBe(null);
         expect(b3d._b2dState.disposed).toBe(true);
-        expect(els['battle-modal-3d-container'].children.length).toBe(0);
+        expect(els['battle-scene-container'].children.length).toBe(0);
         // 再 dispose 一次无副作用
         expect(() => b3d.engine.dispose()).not.toThrow();
     });
@@ -664,7 +664,7 @@ describe('battle2d-fx · 特效与屏幕效果', () => {
         expect(st.root.y).toBe(0);
     });
 
-    it('防御护盾：createDefenseEffect 加护盾；removeDefenseEffect / removeShieldEffect / removeAll 移除', async () => {
+    it('防御护盾：createDefenseEffect 加护盾；removeDefenseEffect 移除（不再有 removeShieldEffect / removeAll 别名）', async () => {
         const { game, b3d, st } = await setup();
         game.createDefenseEffect();
         expect(b3d.defenseShield).toBeTruthy();
@@ -672,13 +672,10 @@ describe('battle2d-fx · 特效与屏幕效果', () => {
         expect(g.parent).toBeTruthy();
         game.removeDefenseEffect();
         expect(b3d.defenseShield).toBe(null);
+        expect(b3d.defenseEffect).toBe(null);
         expect(g.destroyed).toBe(true);
-        game.createDefenseEffect();
-        game.removeShieldEffect();
-        expect(b3d.defenseShield).toBe(null);
-        game.createDefenseEffect();
-        game.removeAllDefenseEffects();
-        expect(b3d.defenseShield).toBe(null);
+        expect(game.removeShieldEffect).toBeUndefined();
+        expect(game.removeAllDefenseEffects).toBeUndefined();
         // updateHealthBars 按状态同步护盾显隐
         game.persistentState.player.defenseActive = true;
         game.updateHealthBars();
@@ -692,7 +689,7 @@ describe('battle2d-fx · 特效与屏幕效果', () => {
 describe('battle2d-ui · 伤害数字 / 灵力 / 闪避 / tooltip', () => {
     it('showDamage：crit / red / green 文案与样式，元素挂到容器并随时间移除', async () => {
         const { game, b3d, els, flushRaf } = await setup({ frameMs: 60 });
-        const box = els['battle-modal-3d-container'];
+        const box = els['battle-scene-container'];
         const n0 = box.children.length;   // 容器里已有 canvas
         game.showDamage(b3d.enemy, 12.7, 'crit');
         game.showDamage(b3d.player, 5, 'red');
@@ -713,7 +710,7 @@ describe('battle2d-ui · 伤害数字 / 灵力 / 闪避 / tooltip', () => {
         const { game, b3d, els } = await setup();
         game.showEnergyChange(b3d.player, -20);
         game.showDodge(b3d.enemy, '闪避！');
-        const [e, d] = els['battle-modal-3d-container'].children.slice(1);
+        const [e, d] = els['battle-scene-container'].children.slice(1);
         expect(e.textContent).toBe('-20 灵力');
         expect(d.textContent).toBe('闪避！');
     });
@@ -780,7 +777,7 @@ describe('battle2d-ui · 伤害数字 / 灵力 / 闪避 / tooltip', () => {
         game.showDamage(b3d.enemy, 9, 'red');
         game.showEnergyChange(b3d.player, -20);
         game.showDodge(b3d.enemy, '闪避！');
-        const [d, e, dg] = els['battle-modal-3d-container'].children.slice(1);
+        const [d, e, dg] = els['battle-scene-container'].children.slice(1);
         const top = (el) => parseFloat(el.style.top);
         // 三种飘字都在头顶线附近（随机抖动 ≤ 26px），离躯干（0.55 身高处）远
         for (const el of [d, e, dg]) {
@@ -792,7 +789,7 @@ describe('battle2d-ui · 伤害数字 / 灵力 / 闪避 / tooltip', () => {
         // 敌人冲出去（受击 / 攻击中位置变了）→ 飘字 x 跟着壳的实时位置
         b3d.enemy.position.x = 500;
         game.showDamage(b3d.enemy, 9, 'red');
-        const d2 = els['battle-modal-3d-container'].children.slice(-1)[0];
+        const d2 = els['battle-scene-container'].children.slice(-1)[0];
         expect(Math.abs(parseFloat(d2.style.left) - 500)).toBeLessThan(30);
     });
 });

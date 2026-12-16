@@ -103,7 +103,6 @@ EndlessCultivationGame.prototype._useSkillImpl = function(skillType = 'attack') 
         }
 
         const result = this.combatEngine.calculateSkillDamage(context, skillType, skill, skillLevel);
-        console.log('📊 [纯函数式] 伤害技能计算结果:', result);
 
         // 提取计算结果
         const { hit, damage: playerDamage, isCrit: playerCrit, isLuckyStrike, critResult: playerCritResult } = result.data;
@@ -264,8 +263,6 @@ EndlessCultivationGame.prototype._useSkillImpl = function(skillType = 'attack') 
             }
 
             if (result && result.success) {
-                console.log('📊 [纯函数式] 技能计算结果:', result);
-
                 // 应用结果到玩家状态
                 this.persistentState.player.energy = result.updatedPlayer.energy;
 
@@ -381,7 +378,6 @@ EndlessCultivationGame.prototype.triggerEnemyCounterattack = function() {
     }
 
     const result = this.combatEngine.calculateEnemyAttack(context);
-    console.log('📊 [纯函数式] 敌人反击计算结果:', result);
 
     const { isHit: enemyHit, damage: enemyDamage, isCrit: enemyCrit, critResult: enemyCritResult, tenacityReduction } = result.data;
 
@@ -492,7 +488,7 @@ EndlessCultivationGame.prototype.enemyDefeated = function() {
         const target = this.transientState.enemies?.[targetIndex];
         if (target) {
             this.addBattleLog(`${target.name}被击败了！`);
-            // 3D倒地动画+移除
+            // 倒地动画 + 移除立绘
             this.removeEnemyModel(targetIndex);
         }
         // 检查是否所有敌人被击败
@@ -738,7 +734,7 @@ EndlessCultivationGame.prototype.closeBattleModal = function() {
     }
 
     // 清理容器
-    const container = document.getElementById('battle-modal-3d-container');
+    const container = document.getElementById('battle-scene-container');
     if (container) {
         while (container.firstChild) {
             container.removeChild(container.firstChild);
@@ -1053,7 +1049,7 @@ EndlessCultivationGame.prototype.attackEnemyTargeted = function(targetIndex) {
         const critText = result.data.isCrit ? '暴击！' : '';
         this.addBattleLog(`${critText}对${this.transientState.enemies[targetIndex].name}造成${result.data.damage}点伤害！`);
 
-        // 3D特效
+        // 命中特效
         if (this.battleScene?.battleEnemies?.[targetIndex]) {
             this.showDamage(this.battleScene.battleEnemies[targetIndex], result.data.damage, result.data.isCrit ? 'crit' : 'red');
         }
@@ -1064,7 +1060,7 @@ EndlessCultivationGame.prototype.attackEnemyTargeted = function(targetIndex) {
     // 检查目标是否被击败
     if (this.transientState.enemies[targetIndex].hp <= 0) {
         this.addBattleLog(`${this.transientState.enemies[targetIndex].name}被击败了！`);
-        // 3D移除效果
+        // 移除立绘（倒下动画在 battle2d 里）
         if (this.battleScene?.removeEnemyModel) {
             this.battleScene.removeEnemyModel(targetIndex);
         }
@@ -1309,7 +1305,7 @@ EndlessCultivationGame.prototype.selectTarget = function(index) {
     }
     this.transientState.battle.selectedTargetIndex = index;
 
-    // 3D高亮目标
+    // 高亮目标（脚底金圈 + 非目标压暗）
     if (this.battleScene?.highlightTarget) {
         this.battleScene.highlightTarget(index);
     }
@@ -1475,7 +1471,7 @@ EndlessCultivationGame.prototype.executePetAttack = function() {
             // 日志
             result.logs.forEach(log => this.addBattleLog(log));
 
-            // 3D伤害数字
+            // 伤害数字
             const targetIndex = decision.targetIndex;
             const targetMesh = this.battleScene?.battleEnemies?.[targetIndex] || this.battleScene?.enemy;
             if (targetMesh && result.data.damage > 0) {

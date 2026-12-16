@@ -226,7 +226,7 @@ class EndlessCultivationGame {
         // 设置默认选中的装备槽位
         this.selectedRefineSlot = 'weapon';
         
-        // 初始化3D场景相关变量
+        // 初始化场景壳相关变量（mapScene = 地图 / battleScene = 战斗，互斥）
         this.isMoving = false;
         this.mouseTarget = null;
         
@@ -271,7 +271,7 @@ class EndlessCultivationGame {
         // 登录和加载完成后继续初始化
         this.preloadImages();
         
-        // 加载纹理（提前加载，确保3D场景初始化时纹理已准备好）
+        // 加载纹理（提前加载，确保地图场景初始化时纹理已准备好）
         this.loadTextures();
         
         // 确保所有装备都有refineLevel属性
@@ -296,7 +296,7 @@ class EndlessCultivationGame {
         
         // 延迟执行需要map.js的方法
         setTimeout(() => {
-            // 当前地图索引兜底（loadGame 已迁移；这里是未登录 / 迁移未执行的兜底），必须先于 generateMiniMap / initMap3DScene
+            // 当前地图索引兜底（loadGame 已迁移；这里是未登录 / 迁移未执行的兜底），必须先于 generateMiniMap / initMapScene
             if (typeof window !== 'undefined' && window.SaveMigration) {
                 window.SaveMigration.ensureMapState(this.persistentState, this.metadata && this.metadata.mapBackgrounds);
             } else if (this.persistentState.currentBackgroundIndex === undefined) {
@@ -308,9 +308,9 @@ class EndlessCultivationGame {
                 this.generateMiniMap();
             }
             
-            // 初始化3D战斗场景
-            if (typeof this.initMap3DScene === 'function') {
-                this.initMap3DScene();
+            // 初始化地图场景（initMapScene 由 qmap.js 提供；逻辑层单独跑时跳过）
+            if (typeof this.initMapScene === 'function') {
+                this.initMapScene();
             }
             
             // 更新 UI 和绑定事件
@@ -2131,7 +2131,7 @@ class EndlessCultivationGame {
         // 初始化所有按钮的tooltip
         this.initTooltips();
         
-        // 添加键盘事件监听器，控制3D人物移动和关闭模态窗口
+        // 添加键盘事件监听器，控制人物移动和关闭模态窗口
         document.addEventListener('keydown', (e) => {
             // ESC键关闭战斗模态
             if (e.key === 'Escape') {
@@ -2195,7 +2195,7 @@ class EndlessCultivationGame {
                 }
             }
 
-            // 退出副本按钮（在3D战斗场景中）
+            // 退出副本按钮（在战斗场景中）
             if (e.target.closest('#exit-dungeon-btn')) {
                 if (this.dungeon.currentDungeon) {
                     this.dungeon.exitDungeonManually();
@@ -4996,7 +4996,7 @@ class EndlessCultivationGame {
 
                         // 存档迁移（老存档）：当前地图索引（缺字段 / 地图列表调整后越界）、
                         // 早期版本写进存档顶层的战斗临时状态（battle / enemy / mapEnemyMapping，现在没人读）。
-                        // 必须在 generateMiniMap / initMap3DScene 之前，卷轴地图按这个索引取背景和怪物
+                        // 必须在 generateMiniMap / initMapScene 之前，卷轴地图按这个索引取背景和怪物
                         if (typeof window !== 'undefined' && window.SaveMigration) {
                             window.SaveMigration.ensureMapState(this.persistentState, this.metadata.mapBackgrounds);
                             window.SaveMigration.pruneTransientKeys(this.persistentState);
@@ -8244,13 +8244,6 @@ class EndlessCultivationGame {
         // ========== 2. 调用纯函数计算玩家攻击结果 ==========
         const playerResult = this.combatEngine.calculatePlayerAttack(context);
 
-        console.log('📊 [纯函数式] 玩家攻击结果:', {
-            isHit: playerResult.data.isHit,
-            isCrit: playerResult.data.isCrit,
-            damage: playerResult.data.damage,
-            enemyHpAfter: playerResult.updatedEnemy.hp
-        });
-
         // ========== 3. 播放攻击动画 ==========
         this.playAttackAnimation(
             // === 碰撞回调：玩家到达敌人位置时 ===
@@ -8266,7 +8259,6 @@ class EndlessCultivationGame {
 
                     // 应用伤害
                     this.transientState.enemy.hp = playerResult.updatedEnemy.hp;
-                    console.log(`[纯函数式] 敌人HP: ${context.enemy.hp} → ${playerResult.updatedEnemy.hp} (伤害: ${playerResult.data.damage})`);
 
                     // 显示伤害和日志
                     if (playerResult.data.isCrit) {
@@ -8290,8 +8282,6 @@ class EndlessCultivationGame {
 
                     // 检查敌人是否死亡
                     if (playerResult.updatedEnemy.hp <= 0) {
-                        console.log('✅ [纯函数式] 敌人HP归零，调用enemyDefeated');
-                        
                         // 敌人死亡特效
                         if (this.battleScene && this.battleScene.enemy) {
                             const deathPosition = this.battleScene.enemy.position.clone();
@@ -8356,13 +8346,6 @@ class EndlessCultivationGame {
                 const enemyResult = this.combatEngine.calculateEnemyAttack({
                     ...context,
                     enemy: playerResult.updatedEnemy
-                });
-
-                console.log('📊 [纯函数式] 敌人攻击结果:', {
-                    isHit: enemyResult.data.isHit,
-                    isCrit: enemyResult.data.isCrit,
-                    damage: enemyResult.data.damage,
-                    playerHpAfter: enemyResult.updatedPlayer.hp
                 });
 
                 // 播放敌人攻击动画

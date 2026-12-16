@@ -1,6 +1,6 @@
 // battle2d-ui.js — 2D 战斗的文字叠层（伤害数字 / 灵力变化 / 闪避文字）+ 角色 tooltip
 //
-// 文字仍是 HTML 元素（字体描边 / 发光用 text-shadow 效果最好），挂在 #battle-modal-3d-container（position: relative）上，
+// 文字仍是 HTML 元素（字体描边 / 发光用 text-shadow 效果最好），挂在 #battle-scene-container（position: relative）上，
 // 坐标直接用画布局部像素（角色壳的 position.x / 身高），不再需要 3D → 屏幕投影。
 // 接口签名与原 battle3d.js 完全一致（combatlogic.js / game.js 零改动）。
 (function () {
@@ -9,7 +9,7 @@
     const P = EndlessCultivationGame.prototype;
     const B2D = window.B2D;
 
-    function container() { return document.getElementById('battle-modal-3d-container'); }
+    function container() { return document.getElementById('battle-scene-container'); }
 
     // 文字飘动：向上 100px + 渐隐；暴击先放大再缩小（与原实现一致的时长）
     function floatText(game, el, pos, type) {

@@ -126,3 +126,38 @@ describe('表现层共享资源 · 源码契约（qart.js / qfacing.js / qbar.js
         expect(i('qbar.js')).toBeLessThan(i('qmap.js'));
     });
 });
+
+describe('3D 时代命名清理 · 源码契约', () => {
+    // 改名后 qmap.js 覆盖的 initMapScene / animateMapScene 是地图壳的唯一入口；CSS id 不再带 "3D"
+    const sources = ['map.js', 'qmap.js', 'game.js', 'battle2d.js', 'battle2d-ui.js', 'combatlogic.js', 'dungeon.js', 'index.html', 'src/core/SaveMigration.js'];
+
+    it('initMap3DScene / animateMap3D / battle-modal-3d-container 不再出现（只剩 CHANGELOG 历史记录）', () => {
+        for (const f of sources) {
+            const c = code(f);
+            expect(c, f).not.toMatch(/initMap3DScene/);
+            expect(c, f).not.toMatch(/animateMap3D/);
+            expect(c, f).not.toMatch(/battle-modal-3d-container/);
+        }
+        expect(code('qmap.js')).toMatch(/P\.initMapScene\s*=/);
+        expect(code('qmap.js')).toMatch(/P\.animateMapScene\s*=/);
+        expect(code('index.html')).toMatch(/id="battle-scene-container"/);
+        // 消费方和 id 一致
+        for (const f of ['battle2d.js', 'battle2d-ui.js', 'combatlogic.js']) {
+            expect(code(f), f).toMatch(/getElementById\('battle-scene-container'\)/);
+        }
+    });
+
+    it('battle2d 不再有 removeShieldEffect / removeAllDefenseEffects 别名（防御姿态和护盾是同一个椭圆，一个 removeDefenseEffect 够了）', () => {
+        const b = code('battle2d.js');
+        expect(b).not.toMatch(/removeShieldEffect/);
+        expect(b).not.toMatch(/removeAllDefenseEffects/);
+        expect(b).toMatch(/P\.removeDefenseEffect\s*=/);
+    });
+
+    it('战斗热路径不再打 console.log（game.js attackEnemy / 敌人回合、combatlogic 技能 / 反击）', () => {
+        for (const f of ['game.js', 'combatlogic.js']) {
+            expect(code(f), f).not.toMatch(/console\.log\('(📊|✅) \[纯函数式\]/);
+            expect(code(f), f).not.toMatch(/console\.log\(`\[纯函数式\]/);
+        }
+    });
+});

@@ -87,11 +87,11 @@
 
 ```
 map.js（逻辑层，不含 PIXI）                 qmap.js（渲染层，IIFE，覆盖 map.js 的呈现方法）
-├─ createEnemyDistribution  按境界/地图生成分布   ├─ initMap3DScene     建 Pixi 容器、铺 3 段背景、小地图
+├─ createEnemyDistribution  按境界/地图生成分布   ├─ initMapScene     建 Pixi 容器、铺 3 段背景、小地图
 ├─ createEnemy              属性 / 位置 / 段      ├─ createPreGeneratedEnemies  为 sceneMonsters 建立绘 + 血条
-├─ getZoneBounds / zoneOfX / _mapBoundary  三段边界  ├─ animateMap3D       帧循环：立绘动画 / 调 onPlayerZoneChanged(p.x) / 摄像机 / 小地图
+├─ getZoneBounds / zoneOfX / _mapBoundary  三段边界  ├─ animateMapScene       帧循环：立绘动画 / 调 onPlayerZoneChanged(p.x) / 摄像机 / 小地图
 ├─ refreshZoneIfEmpty       某段打空后重刷       ├─ handleKeyPress / handleMouseClick / toggleFlight
-├─ 寻路 / 碰撞 / 飞行                             ├─ animateMap3D       帧循环：立绘动画 / 调 onPlayerZoneChanged(p.x) / 敌人血条 / 摄像机 / 小地图
+├─ 寻路 / 碰撞 / 飞行                             ├─ animateMapScene       帧循环：立绘动画 / 调 onPlayerZoneChanged(p.x) / 敌人血条 / 摄像机 / 小地图
 └─ 场景生命周期（init / dispose：_disposeSceneShells）└─ 方法名是 3D 时代遗留，内容全是 PixiJS
 
 表现层共享（地图和战斗都从这里取，加载顺序在 map.js / battle2d.js 之前）：
@@ -106,7 +106,7 @@ map.js（逻辑层，不含 PIXI）                 qmap.js（渲染层，IIFE�
 
 | 属性 | 谁建 | 谁读 | 内容 |
 |------|------|------|------|
-| `this.mapScene` | `qmap.js::initMap3DScene` | `map.js`（全部地图逻辑）、`qmap.js` | `PLAYER_BOUNDARY`、`minimapCamera`、`enemies`、`obstacles`、`player`（地图坐标） |
+| `this.mapScene` | `qmap.js::initMapScene` | `map.js`（全部地图逻辑）、`qmap.js` | `PLAYER_BOUNDARY`、`minimapCamera`、`enemies`、`obstacles`、`player`（地图坐标） |
 | `this.battleScene` | `battle2d.js::createBattleScene` | `combatlogic.js` / `game.js` / `petSystem.js` / `battle2d*.js` / `dungeon.js` | `battleEnemies`、`pet`、`_b2dState`、`player` / `enemy`（画布局部像素） |
 
 - **两者互斥**：任一时刻最多一个非 null。进战斗时 `createBattleScene` 先销毁地图壳；战后 `closeBattleModal` → `_disposeSceneShells()` 销毁战斗壳 → `restoreMapScene()` 重建地图壳
@@ -129,7 +129,7 @@ map.js（逻辑层，不含 PIXI）                 qmap.js（渲染层，IIFE�
 - 立绘：资源表在 `qart.js`（与战斗场景共用）——`ENEMY_ART`（`Images/qstyle/enemy-*.webp`，89 种，由 `scripts/art/gen_enemy_art.py` 生成）、`HERO_TIERS = [2, 4, 6, 8]` 按境界选玩家立绘档、`heroUrl` / `enemyUrl` / `petUrl`；朝向表 `ART_FACING` 和镜像计算 `artScaleX` 在 `qfacing.js`，决定是否镜像
 - 立绘按 `z` 做 zIndex 排序（近大远小），脚底三层椭圆软阴影，BOSS 双环法阵 + 主题粒子
 
-### 帧循环（`animateMap3D`）每帧做什么
+### 帧循环（`animateMapScene`）每帧做什么
 
 1. 玩家移动 / 飞行 / 待机动画，怪物呼吸 + 摇摆
 2. **跨段检测**：`zone = p.x < −B/3 ? 0 : p.x < B/3 ? 1 : 2`，变化时调 `refreshZoneIfEmpty(zone)`，打空则只为该段建渲染体并写一条日志
@@ -145,7 +145,7 @@ map.js（逻辑层，不含 PIXI）                 qmap.js（渲染层，IIFE�
 |----|------|------|
 | ~~句柄名 `this.battle3D`~~ | **已拆**（2026-12-16）：`this.mapScene`（地图壳）/ `this.battleScene`（战斗壳）两个属性，互斥存在；调用方不再读 `_qmap` / `_b2d` 标志 | `sceneShellSplit.test.js` 锁定 |
 | `Vec3`（x/y/z + clone/add/copyFrom） | 2D 里 y 只是高度 | 改为 2D 坐标类型 |
-| `initMap3DScene` / `animateMap3D` / `createHealthBars` | 名字是 3D 时代 | `initMapScene` / `animateMap` |
+| ~~`initMap3DScene` / `animateMap3D` / `#battle-modal-3d-container`~~ | **已改名**（2026-12-16）：`initMapScene` / `animateMapScene` / `#battle-scene-container` | `sceneShellSplit.test.js` 锁定 |
 | ~~`qmap.js` 与 `battle2d.js` 各一份 `Vec3` / `makeBarShell` / `HERO_TIERS` / `texCache`~~ | **已抽**（2026-12-16）：`qart.js`（资源表 + URL 计算）、`qfacing.js`（朝向 / 纹理缓存 / Vec3）、`qbar.js`（血条壳），`window.__qmap*` 全局归零 | `qartQbar.test.js` + `sceneShellSplit.test.js` 锁定 |
 | ~~`qmap.js` 加载时捕获 `battle2d` 的血条方法（`BATTLE_IMPL`）~~ | **已删**（2026-12-16）：qmap 不再覆盖 `createHealthBar(s)` / `updateHealthBars`（它们是战斗血条契约），地图敌人血条走 `_qmapUpdateEnemyBars()`；`isQmap` 改名 `hasMapScene`（纯时序守卫） | — |
 | ~~`_b2dWrapUseSkill`~~ | **已删**（2026-12-16）：`combatlogic.useSkill` 是薄包装（`_useSkillImpl` + `updateHealthBars()`），渲染层不再碰逻辑层 prototype | `useSkillHealthBarRefresh.test.js` |
@@ -183,7 +183,7 @@ map.js（逻辑层，不含 PIXI）                 qmap.js（渲染层，IIFE�
 | `game-metadata.js` → `mapRealmRequirements` / `mapConnections` / `mapEnemyZones` / `mapBackgrounds` | 配置 |
 | `game.js` → `getConnections` / `isAdjacentMap` / `travelToMap` / `onMapVisit` / `teleportToWaypoint` / `showMapSelectionPanel` | 地图切换 |
 | `map.js` → `createEnemyDistribution` / `createEnemy` / `getZoneBounds` / `refreshZoneIfEmpty` / `encounterEnemy` | 逻辑层 |
-| `qmap.js` → `MAP_ART` / `ENEMY_ART` / `ART_FACING` / `initMap3DScene` / `animateMap3D` | 渲染层 |
+| `qmap.js` → `MAP_ART` / `ENEMY_ART` / `ART_FACING` / `initMapScene` / `animateMapScene` | 渲染层 |
 | `sizes.js` → `MAP_HALF_WIDTH` / `GROUND_Y` / `PLAYER_BOUNDARY`（别名） | 坐标基准 |
 
 ---

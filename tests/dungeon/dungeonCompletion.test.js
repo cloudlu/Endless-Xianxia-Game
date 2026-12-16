@@ -28,7 +28,7 @@ describe('副本结束Bug修复测试', () => {
           remove: vi.fn()
         }
       },
-      'battle-modal-3d-container': {
+      'battle-scene-container': {
         classList: {
           add: vi.fn(),
           remove: vi.fn()
@@ -176,7 +176,7 @@ describe('副本结束Bug修复测试', () => {
       }
 
       // 清理容器
-      const container = document.getElementById('battle-modal-3d-container');
+      const container = document.getElementById('battle-scene-container');
       if (container) {
         while (container.firstChild) {
           container.removeChild(container.firstChild);
