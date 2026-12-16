@@ -118,7 +118,7 @@ node scripts/recharge-codes.mjs revoke ABCD-EFGH --used                  # 撤�
 | 雷鹰蛋 | 300 | 同上 |
 
 - 购买在**客户端**完成（`buyItem` 直接扣 `resources.jade` 并发放）；服务端只在存档上传时把 `jade` 夹到服务端记录的上限内，所以伪造购买不会凭空多出仙玉，但**已花的仙玉不会因存档回滚而被退回**
-- `reforgeEquipment(slot)`：消耗 1 颗重铸石，按品质 `statCount` 重抽属性条目与数值
+- `reforgeEquipment(slot)`：消耗 1 颗重铸石，按品质 `statCount` 用 Fisher–Yates 重抽属性条目与数值；**所有校验（槽位有装备 / 有石头 / 模板与品质表存在）通过后才扣石头**（`tests/regression/jadeShopReforge.test.js`）
 
 ---
 
@@ -142,7 +142,7 @@ persistentState.player.consumables.reforge_stone / fusion_stone
 
 - `tests/server/RechargeCodes.test.js`：卡密兑换 / 已用拒绝 / 生成无重复 / 旧格式迁移 / 回填 / 损坏文件拒写 / revoke / restoreUsed
 - `tests/api/*`（`npm run test:api`）：`/api/recharge` 全链路 + 限流 + 存档 `jade` 天花板
-- ⚠️ **客户端 `vipSystem.js` / `jadeShop.js` 目前没有任何单元测试**（等级计算、`applyBonuses`、扣款发货、重铸均未覆盖），已记入 TODO
+- ⚠️ **客户端 `vipSystem.js` 目前没有任何单元测试**（等级计算、`applyBonuses` 未覆盖）；`jadeShop.js` 的重铸有回归用例，扣款发货未覆盖。已记入 TODO
 
 ---
 

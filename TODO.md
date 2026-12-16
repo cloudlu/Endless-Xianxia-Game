@@ -75,9 +75,9 @@
 
 ## 💰 VIP / 仙玉商店
 
-- [ ] `jadeShop.js::reforgeEquipment` 先扣重铸石（L155）再查模板，模板缺失时 `return` 失败——**石头被吞**。先校验再扣
-- [ ] `vipSystem.js` / `jadeShop.js` **零单元测试**（等级计算、`applyBonuses`、扣款发货、重铸）
-- [ ] `dungeon.js::getMaxAttempts` 只列到 VIP 10，VIP 11–12 回退到 3 次/天——疑似漏配
+- [x] `jadeShop.js::reforgeEquipment` 先扣重铸石再查模板，模板缺失时 `return` 失败——**石头被吞**。先校验再扣（2026-12-16 修复，`tests/regression/jadeShopReforge.test.js`）
+- [ ] `vipSystem.js` / `jadeShop.js` 等级计算、`applyBonuses`、扣款发货仍**零单元测试**（重铸已有回归用例）
+- [x] `dungeon.js::getMaxAttempts` 只列到 VIP 10，VIP 11–12 回退到 3 次/天（2026-12-16 补齐 25/30 并改为取最高档，`tests/regression/dungeonVipAttempts.test.js`）
 - [ ] `dungeon.js::generateDungeonEnemy` 的 HP/攻防公式里 `(1 + bonus) × … / (1 + bonus)` 互相抵消，等价于不乘；速度/幸运又真的乘了 `(1 + bonus)`——注释与公式不一致，确认设计意图后删掉冗余
 
 ---

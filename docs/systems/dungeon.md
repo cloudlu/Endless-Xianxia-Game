@@ -98,8 +98,10 @@ HP/攻/防 = floor( base' × difficultyMod × typeMod )     typeMod: 普通 1.0 
 | 3–4 | 8 |
 | 5–6 | 12 |
 | 7–10 | 20 |
+| 11 | 25 |
+| 12 | 30 |
 
-> `getMaxAttempts` 的表只列到 VIP 10，VIP 11–12 回退到 3 次——疑似漏配，已记入 TODO。
+> 超出表的等级取最高档（`tests/regression/dungeonVipAttempts.test.js` 锁定单调性）。
 
 ### 扫荡（`sweepDungeon`）
 

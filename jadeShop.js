@@ -146,27 +146,30 @@ class JadeShop {
             return { success: false, message: '该槽位没有装备！' };
         }
 
-        // 检查重铸石
+        // 检查重铸石（只读校验，不扣——校验全部通过后再扣，避免模板缺失时吞石头）
         const reforgeStones = this.game.persistentState.player.consumables?.reforge_stone || 0;
         if (reforgeStones <= 0) {
             return { success: false, message: '没有重铸石！' };
         }
 
-        // 消耗重铸石
-        this.game.persistentState.player.consumables.reforge_stone -= 1;
-
-        // 获取模板
+        // 获取模板（先校验数据，再扣费）
         const template = this.game.metadata.equipmentTemplates.find(t => t.type === equipment.type);
         const rarityInfo = this.game.metadata.equipmentRarities.find(r => r.name === equipment.rarity);
         if (!template || !rarityInfo) {
             return { success: false, message: '装备数据异常！' };
         }
 
-        // 重新随机属性
+        // 消耗重铸石（所有校验已通过）
+        this.game.persistentState.player.consumables.reforge_stone -= 1;
+
+        // 重新随机属性（Fisher–Yates 洗牌：sort(() => Math.random() - 0.5) 的比较器不一致，结果有偏）
         const statCount = rarityInfo.statCount;
         const allStatNames = Object.keys(template.baseStats);
-        const shuffledStats = allStatNames.sort(() => Math.random() - 0.5);
-        const selectedStats = shuffledStats.slice(0, Math.min(statCount, allStatNames.length));
+        for (let i = allStatNames.length - 1; i > 0; i--) {
+            const j = Math.floor(Math.random() * (i + 1));
+            [allStatNames[i], allStatNames[j]] = [allStatNames[j], allStatNames[i]];
+        }
+        const selectedStats = allStatNames.slice(0, Math.min(statCount, allStatNames.length));
 
         const percentageStats = ['criticalRate', 'dodgeRate', 'tenacity', 'accuracy', 'moveSpeed', 'energyRegen'];
         const stats = {};

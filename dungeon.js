@@ -125,7 +125,7 @@ class DungeonSystem {
     }
 
     /**
-     * 获取VIP允许的挑战次数
+     * 获取VIP允许的挑战次数（按 VIP 等级阶梯递增；超出表的等级取最高档，避免回退到最低档）
      */
     getMaxAttempts(vipLevel) {
         const limits = {
@@ -133,9 +133,12 @@ class DungeonSystem {
             1: 5, 2: 5,
             3: 8, 4: 8,
             5: 12, 6: 12,
-            7: 20, 8: 20, 9: 20, 10: 20
+            7: 20, 8: 20, 9: 20, 10: 20,
+            11: 25, 12: 30
         };
-        return limits[vipLevel] || 3;
+        const level = Math.max(0, Number(vipLevel) || 0);
+        const maxKey = Math.max(...Object.keys(limits).map(Number));
+        return limits[Math.min(level, maxKey)];
     }
 
     /**
