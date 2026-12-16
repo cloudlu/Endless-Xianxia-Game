@@ -5,9 +5,9 @@
 // 接口签名与原 battle3d.js 完全一致（combatlogic.js / game.js 零改动）。
 (function () {
     'use strict';
-    if (typeof EndlessCultivationGame === 'undefined' || typeof PIXI === 'undefined' || !window.__B2D) return;
+    if (typeof EndlessCultivationGame === 'undefined' || typeof PIXI === 'undefined' || !window.B2D) return;
     const P = EndlessCultivationGame.prototype;
-    const B2D = window.__B2D;
+    const B2D = window.B2D;
 
     function container() { return document.getElementById('battle-modal-3d-container'); }
 

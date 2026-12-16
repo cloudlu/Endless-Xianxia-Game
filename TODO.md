@@ -27,16 +27,16 @@
 ### A. 场景壳契约统一
 - [x] ~~`this.battle3D` 改名~~ 2026-12-16：拆成 `this.mapScene`（qmap 地图壳）/ `this.battleScene`（battle2d 战斗壳）两个属性，互斥存在。源码 265 处 + 测试 85 处替换；`dungeon.js` 的 `!_qmap`、`map.js` 的 `player._qmap`、`refreshSceneEnemies` 的 `!_b2d` 全部消失；销毁统一到 `map.js::_disposeSceneShells()`。契约测试 `tests/regression/sceneShellSplit.test.js`
 - [x] ~~`battle2d.js` 各 `play*` 动画的 `!b3d._qmap` 守卫~~ 2026-12-16 已删（壳只可能是战斗壳）
-- [ ] `qmap.js::createHealthBar(s)` / `updateHealthBars` 仍按 `isQmap(this)` 分派到 `BATTLE_IMPL`（加载顺序捕获）→ battle2d 血条方法改独立名，`combatlogic.js` 直调
+- [x] ~~`qmap.js::createHealthBar(s)` / `updateHealthBars` 仍按 `isQmap(this)` 分派到 `BATTLE_IMPL`~~ 2026-12-16：qmap 不再覆盖这三个方法（它们是 battle2d / 逻辑层的战斗血条契约），地图敌人血条改由帧循环调 `_qmapUpdateEnemyBars()`；`BATTLE_IMPL` 和 `isQmap` 删除（异步守卫改名 `hasMapScene`）。`createHealthBar(s)` 在 battle2d 之外零调用，不需要改独立名
 - [ ] `Vec3`（x/y/z + `clone/add/copyFrom`）在 2D 里只剩 x/z 有意义、y 是「半个身高的单位数」——改为明确的 2D 坐标类型，`position.y` 的下沉动画改用像素
 - [ ] 3D 时代命名清理：`initMap3DScene` / `animateMap3D` / `createHealthBars`（地图上不再有血条）/ `#battle-modal-3d-container`
 - [x] ~~`sizes.js` 里只剩 3D 模型才用的身体尺寸常量（`QUAD_*` / `SERPENT_*` / `BIRD_BODY_*` / `AQUA_*` / `HUMANOID_*` / `PLANT_*` / `GOLEM_*` / `GHOST_*` / `HEALTH_BAR_Y_*` / `getHealthBarY` / `ENEMY_SCALE_*`）~~ 2026-12-16 删除（142 → 37 行）；`SKY_SIZE` 及其魔法系数派生（`× 0.47`）改为直接声明 `MAP_HALF_WIDTH: 117`，与 `SPAWN_X` / 测试断言的真实基准一致（此前运行时算出 118，测试按 117）。`PLAYER_BOUNDARY` 保留为同值别名
 
 ### B. 表现层去重
-- [ ] `qmap.js` 与 `battle2d.js` 各有一份 `Vec3` / `makeBarShell` / `HERO_TIERS` + 立绘分档 / `texCache` + `loadTex` / 环境粒子 kinds / 背景兜底色 → 抽到 `qart.js`（资源表 + 立绘分档 + 朝向/镜像 + 纹理缓存）与 `qbar.js`（血条壳）
-- [ ] `window.__qmapMapArt` / `__qmapEnemyArt` / `__qmapArtFacing` / `__qmapArtScaleX` / `__B2D` / `__qmapHeroUrl` / `__qmapApp` 这些跨文件全局改为单一共享模块导出
-- [ ] `qmap.js` 顶部在加载时捕获 `battle2d` 的 `createHealthBar(s)` / `updateHealthBars`（`BATTLE_IMPL`，隐含加载顺序依赖）→ 改为显式的接口对象
-- [ ] `qmap.js` 单文件 1197 行混了资源表 / 程序化纹理 / 坐标映射 / 场景壳 / 输入 / 帧循环 / 分段刷新 / 小地图 → 按职责拆分
+- [x] ~~`qmap.js` 与 `battle2d.js` 各有一份 `Vec3` / `makeBarShell` / `HERO_TIERS` + 立绘分档 / `texCache` + `loadTex`~~ 2026-12-16：抽到 `qart.js`（`MAP_ART` / `ENEMY_ART` / `HERO_ART` / `HERO_TIERS` + `heroUrl` / `enemyUrl` / `petUrl` / `stageOf`，252 行）、`qfacing.js`（`ART_FACING` + `artScaleX` + `loadTex` + `Vec3`，78 行）、`qbar.js`（血条壳 `makeShell`，78 行；`ghost: false` = 地图朴素条）。`qmap.js` 1090 → 800 行。行为契约 `tests/regression/qartQbar.test.js`，源码契约 `sceneShellSplit.test.js`
+- [x] ~~`window.__qmapMapArt` / `__qmapEnemyArt` / `__qmapArtFacing` / `__qmapArtScaleX` / `__B2D` / `__qmapHeroUrl` / `__qmapApp` 跨文件全局~~ 2026-12-16：前四个变成 `window.QArt` / `window.QFacing`（正式模块接口），`__B2D` → `window.B2D`（battle2d 三件套的正式接口），`__qmapHeroUrl` / `__qmapApp` 零读取、删除。页面脚本 `window.__*` 归零（契约测试锁定）
+- [x] ~~`qmap.js` 顶部在加载时捕获 `battle2d` 的 `createHealthBar(s)` / `updateHealthBars`（`BATTLE_IMPL`，隐含加载顺序依赖）~~ 2026-12-16 删除，见 A
+- [ ] `qmap.js` 单文件 800 行混了程序化纹理 / 坐标映射 / 场景壳 / 输入 / 帧循环 / 小地图 → 按职责拆分（资源表已抽出）
 
 ### C. 表现层不越界进逻辑层
 - [x] ~~`battle2d.js::_b2dWrapUseSkill` 运行时 monkey-patch `useSkill`~~ 2026-12-16 已删：`combatlogic.js` 里 `useSkill` 成为薄包装（`_useSkillImpl` + `updateHealthBars()`），`tests/regression/useSkillHealthBarRefresh.test.js` 锁定

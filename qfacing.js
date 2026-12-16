@@ -1,0 +1,78 @@
+// qfacing.js — Q 版立绘朝向表 + 镜像计算 + 纹理缓存 + Vec3（地图 qmap.js 和战斗 battle2d*.js 共用）
+//
+// ART_FACING：AI 出图朝向不统一（一半朝左、一半朝右），表里记录每张原图脸朝哪边（L / R / F）。
+// 想让角色脸朝 dir 时 scale.x 的符号由 artScaleX 算；表里没有的按 'R'（与加表之前的行为一致）。
+// 新图按文件名登记；测试会比对 Images/qstyle/ 目录（每张 cut.webp 都要在表里）。
+//
+// loadTex：两边共用一份纹理缓存（同一张立绘在地图和战斗里只加载一次）。
+// Vec3：兼容 BABYLON.Vector3 的最小子集（逻辑层用 clone / add / copyFrom / 直接读写 x/y/z）。
+(function () {
+    'use strict';
+    if (typeof PIXI === 'undefined') return;   // loadTex 需要 PIXI.Assets
+
+    const ART_FACING = {
+        // 敌人（89 张）
+        'enemy-baihuaxianzi-cut.webp': 'F', 'enemy-beikejing-cut.webp': 'F', 'enemy-bihulongwang-cut.webp': 'L', 'enemy-bingxiong-cut.webp': 'L',
+        'enemy-caiyuhuang-cut.webp': 'F', 'enemy-caoyuanjushou-cut.webp': 'L', 'enemy-caoyuanlang-cut.webp': 'L', 'enemy-caoyuanshi-cut.webp': 'L',
+        'enemy-caoyuanzhiwang-cut.webp': 'L', 'enemy-danshuijiaoren-cut.webp': 'L', 'enemy-dongxuebianfu-cut.webp': 'F', 'enemy-dongxueyouling-cut.webp': 'F',
+        'enemy-fenglang-cut.webp': 'L', 'enemy-fengling-cut.webp': 'R', 'enemy-fengshen-cut.webp': 'F', 'enemy-guiyao-cut.webp': 'L',
+        'enemy-haiguai-cut.webp': 'L', 'enemy-haimajing-cut.webp': 'L', 'enemy-haiyao-cut.webp': 'L', 'enemy-huabao-cut.webp': 'L',
+        'enemy-huayao-cut.webp': 'F', 'enemy-huguai-cut.webp': 'L', 'enemy-huofenghuang-cut.webp': 'R', 'enemy-huoling-cut.webp': 'F',
+        'enemy-huoshanlingzhu-cut.webp': 'L', 'enemy-huoyanjing-cut.webp': 'L', 'enemy-huxian-cut.webp': 'F', 'enemy-huyao-cut.webp': 'F',
+        'enemy-jiaoren-cut.webp': 'L', 'enemy-jiaoshe-cut.webp': 'L', 'enemy-juren-cut.webp': 'F', 'enemy-leishou-cut.webp': 'L',
+        'enemy-lieshishou-cut.webp': 'L', 'enemy-liyujing-cut.webp': 'L', 'enemy-longwang-cut.webp': 'F', 'enemy-luling-cut.webp': 'L',
+        'enemy-muguai-cut.webp': 'L', 'enemy-nijiangguai-cut.webp': 'L', 'enemy-qilin-cut.webp': 'L', 'enemy-qiuyinguai-cut.webp': 'F',
+        'enemy-rongyanjushou-cut.webp': 'L', 'enemy-rongyanshilaimu-cut.webp': 'F', 'enemy-senlinshouhu-cut.webp': 'L', 'enemy-senlinzhizhu-cut.webp': 'F',
+        'enemy-shabaomo-cut.webp': 'F', 'enemy-shachong-cut.webp': 'L', 'enemy-shamoluxi-cut.webp': 'L', 'enemy-shamozhiwang-cut.webp': 'F',
+        'enemy-shanjing-cut.webp': 'F', 'enemy-shanxiao-cut.webp': 'R', 'enemy-shanyao-cut.webp': 'L', 'enemy-shayao-cut.webp': 'F',
+        'enemy-sheguai-cut.webp': 'L', 'enemy-shendiao-cut.webp': 'R', 'enemy-shijing-cut.webp': 'F', 'enemy-shijuren-cut.webp': 'F',
+        'enemy-shuiguai-cut.webp': 'F', 'enemy-shuixian-cut.webp': 'L', 'enemy-shujing-cut.webp': 'F', 'enemy-tengmanguai-cut.webp': 'L',
+        'enemy-tianjiang-cut.webp': 'F', 'enemy-tiannv-cut.webp': 'F', 'enemy-tujiu-cut.webp': 'L', 'enemy-tuyao-cut.webp': 'F',
+        'enemy-xiabing-cut.webp': 'F', 'enemy-xiagujuying-cut.webp': 'L', 'enemy-xiagulingzhu-cut.webp': 'L', 'enemy-xiaguluxi-cut.webp': 'L',
+        'enemy-xianhe-cut.webp': 'L', 'enemy-xianren-cut.webp': 'F', 'enemy-xianrenzhangjing-cut.webp': 'L', 'enemy-xiejiang-cut.webp': 'F',
+        'enemy-xiejing-cut.webp': 'L', 'enemy-xuelang-cut.webp': 'L', 'enemy-yanguai-cut.webp': 'F', 'enemy-yanshe-cut.webp': 'L',
+        'enemy-yaohuwang-cut.webp': 'L', 'enemy-yeniujing-cut.webp': 'F', 'enemy-yingmozai-cut.webp': 'F', 'enemy-yingshijing-cut.webp': 'F',
+        'enemy-yingwang-cut.webp': 'L', 'enemy-yingyao-cut.webp': 'L', 'enemy-youxia-cut.webp': 'R', 'enemy-yuanshitianzun-cut.webp': 'F',
+        'enemy-yujing-cut.webp': 'L', 'enemy-yunshou-cut.webp': 'F', 'enemy-zhizhujing-cut.webp': 'F', 'enemy-zhongruguai-cut.webp': 'F',
+        'enemy-zuandiguai-cut.webp': 'L',
+        // 灵宠（15 张，3 进化形态 × 5）
+        'pet-fire_crow-1-cut.webp': 'R', 'pet-fire_crow-2-cut.webp': 'L', 'pet-fire_crow-3-cut.webp': 'L',
+        'pet-ice_butterfly-1-cut.webp': 'F', 'pet-ice_butterfly-2-cut.webp': 'R', 'pet-ice_butterfly-3-cut.webp': 'R',
+        'pet-mystic_turtle-1-cut.webp': 'R', 'pet-mystic_turtle-2-cut.webp': 'R', 'pet-mystic_turtle-3-cut.webp': 'L',
+        'pet-spirit_fox-1-cut.webp': 'L', 'pet-spirit_fox-2-cut.webp': 'L', 'pet-spirit_fox-3-cut.webp': 'F',
+        'pet-thunder_eagle-1-cut.webp': 'R', 'pet-thunder_eagle-2-cut.webp': 'L', 'pet-thunder_eagle-3-cut.webp': 'L',
+        // 玩家（10 张，男 5 档 + 女 5 档；女号基本正面）
+        'male-1-cut.webp': 'R', 'male-2-cut.webp': 'R', 'male-3-cut.webp': 'L', 'male-4-cut.webp': 'L', 'male-5-cut.webp': 'L',
+        'female-1-cut.webp': 'F', 'female-2-cut.webp': 'F', 'female-3-cut.webp': 'F', 'female-4-cut.webp': 'F', 'female-5-cut.webp': 'F'
+    };
+
+    // ==================== 立绘朝向 ====================
+
+    // 想让立绘"脸朝 dir"（+1 右 / -1 左）时，scale.x 的符号：原图朝向与目标一致 → +1，相反 → -1（镜像），正面 → 不镜像
+    // 读 QFacing.ART_FACING（而不是词法常量）：测试 / 运行时替换表立即生效
+    function artFacing(url) { return (QFacing.ART_FACING && QFacing.ART_FACING[url.replace(/^.*\//, '')]) || 'R'; }
+    function artScaleX(url, dir) {
+        const f = artFacing(url);
+        return (f === 'F' || dir === undefined) ? 1 : (f === 'R' ? dir : -dir);
+    }
+
+    // ==================== 纹理缓存 ====================
+    // 两边共用一份：同一张立绘在地图和战斗里只加载一次
+    const texCache = {};
+    function loadTex(url) {
+        if (!texCache[url]) texCache[url] = PIXI.Assets.load(url).catch(() => null);
+        return texCache[url];
+    }
+
+    // ==================== 坐标 ====================
+    // 兼容 BABYLON.Vector3：逻辑层只用 clone / add / copyFrom / 直接读写 x/y/z。
+    // 坐标系沿用 3D 语义：x 横向、z 纵深、y 高度；地图壳里是地图坐标，战斗壳里是画布局部像素。
+    function Vec3(x, y, z) { this.x = x || 0; this.y = y || 0; this.z = z || 0; }
+    Vec3.prototype.clone = function () { return new Vec3(this.x, this.y, this.z); };
+    Vec3.prototype.add = function (v) { return new Vec3(this.x + v.x, this.y + v.y, this.z + v.z); };
+    Vec3.prototype.copyFrom = function (v) { this.x = v.x; this.y = v.y; this.z = v.z; return this; };
+    Vec3.prototype.set = function (x, y, z) { this.x = x; this.y = y; this.z = z; return this; };
+
+    const QFacing = { ART_FACING, artFacing, artScaleX, loadTex, Vec3 };
+    window.QFacing = QFacing;
+})();

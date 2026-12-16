@@ -1,0 +1,252 @@
+// qart.js — Q 版美术资源表（地图 / 角色 / 怪物 / 灵宠）+ 立绘 URL 计算
+// 地图渲染（qmap.js）和战斗渲染（battle2d*.js）共用的唯一真相源。不依赖 EndlessCultivationGame，
+// 不碰 PIXI（纯数据 + 纯函数）。立绘朝向 / 纹理缓存 / Vec3 在 qfacing.js，血条壳在 qbar.js。
+//
+// 历史说明：2026-12 的 3D→2D 迁移把这些表写在 qmap.js 里，再通过 window.__qmapMapArt 等全局
+// 暴露给 battle2d.js；HERO_TIERS / 性别分档 / enemyUrl 在两个文件各维护一份。现在收在这里。
+//
+// 维护：
+//   ENEMY_ART 由 scripts/art/gen_enemy_art.py 从 game-metadata.js 生成，勿手改（新增 / 改名怪物后运行脚本）。
+//   MAP_ART 的 10 张地图与 docs/art.md 的段落切分规范一致；未登记的地图用 MAP_ART_FALLBACK 兜底。
+(function () {
+    'use strict';
+
+    // 未登记的地图复用它（qmap.js 并 console.warn）
+    const MAP_ART_FALLBACK = 'xianxia-mountain';
+
+    // 每档大境界的上界（不含）：realm < 2 → 组1，< 4 → 组2 …（16 个大境界 → 5 个形象，男女各 5 张）
+    const HERO_TIERS = [2, 4, 6, 8];
+    // 性别存在 game._user.gender（'男'/'女'），境界存在 persistentState.player.realm.currentRealm
+    function heroGender(game) {
+        const g = game && game._user && game._user.gender;
+        return (g === '女' || g === 'female') ? 'female' : 'male';
+    }
+    function heroTier(realm) {
+        let tier = 0;
+        while (tier < HERO_TIERS.length && realm >= HERO_TIERS[tier]) tier++;
+        return tier;
+    }
+    function heroUrl(game) {
+        const realm = (game && game.persistentState.player && game.persistentState.player.realm && game.persistentState.player.realm.currentRealm) || 0;
+        return `Images/qstyle/${heroGender(game)}-${heroTier(realm) + 1}-cut.webp`;
+    }
+    // 进化阶段号（1 起）：level 达到的最大 evolveLevels 下标 + 1。与 petSystem.getEvolutionStage 同规则（evolveLevels = [1,10,30]）
+    function stageOf(level, evolveLevels) {
+        const l = (level || 1), ev = Array.isArray(evolveLevels) && evolveLevels.length ? evolveLevels : [1, 10, 30];
+        let s = 1;
+        for (let i = 0; i < ev.length; i++) if (l >= ev[i]) s = i + 1;
+        return s;
+    }
+    function petUrl(petInfo) {
+        return petInfo && petInfo.typeId ? `Images/qstyle/pet-${petInfo.typeId}-${stageOf(petInfo.level)}-cut.webp` : null;
+    }
+
+    // ==================== 地图 ====================
+    // 按 mapBackgrounds[i].type 索引；未配置的地图走 MAP_ART_FALLBACK 的资源 + console.warn（qmap.js 负责）
+    // 每张地图：segments 三段 2048×1152；walk 可行走带（相对段高）；heroH 角色高度（相对段高）；
+    // seam.color 接缝雾带颜色（取该地图远景主色）；seam.fog 雾量倍率（碗状构图/边缘明暗跳变大的地图调高）；
+    // minimap 小地图长条的三段主题色（取该段地面平均色压暗到 78%，保证白点/红点有对比）
+    // fx BOSS 周身飘浮粒子的主题（kind 决定运动方式：snow 飘落 / ember 升腾 / bubble 上升 / spark 闪烁 / leaf 飘落打转 / sand 横飞）
+    const MAP_ART = {
+        'xianxia-mountain': {
+            // 寒雪山脉：出生点（石桥）→ 中段（石板路+瀑布）→ BOSS 区（山门）
+            segments: ['Images/qstyle/map-snow-1.webp', 'Images/qstyle/map-snow-2.webp', 'Images/qstyle/map-snow-3.webp'],
+            walk: { yMin: 0.58, yMax: 0.96 },   // 上界对齐雪地边缘，远处怪不飘在山腰
+            heroH: { far: 0.13, near: 0.24 },
+            seam: { color: 0xffffff },          // 雪雾
+            minimap: ['#b4b5b1', '#acafac', '#b6b7b3'],
+            fx: { kind: 'snow',   colors: [0xffffff, 0xe3f2fd], size: [2.5, 4.5] }   // 雪花
+        },
+        'xianxia-forest': {
+            // 森林：出生点（小桥+灯笼）→ 中段（石碑+大树）→ BOSS 区（树根拱门）
+            segments: ['Images/qstyle/map-forest-1.webp', 'Images/qstyle/map-forest-2.webp', 'Images/qstyle/map-forest-3.webp'],
+            walk: { yMin: 0.58, yMax: 0.96 },
+            heroH: { far: 0.13, near: 0.24 },
+            seam: { color: 0xd8f0e8 },          // 林间青白雾
+            minimap: ['#5c8845', '#48683d', '#4e7740'],
+            fx: { kind: 'leaf',   colors: [0xa5d6a7, 0xfff59d, 0xffcc80], size: [3, 5] }   // 萤光/花瓣
+        },
+        'xianxia-lake': {
+            // 湖泊：出生点（石桥+小船）→ 中段（九曲桥+水榭）→ BOSS 区（湖心拱门）。晚霞色调
+            segments: ['Images/qstyle/map-lake-1.webp', 'Images/qstyle/map-lake-2.webp', 'Images/qstyle/map-lake-3.webp'],
+            walk: { yMin: 0.58, yMax: 0.96 },
+            heroH: { far: 0.13, near: 0.24 },
+            seam: { color: 0xfde8e0 },          // 水面粉霞雾
+            minimap: ['#638256', '#458361', '#4a8061'],
+            fx: { kind: 'bubble', colors: [0xb3e5fc, 0xe1f5fe], size: [2, 4] }   // 水泡
+        },
+        'xianxia-desert': {
+            // 沙漠：出生点（水井+棕榈）→ 中段（石柱+狮身像）→ BOSS 区（神殿）
+            segments: ['Images/qstyle/map-desert-1.webp', 'Images/qstyle/map-desert-2.webp', 'Images/qstyle/map-desert-3.webp'],
+            walk: { yMin: 0.58, yMax: 0.96 },
+            heroH: { far: 0.13, near: 0.24 },
+            seam: { color: 0xf2d9a8 },          // 沙尘
+            minimap: ['#bc9346', '#b88e44', '#bc974c'],
+            fx: { kind: 'sand',   colors: [0xffe082, 0xffd54f], size: [2, 3.5] }   // 沙尘
+        },
+        'xianxia-cave': {
+            // 洞穴：出生点（洞口+篝火）→ 中段（水晶+水潭）→ BOSS 区（魔像祭坛）。碗状构图，接缝两侧岩壁弧线要靠浓雾遮
+            segments: ['Images/qstyle/map-cave-1.webp', 'Images/qstyle/map-cave-2.webp', 'Images/qstyle/map-cave-3.webp'],
+            walk: { yMin: 0.58, yMax: 0.96 },
+            heroH: { far: 0.13, near: 0.24 },
+            seam: { color: 0x6a5a9e, fog: 1.5 }, // 暗紫洞雾，加浓
+            minimap: ['#263a4e', '#2b3e4c', '#233845'],
+            fx: { kind: 'spark',  colors: [0xce93d8, 0xb39ddb, 0x80deea], size: [2, 4] }   // 晶尘
+        },
+        'xianxia-heaven': {
+            // 仙境：出生点（云桥+仙树）→ 中段（莲花台+仙殿）→ BOSS 区（天门）。地面云海几乎纯白
+            segments: ['Images/qstyle/map-heaven-1.webp', 'Images/qstyle/map-heaven-2.webp', 'Images/qstyle/map-heaven-3.webp'],
+            walk: { yMin: 0.58, yMax: 0.96 },
+            heroH: { far: 0.13, near: 0.24 },
+            seam: { color: 0xfff4dc },          // 金白云霞
+            minimap: ['#bbbcb8', '#bebcb5', '#babbb7'],
+            fx: { kind: 'spark',  colors: [0xfff59d, 0xffffff, 0xffe082], size: [2.5, 4.5] }   // 仙光
+        },
+        'xianxia-volcano': {
+            // 火山：出生点（熔岩窟+石像）→ 中段（熔岩河+水晶）→ BOSS 区（魔像熔殿）。第 1 段岩浆台面到 y≈0.62，可行走带下移
+            segments: ['Images/qstyle/map-volcano-1.webp', 'Images/qstyle/map-volcano-2.webp', 'Images/qstyle/map-volcano-3.webp'],
+            walk: { yMin: 0.63, yMax: 0.97 },
+            heroH: { far: 0.13, near: 0.24 },
+            seam: { color: 0x9a6a5a, fog: 1.5 }, // 暗红褐烟尘，加浓（浅粉在深橙红画面里太突兀）
+            minimap: ['#453737', '#444441', '#463832'],
+            fx: { kind: 'ember',  colors: [0xff7043, 0xffab40, 0xffe082], size: [2.5, 4.5] }   // 火星
+        },
+        'xianxia-beach': {
+            // 海滩：出生点（小船+棕榈）→ 中段（码头+灯笼）→ BOSS 区（珊瑚拱门）
+            segments: ['Images/qstyle/map-beach-1.webp', 'Images/qstyle/map-beach-2.webp', 'Images/qstyle/map-beach-3.webp'],
+            walk: { yMin: 0.58, yMax: 0.96 },
+            heroH: { far: 0.13, near: 0.24 },
+            seam: { color: 0xeaf6ff },          // 海面蓝白雾
+            minimap: ['#c3b89c', '#c1b699', '#c0b492'],
+            fx: { kind: 'bubble', colors: [0xb3e5fc, 0xffffff, 0x80deea], size: [2, 4] }   // 水泡/浪花
+        },
+        'xianxia-plains': {
+            // 平原：出生点（帐篷+花车）→ 中段（图腾柱）→ BOSS 区（兽骨图腾）。段边缘明暗跳变大（亮雾↔深树），雾加浓
+            segments: ['Images/qstyle/map-plains-1.webp', 'Images/qstyle/map-plains-2.webp', 'Images/qstyle/map-plains-3.webp'],
+            walk: { yMin: 0.58, yMax: 0.96 },
+            heroH: { far: 0.13, near: 0.24 },
+            seam: { color: 0xe4f4dc, fog: 1.3 }, // 绿白晨雾
+            minimap: ['#698524', '#758638', '#65782a'],
+            fx: { kind: 'leaf',   colors: [0xfff59d, 0xffcc80, 0xc5e1a5], size: [3, 5] }   // 花瓣/草屑
+        },
+        'xianxia-canyon': {
+            // 峡谷：出生点（吊桥）→ 中段（蘑菇石+石门）→ BOSS 区（巨鹰神殿）。碗状构图，雾加浓
+            segments: ['Images/qstyle/map-canyon-1.webp', 'Images/qstyle/map-canyon-2.webp', 'Images/qstyle/map-canyon-3.webp'],
+            walk: { yMin: 0.58, yMax: 0.96 },
+            heroH: { far: 0.13, near: 0.24 },
+            seam: { color: 0xe8c4a8, fog: 1.5 }, // 红褐沙雾，加浓
+            minimap: ['#6a311f', '#793723', '#753524'],
+            fx: { kind: 'sand',   colors: [0xffcc80, 0xffab91, 0xe6ee9c], size: [2.5, 4] }   // 沙尘/红叶屑
+        }
+    };
+
+    const HERO_ART = {
+        male: [1, 2, 3, 4, 5].map(i => `Images/qstyle/male-${i}-cut.webp`),
+        female: [1, 2, 3, 4, 5].map(i => `Images/qstyle/female-${i}-cut.webp`)
+    };
+    // 按 enemyTypes[].id 索引；缺失则显示几何占位。文件名 = docs/ai-art-prompts.md 里的 enemy-{拼音}（由 scripts/art/gen_enemy_art.py 生成，勿手改）
+    const ENEMY_ART = {
+        snow_wolf: 'Images/qstyle/enemy-xuelang-cut.webp',
+        ice_bear: 'Images/qstyle/enemy-bingxiong-cut.webp',
+        mountain_demon: 'Images/qstyle/enemy-shanyao-cut.webp',
+        rock_monster: 'Images/qstyle/enemy-yanguai-cut.webp',
+        divine_eagle: 'Images/qstyle/enemy-shendiao-cut.webp',
+        stone_spirit: 'Images/qstyle/enemy-shijing-cut.webp',
+        mountain_goblin: 'Images/qstyle/enemy-shanxiao-cut.webp',
+        mountain_spirit: 'Images/qstyle/enemy-shanjing-cut.webp',
+        frost_giant: 'Images/qstyle/enemy-juren-cut.webp',
+        qilin: 'Images/qstyle/enemy-qilin-cut.webp',
+        fish_spirit: 'Images/qstyle/enemy-yujing-cut.webp',
+        crab_soldier: 'Images/qstyle/enemy-xiejiang-cut.webp',
+        shrimp_soldier: 'Images/qstyle/enemy-xiabing-cut.webp',
+        merfolk: 'Images/qstyle/enemy-jiaoren-cut.webp',
+        shell_spirit: 'Images/qstyle/enemy-beikejing-cut.webp',
+        seahorse_spirit: 'Images/qstyle/enemy-haimajing-cut.webp',
+        sea_demon: 'Images/qstyle/enemy-haiyao-cut.webp',
+        sea_monster: 'Images/qstyle/enemy-haiguai-cut.webp',
+        dragon_king: 'Images/qstyle/enemy-longwang-cut.webp',
+        plains_wolf: 'Images/qstyle/enemy-caoyuanlang-cut.webp',
+        wild_ox_spirit: 'Images/qstyle/enemy-yeniujing-cut.webp',
+        eagle_demon: 'Images/qstyle/enemy-yingyao-cut.webp',
+        plains_behemoth: 'Images/qstyle/enemy-caoyuanjushou-cut.webp',
+        plains_lion: 'Images/qstyle/enemy-caoyuanshi-cut.webp',
+        ranger: 'Images/qstyle/enemy-youxia-cut.webp',
+        wind_wolf: 'Images/qstyle/enemy-fenglang-cut.webp',
+        spotted_leopard: 'Images/qstyle/enemy-huabao-cut.webp',
+        plains_king: 'Images/qstyle/enemy-caoyuanzhiwang-cut.webp',
+        canyon_eagle: 'Images/qstyle/enemy-xiagujuying-cut.webp',
+        stone_giant: 'Images/qstyle/enemy-shijuren-cut.webp',
+        wind_spirit: 'Images/qstyle/enemy-fengling-cut.webp',
+        crack_stone_beast: 'Images/qstyle/enemy-lieshishou-cut.webp',
+        canyon_lizard: 'Images/qstyle/enemy-xiaguluxi-cut.webp',
+        eagle_king: 'Images/qstyle/enemy-yingwang-cut.webp',
+        vulture: 'Images/qstyle/enemy-tujiu-cut.webp',
+        rock_snake: 'Images/qstyle/enemy-yanshe-cut.webp',
+        canyon_lord: 'Images/qstyle/enemy-xiagulingzhu-cut.webp',
+        sand_demon: 'Images/qstyle/enemy-shayao-cut.webp',
+        scorpion_spirit: 'Images/qstyle/enemy-xiejing-cut.webp',
+        snake_monster: 'Images/qstyle/enemy-sheguai-cut.webp',
+        desert_lizard: 'Images/qstyle/enemy-shamoluxi-cut.webp',
+        sand_worm: 'Images/qstyle/enemy-shachong-cut.webp',
+        sandstorm_demon: 'Images/qstyle/enemy-shabaomo-cut.webp',
+        earth_demon: 'Images/qstyle/enemy-tuyao-cut.webp',
+        cactus_spirit: 'Images/qstyle/enemy-xianrenzhangjing-cut.webp',
+        desert_king: 'Images/qstyle/enemy-shamozhiwang-cut.webp',
+        water_monster: 'Images/qstyle/enemy-shuiguai-cut.webp',
+        jiao_snake: 'Images/qstyle/enemy-jiaoshe-cut.webp',
+        turtle_demon: 'Images/qstyle/enemy-guiyao-cut.webp',
+        carp_spirit: 'Images/qstyle/enemy-liyujing-cut.webp',
+        water_fairy: 'Images/qstyle/enemy-shuixian-cut.webp',
+        freshwater_merfolk: 'Images/qstyle/enemy-danshuijiaoren-cut.webp',
+        lake_demon: 'Images/qstyle/enemy-huyao-cut.webp',
+        lake_monster: 'Images/qstyle/enemy-huguai-cut.webp',
+        jade_lake_king: 'Images/qstyle/enemy-bihulongwang-cut.webp',
+        tree_spirit: 'Images/qstyle/enemy-shujing-cut.webp',
+        flower_demon: 'Images/qstyle/enemy-huayao-cut.webp',
+        fox_fairy: 'Images/qstyle/enemy-huxian-cut.webp',
+        deer_spirit: 'Images/qstyle/enemy-luling-cut.webp',
+        wood_monster: 'Images/qstyle/enemy-muguai-cut.webp',
+        vine_monster: 'Images/qstyle/enemy-tengmanguai-cut.webp',
+        forest_spider: 'Images/qstyle/enemy-senlinzhizhu-cut.webp',
+        hundred_flower_fairy: 'Images/qstyle/enemy-baihuaxianzi-cut.webp',
+        fox_demon_king: 'Images/qstyle/enemy-yaohuwang-cut.webp',
+        forest_guardian: 'Images/qstyle/enemy-senlinshouhu-cut.webp',
+        fire_spirit: 'Images/qstyle/enemy-huoling-cut.webp',
+        lava_slime: 'Images/qstyle/enemy-rongyanshilaimu-cut.webp',
+        flame_spirit: 'Images/qstyle/enemy-huoyanjing-cut.webp',
+        lava_behemoth: 'Images/qstyle/enemy-rongyanjushou-cut.webp',
+        fire_phoenix: 'Images/qstyle/enemy-huofenghuang-cut.webp',
+        plume_phoenix: 'Images/qstyle/enemy-caiyuhuang-cut.webp',
+        volcano_lord: 'Images/qstyle/enemy-huoshanlingzhu-cut.webp',
+        cave_bat: 'Images/qstyle/enemy-dongxuebianfu-cut.webp',
+        spider_spirit: 'Images/qstyle/enemy-zhizhujing-cut.webp',
+        earthworm_monster: 'Images/qstyle/enemy-qiuyinguai-cut.webp',
+        cave_ghost: 'Images/qstyle/enemy-dongxueyouling-cut.webp',
+        mud_monster: 'Images/qstyle/enemy-nijiangguai-cut.webp',
+        stalactite_monster: 'Images/qstyle/enemy-zhongruguai-cut.webp',
+        fluorite_spirit: 'Images/qstyle/enemy-yingshijing-cut.webp',
+        shadow_imp: 'Images/qstyle/enemy-yingmozai-cut.webp',
+        burrower: 'Images/qstyle/enemy-zuandiguai-cut.webp',
+        heavenly_maiden: 'Images/qstyle/enemy-tiannv-cut.webp',
+        crane: 'Images/qstyle/enemy-xianhe-cut.webp',
+        cloud_beast: 'Images/qstyle/enemy-yunshou-cut.webp',
+        thunder_beast: 'Images/qstyle/enemy-leishou-cut.webp',
+        wind_god: 'Images/qstyle/enemy-fengshen-cut.webp',
+        heavenly_general: 'Images/qstyle/enemy-tianjiang-cut.webp',
+        immortal: 'Images/qstyle/enemy-xianren-cut.webp',
+        yuanshi_tianzun: 'Images/qstyle/enemy-yuanshitianzun-cut.webp'
+    };
+
+    // 怪物立绘：按 enemyTypes[].id 查（读 QArt.ENEMY_ART，替换表立即生效）；info 可能是 enemyTypes 行 / 战斗壳 metadata / 带 metadata.info 的对象
+    function enemyUrl(info) {
+        const id = info && (info.id || (info.baseName && info.id) || (info.metadata && info.metadata.info && info.metadata.info.id));
+        const t = QArt.ENEMY_ART;
+        return (id && t && t[id]) || null;
+    }
+
+    const QArt = {
+        MAP_ART, MAP_ART_FALLBACK, HERO_ART, HERO_TIERS, ENEMY_ART,
+        heroGender, heroTier, heroUrl, enemyUrl, stageOf, petUrl
+    };
+    window.QArt = QArt;
+})();

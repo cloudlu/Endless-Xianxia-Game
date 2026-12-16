@@ -56,3 +56,73 @@ describe('场景壳拆分 · 源码契约', () => {
         expect(code('map.js')).toMatch(/restoreMapScene[\s\S]*?this\._disposeSceneShells\(\)/);
     });
 });
+
+describe('表现层共享资源 · 源码契约（qart.js / qfacing.js / qbar.js）', () => {
+    const pageScripts = ['qmap.js', 'battle2d.js', 'battle2d-fx.js', 'battle2d-ui.js', 'map.js', 'combatlogic.js', 'game.js', 'dungeon.js', 'petSystem.js'];
+
+    it('页面脚本不再写任何 window.__* 全局（调试钩子不算接口）', () => {
+        for (const f of pageScripts) {
+            expect(code(f), f).not.toMatch(/window\.__\w+/);
+        }
+    });
+
+    it('资源表 / URL 计算只在 qart.js，朝向 / 纹理缓存 / Vec3 只在 qfacing.js，各一份', () => {
+        const q = code('qart.js');
+        for (const name of ['const MAP_ART', 'const ENEMY_ART', 'const HERO_TIERS', 'function heroUrl', 'function enemyUrl', 'function petUrl']) {
+            expect(q).toContain(name);
+        }
+        const qf = code('qfacing.js');
+        for (const name of ['const ART_FACING', 'function artScaleX', 'function loadTex', 'function Vec3']) {
+            expect(qf).toContain(name);
+        }
+        // 渲染层不得再自己定义任何一份；qart.js 不得再定义朝向 / 缓存 / Vec3；qfacing.js 不得再定义资源表 / URL 函数
+        const all = ['const MAP_ART', 'const ENEMY_ART', 'const ART_FACING', 'const HERO_TIERS', 'function artScaleX', 'function loadTex', 'function Vec3', 'const texCache'];
+        for (const f of ['qmap.js', 'battle2d.js', 'battle2d-fx.js', 'battle2d-ui.js']) {
+            for (const name of all) expect(code(f), `${f} 不得再定义 ${name}`).not.toContain(name);
+        }
+        for (const name of ['const ART_FACING', 'function artScaleX', 'function loadTex', 'function Vec3', 'const texCache']) {
+            expect(q, `qart.js 不得再定义 ${name}`).not.toContain(name);
+        }
+        for (const name of ['const MAP_ART', 'const ENEMY_ART', 'const HERO_TIERS']) {
+            expect(qf, `qfacing.js 不得再定义 ${name}`).not.toContain(name);
+        }
+    });
+
+    it('血条壳只在 qbar.js 定义；qmap（无残影）和 battle2d（有残影）都用它', () => {
+        expect(code('qbar.js')).toContain('function makeShell');
+        expect(code('qmap.js')).toMatch(/QBar\.makeShell\([^\n]*ghost:\s*false/);
+        expect(code('battle2d.js')).toMatch(/QBar\.makeShell\(/);
+        for (const f of ['qmap.js', 'battle2d.js']) {
+            expect(code(f), f).not.toMatch(/function makeBarShell/);
+        }
+    });
+
+    it('qmap.js 不再覆盖战斗血条方法、不再按脚本顺序捕获 battle2d 实现', () => {
+        const q = code('qmap.js');
+        expect(q).not.toMatch(/BATTLE_IMPL/);
+        expect(q).not.toMatch(/P\.createHealthBars?\s*=/);
+        expect(q).not.toMatch(/P\.updateHealthBars\s*=/);
+        expect(q).toMatch(/P\._qmapUpdateEnemyBars\s*=/);
+        expect(q).not.toMatch(/\bisQmap\b/);
+    });
+
+    it('battle2d 三件套之间通过 window.B2D（正式接口）共享，不再用 __B2D', () => {
+        expect(code('battle2d.js')).toMatch(/window\.B2D\s*=/);
+        expect(code('battle2d-fx.js')).toMatch(/window\.B2D/);
+        expect(code('battle2d-ui.js')).toMatch(/window\.B2D/);
+    });
+
+    it('index.html：qart.js / qfacing.js / qbar.js 在 map.js 和 battle2d.js 之前加载', () => {
+        const html = read('index.html');
+        const scripts = [...html.matchAll(/<script src="([^"]+)"><\/script>/g)].map(m => m[1]).filter(s => !s.startsWith('lib/') && !s.startsWith('src/'));
+        const i = (f) => scripts.indexOf(f);
+        expect(i('qart.js')).toBeGreaterThanOrEqual(0);
+        expect(i('qfacing.js')).toBeGreaterThanOrEqual(0);
+        expect(i('qbar.js')).toBeGreaterThanOrEqual(0);
+        expect(i('qart.js')).toBeLessThan(i('qfacing.js'));
+        expect(i('qfacing.js')).toBeLessThan(i('qbar.js'));
+        expect(i('qbar.js')).toBeLessThan(i('map.js'));
+        expect(i('qbar.js')).toBeLessThan(i('battle2d.js'));
+        expect(i('qbar.js')).toBeLessThan(i('qmap.js'));
+    });
+});

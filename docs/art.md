@@ -33,7 +33,7 @@
 ## 二、Q 版资源提示词库
 
 > 生成工具：腾讯元宝（AI 图片生成）。**元宝支持一次生成多张**，同一组的提示词可以一起贴。
-> 本节按分类列出全部所需素材的提示词。生成后按"文件名"列放进 `Images/qstyle/`，由 `qmap.js` 统一加载。
+> 本节按分类列出全部所需素材的提示词。生成后按"文件名"列放进 `Images/qstyle/`，由 `qart.js`（资源表）+ `qfacing.js`（纹理缓存 / 朝向）统一加载。
 
 ### 目录
 
@@ -575,7 +575,7 @@ python scripts/art/build_assets.py --maps snow forest   # 地图三段：修水�
 
 > 历史：旧 3D 战斗立绘 `Images/portrait/{gender}-{1..5}.webp` 及其处理脚本 `process_portraits.py` 已于 2026-12-16 删除（2D 迁移后零引用，玩家 / 敌人立绘统一由 `Images/qstyle/` 的 `HERO_ART` / `ENEMY_ART` 资源表提供）。
 
-处理完成后更新 `qmap.js` 的 `MAP_ART` / `HERO_ART` / `ENEMY_ART` 资源表，在预览服（3997 端口）截图验收，通过后跑 `npm test` / `test:api` / `test:smoke`。
+处理完成后更新 `qart.js` 的 `MAP_ART` / `HERO_ART` / `ENEMY_ART` 资源表（`ENEMY_ART` 由 `scripts/art/gen_enemy_art.py` 生成，勿手改），新立绘在 `qfacing.js::ART_FACING` 登记朝向（`npm test` 会比对 `Images/qstyle/` 目录），在预览服（3997 端口）截图验收，通过后跑 `npm test` / `test:api` / `test:smoke`。
 
 #### 已知问题
 

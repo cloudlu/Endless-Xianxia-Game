@@ -1961,13 +1961,19 @@
     <script src="game.js"></script>
     <!-- 原型扩展模块（game.js 定义之后） -->
     <script src="sizes.js"></script>
+    <!-- 2D 表现层共用：qart.js（资源表 / 立绘 URL）、qfacing.js（朝向表 / 纹理缓存 / Vec3）、qbar.js（血条壳）。
+         地图（qmap.js）和战斗（battle2d*.js）都从这里取，两边不再各自维护一份。 -->
+    <script src="qart.js"></script>
+    <script src="qfacing.js"></script>
+    <script src="qbar.js"></script>
     <script src="map.js"></script>
-    <!-- 2D Q 版战斗场景（PixiJS）：替换原 Babylon 3D 战斗。句柄形状不变（this.battle3D），逻辑层零改动。
-         顺序：core → fx → ui → qmap（qmap 把血条方法委托回 battle2d 的实现，并共享 MAP_ART / ENEMY_ART 资源表） -->
+    <!-- 2D Q 版战斗场景（PixiJS）：替换原 Babylon 3D 战斗。壳挂在 this.battleScene，逻辑层零改动。
+         顺序：qart / qbar → core → fx → ui（fx / ui 通过 window.B2D 取 core 的工具）。
+         地图壳 this.mapScene 由 qmap.js 负责，和战斗壳是两个属性（互斥存在）。 -->
     <script src="battle2d.js"></script>
     <script src="battle2d-fx.js"></script>
     <script src="battle2d-ui.js"></script>
-    <!-- 2D Q版地图渲染层：覆盖 map.js 的地图渲染方法（逻辑层不变） -->
+    <!-- 2D Q版地图渲染层：覆盖 map.js 的地图渲染方法（逻辑层不变）；资源来自 qart.js / qbar.js -->
     <script src="qmap.js"></script>
     <script src="combatlogic.js"></script>
 </body>

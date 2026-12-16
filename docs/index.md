@@ -57,7 +57,7 @@
 | 事件 / UI 刷新 | [event-system.md](./guides/event-system.md) |
 | 存档 / 账号 / 限流 | [security.md](./systems/security.md) → `server.js`、`src/core/AuthPolicy.js`、`SaveMigration.js` |
 | 脚本加载顺序 / 新增文件 | [development.md](./guides/development.md)「脚本加载顺序」+ `tests/combat/battle2d.test.js` 锁顺序 |
-| 美术资源（生成 / 抠图 / 命名） | [art.md](./art.md) → `scripts/art/build_assets.py` → `qmap.js::MAP_ART / ENEMY_ART / HERO_ART` |
+| 美术资源（生成 / 抠图 / 命名） | [art.md](./art.md) → `scripts/art/build_assets.py` → `qart.js::MAP_ART / ENEMY_ART / HERO_ART`（朝向表 `qfacing.js::ART_FACING`） |
 
 ---
 

@@ -9,7 +9,7 @@
 
 | 命令 | 内容 | 耗时 |
 |------|------|------|
-| `npm test` | **Vitest** 单元 / 回归（39 个文件，594 用例） | ~3s |
+| `npm test` | **Vitest** 单元 / 回归（40 个文件，612 用例） | ~3s |
 | `npm run test:api` | API 端到端（`scripts/e2e-api.mjs`，临时目录 + 端口 3997，不碰真实数据） | ~5s |
 | `npm run test:smoke` | 浏览器冒烟（`scripts/smoke-browser.mjs`，Playwright + 真实 Chrome：注册 → 登录 → 2D 战斗 12 回合，零 console 错误、零外网请求） | ~20s |
 
@@ -93,7 +93,9 @@ describe('伤害计算', () => {
 
 ## 2D 场景相关的测试手段
 
-- `battle2d.test.js`：读 `index.html`，断言 `battle2d*.js` / `qmap.js` 的加载顺序、`battle3d.js` / `models.js` 不再出现
+- `battle2d.test.js`：沙箱按 `index.html` 顺序加载真实的 `qart.js` / `qfacing.js` / `qbar.js` / `battle2d*.js`（记录式假 PIXI），另读 `index.html` 断言加载顺序、`battle3d.js` / `models.js` 不再出现
+- `qartQbar.test.js`：`qart.js` / `qfacing.js` / `qbar.js` 的行为契约（立绘分档、URL 三种 info 形状、朝向镜像、纹理缓存单次加载、血条残影 / 朴素模式）
+- `sceneShellSplit.test.js`：源码级契约（文本扫描）——`battle3D` / `window.__*` / `_qmap` 标志 / `BATTLE_IMPL` 不得回流；资源表只在 `qart.js`、朝向只在 `qfacing.js`、血条壳只在 `qbar.js`
 - `scrollLayout.test.js`：纯函数断言 2D 卷轴的三段布局 / 玩家边界（`SIZES.GROUND_Y` / `PLAYER_BOUNDARY`）
 - `enemyHitCallback.test.js` / `dungeonQmapScene.test.js`：`loadRealGame` + 可控时钟，断言「命中回调在第几帧触发」「副本只复用 `_b2d` 壳不复用 `_qmap` 壳」
 - 浏览器真实渲染（PixiJS、WebGL、立绘加载）**只能靠 `test:smoke`**，node 里测不到

@@ -5,291 +5,26 @@
 //   1. 保持 this.mapScene 的字段形状：player.position.{x,y,z}（带 clone/add/copyFrom）、engine.dispose 等
 //   2. 坐标系沿用 3D 语义：x 横向、z 纵深、y 高度；渲染层把 (x, z) 映射到卷轴像素
 //   3. Pixi Application 是页面级单例；initMap3DScene 只重建 mapLayer
-//   4. 10 张地图的 Q 版资源在 MAP_ART 登记；未登记的地图用 MAP_ART_FALLBACK 兜底 + console.warn
-//   5. 战斗场景由 battle2d*.js（同样是 PixiJS）负责；两边的资源表（MAP_ART / ENEMY_ART）通过
-//      window.__qmapMapArt / window.__qmapEnemyArt 共享，不在两处维护
+//   4. 10 张地图的 Q 版资源登记在 qart.js::MAP_ART；未登记的地图用 MAP_ART_FALLBACK 兜底 + console.warn
+//   5. 战斗场景由 battle2d*.js（同样是 PixiJS）负责；资源表 / 立绘 URL / 朝向 / 纹理缓存 / Vec3 都来自 qart.js，
+//      血条壳来自 qbar.js —— 本文件只负责地图渲染，不再向 battle2d 暴露任何 window.__qmap* 全局
 (function () {
     'use strict';
     if (typeof EndlessCultivationGame === 'undefined' || typeof PIXI === 'undefined') return;
 
     const P = EndlessCultivationGame.prototype;
 
-    // 血条方法被 2D 战斗场景（battle2d.js）共用：地图场景走 qmap 版本，战斗场景委托回 battle2d 实现。
-    // 脚本顺序：battle2d*.js 在 qmap.js 之前加载，这里直接捕获它们的实现。
-    const BATTLE_IMPL = {};
-    ['createHealthBar', 'createHealthBars', 'updateHealthBars'].forEach(name => {
-        BATTLE_IMPL[name] = P[name];
-    });
-
-    // 供 battle2d.js 复用的资源表（同一份真相源，不在两处维护）
-    window.__qmapMapArt = null;    // 文件末尾赋值
-    window.__qmapEnemyArt = null;
-
-    // ==================== 资源表 ====================
-
-    // 按 mapBackgrounds[i].type 索引；未配置的地图走第一张（雪景）的资源 + console.warn
-    const SEAM_OVERLAP = 240;   // 相邻段重叠像素（交叉淡化 + 雾带遮盖）
-    // 每张地图：segments 三段 2048×1152；walk 可行走带（相对段高）；heroH 角色高度（相对段高）；
-    // seam.color 接缝雾带颜色（取该地图远景主色）；seam.fog 雾量倍率（碗状构图/边缘明暗跳变大的地图调高）；
-    // minimap 小地图长条的三段主题色（取该段地面平均色压暗到 78%，保证白点/红点有对比）
-    // fx BOSS 周身飘浮粒子的主题（kind 决定运动方式：snow 飘落 / ember 升腾 / bubble 上升 / spark 闪烁 / leaf 飘落打转 / sand 横飞）
-    const MAP_ART = {
-        'xianxia-mountain': {
-            // 寒雪山脉：出生点（石桥）→ 中段（石板路+瀑布）→ BOSS 区（山门）
-            segments: ['Images/qstyle/map-snow-1.webp', 'Images/qstyle/map-snow-2.webp', 'Images/qstyle/map-snow-3.webp'],
-            walk: { yMin: 0.58, yMax: 0.96 },   // 上界对齐雪地边缘，远处怪不飘在山腰
-            heroH: { far: 0.13, near: 0.24 },
-            seam: { color: 0xffffff },          // 雪雾
-            minimap: ['#b4b5b1', '#acafac', '#b6b7b3'],
-            fx: { kind: 'snow',   colors: [0xffffff, 0xe3f2fd], size: [2.5, 4.5] }   // 雪花
-        },
-        'xianxia-forest': {
-            // 森林：出生点（小桥+灯笼）→ 中段（石碑+大树）→ BOSS 区（树根拱门）
-            segments: ['Images/qstyle/map-forest-1.webp', 'Images/qstyle/map-forest-2.webp', 'Images/qstyle/map-forest-3.webp'],
-            walk: { yMin: 0.58, yMax: 0.96 },
-            heroH: { far: 0.13, near: 0.24 },
-            seam: { color: 0xd8f0e8 },          // 林间青白雾
-            minimap: ['#5c8845', '#48683d', '#4e7740'],
-            fx: { kind: 'leaf',   colors: [0xa5d6a7, 0xfff59d, 0xffcc80], size: [3, 5] }   // 萤光/花瓣
-        },
-        'xianxia-lake': {
-            // 湖泊：出生点（石桥+小船）→ 中段（九曲桥+水榭）→ BOSS 区（湖心拱门）。晚霞色调
-            segments: ['Images/qstyle/map-lake-1.webp', 'Images/qstyle/map-lake-2.webp', 'Images/qstyle/map-lake-3.webp'],
-            walk: { yMin: 0.58, yMax: 0.96 },
-            heroH: { far: 0.13, near: 0.24 },
-            seam: { color: 0xfde8e0 },          // 水面粉霞雾
-            minimap: ['#638256', '#458361', '#4a8061'],
-            fx: { kind: 'bubble', colors: [0xb3e5fc, 0xe1f5fe], size: [2, 4] }   // 水泡
-        },
-        'xianxia-desert': {
-            // 沙漠：出生点（水井+棕榈）→ 中段（石柱+狮身像）→ BOSS 区（神殿）
-            segments: ['Images/qstyle/map-desert-1.webp', 'Images/qstyle/map-desert-2.webp', 'Images/qstyle/map-desert-3.webp'],
-            walk: { yMin: 0.58, yMax: 0.96 },
-            heroH: { far: 0.13, near: 0.24 },
-            seam: { color: 0xf2d9a8 },          // 沙尘
-            minimap: ['#bc9346', '#b88e44', '#bc974c'],
-            fx: { kind: 'sand',   colors: [0xffe082, 0xffd54f], size: [2, 3.5] }   // 沙尘
-        },
-        'xianxia-cave': {
-            // 洞穴：出生点（洞口+篝火）→ 中段（水晶+水潭）→ BOSS 区（魔像祭坛）。碗状构图，接缝两侧岩壁弧线要靠浓雾遮
-            segments: ['Images/qstyle/map-cave-1.webp', 'Images/qstyle/map-cave-2.webp', 'Images/qstyle/map-cave-3.webp'],
-            walk: { yMin: 0.58, yMax: 0.96 },
-            heroH: { far: 0.13, near: 0.24 },
-            seam: { color: 0x6a5a9e, fog: 1.5 }, // 暗紫洞雾，加浓
-            minimap: ['#263a4e', '#2b3e4c', '#233845'],
-            fx: { kind: 'spark',  colors: [0xce93d8, 0xb39ddb, 0x80deea], size: [2, 4] }   // 晶尘
-        },
-        'xianxia-heaven': {
-            // 仙境：出生点（云桥+仙树）→ 中段（莲花台+仙殿）→ BOSS 区（天门）。地面云海几乎纯白
-            segments: ['Images/qstyle/map-heaven-1.webp', 'Images/qstyle/map-heaven-2.webp', 'Images/qstyle/map-heaven-3.webp'],
-            walk: { yMin: 0.58, yMax: 0.96 },
-            heroH: { far: 0.13, near: 0.24 },
-            seam: { color: 0xfff4dc },          // 金白云霞
-            minimap: ['#bbbcb8', '#bebcb5', '#babbb7'],
-            fx: { kind: 'spark',  colors: [0xfff59d, 0xffffff, 0xffe082], size: [2.5, 4.5] }   // 仙光
-        },
-        'xianxia-volcano': {
-            // 火山：出生点（熔岩窟+石像）→ 中段（熔岩河+水晶）→ BOSS 区（魔像熔殿）。第 1 段岩浆台面到 y≈0.62，可行走带下移
-            segments: ['Images/qstyle/map-volcano-1.webp', 'Images/qstyle/map-volcano-2.webp', 'Images/qstyle/map-volcano-3.webp'],
-            walk: { yMin: 0.63, yMax: 0.97 },
-            heroH: { far: 0.13, near: 0.24 },
-            seam: { color: 0x9a6a5a, fog: 1.5 }, // 暗红褐烟尘，加浓（浅粉在深橙红画面里太突兀）
-            minimap: ['#453737', '#444441', '#463832'],
-            fx: { kind: 'ember',  colors: [0xff7043, 0xffab40, 0xffe082], size: [2.5, 4.5] }   // 火星
-        },
-        'xianxia-beach': {
-            // 海滩：出生点（小船+棕榈）→ 中段（码头+灯笼）→ BOSS 区（珊瑚拱门）
-            segments: ['Images/qstyle/map-beach-1.webp', 'Images/qstyle/map-beach-2.webp', 'Images/qstyle/map-beach-3.webp'],
-            walk: { yMin: 0.58, yMax: 0.96 },
-            heroH: { far: 0.13, near: 0.24 },
-            seam: { color: 0xeaf6ff },          // 海面蓝白雾
-            minimap: ['#c3b89c', '#c1b699', '#c0b492'],
-            fx: { kind: 'bubble', colors: [0xb3e5fc, 0xffffff, 0x80deea], size: [2, 4] }   // 水泡/浪花
-        },
-        'xianxia-plains': {
-            // 平原：出生点（帐篷+花车）→ 中段（图腾柱）→ BOSS 区（兽骨图腾）。段边缘明暗跳变大（亮雾↔深树），雾加浓
-            segments: ['Images/qstyle/map-plains-1.webp', 'Images/qstyle/map-plains-2.webp', 'Images/qstyle/map-plains-3.webp'],
-            walk: { yMin: 0.58, yMax: 0.96 },
-            heroH: { far: 0.13, near: 0.24 },
-            seam: { color: 0xe4f4dc, fog: 1.3 }, // 绿白晨雾
-            minimap: ['#698524', '#758638', '#65782a'],
-            fx: { kind: 'leaf',   colors: [0xfff59d, 0xffcc80, 0xc5e1a5], size: [3, 5] }   // 花瓣/草屑
-        },
-        'xianxia-canyon': {
-            // 峡谷：出生点（吊桥）→ 中段（蘑菇石+石门）→ BOSS 区（巨鹰神殿）。碗状构图，雾加浓
-            segments: ['Images/qstyle/map-canyon-1.webp', 'Images/qstyle/map-canyon-2.webp', 'Images/qstyle/map-canyon-3.webp'],
-            walk: { yMin: 0.58, yMax: 0.96 },
-            heroH: { far: 0.13, near: 0.24 },
-            seam: { color: 0xe8c4a8, fog: 1.5 }, // 红褐沙雾，加浓
-            minimap: ['#6a311f', '#793723', '#753524'],
-            fx: { kind: 'sand',   colors: [0xffcc80, 0xffab91, 0xe6ee9c], size: [2.5, 4] }   // 沙尘/红叶屑
-        }
-    };
-    const MAP_ART_FALLBACK = 'xianxia-mountain';   // 未登记的地图复用它（并 console.warn）
-
-    // 角色立绘：男女各 5 组，按大境界分档（16 个大境界 → 5 个形象）
-    //   1: 练气/筑基 (0-1)  2: 金丹/元婴 (2-3)  3: 化神/炼虚 (4-5)  4: 合体/大乘 (6-7)  5: 渡劫及以上 (8+)
-    const HERO_ART = {
-        male: [1, 2, 3, 4, 5].map(i => `Images/qstyle/male-${i}-cut.webp`),
-        female: [1, 2, 3, 4, 5].map(i => `Images/qstyle/female-${i}-cut.webp`)
-    };
-    const HERO_TIERS = [2, 4, 6, 8];   // 每档的上界（不含）：realm < 2 → 组1，< 4 → 组2 ...
-    // 性别存在 this._user.gender（'男'/'女'），境界存在 persistentState.player.realm.currentRealm
-    function heroGender(game) {
-        const g = game && game._user && game._user.gender;
-        return (g === '女' || g === 'female') ? 'female' : 'male';
-    }
-    function heroArtFor(game) {
-        const realm = (game && game.persistentState.player && game.persistentState.player.realm && game.persistentState.player.realm.currentRealm) || 0;
-        let tier = 0;
-        while (tier < HERO_TIERS.length && realm >= HERO_TIERS[tier]) tier++;
-        return HERO_ART[heroGender(game)][tier];
-    }
-    // 按 enemyTypes[].id 索引；缺失则显示几何占位。文件名 = docs/ai-art-prompts.md 里的 enemy-{拼音}（由 scripts/art/gen_enemy_art.py 生成，勿手改）
-    const ENEMY_ART = {
-        snow_wolf: 'Images/qstyle/enemy-xuelang-cut.webp',
-        ice_bear: 'Images/qstyle/enemy-bingxiong-cut.webp',
-        mountain_demon: 'Images/qstyle/enemy-shanyao-cut.webp',
-        rock_monster: 'Images/qstyle/enemy-yanguai-cut.webp',
-        divine_eagle: 'Images/qstyle/enemy-shendiao-cut.webp',
-        stone_spirit: 'Images/qstyle/enemy-shijing-cut.webp',
-        mountain_goblin: 'Images/qstyle/enemy-shanxiao-cut.webp',
-        mountain_spirit: 'Images/qstyle/enemy-shanjing-cut.webp',
-        frost_giant: 'Images/qstyle/enemy-juren-cut.webp',
-        qilin: 'Images/qstyle/enemy-qilin-cut.webp',
-        fish_spirit: 'Images/qstyle/enemy-yujing-cut.webp',
-        crab_soldier: 'Images/qstyle/enemy-xiejiang-cut.webp',
-        shrimp_soldier: 'Images/qstyle/enemy-xiabing-cut.webp',
-        merfolk: 'Images/qstyle/enemy-jiaoren-cut.webp',
-        shell_spirit: 'Images/qstyle/enemy-beikejing-cut.webp',
-        seahorse_spirit: 'Images/qstyle/enemy-haimajing-cut.webp',
-        sea_demon: 'Images/qstyle/enemy-haiyao-cut.webp',
-        sea_monster: 'Images/qstyle/enemy-haiguai-cut.webp',
-        dragon_king: 'Images/qstyle/enemy-longwang-cut.webp',
-        plains_wolf: 'Images/qstyle/enemy-caoyuanlang-cut.webp',
-        wild_ox_spirit: 'Images/qstyle/enemy-yeniujing-cut.webp',
-        eagle_demon: 'Images/qstyle/enemy-yingyao-cut.webp',
-        plains_behemoth: 'Images/qstyle/enemy-caoyuanjushou-cut.webp',
-        plains_lion: 'Images/qstyle/enemy-caoyuanshi-cut.webp',
-        ranger: 'Images/qstyle/enemy-youxia-cut.webp',
-        wind_wolf: 'Images/qstyle/enemy-fenglang-cut.webp',
-        spotted_leopard: 'Images/qstyle/enemy-huabao-cut.webp',
-        plains_king: 'Images/qstyle/enemy-caoyuanzhiwang-cut.webp',
-        canyon_eagle: 'Images/qstyle/enemy-xiagujuying-cut.webp',
-        stone_giant: 'Images/qstyle/enemy-shijuren-cut.webp',
-        wind_spirit: 'Images/qstyle/enemy-fengling-cut.webp',
-        crack_stone_beast: 'Images/qstyle/enemy-lieshishou-cut.webp',
-        canyon_lizard: 'Images/qstyle/enemy-xiaguluxi-cut.webp',
-        eagle_king: 'Images/qstyle/enemy-yingwang-cut.webp',
-        vulture: 'Images/qstyle/enemy-tujiu-cut.webp',
-        rock_snake: 'Images/qstyle/enemy-yanshe-cut.webp',
-        canyon_lord: 'Images/qstyle/enemy-xiagulingzhu-cut.webp',
-        sand_demon: 'Images/qstyle/enemy-shayao-cut.webp',
-        scorpion_spirit: 'Images/qstyle/enemy-xiejing-cut.webp',
-        snake_monster: 'Images/qstyle/enemy-sheguai-cut.webp',
-        desert_lizard: 'Images/qstyle/enemy-shamoluxi-cut.webp',
-        sand_worm: 'Images/qstyle/enemy-shachong-cut.webp',
-        sandstorm_demon: 'Images/qstyle/enemy-shabaomo-cut.webp',
-        earth_demon: 'Images/qstyle/enemy-tuyao-cut.webp',
-        cactus_spirit: 'Images/qstyle/enemy-xianrenzhangjing-cut.webp',
-        desert_king: 'Images/qstyle/enemy-shamozhiwang-cut.webp',
-        water_monster: 'Images/qstyle/enemy-shuiguai-cut.webp',
-        jiao_snake: 'Images/qstyle/enemy-jiaoshe-cut.webp',
-        turtle_demon: 'Images/qstyle/enemy-guiyao-cut.webp',
-        carp_spirit: 'Images/qstyle/enemy-liyujing-cut.webp',
-        water_fairy: 'Images/qstyle/enemy-shuixian-cut.webp',
-        freshwater_merfolk: 'Images/qstyle/enemy-danshuijiaoren-cut.webp',
-        lake_demon: 'Images/qstyle/enemy-huyao-cut.webp',
-        lake_monster: 'Images/qstyle/enemy-huguai-cut.webp',
-        jade_lake_king: 'Images/qstyle/enemy-bihulongwang-cut.webp',
-        tree_spirit: 'Images/qstyle/enemy-shujing-cut.webp',
-        flower_demon: 'Images/qstyle/enemy-huayao-cut.webp',
-        fox_fairy: 'Images/qstyle/enemy-huxian-cut.webp',
-        deer_spirit: 'Images/qstyle/enemy-luling-cut.webp',
-        wood_monster: 'Images/qstyle/enemy-muguai-cut.webp',
-        vine_monster: 'Images/qstyle/enemy-tengmanguai-cut.webp',
-        forest_spider: 'Images/qstyle/enemy-senlinzhizhu-cut.webp',
-        hundred_flower_fairy: 'Images/qstyle/enemy-baihuaxianzi-cut.webp',
-        fox_demon_king: 'Images/qstyle/enemy-yaohuwang-cut.webp',
-        forest_guardian: 'Images/qstyle/enemy-senlinshouhu-cut.webp',
-        fire_spirit: 'Images/qstyle/enemy-huoling-cut.webp',
-        lava_slime: 'Images/qstyle/enemy-rongyanshilaimu-cut.webp',
-        flame_spirit: 'Images/qstyle/enemy-huoyanjing-cut.webp',
-        lava_behemoth: 'Images/qstyle/enemy-rongyanjushou-cut.webp',
-        fire_phoenix: 'Images/qstyle/enemy-huofenghuang-cut.webp',
-        plume_phoenix: 'Images/qstyle/enemy-caiyuhuang-cut.webp',
-        volcano_lord: 'Images/qstyle/enemy-huoshanlingzhu-cut.webp',
-        cave_bat: 'Images/qstyle/enemy-dongxuebianfu-cut.webp',
-        spider_spirit: 'Images/qstyle/enemy-zhizhujing-cut.webp',
-        earthworm_monster: 'Images/qstyle/enemy-qiuyinguai-cut.webp',
-        cave_ghost: 'Images/qstyle/enemy-dongxueyouling-cut.webp',
-        mud_monster: 'Images/qstyle/enemy-nijiangguai-cut.webp',
-        stalactite_monster: 'Images/qstyle/enemy-zhongruguai-cut.webp',
-        fluorite_spirit: 'Images/qstyle/enemy-yingshijing-cut.webp',
-        shadow_imp: 'Images/qstyle/enemy-yingmozai-cut.webp',
-        burrower: 'Images/qstyle/enemy-zuandiguai-cut.webp',
-        heavenly_maiden: 'Images/qstyle/enemy-tiannv-cut.webp',
-        crane: 'Images/qstyle/enemy-xianhe-cut.webp',
-        cloud_beast: 'Images/qstyle/enemy-yunshou-cut.webp',
-        thunder_beast: 'Images/qstyle/enemy-leishou-cut.webp',
-        wind_god: 'Images/qstyle/enemy-fengshen-cut.webp',
-        heavenly_general: 'Images/qstyle/enemy-tianjiang-cut.webp',
-        immortal: 'Images/qstyle/enemy-xianren-cut.webp',
-        yuanshi_tianzun: 'Images/qstyle/enemy-yuanshitianzun-cut.webp'
-    };
-
-    // 立绘原图朝向（L = 脸朝左，R = 脸朝右，F = 正面 / 对称 / 看不出明显朝向）。
-    // AI 生成的立绘朝向不统一，渲染时按"想让它朝哪边"查这张表决定要不要镜像：见 artScaleX()。
-    // 缺省（表里没有）按 'R' 处理 —— 与加表之前的行为一致。
-    const ART_FACING = {
-        // 敌人（89 张）
-        'enemy-baihuaxianzi-cut.webp': 'F', 'enemy-beikejing-cut.webp': 'F', 'enemy-bihulongwang-cut.webp': 'L', 'enemy-bingxiong-cut.webp': 'L',
-        'enemy-caiyuhuang-cut.webp': 'F', 'enemy-caoyuanjushou-cut.webp': 'L', 'enemy-caoyuanlang-cut.webp': 'L', 'enemy-caoyuanshi-cut.webp': 'L',
-        'enemy-caoyuanzhiwang-cut.webp': 'L', 'enemy-danshuijiaoren-cut.webp': 'L', 'enemy-dongxuebianfu-cut.webp': 'F', 'enemy-dongxueyouling-cut.webp': 'F',
-        'enemy-fenglang-cut.webp': 'L', 'enemy-fengling-cut.webp': 'R', 'enemy-fengshen-cut.webp': 'F', 'enemy-guiyao-cut.webp': 'L',
-        'enemy-haiguai-cut.webp': 'L', 'enemy-haimajing-cut.webp': 'L', 'enemy-haiyao-cut.webp': 'L', 'enemy-huabao-cut.webp': 'L',
-        'enemy-huayao-cut.webp': 'F', 'enemy-huguai-cut.webp': 'L', 'enemy-huofenghuang-cut.webp': 'R', 'enemy-huoling-cut.webp': 'F',
-        'enemy-huoshanlingzhu-cut.webp': 'L', 'enemy-huoyanjing-cut.webp': 'L', 'enemy-huxian-cut.webp': 'F', 'enemy-huyao-cut.webp': 'F',
-        'enemy-jiaoren-cut.webp': 'L', 'enemy-jiaoshe-cut.webp': 'L', 'enemy-juren-cut.webp': 'F', 'enemy-leishou-cut.webp': 'L',
-        'enemy-lieshishou-cut.webp': 'L', 'enemy-liyujing-cut.webp': 'L', 'enemy-longwang-cut.webp': 'F', 'enemy-luling-cut.webp': 'L',
-        'enemy-muguai-cut.webp': 'L', 'enemy-nijiangguai-cut.webp': 'L', 'enemy-qilin-cut.webp': 'L', 'enemy-qiuyinguai-cut.webp': 'F',
-        'enemy-rongyanjushou-cut.webp': 'L', 'enemy-rongyanshilaimu-cut.webp': 'F', 'enemy-senlinshouhu-cut.webp': 'L', 'enemy-senlinzhizhu-cut.webp': 'F',
-        'enemy-shabaomo-cut.webp': 'F', 'enemy-shachong-cut.webp': 'L', 'enemy-shamoluxi-cut.webp': 'L', 'enemy-shamozhiwang-cut.webp': 'F',
-        'enemy-shanjing-cut.webp': 'F', 'enemy-shanxiao-cut.webp': 'R', 'enemy-shanyao-cut.webp': 'L', 'enemy-shayao-cut.webp': 'F',
-        'enemy-sheguai-cut.webp': 'L', 'enemy-shendiao-cut.webp': 'R', 'enemy-shijing-cut.webp': 'F', 'enemy-shijuren-cut.webp': 'F',
-        'enemy-shuiguai-cut.webp': 'F', 'enemy-shuixian-cut.webp': 'L', 'enemy-shujing-cut.webp': 'F', 'enemy-tengmanguai-cut.webp': 'L',
-        'enemy-tianjiang-cut.webp': 'F', 'enemy-tiannv-cut.webp': 'F', 'enemy-tujiu-cut.webp': 'L', 'enemy-tuyao-cut.webp': 'F',
-        'enemy-xiabing-cut.webp': 'F', 'enemy-xiagujuying-cut.webp': 'L', 'enemy-xiagulingzhu-cut.webp': 'L', 'enemy-xiaguluxi-cut.webp': 'L',
-        'enemy-xianhe-cut.webp': 'L', 'enemy-xianren-cut.webp': 'F', 'enemy-xianrenzhangjing-cut.webp': 'L', 'enemy-xiejiang-cut.webp': 'F',
-        'enemy-xiejing-cut.webp': 'L', 'enemy-xuelang-cut.webp': 'L', 'enemy-yanguai-cut.webp': 'F', 'enemy-yanshe-cut.webp': 'L',
-        'enemy-yaohuwang-cut.webp': 'L', 'enemy-yeniujing-cut.webp': 'F', 'enemy-yingmozai-cut.webp': 'F', 'enemy-yingshijing-cut.webp': 'F',
-        'enemy-yingwang-cut.webp': 'L', 'enemy-yingyao-cut.webp': 'L', 'enemy-youxia-cut.webp': 'R', 'enemy-yuanshitianzun-cut.webp': 'F',
-        'enemy-yujing-cut.webp': 'L', 'enemy-yunshou-cut.webp': 'F', 'enemy-zhizhujing-cut.webp': 'F', 'enemy-zhongruguai-cut.webp': 'F',
-        'enemy-zuandiguai-cut.webp': 'L',
-        // 灵宠（15 张，3 进化形态 × 5）
-        'pet-fire_crow-1-cut.webp': 'R', 'pet-fire_crow-2-cut.webp': 'L', 'pet-fire_crow-3-cut.webp': 'L',
-        'pet-ice_butterfly-1-cut.webp': 'F', 'pet-ice_butterfly-2-cut.webp': 'R', 'pet-ice_butterfly-3-cut.webp': 'R',
-        'pet-mystic_turtle-1-cut.webp': 'R', 'pet-mystic_turtle-2-cut.webp': 'R', 'pet-mystic_turtle-3-cut.webp': 'L',
-        'pet-spirit_fox-1-cut.webp': 'L', 'pet-spirit_fox-2-cut.webp': 'L', 'pet-spirit_fox-3-cut.webp': 'F',
-        'pet-thunder_eagle-1-cut.webp': 'R', 'pet-thunder_eagle-2-cut.webp': 'L', 'pet-thunder_eagle-3-cut.webp': 'L',
-        // 玩家（10 张，男 5 档 + 女 5 档；女号基本正面）
-        'male-1-cut.webp': 'R', 'male-2-cut.webp': 'R', 'male-3-cut.webp': 'L', 'male-4-cut.webp': 'L', 'male-5-cut.webp': 'L',
-        'female-1-cut.webp': 'F', 'female-2-cut.webp': 'F', 'female-3-cut.webp': 'F', 'female-4-cut.webp': 'F', 'female-5-cut.webp': 'F'
-    };
-
-    // 想让立绘"脸朝 dir"（+1 右 / -1 左）时，scale.x 的符号：原图朝向与目标一致 → +1，相反 → -1（镜像），正面 → 不镜像
-    function artFacing(url) { return (ART_FACING && ART_FACING[url.replace(/^.*\//, '')]) || 'R'; }
-    function artScaleX(url, dir) {
-        const f = artFacing(url);
-        return (f === 'F' || dir === undefined) ? 1 : (f === 'R' ? dir : -dir);
-    }
+    // 资源表 / 立绘 URL 在 qart.js，朝向 / 纹理缓存 / Vec3 在 qfacing.js（与 battle2d*.js 共用同一份真相源）
+    const QArt = window.QArt, QFacing = window.QFacing;
+    if (!QArt || !QFacing) { console.error('[qmap] qart.js / qfacing.js 未加载（应排在 qmap.js 之前）'); return; }
+    const { MAP_ART, MAP_ART_FALLBACK, HERO_ART, ENEMY_ART } = QArt;
+    const { artScaleX, loadTex, Vec3 } = QFacing;
 
     // ==================== PixiJS 单例 ====================
 
     let pixiApp = null;
     let pixiReady = null;
     let mapLayer = null;
-    const texCache = {};
 
     function ensurePixi() {
         if (pixiReady) return pixiReady;
@@ -297,16 +32,10 @@
             const canvas = document.getElementById('map-canvas');
             if (!canvas) { reject(new Error('#map-canvas 不存在')); return; }
             pixiApp = new PIXI.Application();
-            window.__qmapApp = pixiApp;   // 调试/测试钩子
             pixiApp.init({ canvas, resizeTo: canvas.parentElement || window, background: '#0b1a14', antialias: true })
                 .then(() => resolve(pixiApp)).catch(reject);
         });
         return pixiReady;
-    }
-
-    function loadTex(url) {
-        if (!texCache[url]) texCache[url] = PIXI.Assets.load(url).catch(() => null);
-        return texCache[url];
     }
 
     // ==================== 接缝处理 ====================
@@ -388,38 +117,7 @@
     }
 
     // ==================== 兼容壳 ====================
-
-    // 兼容 BABYLON.Vector3：逻辑层用 clone / add / copyFrom / 直接读写 x/y/z
-    function Vec3(x, y, z) { this.x = x || 0; this.y = y || 0; this.z = z || 0; }
-    Vec3.prototype.clone = function () { return new Vec3(this.x, this.y, this.z); };
-    Vec3.prototype.add = function (v) { return new Vec3(this.x + v.x, this.y + v.y, this.z + v.z); };
-    Vec3.prototype.copyFrom = function (v) { this.x = v.x; this.y = v.y; this.z = v.z; return this; };
-    Vec3.prototype.set = function (x, y, z) { this.x = x; this.y = y; this.z = z; return this; };
-    Vec3.Distance = function (a, b) { return Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z); };
-
-    // 血条壳：兼容 mapScene.*HealthBar 的 scaling.x / position / isVisible
-    function makeBarShell(color, width) {
-        const g = new PIXI.Graphics();
-        const shell = {
-            node: g, color, width: width || 90, _ratio: 1,
-            scaling: { x: 1, y: 1, z: 1 },
-            position: { x: 0, y: 0, z: 0 },
-            parent: null,
-            get isVisible() { return g.visible; },
-            set isVisible(v) { g.visible = !!v; },
-            get ratio() { return this._ratio; },
-            setRatio(r) { this._ratio = Math.max(0, Math.min(1, r)); this.draw(); },
-            draw() {
-                const w = this.width;
-                g.clear();
-                g.rect(-w / 2 - 2, -2, w + 4, 14).fill(0x3e2723);
-                if (this._ratio > 0) g.rect(-w / 2, 0, w * this._ratio, 10).fill(this.color);
-            },
-            dispose() { g.destroy(); }
-        };
-        shell.draw();
-        return shell;
-    }
+    // Vec3 在 qart.js（与 battle2d 共用）；血条壳在 qbar.js::makeShell（地图条不要残影，frame 用地图配色）
 
     // 精英光环：脚底一圈金色光晕（正圆，由 scale.y 压扁成透视椭圆；animateMap3D 里做 alpha 脉动）
     function makeEliteAura() {
@@ -591,9 +289,9 @@
         tickerFn: null
     };
 
-    // 地图壳是否仍是当前壳。拆分 battle3D 后，this.mapScene 只在地图场景里非 null（进战斗时被销毁），
-    // 所以「地图壳还在」=== this.mapScene 非空。用于异步回调（预加载 / ticker）里判断「期间有没有切场景」。
-    const isQmap = (game) => !!(game && game.mapScene);
+    // 地图壳是否仍在（this.mapScene 只在地图场景里非 null，进战斗时被销毁）。
+    // 用于异步回调（预加载 / ticker / 点击）里判断「期间有没有切场景」——这是时序守卫，与渲染风格无关。
+    const hasMapScene = (game) => !!(game && game.mapScene);
 
     // ==================== 场景入口 ====================
 
@@ -665,10 +363,10 @@
         this.mapScene.player = makePlayerShell(typeof this.getSpawnX === 'function' ? this.getSpawnX(this.mapScene.PLAYER_BOUNDARY, this.persistentState && this.persistentState.mapZone) : 0);
 
         // 预加载 → 建场景（restoreMapScene 在 initMap3DScene 后 100ms 恢复位置，所以 player 壳必须同步存在）
-        const heroUrl = heroArtFor(this);
+        const heroUrl = QArt.heroUrl(this);
         const enemyIds = (this.transientState.sceneMonsters || []).map(m => m.id);
         // 同性别 5 组立绘全部预加载，境界突破时热切换无延迟
-        const heroList = HERO_ART[heroGender(this)];
+        const heroList = HERO_ART[QArt.heroGender(this)];
         const urls = [...art.segments, ...heroList, ...enemyIds.map(id => ENEMY_ART[id]).filter(Boolean)];
 
         // 如果之前有旧的 ticker，先移除
@@ -676,7 +374,7 @@
         state.tickerFn = null;
 
         Promise.all([ensurePixi(), ...urls.map(loadTex)]).then(([app, ...texes]) => {
-            if (!isQmap(this)) return;   // 期间已切到别的场景
+            if (!hasMapScene(this)) return;   // 期间已切到别的场景
             const segTexes = texes.slice(0, art.segments.length);   // urls 顺序：segments, heroList, enemies
             if (segTexes.some(t => !t)) { console.error('[qmap] 地图背景加载失败:', art.segments); return; }
             buildScene.call(this, art, segTexes, heroUrl);
@@ -784,8 +482,6 @@
         state.hero = hero; state.heroSprite = sprite; state.heroShadow = shadow;
         state.heroFacing = 1;
         state.heroUrl = heroUrl;
-        // 测试钩子：当前角色立绘 URL
-        window.__qmapHeroUrl = heroUrl;
 
         // 只规范 y（地面 + 身高）；x/z 保留 player 壳上的位置——首次启动 / 切图是出生点（makePlayerShell），
         // 退出战斗则由 restoreMapScene 在建场景后 copyFrom 回战斗前的位置。这里若重置 x/z 等于每次建场景都把玩家拉回地图中段。
@@ -810,7 +506,7 @@
         const self = this;
         if (state.tickerFn) pixiApp.ticker.remove(state.tickerFn);
         state.tickerFn = (ticker) => {
-            if (!isQmap(self)) { pixiApp.ticker.remove(state.tickerFn); state.tickerFn = null; return; }
+            if (!hasMapScene(self)) { pixiApp.ticker.remove(state.tickerFn); state.tickerFn = null; return; }
             self.animateMap3D(ticker);
         };
         pixiApp.ticker.add(state.tickerFn);
@@ -826,7 +522,7 @@
         canvas._qmapBound = true;
         canvas.addEventListener('pointerdown', (e) => {
             const game = window.game;
-            if (!isQmap(game) || game.transientState.battle.inBattle) return;
+            if (!hasMapScene(game) || game.transientState.battle.inBattle) return;
             game.mapScene.scene.pointerX = e.clientX;
             game.mapScene.scene.pointerY = e.clientY;
             game.handleMouseClick();
@@ -838,7 +534,7 @@
 
     P.animateMap3D = function (ticker) {
         const s = state;
-        if (!isQmap(this) || !s.hero || !s.heroSprite.texture || !s.heroSprite.texture.width) return;
+        if (!hasMapScene(this) || !s.hero || !s.heroSprite.texture || !s.heroSprite.texture.width) return;
         const dt = ticker ? Math.min(ticker.deltaMS / 1000, 0.05) : 0.016;
         const time = ticker ? ticker.lastTime / 1000 : performance.now() / 1000;
         const m = s.mapper, b3d = this.mapScene;
@@ -848,10 +544,10 @@
         const px = m.toPx(p.x, p.z);
         s.hero.position.set(px.x, px.y);
         // 境界突破 / 换形象：热切换立绘（纹理已在缓存里才切，避免闪烁）
-        const wantUrl = heroArtFor(this);
+        const wantUrl = QArt.heroUrl(this);
         if (wantUrl !== s.heroUrl) {
             const t = PIXI.Assets.get(wantUrl);
-            if (t) { s.heroSprite.texture = t; s.heroUrl = wantUrl; window.__qmapHeroUrl = wantUrl; }
+            if (t) { s.heroSprite.texture = t; s.heroUrl = wantUrl; }
             else loadTex(wantUrl);
         }
         const hh = m.heroHeight(p.z);
@@ -965,8 +661,8 @@
         if (this.mapScene) this.mapScene.minimapCamera = { x: s.cam, viewW: sw2 / camScale, totalW: m.totalW };
         if ((s.mmTick = (s.mmTick || 0) + 1) % 6 === 0) this.renderMiniMap();
 
-        // ---- 血条 ----
-        this.updateHealthBars();
+        // ---- 地图敌人血条（不是 battle2d 的 updateHealthBars：那个刷的是战斗壳） ----
+        this._qmapUpdateEnemyBars();
     };
 
     // ==================== 敌人 ====================
@@ -995,7 +691,7 @@
         // 只会互相重叠。精英/BOSS 的辨识靠脚底光环 + 体型 + 立绘色调（见下方 aura）。
         const isBoss = !!info.isBoss, isElite = !!info.isElite;
 
-        const bar = makeBarShell(0xff5252, isBoss ? 120 : isElite ? 100 : 80);
+        const bar = window.QBar.makeShell(0xff5252, isBoss ? 120 : isElite ? 100 : 80, { ghost: false, frame: 'map' });
         container.addChild(bar.node);
 
         // 精英 / BOSS 的辨识度（不只靠放大）：
@@ -1085,20 +781,11 @@
     };
 
     // ==================== 血条 ====================
-    // 以下三个方法在战斗场景里被 battle2d*.js / combatlogic.js 调用，必须委托回 battle2d 实现
+    // 地图敌人血条只在帧循环里刷（_qmapUpdateEnemyBars）。createHealthBar(s) / updateHealthBars 是战斗场景的方法，
+    // 由 battle2d.js 定义、逻辑层（combatlogic / game / equipment / UIManager）调用 —— 这里不再覆盖它们。
+    // （2026-12 之前 qmap 覆盖了这三个方法再按 hasMapScene 分派回 BATTLE_IMPL，靠脚本加载顺序捕获被覆盖的实现。）
 
-    P.createHealthBar = function (color) {
-        if (!isQmap(this)) return BATTLE_IMPL.createHealthBar ? BATTLE_IMPL.createHealthBar.apply(this, arguments) : null;
-        return makeBarShell(color || 0xff0000, 90);
-    };
-
-    P.createHealthBars = function () {
-        if (!isQmap(this)) return BATTLE_IMPL.createHealthBars && BATTLE_IMPL.createHealthBars.apply(this, arguments);
-        // 地图上玩家不显示血条；敌人血条已挂在各自容器上
-    };
-
-    P.updateHealthBars = function () {
-        if (!isQmap(this)) return BATTLE_IMPL.updateHealthBars && BATTLE_IMPL.updateHealthBars.apply(this, arguments);
+    P._qmapUpdateEnemyBars = function () {
         for (const [, e] of state.enemies) {
             if (!e.info) continue;
             const r = e.info.maxHp > 0 ? e.info.hp / e.info.maxHp : 0;
@@ -1179,11 +866,5 @@
         this.movementMode = this.isFlying ? 'fly' : 'walk';
         this.flyKeys = { q: false, e: false };
     };
-
-    // 资源表共享给 battle2d*.js（背景取所在地图那一段底图；怪物立绘按 id 查；立绘朝向表 + 镜像计算）
-    window.__qmapMapArt = MAP_ART;
-    window.__qmapEnemyArt = ENEMY_ART;
-    window.__qmapArtFacing = ART_FACING;
-    window.__qmapArtScaleX = artScaleX;
 
 })();

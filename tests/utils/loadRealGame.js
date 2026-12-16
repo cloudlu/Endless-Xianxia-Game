@@ -65,7 +65,9 @@ export function loadRealGame({ frameMs = 250, files = [] } = {}) {
         delete sandbox.module;
     }
     // battle2d.js 顶层只有原型挂载（动画 / 多敌人 / 血条），不需要 PIXI / DOM；需要真实渲染的用例见 tests/combat/battle2d.test.js
-    for (const f of ['battle2d.js', ...files]) {
+    // qart.js / qbar.js 先于 battle2d.js 加载（与 index.html 一致）：资源表 / 立绘 URL / 纹理缓存 / 血条壳。
+    // 这两个文件只要求 PIXI 存在（占位即可），loadTex 在被调用时才会碰 PIXI.Assets。
+    for (const f of ['qart.js', 'qfacing.js', 'qbar.js', 'battle2d.js', ...files]) {
         vm.runInContext(readFileSync(join(ROOT, f), 'utf8'), context, { filename: f });
     }
 

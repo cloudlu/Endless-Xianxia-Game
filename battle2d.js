@@ -4,8 +4,9 @@
 //   1. 保持 this.battleScene 的句柄形状：player / enemy / battleEnemies[] / pet / engine.dispose() / isAttacking /
 //      enemyDefeated / playerDefeated / playerStartX / enemyStartX / *HealthBar.scaling.x 等。
 //      逻辑层（combatlogic.js / game.js / dungeon.js / petSystem.js）零改动，只是 position 的单位从 3D 世界单位变成像素。
-//   2. 角色立绘直接复用地图的 Q 版资源：玩家 Images/qstyle/{gender}-{tier}-cut.webp，怪物 window.__qmapEnemyArt[id]，
+//   2. 角色立绘直接复用地图的 Q 版资源：玩家 Images/qstyle/{gender}-{tier}-cut.webp，怪物按 ENEMY_ART[id]，
 //      灵宠 Images/qstyle/pet-{typeId}-{stage}-cut.webp（立绘缺失时用品质色光团兜底，功能不受影响）。
+//      资源表 / URL 计算 / 纹理缓存 / Vec3 都来自 qart.js，血条壳来自 qbar.js（与 qmap.js 共用同一份）。
 //   3. 背景 = 怪物所在地图那一段的底图（压暗），弹窗标题显示地图名。
 //   4. 动画用 requestAnimationFrame + Date.now() 推进（和原 battle3d 一致），回调时序不变：
 //      hitCallback 在 ~45% 进度（玩家冲到敌人身上），endCallback 在 100%（回到原位后触发敌人反击）。
@@ -17,48 +18,26 @@
     if (typeof EndlessCultivationGame === 'undefined' || typeof PIXI === 'undefined') return;
     const P = EndlessCultivationGame.prototype;
 
-    // 供特效 / 文字模块复用
-    const B2D = window.__B2D = window.__B2D || {};
-    B2D.Vec3 = function Vec3(x, y, z) { this.x = x || 0; this.y = y || 0; this.z = z || 0; };
-    B2D.Vec3.prototype.clone = function () { return new B2D.Vec3(this.x, this.y, this.z); };
-    B2D.Vec3.prototype.add = function (v) { return new B2D.Vec3(this.x + v.x, this.y + v.y, this.z + v.z); };
-    B2D.Vec3.prototype.copyFrom = function (v) { this.x = v.x; this.y = v.y; this.z = v.z; return this; };
-    B2D.Vec3.prototype.set = function (x, y, z) { this.x = x; this.y = y; this.z = z; return this; };
+    // 供特效 / 文字模块（battle2d-fx.js / battle2d-ui.js）复用：这是跨文件的正式接口，不是调试钩子
+    const B2D = window.B2D = window.B2D || {};
+    // 资源表 / 立绘 URL 来自 qart.js，朝向 / 纹理缓存 / Vec3 来自 qfacing.js，血条壳来自 qbar.js（与地图渲染共用同一份）
+    const QArt = window.QArt, QFacing = window.QFacing, QBar = window.QBar;
+    if (!QArt || !QFacing || !QBar) { console.error('[battle2d] qart.js / qfacing.js / qbar.js 未加载（应排在 battle2d.js 之前）'); return; }
+    const Vec3 = B2D.Vec3 = QFacing.Vec3;
     B2D.state = (game) => game.battleScene && game.battleScene._b2dState;
-    const Vec3 = B2D.Vec3;
 
-    // ==================== 资源 ====================
+    // ==================== 资源（委托 qart.js，这里只保留 battle2d 特有的） ====================
 
-    const HERO_TIERS = [2, 4, 6, 8];   // 每档的上界（不含）：realm < 2 → 组1，< 4 → 组2 ...（与 qmap 一致）
-    B2D.heroUrl = function (game) {
-        const g = game && game._user && game._user.gender;
-        const gender = (g === '女' || g === 'female') ? 'female' : 'male';
-        const realm = (game && game.persistentState.player && game.persistentState.player.realm && game.persistentState.player.realm.currentRealm) || 0;
-        let tier = 0;
-        while (tier < HERO_TIERS.length && realm >= HERO_TIERS[tier]) tier++;
-        return `Images/qstyle/${gender}-${tier + 1}-cut.webp`;
-    };
-    // 怪物立绘：复用 qmap 的 ENEMY_ART（qmap.js 末尾挂到 window.__qmapEnemyArt，同一份真相源）
-    B2D.enemyUrl = function (info) {
-        const id = info && (info.id || (info.baseName && info.id) || (info.metadata && info.metadata.info && info.metadata.info.id));
-        const t = window.__qmapEnemyArt;
-        return (id && t && t[id]) || null;
-    };
-    // 灵宠：进化阶段按等级（与 petTypes.evolveLevels = [1,10,30] 一致）
-    // 进化阶段号（1 起）：level 达到的最大 evolveLevels 下标 + 1。与 petSystem.getEvolutionStage 同规则
-    B2D.stageOf = function (level, evolveLevels) {
-        const l = (level || 1), ev = Array.isArray(evolveLevels) && evolveLevels.length ? evolveLevels : [1, 10, 30];
-        let s = 1;
-        for (let i = 0; i < ev.length; i++) if (l >= ev[i]) s = i + 1;
-        return s;
-    };
-    B2D.petStage = function (petInfo) { return B2D.stageOf(petInfo && petInfo.level); };
-    B2D.petUrl = function (petInfo) { return petInfo && petInfo.typeId ? `Images/qstyle/pet-${petInfo.typeId}-${B2D.petStage(petInfo)}-cut.webp` : null; };
-    // 立绘朝向：AI 生成的图朝向不统一（一半朝左、一半朝右），qmap 的 ART_FACING 表记录每张原图脸朝哪边。
-    // 想让角色脸朝 dir（+1 右 / -1 左）时 scale.x 的符号由表决定；没有 url（剪影兜底，画的就是朝左）或没有表 → 保持原逻辑
+    B2D.heroUrl = QArt.heroUrl;
+    B2D.enemyUrl = QArt.enemyUrl;
+    B2D.stageOf = QArt.stageOf;
+    B2D.petStage = function (petInfo) { return QArt.stageOf(petInfo && petInfo.level); };
+    B2D.petUrl = QArt.petUrl;
+    // 立绘朝向：AI 生成的图朝向不统一（一半朝左、一半朝右），qart.js 的 ART_FACING 表记录每张原图脸朝哪边。
+    // 想让角色脸朝 dir（+1 右 / -1 左）时 scale.x 的符号由表决定；没有 url（剪影兜底，画的就是朝左）→ 保持原逻辑
     B2D.scaleXFor = function (a, dir) {
-        if (!a || !a.artUrl || typeof window.__qmapArtScaleX !== 'function') return dir;
-        return window.__qmapArtScaleX(a.artUrl, dir);
+        if (!a || !a.artUrl) return dir;
+        return QFacing.artScaleX(a.artUrl, dir);
     };
     B2D.petColor = function (petInfo) {
         const c = petInfo && petInfo.color;
@@ -66,85 +45,18 @@
         return ((Math.round(c.r * 255) << 16) | (Math.round(c.g * 255) << 8) | Math.round(c.b * 255)) >>> 0;
     };
 
-    const texCache = {};
-    B2D.loadTex = function (url) {
-        if (!texCache[url]) texCache[url] = PIXI.Assets.load(url).catch(() => null);
-        return texCache[url];
-    };
+    B2D.loadTex = QFacing.loadTex;
 
-    // 血条壳：兼容 battleScene.*HealthBar 的 scaling.x / position / isVisible（与 qmap makeBarShell 同形状）。
-    // 逻辑层直接写 bar.scaling.x = 0.5（models.js 旧约定）→ setter 把它映射成填充比例
-    // 残影（ghost）：掉血时白条先停在旧值、再慢慢缩到新值（格斗游戏的标准做法），回血时直接同步不出现。
-    // ghost 挂在壳的 node 里、画在主条之下；需要每帧 stepGhost(now, dt)（_b2dTick 负责）
-    B2D.GHOST_HOLD = 450;     // 掉血后白条停留（毫秒）
-    B2D.GHOST_DRAIN = 900;    // 之后从旧值缩到新值所用的时间（毫秒）
+    // 血条壳委托 qbar.js::makeShell（战斗条带残影 + scaling.x setter，默认就是这个形态）；常量保留给 tick 用
+    B2D.GHOST_HOLD = QBar.GHOST_HOLD;
+    B2D.GHOST_DRAIN = QBar.GHOST_DRAIN;
     // 底图加载失败时的纯色底（按地图类型取大地色），没有的用通用青灰
     B2D.FALLBACK_BG = {
         'xianxia-mountain': 0x4a5d73, 'xianxia-beach': 0x6b8fa3, 'xianxia-plains': 0x5f7a4a, 'xianxia-canyon': 0x8a5a3c,
         'xianxia-desert': 0xb89a62, 'xianxia-lake': 0x4f7a8a, 'xianxia-forest': 0x3f5e3a, 'xianxia-volcano': 0x5a3028,
         'xianxia-cave': 0x3a3640, 'xianxia-heaven': 0x8aa3c0
     };
-    B2D.makeBarShell = function (color, width, opts) {
-        opts = opts || {};
-        const g = new PIXI.Graphics();
-        const ghostG = opts.ghost === false ? null : new PIXI.Graphics();
-        const shell = {
-            node: g, color, width: width || 90, _ratio: 1,
-            position: { x: 0, y: 0, z: 0 },
-            parent: null,
-            get isVisible() { return g.visible; },
-            set isVisible(v) { g.visible = !!v; shell.draw(); },
-            get ratio() { return this._ratio; },
-            setRatio(r) {
-                r = Math.max(0, Math.min(1, r));
-                const was = this._ratio;
-                this._ratio = r;
-                if (ghostG) {
-                    if (r < was) {                       // 掉血：白条停在旧值（若已有白条在追，保留更早的旧值）
-                        if (!shell.ghost.visible) shell.ghost.ratio = was;
-                        shell.ghost.hold = B2D.GHOST_HOLD; shell.ghost.visible = true;
-                    } else if (r > was) {                 // 回血：白条直接同步并隐藏
-                        shell.ghost.ratio = r; shell.ghost.visible = false;
-                    }                                     // 不变：不动白条（它可能正在追）
-                }
-                this.draw();
-            },
-            ghost: ghostG ? { node: ghostG, ratio: 1, hold: 0, visible: false } : null,
-            draw() {
-                const w = this.width;
-                g.clear();
-                g.rect(-w / 2 - 2, -2, w + 4, 14).fill(0x26150f);
-                if (this._ratio > 0) g.rect(-w / 2, 0, w * this._ratio, 10).fill(this.color);
-                if (ghostG) {
-                    const show = g.visible && shell.ghost.visible;         // 主条隐藏时白条也不显示
-                    ghostG.visible = !!show;
-                    ghostG.clear();
-                    if (show && shell.ghost.ratio > this._ratio) {
-                        ghostG.rect(-w / 2 + w * this._ratio, 0, w * (shell.ghost.ratio - this._ratio), 10).fill({ color: 0xfff3c4, alpha: 0.85 });
-                    }
-                }
-            },
-            stepGhost(now, dt) {
-                const gh = shell.ghost;
-                if (!ghostG || !gh || !gh.visible) return;
-                if (gh.hold > 0) { gh.hold -= dt; return; }      // 停留期：白条不动
-                // 从旧值缩到当前值：按比例速度缩（满条 → 空条用 GHOST_DRAIN 毫秒），帧率无关
-                const step = Math.min(50, dt) / B2D.GHOST_DRAIN;
-                if (gh.ratio > shell._ratio + 0.004) { gh.ratio = Math.max(shell._ratio, gh.ratio - step); shell.draw(); }
-                else { gh.ratio = shell._ratio; gh.visible = false; shell.draw(); }
-            },
-            dispose() { g.destroy(); if (ghostG) ghostG.destroy(); }
-        };
-        const self = shell;
-        shell.scaling = {
-            _x: 1,
-            get x() { return this._x; },
-            set x(v) { this._x = v; self.setRatio(typeof v === 'number' ? v : 1); },
-            y: 1, z: 1
-        };
-        shell.draw();
-        return shell;
-    };
+    B2D.makeBarShell = function (color, width, opts) { return QBar.makeShell(color, width, opts); };
 
     // 角色壳：battleScene.player / enemy / battleEnemies[i] / pet。position 是像素坐标（y = 离地高度），动画只改它，每帧同步到 sprite
     B2D.makeActorShell = function (name) {
@@ -281,7 +193,7 @@
         const st = b3d._b2dState;
         // 怪物在地图哪一段（左/中/右），就用那一段底图。段号优先取逻辑层标好的 eInfo.zone（map.js::_placeZoneMonsters）；
         // 没有段号（副本敌人 / 旧存档）时按 x 三分，边界和 map.js::getZoneBounds 同源（SIZES.MAP_HALF_WIDTH），不写死数字
-        const art = window.__qmapMapArt && window.__qmapMapArt[b3d.sceneType];
+        const art = QArt.MAP_ART[b3d.sceneType];
         let seg = 1;
         if (eInfo && Number.isInteger(eInfo.zone) && eInfo.zone >= 0 && eInfo.zone <= 2) {
             seg = eInfo.zone;

@@ -16,7 +16,9 @@ import { readFileSync, readdirSync, existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import vm from 'node:vm';
 
-const SRC = ['battle2d.js', 'battle2d-fx.js', 'battle2d-ui.js'].map(f => [f, readFileSync(new URL(`../../${f}`, import.meta.url), 'utf8')]);
+// 先加载真实的 qart.js / qbar.js（资源表 / URL 计算 / 朝向 / 血条壳是被测代码的一部分，不再在测试里手抄），
+// 再加载 battle2d*.js。脚本顺序与 index.html 一致（qart / qbar 在 battle2d 之前）。
+const SRC = ['qart.js', 'qfacing.js', 'qbar.js', 'battle2d.js', 'battle2d-fx.js', 'battle2d-ui.js'].map(f => [f, readFileSync(new URL(`../../${f}`, import.meta.url), 'utf8')]);
 
 // ==================== 记录式假 PIXI ====================
 
@@ -184,30 +186,33 @@ function mkGame(Game, over = {}) {
     return g;
 }
 
-// 建场景并等到就绪（createBattleScene 是异步的：app.init → 纹理 → 角色）
-async function setup(opts = {}, over = {}) {
-    const env = loadBattle2d(opts);
-    env.sandbox.window.__qmapEnemyArt = { snow_wolf: 'Images/qstyle/enemy-xuelang-cut.webp', eagle_demon: 'Images/qstyle/enemy-yingyao-cut.webp' };
-    env.sandbox.window.__qmapMapArt = {
+// 往沙箱里的 QArt 注入两张测试地图 + 两只测试怪（真实表有 10 张地图 / 89 只怪，测试只需要最小集）。
+// facing === null：显式清空朝向表，模拟"没有 ART_FACING 的旧数据"（qart 的 artFacing 读 QArt.ART_FACING，替换立即生效）
+function seedArt(env, facing) {
+    const Q = env.sandbox.QArt;
+    Q.ENEMY_ART = { snow_wolf: 'Images/qstyle/enemy-xuelang-cut.webp', eagle_demon: 'Images/qstyle/enemy-yingyao-cut.webp' };
+    Q.MAP_ART = {
         'xianxia-mountain': { segments: ['m0.webp', 'm1.webp', 'm2.webp'] },
         'xianxia-beach': { segments: ['b0.webp', 'b1.webp', 'b2.webp'] }
     };
+    if (facing === null) env.sandbox.QFacing.ART_FACING = {};
+    else if (facing) env.sandbox.QFacing.ART_FACING = facing;
+}
+
+// 建场景并等到就绪（createBattleScene 是异步的：app.init → 纹理 → 角色）。facing：null = 无朝向表（旧数据）
+async function setup(opts = {}, over = {}, facing = undefined) {
+    const env = loadBattle2d(opts);
+    seedArt(env, facing);
     const game = mkGame(env.Game, over);
     if (over.beforeScene) over.beforeScene(game);
     game.createBattleScene(over.enemyArg);
     await env.flushAll();
     return { ...env, game, b3d: game.battleScene, st: game.battleScene && game.battleScene._b2dState };
 }
-// 带立绘朝向表（window.__qmapArtFacing + 与 qmap 一致的 artScaleX）的场景
+// 带立绘朝向表的场景（直接改 QArt.ART_FACING，artScaleX 用 qart.js 的真实实现）
 async function setupWithFacing(facing, opts = {}, over = {}) {
     const env = loadBattle2d(opts);
-    env.sandbox.window.__qmapEnemyArt = { snow_wolf: 'Images/qstyle/enemy-xuelang-cut.webp', eagle_demon: 'Images/qstyle/enemy-yingyao-cut.webp' };
-    env.sandbox.window.__qmapMapArt = { 'xianxia-mountain': { segments: ['m0.webp', 'm1.webp', 'm2.webp'] } };
-    env.sandbox.window.__qmapArtFacing = facing;
-    env.sandbox.window.__qmapArtScaleX = (url, dir) => {
-        const f = facing[url.replace(/^.*\//, '')] || 'R';
-        return (f === 'F' || dir === undefined) ? 1 : (f === 'R' ? dir : -dir);
-    };
+    seedArt(env, facing);
     const game = mkGame(env.Game, over);
     game.createBattleScene(over.enemyArg);
     await env.flushAll();
@@ -270,7 +275,8 @@ describe('battle2d · 场景生命周期与句柄形状', () => {
         const { texLoaded } = await setup({}, { gender: '女' });
         expect(texLoaded).toContain('Images/qstyle/female-1-cut.webp');
         const env = loadBattle2d();
-        env.sandbox.window.__qmapEnemyArt = {}; env.sandbox.window.__qmapMapArt = {};
+        seedArt(env);
+        env.sandbox.QArt.ENEMY_ART = {}; env.sandbox.QArt.MAP_ART = {};
         const g = mkGame(env.Game);
         g.persistentState.player.realm.currentRealm = 9;
         g.createBattleScene();
@@ -471,7 +477,7 @@ describe('battle2d · 血条 / 灵宠 / 多敌人', () => {
         const eagle = { name: '鹰妖', id: 'eagle_demon', hp: 30, maxHp: 30, isBoss: false, isElite: false, isFlying: false, position: { x: 0 }, level: 1 };
         const pet = { typeId: 'spirit_fox', level: 5, name: '天狐', quality: 1, hp: 30, maxHp: 30 };
         // 没有朝向表（旧数据）：保持原来的假设"原图朝右"→ 敌人镜像
-        const env0 = await setup();
+        const env0 = await setup({}, {}, null);
         expect(env0.b3d._b2dState.actors.get(env0.b3d.enemy).sprite.scale.x).toBeLessThan(0);
         // 有表：雪狼原图朝左 → 不镜像；鹰妖原图朝右 → 镜像；玩家 male-1 朝右 → 不镜像
         const env1 = await setupWithFacing(facing, {}, { pets: [pet] });
@@ -492,22 +498,18 @@ describe('battle2d · 血条 / 灵宠 / 多敌人', () => {
         expect(env5.b3d._b2dState.actors.get(env5.b3d.enemy).sprite.scale.x).toBeGreaterThan(0);
     });
 
-    it('qmap.js 导出 __qmapArtFacing / __qmapArtScaleX（114 张立绘的朝向表，L/R/F）并覆盖全部 ENEMY_ART；artScaleX 规则', () => {
-        const q = read('qmap.js');
-        expect(q).toContain('window.__qmapArtFacing');
-        expect(q).toContain('window.__qmapArtScaleX');
-        const m = q.match(/const ART_FACING\s*=\s*\{([\s\S]*?)\n\s*\};/);
-        expect(m).toBeTruthy();
-        const keys = [...m[1].matchAll(/'([a-z0-9_-]+-cut\.webp)'\s*:\s*'([LRF])'/g)];
+    it('qfacing.js 的 ART_FACING（114 张立绘的朝向表，L/R/F）覆盖 qart.js 全部 ENEMY_ART；artScaleX 规则；表与磁盘一致', () => {
+        const { sandbox } = loadBattle2d();                 // 加载了真实 qart.js / qfacing.js / qbar.js
+        const Q = sandbox.QArt, QF = sandbox.QFacing;
+        const facing = QF.ART_FACING;
+        const keys = Object.entries(facing);
         expect(keys.length).toBeGreaterThanOrEqual(110);
-        const enemyUrls = [...q.matchAll(/:\s*'Images\/qstyle\/(enemy-[a-z0-9_]+-cut\.webp)'/g)].map(x => x[1]);
+        for (const [, v] of keys) expect(['L', 'R', 'F']).toContain(v);
+        const enemyUrls = Object.values(Q.ENEMY_ART).map(u => u.replace(/^.*\//, ''));
         expect(enemyUrls.length).toBeGreaterThan(80);
-        for (const u of enemyUrls) expect(keys.some(k => k[1] === u)).toBe(true);
-        // 用 qmap 真实的 artScaleX 跑一遍规则（从源码里抠出来执行）
-        const fn = q.match(/function artScaleX\(url, dir\) \{[\s\S]*?\n    \}/)[0];
-        const artFacing = q.match(/function artFacing\(url\) \{[^\n]*\}/)[0];
-        const table = vm.runInNewContext('(' + q.match(/const ART_FACING\s*=\s*(\{[\s\S]*?\n\s*\});/)[1] + ')');
-        const scaleX = vm.runInNewContext(artFacing + '\n' + fn + '\nartScaleX', { ART_FACING: table });
+        for (const u of enemyUrls) expect(facing[u], u).toBeTruthy();
+        // 真实 artScaleX（不再从源码文本里抠）
+        const scaleX = QF.artScaleX;
         expect(scaleX('Images/qstyle/enemy-xuelang-cut.webp', -1)).toBe(1);     // 原图朝左，想朝左 → 不镜像
         expect(scaleX('Images/qstyle/enemy-xuelang-cut.webp', 1)).toBe(-1);     // 想朝右 → 镜像
         expect(scaleX('Images/qstyle/enemy-shendiao-cut.webp', -1)).toBe(-1);   // 原图朝右（神雕），想朝左 → 镜像
@@ -517,8 +519,7 @@ describe('battle2d · 血条 / 灵宠 / 多敌人', () => {
         expect(scaleX('Images/qstyle/male-1-cut.webp', 1)).toBe(1);             // 男 1 档朝右 → 不镜像
         // 表与磁盘上的文件一致：每个 key 都有对应的 webp，磁盘上的每张立绘都在表里
         const files = readdirSync(new URL('../../Images/qstyle/', import.meta.url)).filter(f => /^(enemy|pet|male|female)-.*-cut\.webp$/.test(f)).sort();
-        const keyList = keys.map(k => k[1]).sort();
-        expect(keyList).toEqual(files);
+        expect(Object.keys(facing).sort()).toEqual(files);
     });
 
     it('多敌人：createMultiEnemyBattleScene 扇形站位，battleEnemies 与传入顺序一致', async () => {
@@ -993,9 +994,10 @@ describe('PetPreview2D · 灵宠面板预览（替换 ModelPreview）', () => {
         await flush();
         expect(p._current).toBeTruthy();
         expect(p._current.sprite.texture).toBeUndefined();   // Graphics 光团，无纹理
-        // 自定义 evolveLevels 也能算
-        expect(env.sandbox.__B2D.stageOf(15, [1, 5, 15, 40])).toBe(3);
-        expect(env.sandbox.__B2D.stageOf(1)).toBe(1);
+        // 自定义 evolveLevels 也能算（B2D.stageOf 是 QArt.stageOf 的别名）
+        expect(env.sandbox.B2D.stageOf(15, [1, 5, 15, 40])).toBe(3);
+        expect(env.sandbox.B2D.stageOf(1)).toBe(1);
+        expect(env.sandbox.QArt.stageOf).toBe(env.sandbox.B2D.stageOf);
     });
 
     it('clear / dispose 不抛错；dispose 后再 show 无副作用', async () => {
@@ -1093,14 +1095,20 @@ describe('3D 时代残留清理（Babylon / 3D 模型全部移除）', () => {
     const pageScripts = [...read('index.html').matchAll(/<script src="([^"]+)"><\/script>/g)].map(m => m[1])
         .filter(s => !s.startsWith('lib/') && !s.startsWith('src/') && !s.startsWith('http'));
 
-    it('index.html 加载 battle2d 三件套，顺序在 map.js 之后、qmap.js 之前；不再加载 Babylon / 3D 脚本', () => {
+    it('index.html 加载 qart / qfacing / qbar（在 map.js 之前）和 battle2d 三件套（在 map.js 之后、qmap.js 之前）；不再加载 Babylon / 3D 脚本', () => {
         const html = read('index.html');
         expect(pageScripts).toContain('battle2d.js');
         expect(pageScripts).toContain('battle2d-fx.js');
         expect(pageScripts).toContain('battle2d-ui.js');
+        expect(pageScripts).toContain('qart.js');
+        expect(pageScripts).toContain('qfacing.js');
+        expect(pageScripts).toContain('qbar.js');
         const i = (f) => pageScripts.indexOf(f);
         expect(i('game.js')).toBeLessThan(i('sizes.js'));
-        expect(i('sizes.js')).toBeLessThan(i('map.js'));
+        expect(i('sizes.js')).toBeLessThan(i('qart.js'));
+        expect(i('qart.js')).toBeLessThan(i('qfacing.js'));
+        expect(i('qfacing.js')).toBeLessThan(i('qbar.js'));
+        expect(i('qbar.js')).toBeLessThan(i('map.js'));
         expect(i('map.js')).toBeLessThan(i('battle2d.js'));
         expect(i('battle2d.js')).toBeLessThan(i('battle2d-fx.js'));
         expect(i('battle2d-fx.js')).toBeLessThan(i('battle2d-ui.js'));

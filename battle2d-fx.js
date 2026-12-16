@@ -5,9 +5,9 @@
 //   position 参数是逻辑层给的 {x, y, z}（y 是 3D 躯干高度 1.0），这里忽略 y，按角色实际躯干位置算。
 (function () {
     'use strict';
-    if (typeof EndlessCultivationGame === 'undefined' || typeof PIXI === 'undefined' || !window.__B2D) return;
+    if (typeof EndlessCultivationGame === 'undefined' || typeof PIXI === 'undefined' || !window.B2D) return;
     const P = EndlessCultivationGame.prototype;
-    const B2D = window.__B2D;
+    const B2D = window.B2D;
 
     // '#ffcc00' / '#ffffff' / {r,g,b} / 'gold' / 'red' → 0xRRGGBB
     function toHex(c, dflt) {

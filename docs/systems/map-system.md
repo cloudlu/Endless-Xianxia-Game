@@ -91,8 +91,13 @@ map.js（逻辑层，不含 PIXI）                 qmap.js（渲染层，IIFE�
 ├─ createEnemy              属性 / 位置 / 段      ├─ createPreGeneratedEnemies  为 sceneMonsters 建立绘 + 血条
 ├─ getZoneBounds / zoneOfX / _mapBoundary  三段边界  ├─ animateMap3D       帧循环：立绘动画 / 调 onPlayerZoneChanged(p.x) / 摄像机 / 小地图
 ├─ refreshZoneIfEmpty       某段打空后重刷       ├─ handleKeyPress / handleMouseClick / toggleFlight
-├─ 寻路 / 碰撞 / 飞行                             ├─ createHealthBar(s) / updateHealthBars  isQmap(this) 时刷地图敌人血条，否则委托 BATTLE_IMPL
+├─ 寻路 / 碰撞 / 飞行                             ├─ animateMap3D       帧循环：立绘动画 / 调 onPlayerZoneChanged(p.x) / 敌人血条 / 摄像机 / 小地图
 └─ 场景生命周期（init / dispose：_disposeSceneShells）└─ 方法名是 3D 时代遗留，内容全是 PixiJS
+
+表现层共享（地图和战斗都从这里取，加载顺序在 map.js / battle2d.js 之前）：
+  qart.js     MAP_ART / ENEMY_ART / HERO_ART / HERO_TIERS + heroUrl / enemyUrl / petUrl / stageOf   → window.QArt
+  qfacing.js  ART_FACING（114 张立绘朝向）+ artScaleX + loadTex（单一纹理缓存）+ Vec3             → window.QFacing
+  qbar.js     血条壳 makeShell(color, width, { ghost, frame })：战斗条带残影，地图条 ghost:false      → window.QBar
 ```
 
 逻辑层**只**通过 `this.mapScene` 壳（qmap 建的地图壳：`player.position.{x,y,z}`、`PLAYER_BOUNDARY`、`minimapCamera`、`isSceneReady`）访问场景，不引用 `PIXI`。
@@ -121,7 +126,7 @@ map.js（逻辑层，不含 PIXI）                 qmap.js（渲染层，IIFE�
 ### 怪物分布
 
 - 每段 `ZONE_ENEMY_COUNT = [8, 8, 8]`，按境界从 `mapEnemyZones` 取池；精英 / BOSS 在右段
-- 立绘：`ENEMY_ART` 资源表（`Images/qstyle/enemy-*.webp`，约 80 种），`ART_FACING` 表决定是否镜像；`HERO_TIERS = [2, 4, 6, 8]` 按境界选玩家立绘档
+- 立绘：资源表在 `qart.js`（与战斗场景共用）——`ENEMY_ART`（`Images/qstyle/enemy-*.webp`，89 种，由 `scripts/art/gen_enemy_art.py` 生成）、`HERO_TIERS = [2, 4, 6, 8]` 按境界选玩家立绘档、`heroUrl` / `enemyUrl` / `petUrl`；朝向表 `ART_FACING` 和镜像计算 `artScaleX` 在 `qfacing.js`，决定是否镜像
 - 立绘按 `z` 做 zIndex 排序（近大远小），脚底三层椭圆软阴影，BOSS 双环法阵 + 主题粒子
 
 ### 帧循环（`animateMap3D`）每帧做什么
@@ -141,8 +146,8 @@ map.js（逻辑层，不含 PIXI）                 qmap.js（渲染层，IIFE�
 | ~~句柄名 `this.battle3D`~~ | **已拆**（2026-12-16）：`this.mapScene`（地图壳）/ `this.battleScene`（战斗壳）两个属性，互斥存在；调用方不再读 `_qmap` / `_b2d` 标志 | `sceneShellSplit.test.js` 锁定 |
 | `Vec3`（x/y/z + clone/add/copyFrom） | 2D 里 y 只是高度 | 改为 2D 坐标类型 |
 | `initMap3DScene` / `animateMap3D` / `createHealthBars` | 名字是 3D 时代 | `initMapScene` / `animateMap` |
-| `qmap.js` 与 `battle2d.js` 各一份 `Vec3` / `makeBarShell` / `HERO_TIERS` / `texCache` | 靠 `window.__qmap*` 全局共享 | 抽 `qart.js` / `qbar.js` |
-| `qmap.js` 加载时捕获 `battle2d` 的血条方法（`BATTLE_IMPL`） | 隐含脚本顺序（有测试锁定）；`qmap.js::createHealthBar(s)` / `updateHealthBars` 仍按 `isQmap(this)` 分派 | battle2d 的血条方法改成独立方法名（`_b2dCreateHealthBar` 等），`combatlogic.js` 直接调，分派消失 |
+| ~~`qmap.js` 与 `battle2d.js` 各一份 `Vec3` / `makeBarShell` / `HERO_TIERS` / `texCache`~~ | **已抽**（2026-12-16）：`qart.js`（资源表 + URL 计算）、`qfacing.js`（朝向 / 纹理缓存 / Vec3）、`qbar.js`（血条壳），`window.__qmap*` 全局归零 | `qartQbar.test.js` + `sceneShellSplit.test.js` 锁定 |
+| ~~`qmap.js` 加载时捕获 `battle2d` 的血条方法（`BATTLE_IMPL`）~~ | **已删**（2026-12-16）：qmap 不再覆盖 `createHealthBar(s)` / `updateHealthBars`（它们是战斗血条契约），地图敌人血条走 `_qmapUpdateEnemyBars()`；`isQmap` 改名 `hasMapScene`（纯时序守卫） | — |
 | ~~`_b2dWrapUseSkill`~~ | **已删**（2026-12-16）：`combatlogic.useSkill` 是薄包装（`_useSkillImpl` + `updateHealthBars()`），渲染层不再碰逻辑层 prototype | `useSkillHealthBarRefresh.test.js` |
 | ~~`qmap.js` 帧循环里 `refreshZoneIfEmpty` + `addBattleLog`~~ | **已移回**（2026-12-16）：`map.js::onPlayerZoneChanged(playerX)` 决定刷不刷 + 打日志，帧循环只为返回的怪建立绘 | — |
 | 段边界 `-B/3` 多处各写 | `map.js::zoneOfX` 是唯一实现；`getZoneBounds` 返回区间 | — |
