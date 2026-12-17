@@ -118,13 +118,11 @@ describe('全站裸 text-gold 做文字色清零（图标 <i> 允许）', () => 
         }
     });
 
-    test('index.html：裸 text-gold 只出现在 <i> 图标上（剧情说话人改 gold-ink；章节标题在场景画面上，不是纸底，允许）', () => {
-        // 章节标题浮在场景图 / 视频上（#story-overlay 背景透明），亮金是刻意的 galgame 风格
-        const noTitle = HTML.replace(/<div id="story-chapter-title"[^>]*>/, '');
-        const noIcons = noTitle.replace(/<i\b[^>]*>.*?<\/i>/gs, '');
+    test('index.html：裸 text-gold 只出现在 <i> 图标上（剧情说话人改 gold-ink；章节标题 L3 ⑬ 改 .q-story-title，不再豁免）', () => {
+        const noIcons = HTML.replace(/<i\b[^>]*>.*?<\/i>/gs, '');
         const hits = [...noIcons.matchAll(/\btext-gold(?![\w-])/g)].map(m => m[0]);
         expect(hits).toEqual([]);
-        expect(HTML).toMatch(/id="story-speaker" class="[^"]*\btext-gold-ink\b/);
+        expect(HTML).not.toMatch(/id="story-speaker" class="[^"]*\btext-gold\b/);
     });
 
     test('属性明细 tooltip（bindCustomTooltip / getStatTooltip）：壳 .q-tip.q-tip-fixed；数值行 accent-ink / spirit-ink / gold-ink（裸 DEFAULT 做文字色清零）', () => {

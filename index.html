@@ -418,15 +418,17 @@
         /* ===== 统一 Q 版弹窗外壳：所有 `fixed inset-0` 遮罩的第一层子元素 = 纸白贴纸卡 =====
            优先级低于 Tailwind 工具类（生成的样式表在 inline <style> 之后），所以只补 Tailwind 类没覆盖的属性；
            需要覆盖的（圆角 / 描边 / 阴影）用 !important，因为旧外壳的 rounded-xl / border-blue-500/30 等必须让位 */
-        .fixed.inset-0 > div:first-child {
+        .fixed.inset-0 > div:first-child:not(#story-chapter-title) {
             background: #FFFFFF;
             border: 2px solid #3D2B2B !important;
             border-radius: 20px !important;
             box-shadow: 0 6px 0 0 #3D2B2B, 0 16px 40px rgba(61, 43, 43, 0.18) !important;
         }
-        /* 战斗弹窗 / 剧情覆盖层 / 通知类不是「卡片」：排除 */
-        #battle-modal, #battle-modal > div:first-child,
-        #story-overlay, #story-overlay > div:first-child { background: transparent; border: none !important; box-shadow: none !important; border-radius: 0 !important; }
+        /* 战斗弹窗 / 剧情覆盖层 / 通知类不是「卡片」：排除。
+           剧情覆盖层是全屏场景底（.q-story-stage 自带渐变）；它的首子元素是章节横匾（.q-story-title 自带纸白底 + 金褐描边 + 圆角 + 硬阴影），
+           上面用 :not(#story-chapter-title) 排除，所以覆盖层只需豁免会盖掉场景底的 background / box-shadow / border-radius */
+        #battle-modal, #battle-modal > div:first-child { background: transparent; border: none !important; box-shadow: none !important; border-radius: 0 !important; }
+        #story-overlay { border: none !important; box-shadow: none !important; border-radius: 0 !important; }
         #battle-modal { background: #FFF8EC; }
         /* ===== L3 面板内部共享件（Q 版纸贴词汇：纸白卡 / 凹陷层 / 墨描边按钮 / 硬阴影）=====
            面板 HTML 用 q-card / q-inset / q-btn / q-close / q-h3；它们是普通类（优先级低于 Tailwind 工具类），
@@ -899,6 +901,50 @@
         .q-collapse-arrow { margin-left: auto; font-size: 11px; color: #7A6560; transition: transform 0.2s; }
         .q-collapse[open] .q-collapse-arrow { transform: rotate(180deg); }
         .q-collapse ul { padding-bottom: 10px; }
+        /* ===== 剧情覆盖层（L3 ⑬ galgame 纸贴）：场景底 / 章节横匾 / 说话人名牌 / 文本框 / 选项 / 继续提示 =====
+           覆盖层不再是 bg-paper 整页，而是纸黄渐变 + 云纹的场景底（纯 CSS，无图片）；立绘无框、底部渐隐 */
+        .q-story-stage {
+            background:
+                radial-gradient(ellipse 55% 30% at 22% 92%, rgba(255, 255, 255, 0.6), transparent 70%),
+                radial-gradient(ellipse 45% 25% at 78% 90%, rgba(255, 255, 255, 0.5), transparent 70%),
+                radial-gradient(ellipse 80% 45% at 50% -5%, rgba(255, 255, 255, 0.7), transparent 70%),
+                linear-gradient(180deg, #FFFDF7 0%, #FFF3DD 42%, #F7E4C4 78%, #EFD6AD 100%);
+        }
+        /* 场景底的「地面」：底部一条柔和的纸黄带，让文本框 / 立绘像是站在上面 */
+        .q-story-stage::after {
+            content: ''; position: absolute; z-index: -1; left: 0; right: 0; bottom: 0; height: 22vh; pointer-events: none;
+            background: linear-gradient(180deg, rgba(245, 227, 198, 0), rgba(233, 206, 160, 0.45));
+        }
+        .q-story-title {
+            padding: 8px 28px; border-radius: 999px;
+            background: #FFFFFF; color: #8A5A0B;
+            border: 2px solid #8A5A0B; box-shadow: 0 3px 0 0 #8A5A0B;
+            font-size: 18px; font-weight: 700; letter-spacing: 0.08em;
+        }
+        .q-story-speaker {
+            display: inline-flex; align-items: center; gap: 6px;
+            padding: 3px 12px 3px 10px; border-radius: 999px;
+            background: #FDF1DC; color: #8A5A0B;
+            border: 1.5px solid rgba(138, 90, 11, 0.35);
+            font-size: 13px; font-weight: 700;
+        }
+        .q-story-speaker:empty { display: none; }
+        .q-story-speaker::before { font-family: 'Font Awesome 6 Free'; font-weight: 900; content: '\f27a'; font-size: 11px; }
+        .q-story-box { background: #FFFFFF; border: 2px solid #3D2B2B; border-radius: 18px; box-shadow: 0 4px 0 0 #3D2B2B, 0 14px 30px rgba(61, 43, 43, 0.12); }
+        .q-story-choices { display: grid; gap: 8px; margin-top: 14px; }
+        .q-story-choice {
+            width: 100%; text-align: left; cursor: pointer;
+            padding: 9px 14px; border-radius: 12px;
+            background: #FFFFFF; color: #3D2B2B;
+            border: 2px solid #3D2B2B; box-shadow: 0 3px 0 0 #3D2B2B;
+            font-size: 14px; line-height: 1.45;
+            transition: transform 0.1s, box-shadow 0.1s, background 0.15s;
+        }
+        .q-story-choice:hover { background: #FDF1DC; transform: translateY(-1px); box-shadow: 0 4px 0 0 #3D2B2B; }
+        .q-story-choice:active { transform: translateY(2px); box-shadow: 0 1px 0 0 #3D2B2B; }
+        .q-story-hint { display: inline-flex; align-items: center; gap: 6px; font-weight: 700; }
+        .q-story-hint i { animation: q-story-bob 1.2s ease-in-out infinite; }
+        @keyframes q-story-bob { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(3px); } }
         .q-skill-icon-attack   { color: #D93025; }
         .q-skill-icon-defense  { color: #C98A1B; }
         .q-skill-icon-recovery { color: #1F9D6B; }
@@ -915,10 +961,9 @@
             }
         }
 
-        /* 角色立绘特效样式 */
+        /* 角色立绘：无框，底部渐隐融入场景（旧版金色光晕 + 圆角阴影框去掉——立绘自带暖光） */
         #story-speaker-image {
-            filter: drop-shadow(0 0 20px rgba(251, 191, 36, 0.4))
-                    drop-shadow(0 0 40px rgba(251, 191, 36, 0.2));
+            filter: drop-shadow(0 6px 10px rgba(61, 43, 43, 0.25));
             -webkit-mask-image: linear-gradient(to bottom, black 70%, transparent 100%);
             mask-image: linear-gradient(to bottom, black 70%, transparent 100%);
         }
@@ -1930,28 +1975,28 @@
         </div>
     </div>
 
-    <!-- ========== 剧情覆盖层 ========== -->
-    <div id="story-overlay" class="fixed inset-0 bg-paper flex flex-col items-center justify-center z-[200] hidden cursor-pointer">
-        <div id="story-chapter-title" class="text-gold text-2xl font-bold mb-8 opacity-80"></div>
+    <!-- ========== 剧情覆盖层（L3 ⑬：galgame 纸贴——场景底 + 无框立绘 + 纸白文本框） ========== -->
+    <div id="story-overlay" class="q-story-stage fixed inset-0 flex flex-col items-center justify-center z-[200] hidden cursor-pointer">
+        <div id="story-chapter-title" class="q-story-title mb-6"></div>
 
         <!-- 文本框+立绘组合布局 -->
         <div class="flex items-end gap-6 max-w-5xl w-full mx-6">
-            <!-- 角色立绘（左侧） -->
+            <!-- 角色立绘（左侧，无框、底部渐隐融入场景） -->
             <div id="story-speaker-image-container" class="flex-shrink-0 w-auto">
-                <img id="story-speaker-image" class="max-h-[40vh] max-w-[280px] object-contain rounded-2xl shadow-2xl" style="display: none;">
+                <img id="story-speaker-image" class="q-story-portrait max-h-[64vh] max-w-[380px] object-contain object-bottom" style="display: none;" alt="">
             </div>
 
             <!-- 文本框（右侧） -->
-            <div class="flex-1 bg-dark-card/95 backdrop-blur-sm border border-gold/30 rounded-xl p-8 shadow-2xl min-w-[400px] min-h-[40vh] flex flex-col justify-center">
-                <div id="story-speaker" class="text-gold-ink text-sm font-bold mb-3 h-5"></div>
-                <div id="story-text" class="text-ink text-base leading-relaxed"></div>
-                <div id="story-page-indicator" class="text-ink-faint text-xs mt-4 text-right"></div>
-                <!-- 分支选择（Phase 3） -->
-                <div id="story-choices" class="mt-4 space-y-2 hidden"></div>
+            <div id="story-box" class="q-story-box flex-1 p-7 pt-8 min-w-[400px] min-h-[36vh] flex flex-col">
+                <div id="story-speaker" class="q-story-speaker self-start mb-3"></div>
+                <div id="story-text" class="text-ink text-[15px] leading-7"></div>
+                <!-- 分支选择（Phase 3）：紧跟正文 -->
+                <div id="story-choices" class="q-story-choices hidden"></div>
+                <div id="story-page-indicator" class="text-ink-faint text-xs mt-auto pt-4 text-right"></div>
             </div>
         </div>
 
-        <div id="story-continue-hint" class="mt-8 text-ink-faint text-sm animate-pulse">点击继续</div>
+        <div id="story-continue-hint" class="q-story-hint mt-6 text-ink-soft text-sm"><i class="fa fa-chevron-down"></i> 点击继续</div>
     </div>
 
     <!-- ========== 每日任务奖励弹窗（L3：纸贴卡） ========== -->

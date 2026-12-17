@@ -1,6 +1,6 @@
 # UI 界面设计文档
 
-**最后更新**: 2026-12-17（v2.15：品质色单一来源——白装冷灰白系（字 `#5F6B7A` / 描边 `#C9BAB2` / 底 `#EEF1F4`），掉率标签 `.q-tag.q-rarity-*`；v2.14：装备替换 / 潜力装备确认弹窗重排 + 抽出 `equipmentPrompts.js`；属性明细 tooltip 纸贴；全站裸 `text-gold` 做文字色清零；v2.13：Q 版确认框 `showConfirmModal` 替代全站原生 `confirm()`；v2.12：图鉴面板重排 + 抽出 collectionPanel.js；修地图名漏 id / 奖励文案不一致两个线上 bug；v2.11：灵兽面板重排（卡片 / 品质徽章 / 预览舞台）；v2.10：通用弹窗（alert / selection / equipment-obtain）+ 充值 + 仙玉商店重排；v2.9：副本面板重排（卡片 / 难度 / 通关界面）；v2.8：商店面板重排（商品从 metadata 渲染）；v2.7：任务面板重排（5 tab + 每日 / 附属弹窗）；v2.6：技能树面板重排 + FA 图标契约；v2.5：背包面板重排；v2.4：L3 面板内部词汇 + 角色面板重排；v2.3：关键事件纸贴 Toast；v2.2：敌人关注目标）
+**最后更新**: 2026-12-17（v2.16：剧情覆盖层 galgame 纸贴（场景底 / 无框立绘 / 纸白文本框 / 选项词汇），全站最后一处旧壳清零；v2.15：品质色单一来源——白装冷灰白系（字 `#5F6B7A` / 描边 `#C9BAB2` / 底 `#EEF1F4`），掉率标签 `.q-tag.q-rarity-*`；v2.14：装备替换 / 潜力装备确认弹窗重排 + 抽出 `equipmentPrompts.js`；属性明细 tooltip 纸贴；全站裸 `text-gold` 做文字色清零；v2.13：Q 版确认框 `showConfirmModal` 替代全站原生 `confirm()`；v2.12：图鉴面板重排 + 抽出 collectionPanel.js；修地图名漏 id / 奖励文案不一致两个线上 bug；v2.11：灵兽面板重排（卡片 / 品质徽章 / 预览舞台）；v2.10：通用弹窗（alert / selection / equipment-obtain）+ 充值 + 仙玉商店重排；v2.9：副本面板重排（卡片 / 难度 / 通关界面）；v2.8：商店面板重排（商品从 metadata 渲染）；v2.7：任务面板重排（5 tab + 每日 / 附属弹窗）；v2.6：技能树面板重排 + FA 图标契约；v2.5：背包面板重排；v2.4：L3 面板内部词汇 + 角色面板重排；v2.3：关键事件纸贴 Toast；v2.2：敌人关注目标）
 
 ## 概述
 
@@ -77,7 +77,7 @@
 
 ### 统一弹窗外壳
 
-所有 `fixed inset-0 bg-ink/40` 遮罩的第一层子元素由 CSS 选择器 `.fixed.inset-0 > div:first-child` 统一为：纯白底 + 2px 墨描边 + `20px` 圆角 + 硬阴影（`#battle-modal` / `#story-overlay` 是全屏纸底，排除）。
+所有 `fixed inset-0 bg-ink/40` 遮罩的第一层子元素由 CSS 选择器 `.fixed.inset-0 > div:first-child` 统一为：纯白底 + 2px 墨描边 + `20px` 圆角 + 硬阴影（`#battle-modal` 是全屏纸底，排除；`#story-overlay` 是全屏场景底 `.q-story-stage`，自身排除，它的首子元素「章节横匾」用 `:not(#story-chapter-title)` 排除——横匾自己的 `.q-story-title` 是金褐描边 + 3px 硬阴影的胶囊，和卡片规则不同）。
 
 ### 面板内部共享件（v2.4，L3）
 
@@ -124,6 +124,7 @@
 | `.q-collapse` / `.q-collapse-summary` / `.q-collapse-arrow` | 可折叠说明（原生 `<details>`，无 JS） | 纸黄卡一行标题 + 箭头，展开后箭头翻转 |
 | `.q-tip-fixed` | 属性明细 tooltip（`bindCustomTooltip`：`fixed` + `style.left/top` 定位） | 复用 `.q-tip` 外观（纸白 + 墨描边 + 硬阴影），只改定位 |
 | `.q-msg-ok` / `.q-msg-warn` / `.q-msg-err` | 一行结果提示文字（确认框 / 装备对比弹窗） | 绿 `#177A52` / 金褐 `#8A5A0B` / 红 `#C5281D` 加粗，配 FA 图标 |
+| `.q-story-stage` / `.q-story-title` / `.q-story-speaker` / `.q-story-box` / `.q-story-choices` / `.q-story-choice` / `.q-story-hint` / `.q-story-portrait` | 剧情覆盖层 galgame 纸贴 | 场景底 = 纸黄四层渐变 + `::after` 地面带；横匾 = 纸白胶囊 + 金褐描边 + 3px 硬阴影；名牌 = 纸黄 + `::before` FA `message`；文本框 = 纸白 + 墨描边 + 4px 硬阴影；选项 = 纸白按钮（hover 纸黄抬起 1px / 按下 2px）；继续提示 = FA 角标上下浮动；立绘无框 + 底部渐隐 |
 
 **可读性 token**（`tailwind.config.theme.extend.colors`）：`gold` / `primary` / `accent` / `spirit` 改为对象形式 `{ DEFAULT, ink, … }`——`DEFAULT` 保持原值给底色 / 图标 / 描边（`bg-gold` `border-gold` `from-gold-dark to-gold` 全部不变），**文字一律用 `*-ink` 档**：`gold-ink #8A5A0B`（白 5.7 / 纸黄 5.2）、`primary-ink` / `accent-ink #15736E`（白 5.7 / 纸黄 5.1）、`spirit-ink #5B4BC4`（白 6.3 / 纸黄 5.7）。规则：面板 HTML 里不出现 `text-gold` / `text-accent` / `text-primary` / `text-spirit`（无 `-ink` 后缀，`<i>` 图标除外）和 `text-light/NN`（NN < 70）。
 
@@ -350,8 +351,32 @@
 - 抽到 **`equipmentPrompts.js`（130 行，UMD 同 UIManager）**：`openReplace(new, cur)` / `openUpgrade(new, cur)` 共用 `_open(cfg)`——标题 / 图标 / 提示语 / 按钮文案 / 日志由 cfg 驱动；对比卡 `_card()`；事件走 `data-action` 委托。`game.js` 8106 → 7966 行，两个入口只剩委托
 - **行为对齐两处**：① 旧版点遮罩没反应（必须点按钮）→ 遮罩 = 放入背包（和其它弹窗「遮罩 = 取消」一致）；② 旧版确认换装后不调 `updateUI`（HUD 战力要等下次刷新）→ 确认后立即刷新
 - 品质色（装备名）仍来自 `equipmentSystem.getEquipmentColorClass`——品质色是数据，允许 `-400` 深档 class 变量；语义标签（当前 / 新）走 `.q-tag-*`，不硬编码
-- 顺带：**属性明细 tooltip**（`bindCustomTooltip`）壳 `bg-dark/95 border-accent/50 backdrop-blur` → `.q-tip.q-tip-fixed`（复用物品悬停卡外观）；`getStatTooltip` 数值行裸 `text-accent / text-spirit / text-gold`（DEFAULT 亮色在纸底 ~2:1）→ `-ink` 档；剧情说话人 `text-gold/80` → `text-gold-ink`。剧情章节标题 `text-gold` 浮在场景图上（galgame 风格）保留
+- 顺带：**属性明细 tooltip**（`bindCustomTooltip`）壳 `bg-dark/95 border-accent/50 backdrop-blur` → `.q-tip.q-tip-fixed`（复用物品悬停卡外观）；`getStatTooltip` 数值行裸 `text-accent / text-spirit / text-gold`（DEFAULT 亮色在纸底 ~2:1）→ `-ink` 档；剧情说话人 `text-gold/80` → `text-gold-ink`。剧情章节标题当时还豁免（v2.16 改 `.q-story-title` 后全站裸 `text-gold` 只剩 `<i>` 图标）
 - 契约：`tests/regression/equipmentPromptsContract.test.js`（文件 / 委托 / 加载顺序 / 壳词汇 / 无裸 text-gold 做文字色 / 对比卡 / 两个弹窗差异 / 行为 / 全站裸 text-gold 清零 / tooltip）
+
+### 剧情覆盖层 `#story-overlay`（galgame 纸贴，v2.16；全站最后一处旧壳）
+
+```
+┌──────────────────────────────────────────────────────────┐  .q-story-stage：纸黄渐变 + 云纹（纯 CSS）
+│                   ╭─ 第一卷 · 武者之路 ─╮                   │  .q-story-title 纸白胶囊 + 金褐描边 + 3px 硬阴影
+│   ┌──────────┐    ╰────────────────────╯                   │
+│   │  立绘     │   ┌───────────────────────────────────┐    │
+│   │  无框     │   │ 💬 村长                              │    │  .q-story-box 纸白 + 墨描边 2px + 4px 硬阴影 18px
+│   │  64vh    │   │ 正文 text-ink 15px / 28px 行高        │    │  .q-story-speaker 纸黄名牌（::before FA message）
+│   │  底部渐隐  │   │ ┌ 选项 1 ┐ ┌ 选项 2 ┐ ┌ 选项 3 ┐      │    │  .q-story-choice 纸白按钮（hover 纸黄抬起）
+│   └──────────┘   │                              4 / 4  │    │  页码 mt-auto 钉底
+│                  └───────────────────────────────────┘    │
+│                      ▽ 点击继续                              │  .q-story-hint（FA chevron-down 上下浮动）
+└──────────────────────────────────────────────────────────┘  ::after 地面带（z-index -1，不吃点击）
+```
+
+- **旧版是全站最后一处旧壳**：覆盖层 `bg-paper` 不透明整页（3D→2D 迁移时场景图 / 视频层已删，只剩一张纸）；立绘 `rounded-2xl shadow-2xl` 框成一张「照片」+ 金色光晕；文本框 `bg-dark-card/95 backdrop-blur-sm border-gold/30`（色阶翻转后深底变纸色，但半透明 + 金 30% 描边 + 模糊都是深色主题遗留）；章节标题 `text-gold opacity-80` 浮在纸上（~1.4:1）；选项按钮 `story-engine.js` 拼样式串 `bg-white/5 hover:bg-gold/15 border-gold/30`
+- **场景底 `.q-story-stage`**：四层渐变（顶部亮 / 底部暖 + 两侧云斑）+ `::after` 底部 22vh 地面带（`z-index: -1`——覆盖层 `fixed + z-index` 自成层叠上下文，所以地面在覆盖层底色之上、所有流内子元素之下；`pointer-events: none` 不吃翻页点击）。无图片依赖
+- **立绘 `.q-story-portrait`**：`max-h-[64vh] max-w-[380px] object-bottom`，无框无圆角，`mask-image` 底部 30% 渐隐融入地面；旧版的金色光晕（立绘自带暖光）去掉，只留一个墨色投影
+- **文本框 `#story-box.q-story-box`**：`flex-col` 顶对齐（不再 `justify-center`——短句在 36vh 高的框里居中会留一大块空），内部顺序固定：名牌 → 正文 → 选项（紧跟正文）→ 页码（`mt-auto` 钉底）
+- **选项 `renderChoices`**：改用 `createElement('button')` + `textContent`（旧版 `innerHTML` 把剧情文案当 HTML 拼——顺手堵了注入面）；class 固定 `q-story-choice`，`data-index`，`addEventListener` + `stopPropagation`（不冒泡到覆盖层翻页）不变
+- **卡片规则豁免改动**：`.fixed.inset-0 > div:first-child` → `:not(#story-chapter-title)`；`#story-overlay` 只豁免 `border / box-shadow / border-radius`（不再 `background: transparent !important`——那会抹掉场景底渐变）
+- 契约：`tests/regression/storyOverlayContract.test.js`（场景底 / 卡片规则豁免 / 文本框 / 横匾 + 名牌 / 立绘 / 选项词汇 / 文本框内顺序 / renderChoices 行为 / game.js 翻页委托）
 
 ### 充值 + 仙玉商店（`#recharge-modal` / `#vip-shop-modal`，v2.10 重排）
 
@@ -520,7 +545,7 @@
 - 描边：面板/按钮 **2px 实线墨色**（`border-2 border-ink`），面板内分隔 `border-line/20`
 - 硬阴影（`shadow-q-sm` / `q` / `q-lg` / `q-hover`）：`0 Npx 0 0 #3D2B2B` —— 底边实色 + 一层柔和投影；按钮按下 `translate-y-[2px]` + 阴影变短
 - 主按钮：青色实底 + 墨字；次级按钮：`paper-2` 底 + 墨描边 + 墨字；危险按钮：`danger` 底 + 白字；金色按钮：金底 + 墨字
-- 遮罩：`bg-ink/40`（墨色半透明，不再是冷黑）；剧情覆盖层、战斗弹窗为纸底实色
+- 遮罩：`bg-ink/40`（墨色半透明，不再是冷黑）；战斗弹窗为纸底实色；剧情覆盖层为纸黄渐变场景底 `.q-story-stage`（v2.16）
 
 ### 字体
 
@@ -536,7 +561,7 @@
 | `hover:text-white` | 保留 | 同 class 有 `hover:bg-*-NNN`；否则 `hover:text-ink` |
 | `bg-black/70~80`（`fixed inset-0`） | `bg-ink/40` | 弹窗遮罩 |
 | `bg-black/30~60`（HUD 浮层） | `bg-paper/80~95` | 敌人面板、日志、HUD 按钮 |
-| `bg-black`（实底）/ `bg-black/85`（剧情） | `bg-paper` | 战斗弹窗、剧情覆盖层 |
+| `bg-black`（实底）/ `bg-black/85`（剧情） | `bg-paper` / `.q-story-stage`（剧情，v2.16） | 战斗弹窗、剧情覆盖层 |
 | `bg-gray-700` / `hover:bg-gray-600` | `bg-paper-3` / `hover:bg-ink/10` | 次级按钮、进度轨道、未选中 tab |
 | `from-gray-600 to-gray-500` 渐变按钮 | `bg-paper-2 border-2 border-ink` | 取消 / 退出类按钮 |
 | `text-gray-200~600` | `text-ink` / `text-ink-soft` / `text-ink-faint` | — |
@@ -612,6 +637,7 @@
 | v2.13 | 2026-12-17 | **L3 ⑩ Q 版确认框**：浏览器原生 `confirm()`（灵兽喂食 / 放生、丢弃装备、退出副本）→ `showConfirmModal() → Promise<boolean>`（`#alert-modal` 壳 + 隐藏的取消按钮；`danger` 红色确认 + 警告圆盘）；`showAlertModal / showSelectionModal` 的 `.onclick` 每次重写 → `bindEvents` 绑一次 |
 | v2.14 | 2026-12-17 | **L3 ⑪ 装备替换 / 潜力装备确认弹窗**：两个 ~90% 重复的 JS 拼深色壳 → 抽出 `equipmentPrompts.js`（`.q-card-pop` + `.q-inset` 对比卡 + `.q-tag-*` + `.q-btn(-gold)`，`data-action` 委托）；属性明细 tooltip → `.q-tip-fixed`；全站裸 `text-gold` 做文字色清零（tooltip 数值 `-ink` 档、剧情说话人） |
 | v2.15 | 2026-12-17 | **L3 ⑫ 品质色单一来源**：白装三处不一致（`text-ink-soft` / `border-line/40`、`.quality-white #9C8C85`、`.q-rarity-white #5F6B7A`）→ 统一冷灰白系（字 `#5F6B7A` / 描边 `#C9BAB2` / 底 `#EEF1F4`），只经 `getEquipmentColor()`；`map.js` 掉率标签五套内联 `bg-*/text-*` → `.q-tag.q-rarity-{name}`（JS 不持有颜色 class） |
+| v2.16 | 2026-12-17 | **L3 ⑬ 剧情覆盖层 galgame 纸贴（全站最后一处旧壳）**：`bg-paper` 整页 → `.q-story-stage` 场景底（渐变 + 地面带）；立绘去框去光晕、64vh、底部渐隐；文本框 `bg-dark-card/95 backdrop-blur border-gold/30` → `.q-story-box`（顶对齐，选项紧跟正文）；章节标题裸 `text-gold opacity-80` → `.q-story-title` 金褐胶囊（裸 `text-gold` 豁免取消）；选项按钮 JS 拼样式串 → `.q-story-choice` + `createElement`/`textContent`；卡片规则 `:not(#story-chapter-title)` |
 
 ### v1.20 详细更新说明
 

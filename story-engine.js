@@ -112,7 +112,7 @@ class StoryEngine {
     }
 
     /**
-     * 渲染分支选项按钮
+     * 渲染分支选项按钮（外观由 CSS .q-story-choice 决定；JS 只写文案 + data-index，不拼样式串）
      */
     renderChoices(page) {
         const choicesEl = document.getElementById('story-choices');
@@ -120,15 +120,19 @@ class StoryEngine {
 
         if (page.choices && page.choices.length > 0) {
             choicesEl.classList.remove('hidden');
-            choicesEl.innerHTML = page.choices.map((c, i) =>
-                `<button class="story-choice-btn w-full text-left px-4 py-3 bg-white/5 hover:bg-gold/15 border border-gold/30 hover:border-gold/60 rounded-lg text-ink transition-colors text-sm" data-index="${i}">${c.text}</button>`
-            ).join('');
-
-            choicesEl.querySelectorAll('.story-choice-btn').forEach(btn => {
+            choicesEl.innerHTML = '';
+            // 用 <button> 建节点 + addEventListener（不用 innerHTML 拼文案，选项文字是剧情数据）
+            page.choices.forEach((c, i) => {
+                const btn = document.createElement('button');
+                btn.type = 'button';
+                btn.className = 'q-story-choice';
+                btn.dataset.index = String(i);
+                btn.textContent = c.text;
                 btn.addEventListener('click', (e) => {
                     e.stopPropagation(); // 防止冒泡触发 overlay 翻页
                     this.handleChoice(page, parseInt(btn.dataset.index, 10));
                 });
+                choicesEl.appendChild(btn);
             });
         } else {
             choicesEl.classList.add('hidden');
