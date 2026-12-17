@@ -1781,6 +1781,13 @@ class EndlessCultivationGame {
                 if (e.target === rechargeModal) this.closeRechargeModal();
             });
         }
+        // 卡密兑换：按钮 + 输入框回车（旧版是 HTML 里的 inline onclick / onkeydown）
+        bindEvent('#recharge-submit-btn', 'click', () => {
+            this.confirmRecharge();
+        });
+        bindEvent('#recharge-code-input', 'keydown', (e) => {
+            if (e.key === 'Enter') this.confirmRecharge();
+        });
 
         // ==================== 仙玉商店按钮 ====================
         bindEvent('#vip-shop-btn', 'click', () => {
@@ -1795,6 +1802,13 @@ class EndlessCultivationGame {
                 if (e.target === vipShopModal) this.closeVIPShopModal();
             });
         }
+        // 仙玉商品购买：事件委托（和灵石商店一致，按钮 data-item-id）
+        bindEvent('#vip-shop-items', 'click', (e) => {
+            const btn = e.target.closest('.q-buy');
+            if (!btn || btn.classList.contains('q-buy-disabled')) return;
+            const itemId = btn.dataset.itemId;
+            if (itemId) this.buyVIPItem(itemId);
+        });
 
         // ==================== 图鉴按钮 ====================
         bindEvent('#collection-btn', 'click', () => {
@@ -4040,8 +4054,7 @@ class EndlessCultivationGame {
 
         const code = input.value.trim();
         if (!code) {
-            msgEl.textContent = '请输入充值卡密';
-            msgEl.className = 'recharge-message text-red-400 text-sm mt-2';
+            this._setRechargeMessage(msgEl, '请输入充值卡密', false);
             return;
         }
         if (btn && btn.disabled) return;   // 请求进行中，防重复点击
@@ -4052,8 +4065,7 @@ class EndlessCultivationGame {
             msgEl.classList.remove('hidden');
 
             if (result.success) {
-                msgEl.textContent = result.message;
-                msgEl.className = 'recharge-message text-green-400 text-sm mt-2';
+                this._setRechargeMessage(msgEl, result.message, true);
                 input.value = '';
 
                 // 更新余额显示
@@ -4077,12 +4089,17 @@ class EndlessCultivationGame {
 
                 this.addBattleLog(result.message);
             } else {
-                msgEl.textContent = result.message;
-                msgEl.className = 'recharge-message text-red-400 text-sm mt-2';
+                this._setRechargeMessage(msgEl, result.message, false);
             }
         } finally {
             if (btn) btn.disabled = false;
         }
+    }
+
+    /** 充值结果消息：只切 .q-msg-ok / .q-msg-err 语义 class */
+    _setRechargeMessage(msgEl, text, ok) {
+        msgEl.textContent = text;
+        msgEl.className = `recharge-message text-sm mt-2 ${ok ? 'q-msg-ok' : 'q-msg-err'}`;
     }
 
     // ==================== 仙玉商店 ====================
@@ -4090,9 +4107,7 @@ class EndlessCultivationGame {
     openVIPShopModal() {
         const modal = document.getElementById('vip-shop-modal');
         if (modal) {
-            // 更新仙玉余额
-            const jadeDisplay = document.getElementById('vip-shop-jade-balance');
-            if (jadeDisplay) jadeDisplay.textContent = this.persistentState.resources.jade || 0;
+            this.renderVIPShopItems();
             modal.classList.remove('hidden');
         }
     }
@@ -4531,7 +4546,7 @@ class EndlessCultivationGame {
         const msgEl = document.getElementById('vip-shop-message');
         if (msgEl) {
             msgEl.textContent = result.message;
-            msgEl.className = result.success ? 'text-green-400 text-center text-sm mb-4' : 'text-red-400 text-center text-sm mb-4';
+            msgEl.className = `text-center text-sm px-5 pt-3 ${result.success ? 'q-msg-ok' : 'q-msg-err'}`;
             msgEl.classList.remove('hidden');
         }
 
@@ -4556,10 +4571,10 @@ class EndlessCultivationGame {
                 }
             }
             // 更新UI
-            const jadeDisplay = document.getElementById('vip-shop-jade-balance');
-            if (jadeDisplay) jadeDisplay.textContent = this.persistentState.resources.jade || 0;
             this.updateUI();
             this.updateHealthBars();
+            // 刷新仙玉余额和「买不起」态
+            this.renderVIPShopItems();
 
             // 3秒后隐藏消息
             setTimeout(() => { if (msgEl) msgEl.classList.add('hidden'); }, 3000);
@@ -4573,30 +4588,51 @@ class EndlessCultivationGame {
 
         const packages = this.vipSystem.getRechargeCodes();
         container.innerHTML = packages.length ? packages.map((pkg) => `
-            <div class="bg-gradient-to-br from-yellow-900/30 to-yellow-800/20 border border-yellow-500/30 rounded-lg p-3 flex items-center justify-between">
-                <span class="text-yellow-300 font-bold text-sm">${pkg.label}</span>
-                <span class="text-purple-300 font-bold text-lg">${pkg.jade}仙玉</span>
+            <div class="q-card px-4 py-3 flex items-center justify-between">
+                <span class="text-ink font-bold text-sm">${pkg.label}</span>
+                <span class="q-tag q-tag-purple"><i class="fa fa-gem mr-1"></i>${pkg.jade}仙玉</span>
             </div>
-        `).join('') : '<div class="col-span-2 text-light/50 text-xs py-2">暂无套餐信息</div>';
+        `).join('') : '<div class="col-span-2 text-ink-soft text-xs py-2 text-center">暂无套餐信息</div>';
     }
 
-    // 渲染仙玉商店商品
+    // 渲染仙玉商店商品（复用灵石商店的 .q-shop-* 词汇；图标按商品 type / 宝箱品质语义映射）
     renderVIPShopItems() {
         const container = document.getElementById('vip-shop-items');
         if (!container) return;
 
-        container.innerHTML = JadeShop.SHOP_ITEMS.map(item => `
-            <div class="bg-gradient-to-br from-purple-900/30 to-purple-800/20 border border-purple-500/30 rounded-lg p-3">
-                <div class="flex items-center justify-between mb-1">
-                    <span class="text-purple-200 font-bold">${item.name}</span>
-                    <span class="text-purple-300 text-sm">${item.jade}仙玉</span>
+        const jade = this.persistentState.resources?.jade || 0;
+        const ICONS = {
+            box: 'fa-box-open', purple: 'fa-box-open', gold: 'fa-box-open', rainbow: 'fa-box-open',
+            breakthrough: 'fa-gem', exp: 'fa-star', reforge: 'fa-rotate', fusion: 'fa-compress', pet: 'fa-egg'
+        };
+        // 图标 key：宝箱按品质；突破石（type=item）按 item 字段；其余按 type
+        const iconKey = (item) => {
+            if (item.type === 'equipment_box') return item.rarity || 'box';
+            if (item.type === 'item') return item.item === 'breakthrough_stone' ? 'breakthrough' : 'box';
+            return item.type;
+        };
+
+        const balance = document.getElementById('vip-shop-jade-balance');
+        if (balance) balance.textContent = jade;
+
+        container.innerHTML = JadeShop.SHOP_ITEMS.map(item => {
+            const key = iconKey(item);
+            const canAfford = jade >= item.jade;
+            return `
+                <div class="q-shop-item">
+                    <div class="q-shop-icon q-shop-icon-${key}"><i class="fa ${ICONS[key] || 'fa-box-open'}"></i></div>
+                    <div class="flex-1 min-w-0">
+                        <h4 class="text-sm font-bold text-ink">${item.name}</h4>
+                        <p class="text-xs text-ink-soft leading-snug mt-0.5">${item.desc}</p>
+                        <div class="flex items-center gap-2 mt-1.5">
+                            <span class="q-shop-price"><i class="fa fa-gem"></i>${item.jade}</span>
+                            ${!canAfford ? '<span class="q-shop-broke">仙玉不足</span>' : ''}
+                        </div>
+                    </div>
+                    <button class="q-buy${canAfford ? '' : ' q-buy-disabled'}" data-item-id="${item.id}" ${canAfford ? '' : 'disabled'}>购买</button>
                 </div>
-                <p class="text-light/60 text-xs mb-2">${item.desc}</p>
-                <button class="w-full py-1.5 rounded bg-gradient-to-r from-purple-600 to-purple-500 text-white text-xs font-medium hover:opacity-80 transition-opacity" onclick="game.buyVIPItem('${item.id}')">
-                    购买
-                </button>
-            </div>
-        `).join('');
+            `;
+        }).join('');
     }
 
     // ❌ 已移除自动采集相关功能（v2.0资源系统重构）
@@ -4839,19 +4875,17 @@ class EndlessCultivationGame {
         // 清空内容
         contentElement.innerHTML = '';
 
-        // 添加选项
+        // 添加选项（.q-list-row 纸贴行 + .q-list-num 序号圆盘）
         items.forEach((item, index) => {
             const itemElement = document.createElement('div');
-            itemElement.className = 'bg-dark/50 hover:bg-dark/70 border border-glass/50 rounded-lg p-3 cursor-pointer transition-all flex items-center';
+            itemElement.className = 'q-list-row q-list-row-flex';
             itemElement.innerHTML = `
-                <div class="w-8 h-8 rounded-full bg-accent/20 flex items-center justify-center mr-3 text-accent font-bold">
-                    ${index + 1}
+                <span class="q-list-num">${index + 1}</span>
+                <div class="flex-1 min-w-0">
+                    <div class="text-ink font-medium">${item.name}</div>
+                    <div class="text-ink-soft text-sm">${item.description || ''}</div>
                 </div>
-                <div class="flex-1">
-                    <div class="text-light font-medium">${item.name}</div>
-                    <div class="text-light/60 text-sm">${item.description || ''}</div>
-                </div>
-                <i class="fa fa-chevron-right text-light/40"></i>
+                <i class="fa fa-chevron-right text-ink-faint"></i>
             `;
             itemElement.addEventListener('click', () => {
                 this.hideSelectionModal();
@@ -4884,14 +4918,16 @@ class EndlessCultivationGame {
         titleElement.textContent = title;
         messageElement.textContent = message;
 
-        // 根据类型设置图标
+        // 根据类型切语义 class（图标 + 配色在 CSS 里；不再重写整条 className 字符串）
         const icons = {
-            info: 'fa-info-circle text-accent',
-            warning: 'fa-exclamation-triangle text-warning',
-            error: 'fa-times-circle text-danger',
-            success: 'fa-check-circle text-success'
+            info: 'fa-info-circle',
+            warning: 'fa-exclamation-triangle',
+            error: 'fa-times-circle',
+            success: 'fa-check-circle'
         };
-        iconElement.className = `fa ${icons[type] || icons.info} text-2xl mr-3`;
+        const type_ = icons[type] ? type : 'info';
+        iconElement.className = `q-alert q-alert-${type_}`;
+        iconElement.innerHTML = `<i class="fa ${icons[type_]}"></i>`;
 
         modal.classList.remove('hidden');
 
@@ -4936,28 +4972,28 @@ class EndlessCultivationGame {
 
         const modalHtml = `
             <div id="equipment-obtain-modal" class="fixed inset-0 bg-ink/40 flex items-center justify-center z-50">
-                <div class="bg-dark border border-glass rounded-xl p-6 max-w-md w-full mx-4">
-                    <h3 class="text-xl font-bold text-accent mb-4 text-center">
+                <div class="q-card q-card-pop max-w-md w-full mx-4 p-6">
+                    <h3 class="text-xl font-bold text-gold-ink mb-4 text-center">
                         <i class="fa fa-gift mr-2"></i> ${boxName}
                     </h3>
 
-                    <div class="bg-dark/50 rounded-lg p-4 mb-4 border-2" style="border-color: ${borderColor}">
+                    <div class="q-inset rounded-2xl p-4 mb-4 border-2" style="border-color: ${borderColor}">
                         <div class="text-center mb-3">
                             <div class="text-lg font-bold ${colorClass}">${equipment.name}</div>
-                            <div class="text-sm text-light/60">${equipment.realmName || '等级' + equipment.level} · ${equipment.rarityDisplayName || '白色'}${typeName}</div>
+                            <div class="text-sm text-ink-soft">${equipment.realmName || '等级' + equipment.level} · ${equipment.rarityDisplayName || '白色'}${typeName}</div>
                         </div>
 
-                        <div class="text-sm text-light/80 text-center">
+                        <div class="text-sm text-ink text-center">
                             ${statsDesc || '无属性'}
                         </div>
                     </div>
 
-                    <div class="text-center text-sm text-light/60 mb-4">
+                    <div class="text-center text-sm text-ink-soft mb-4">
                         点击确认后将自动装备或放入背包
                     </div>
 
-                    <button id="confirm-equipment-obtain" class="w-full bg-accent hover:bg-accent/80 rounded-lg px-4 py-2 text-ink font-medium transition-all flex items-center justify-center">
-                        <i class="fa fa-check mr-2"></i> 确认
+                    <button id="confirm-equipment-obtain" class="q-btn q-btn-primary w-full">
+                        <i class="fa fa-check"></i> 确认
                     </button>
                 </div>
             </div>

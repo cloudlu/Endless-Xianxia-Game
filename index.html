@@ -758,6 +758,7 @@
         .q-list-row:active { transform: translateY(1px); }
         .q-list-row-locked { opacity: 0.6; cursor: not-allowed; }
         .q-list-row-locked:hover { background: #FFFFFF; border-color: rgba(61, 43, 43, 0.15); }
+        .q-list-row-flex { display: flex; align-items: center; gap: 12px; cursor: pointer; text-align: left; }
         /* 弹出小卡（奖励弹窗）：比 .q-card 多一个入场弹跳 */
         .q-card-pop { animation: q-pop 0.35s cubic-bezier(0.34, 1.56, 0.64, 1); }
         @keyframes q-pop { from { transform: scale(0.8); opacity: 0; } to { transform: scale(1); opacity: 1; } }
@@ -810,6 +811,29 @@
         .q-sweep:hover:not(.q-sweep-locked) { transform: translateY(-2px); box-shadow: 0 5px 0 0 #3D2B2B; }
         .q-sweep:active:not(.q-sweep-locked) { transform: translateY(2px); box-shadow: 0 1px 0 0 #3D2B2B; }
         .q-sweep-locked { background: #F5E3C6; color: #6B5651; border-color: rgba(61, 43, 43, 0.35); box-shadow: 0 3px 0 0 rgba(61, 43, 43, 0.35); cursor: not-allowed; }
+        /* ===== 通用弹窗：提示框语义圆盘 / 选择框序号圆盘 ===== */
+        .q-alert { width: 40px; height: 40px; border-radius: 50%; background: #FFFFFF; border: 2px solid #3D2B2B; display: flex; align-items: center; justify-content: center; font-size: 18px; flex-shrink: 0; }
+        .q-alert-info    { color: #15736E; background: #E0F5F4; }
+        .q-alert-warning { color: #8A5A0B; background: #FDF1DC; }
+        .q-alert-error   { color: #C5281D; background: #FDECEA; }
+        .q-alert-success { color: #177A52; background: #E3F5EC; }
+        .q-list-num { width: 28px; height: 28px; border-radius: 50%; background: #FDF1DC; border: 2px solid #3D2B2B; color: #3D2B2B; font-size: 12px; font-weight: 700; display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
+        /* ===== 输入框 / 结果消息（充值、仙玉商店） ===== */
+        .q-input { padding: 9px 12px; border-radius: 12px; background: #FFFFFF; border: 2px solid #3D2B2B; color: #3D2B2B; font-size: 14px; outline: none; box-shadow: inset 0 2px 0 0 rgba(61, 43, 43, 0.08); transition: border-color 0.15s, box-shadow 0.15s; }
+        .q-input::placeholder { color: #B3A29A; }
+        .q-input:focus { border-color: #2FB5B0; box-shadow: 0 0 0 3px rgba(47, 181, 176, 0.25); }
+        .q-msg-ok  { color: #177A52; font-weight: 700; }
+        .q-msg-err { color: #C5281D; font-weight: 700; }
+        /* 仙玉商店图标语义色（按商品 type：宝箱按品质） */
+        .q-shop-icon-box        { color: #3D2B2B; }
+        .q-shop-icon-purple     { color: #5B4BC4; }
+        .q-shop-icon-gold       { color: #C98A1B; }
+        .q-shop-icon-rainbow    { color: #C5281D; }
+        .q-shop-icon-breakthrough { color: #2F6FB3; }
+        .q-shop-icon-exp        { color: #1F9D6B; }
+        .q-shop-icon-reforge    { color: #D9540F; }
+        .q-shop-icon-fusion     { color: #15736E; }
+        .q-shop-icon-pet        { color: #8A5A0B; }
         .q-skill-icon-attack   { color: #D93025; }
         .q-skill-icon-defense  { color: #C98A1B; }
         .q-skill-icon-recovery { color: #1F9D6B; }
@@ -1613,40 +1637,40 @@
         </div>
     </div>
 
-    <!-- 通用选择模态框 -->
+    <!-- 通用选择模态框（L3 Q 版重排：纸贴壳；选项行由 game.showSelectionModal 生成 .q-list-row） -->
     <div id="selection-modal" class="fixed inset-0 bg-ink/40 flex items-center justify-center z-60 hidden">
-        <div class="bg-dark border border-glass rounded-xl p-6 max-w-lg w-full mx-4 max-h-[80vh] flex flex-col">
-            <div class="flex justify-between items-center mb-4">
-                <h3 class="text-xl font-bold text-accent" id="selection-modal-title">选择物品</h3>
-                <button id="close-selection-modal" class="text-ink-soft hover:text-ink transition-colors">
-                    <i class="fa fa-times text-xl"></i>
+        <div class="q-card w-11/12 max-w-lg max-h-[80vh] flex flex-col">
+            <div class="flex justify-between items-center px-5 py-3.5 border-b-2 border-ink/10 shrink-0">
+                <h3 class="text-lg font-bold text-ink" id="selection-modal-title">选择物品</h3>
+                <button id="close-selection-modal" class="q-close" aria-label="关闭">
+                    <i class="fa fa-times"></i>
                 </button>
             </div>
-            <div class="text-sm text-light/70 mb-3" id="selection-modal-description"></div>
-            <div id="selection-modal-content" class="flex-1 overflow-y-auto space-y-2 mb-4">
+            <div class="text-sm text-ink-soft px-5 pt-3" id="selection-modal-description"></div>
+            <div id="selection-modal-content" class="flex-1 overflow-y-auto p-5 flex flex-col gap-2">
                 <!-- 选项将通过 JavaScript 动态添加 -->
             </div>
-            <div class="flex justify-end space-x-2 pt-3 border-t border-glass/30">
-                <button id="cancel-selection" class="bg-dark border border-glass hover:bg-dark/80 text-ink px-4 py-2 rounded-lg text-sm transition-colors flex items-center">
-                    <i class="fa fa-times mr-2"></i> 取消
+            <div class="flex justify-end px-5 pb-4 pt-2 border-t-2 border-ink/10">
+                <button id="cancel-selection" class="q-btn">
+                    <i class="fa fa-times"></i> 取消
                 </button>
             </div>
         </div>
     </div>
 
-    <!-- 通用提示模态框 -->
+    <!-- 通用提示模态框（L3 Q 版重排：纸贴壳；图标语义 class 由 game.showAlertModal 切 .q-alert-{type}） -->
     <div id="alert-modal" class="fixed inset-0 bg-ink/40 flex items-center justify-center hidden" style="z-index: 999;">
-        <div class="bg-dark border border-glass rounded-xl p-6 max-w-sm w-full mx-4">
-            <div class="flex items-center mb-4">
-                <i class="fa fa-exclamation-circle text-2xl text-warning mr-3" id="alert-modal-icon"></i>
-                <h3 class="text-xl font-bold text-light" id="alert-modal-title">提示</h3>
+        <div class="q-card w-11/12 max-w-sm mx-4 p-6">
+            <div class="flex items-center gap-3 mb-4">
+                <span class="q-alert q-alert-info" id="alert-modal-icon"><i class="fa fa-info-circle"></i></span>
+                <h3 class="text-lg font-bold text-ink" id="alert-modal-title">提示</h3>
             </div>
-            <div class="text-light/80 mb-6" id="alert-modal-message">
+            <div class="text-ink-soft mb-6 leading-relaxed" id="alert-modal-message">
                 <!-- 提示信息将通过 JavaScript 动态添加 -->
             </div>
             <div class="flex justify-end">
-                <button id="close-alert-modal" class="bg-accent hover:bg-accent/80 text-ink px-6 py-2 rounded-lg text-sm transition-colors flex items-center">
-                    <i class="fa fa-check mr-2"></i> 确定
+                <button id="close-alert-modal" class="q-btn q-btn-primary">
+                    <i class="fa fa-check"></i> 确定
                 </button>
             </div>
         </div>
@@ -1917,67 +1941,71 @@
         </div>
     </div>
 
-    <!-- ==================== VIP充值弹窗 ==================== -->
+    <!-- ==================== VIP充值弹窗（L3 Q 版重排：纸贴壳 + .q-inset 状态条 + .q-input + .q-btn-gold） ==================== -->
     <div id="recharge-modal" class="fixed inset-0 bg-ink/40 flex items-center justify-center z-50 hidden">
-        <div class="bg-dark-card rounded-xl p-6 max-w-2xl w-full mx-4 max-h-[90vh] overflow-y-auto border border-yellow-500/30 backdrop-blur-sm shadow-2xl">
-            <div class="flex justify-between items-center mb-4">
-                <h2 class="text-xl font-bold text-yellow-400 flex items-center gap-2">
-                    <i class="fa fa-gem"></i> 仙玉充值
+        <div class="bg-paper rounded-2xl w-11/12 max-w-2xl max-h-[90vh] flex flex-col overflow-hidden border-2 border-ink/80 shadow-[0_8px_0_0_#3D2B2B]">
+            <div class="flex justify-between items-center px-5 py-3.5 border-b-2 border-ink/10 shrink-0">
+                <h2 class="text-xl font-bold text-ink flex items-center gap-2">
+                    <i class="fa fa-gem text-spirit"></i> 仙玉充值
                 </h2>
-                <button id="close-recharge-modal" class="text-light/60 hover:text-ink transition-colors">
-                    <i class="fa fa-times text-xl"></i>
+                <button id="close-recharge-modal" class="q-close" aria-label="关闭">
+                    <i class="fa fa-times"></i>
                 </button>
             </div>
-            <!-- 当前状态 -->
-            <div class="flex items-center gap-4 mb-4 p-3 rounded-lg bg-yellow-900/20 border border-yellow-500/20">
-                <div class="flex items-center gap-2">
-                    <i class="fa fa-gem text-purple-400"></i>
-                    <span class="text-light/70">当前仙玉:</span>
-                    <span id="recharge-jade-balance" class="text-purple-300 font-bold">0</span>
+            <div class="overflow-y-auto p-5 flex flex-col gap-4">
+                <!-- 当前状态 -->
+                <div class="q-inset rounded-2xl px-4 py-3 flex items-center gap-4 text-sm">
+                    <div class="flex items-center gap-2">
+                        <i class="fa fa-gem text-spirit"></i>
+                        <span class="text-ink-soft">当前仙玉:</span>
+                        <span id="recharge-jade-balance" class="text-ink font-bold text-base tabular-nums">0</span>
+                    </div>
+                    <div class="h-4 w-px bg-ink/15"></div>
+                    <div class="flex items-center gap-2">
+                        <i class="fa fa-crown text-gold"></i>
+                        <span id="recharge-vip-level" class="text-gold-ink font-bold">普通修士</span>
+                    </div>
                 </div>
-                <div class="h-4 w-px bg-yellow-500/30"></div>
-                <div class="flex items-center gap-2">
-                    <i class="fa fa-crown text-yellow-400"></i>
-                    <span id="recharge-vip-level" class="text-yellow-300 font-bold">普通修士</span>
+                <!-- 卡密兑换：一张卡密对应一个档位，只能用一次 -->
+                <div class="q-card p-4">
+                    <div class="text-ink-soft text-xs mb-2">输入充值卡密（每张卡密只能使用一次，面额以卡密为准）：</div>
+                    <div class="flex gap-2">
+                        <input id="recharge-code-input" type="text" placeholder="例如 ABCD-EFGH" autocomplete="off" spellcheck="false"
+                            class="q-input flex-1 tracking-widest uppercase">
+                        <button id="recharge-submit-btn" class="q-btn q-btn-gold">兑换</button>
+                    </div>
+                    <div id="recharge-message" class="recharge-message hidden text-sm mt-2"></div>
                 </div>
+                <!-- 价目表（不含卡密；game.renderRechargePackages 渲染） -->
+                <div id="recharge-packages" class="grid grid-cols-2 gap-3"></div>
             </div>
-            <!-- 卡密兑换：一张卡密对应一个档位，只能用一次 -->
-            <div class="mb-4 p-3 rounded-lg bg-paper/80 border border-yellow-500/30">
-                <div class="text-light/70 text-xs mb-2">输入充值卡密（每张卡密只能使用一次，面额以卡密为准）：</div>
-                <div class="flex gap-2">
-                    <input id="recharge-code-input" type="text" placeholder="例如 ABCD-EFGH" autocomplete="off" spellcheck="false"
-                        class="flex-1 px-3 py-2 rounded bg-paper/80 border border-yellow-500/30 text-ink text-sm tracking-widest uppercase focus:outline-none focus:border-yellow-400"
-                        onkeydown="if (event.key === 'Enter') game.confirmRecharge()">
-                    <button id="recharge-submit-btn" class="px-4 py-2 rounded bg-gradient-to-r from-yellow-600 to-yellow-500 text-black font-bold text-sm hover:opacity-80 transition-opacity" onclick="game.confirmRecharge()">兑换</button>
-                </div>
-                <div id="recharge-message" class="recharge-message hidden text-sm mt-2"></div>
-            </div>
-            <!-- 价目表（不含卡密） -->
-            <div id="recharge-packages" class="grid grid-cols-2 gap-3"></div>
         </div>
     </div>
 
-    <!-- ==================== 仙玉商店弹窗 ==================== -->
+    <!-- ==================== 仙玉商店弹窗（L3 Q 版重排：商品复用 .q-shop-item，和灵石商店同款） ==================== -->
     <div id="vip-shop-modal" class="fixed inset-0 bg-ink/40 flex items-center justify-center z-50 hidden">
-        <div class="bg-dark-card rounded-xl p-6 max-w-2xl w-full mx-4 max-h-[90vh] overflow-y-auto border border-purple-500/30 backdrop-blur-sm shadow-2xl">
-            <div class="flex justify-between items-center mb-4">
-                <h2 class="text-xl font-bold text-purple-400 flex items-center gap-2">
-                    <i class="fa fa-crown"></i> 仙玉商店
+        <div class="bg-paper rounded-2xl w-11/12 max-w-2xl max-h-[90vh] flex flex-col overflow-hidden border-2 border-ink/80 shadow-[0_8px_0_0_#3D2B2B]">
+            <div class="flex justify-between items-center px-5 py-3.5 border-b-2 border-ink/10 shrink-0">
+                <h2 class="text-xl font-bold text-ink flex items-center gap-2">
+                    <i class="fa fa-crown text-gold"></i> 仙玉商店 <span class="text-xs font-normal text-ink-soft ml-1">宝箱 · 突破石 · 灵兽蛋</span>
                 </h2>
-                <button id="close-vip-shop-modal" class="text-light/60 hover:text-ink transition-colors">
-                    <i class="fa fa-times text-xl"></i>
+                <button id="close-vip-shop-modal" class="q-close" aria-label="关闭">
+                    <i class="fa fa-times"></i>
                 </button>
             </div>
             <!-- 仙玉余额 -->
-            <div class="flex items-center gap-2 mb-4 p-3 rounded-lg bg-purple-900/20 border border-purple-500/20">
-                <i class="fa fa-gem text-purple-400"></i>
-                <span class="text-light/70">仙玉余额:</span>
-                <span id="vip-shop-jade-balance" class="text-purple-300 font-bold">0</span>
+            <div class="flex items-center justify-between px-5 py-2.5 border-b-2 border-ink/10 text-sm shrink-0">
+                <div class="flex items-center gap-2">
+                    <i class="fa fa-gem text-spirit"></i>
+                    <span class="text-ink-soft">仙玉余额:</span>
+                    <span id="vip-shop-jade-balance" class="text-ink font-bold text-base tabular-nums">0</span>
+                </div>
+                <span class="text-xs text-ink-soft"><i class="fa fa-gem text-gold mr-1"></i>仙玉通过充值卡密获取</span>
             </div>
             <!-- 购买消息 -->
-            <div id="vip-shop-message" class="hidden text-center text-sm mb-4"></div>
-            <!-- 商品网格 -->
-            <div id="vip-shop-items" class="grid grid-cols-2 gap-3"></div>
+            <div id="vip-shop-message" class="hidden text-center text-sm px-5 pt-3"></div>
+            <!-- 商品网格（game.renderVIPShopItems 渲染） -->
+            <div id="vip-shop-items" class="flex-1 overflow-y-auto p-5 grid grid-cols-1 sm:grid-cols-2 gap-3"></div>
         </div>
     </div>
 

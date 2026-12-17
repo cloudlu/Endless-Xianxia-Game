@@ -1,6 +1,6 @@
 # UI 界面设计文档
 
-**最后更新**: 2026-12-17（v2.9：副本面板重排（卡片 / 难度 / 通关界面）；v2.8：商店面板重排（商品从 metadata 渲染）；v2.7：任务面板重排（5 tab + 每日 / 附属弹窗）；v2.6：技能树面板重排 + FA 图标契约；v2.5：背包面板重排；v2.4：L3 面板内部词汇 + 角色面板重排；v2.3：关键事件纸贴 Toast；v2.2：敌人关注目标）
+**最后更新**: 2026-12-17（v2.10：通用弹窗（alert / selection / equipment-obtain）+ 充值 + 仙玉商店重排；v2.9：副本面板重排（卡片 / 难度 / 通关界面）；v2.8：商店面板重排（商品从 metadata 渲染）；v2.7：任务面板重排（5 tab + 每日 / 附属弹窗）；v2.6：技能树面板重排 + FA 图标契约；v2.5：背包面板重排；v2.4：L3 面板内部词汇 + 角色面板重排；v2.3：关键事件纸贴 Toast；v2.2：敌人关注目标）
 
 ## 概述
 
@@ -110,6 +110,10 @@
 | `.q-aff-{1..5}` | 好感度等级色 | 陌生淡墨 → 相识绿 → 信任金褐 → 挚友橙 → 生死之交红（`affinitySystem.getTier` 返回 class 名） |
 | `.q-shop-item` / `.q-shop-icon(-heal/-energy/-attack/-defense/-speed/-luck/-box)` / `.q-shop-price` / `.q-buy(-disabled)` / `.q-shop-broke` | 商店商品卡（`game.renderShop` 生成） | 纸贴卡 + 48px 纸黄圆盘 + FA 语义色图标（心红 / 电紫 / 火橙 / 盾金 / 风青 / 三叶草绿 / 箱墨）+ 金底价格胶囊；买不起 = 淡按钮 + 红字「灵石不足」 |
 | `.q-dungeon-card` / `.q-dungeon-icon(-spirit_stones/-herbs/-iron/-exp)` / `.q-diff(-easy/-medium/-hard/-locked/-lv)` / `.q-sweep(-locked)` | 副本卡片（`game.createDungeonCard` 生成） | 纸贴卡 + 语义色圆盘（按 `dungeon.type`）；难度按钮「淡底 + 语义深字」（绿 / 金褐 / 红）+ 右侧次数 + 下方解锁要求；锁定 / 次数用完 = 纸黄淡墨；扫荡紫淡底 |
+| `.q-alert(-info/-warning/-error/-success)` | 通用提示框图标圆盘（`showAlertModal` 切语义 class） | 40px 圆盘，四色淡底 + 深字（青 / 金褐 / 红 / 绿） |
+| `.q-list-row-flex` / `.q-list-num` | 通用选择框选项行 | `.q-list-row` 的横排修饰 + 28px 序号圆盘 |
+| `.q-input` / `.q-msg-ok` / `.q-msg-err` | 输入框（卡密）/ 结果消息 | 纸白凹陷输入框，聚焦青环；消息绿 / 红深字 |
+| `.q-shop-icon-(box/purple/gold/rainbow/breakthrough/exp/reforge/fusion/pet)` | 仙玉商店图标语义色 | 复用 `.q-shop-icon`，按商品 `type` / 宝箱品质 |
 
 **可读性 token**（`tailwind.config.theme.extend.colors`）：`gold` / `primary` / `accent` / `spirit` 改为对象形式 `{ DEFAULT, ink, … }`——`DEFAULT` 保持原值给底色 / 图标 / 描边（`bg-gold` `border-gold` `from-gold-dark to-gold` 全部不变），**文字一律用 `*-ink` 档**：`gold-ink #8A5A0B`（白 5.7 / 纸黄 5.2）、`primary-ink` / `accent-ink #15736E`（白 5.7 / 纸黄 5.1）、`spirit-ink #5B4BC4`（白 6.3 / 纸黄 5.7）。规则：面板 HTML 里不出现 `text-gold` / `text-accent` / `text-primary` / `text-spirit`（无 `-ink` 后缀，`<i>` 图标除外）和 `text-light/NN`（NN < 70）。
 
@@ -290,6 +294,35 @@
 - **点「挑战」时先 `hideDungeonList()`**（旧版列表不关，留在战斗壳后面，通关 / 退出后再 `showDungeonList`）；扫荡直接出通关界面前也先收起列表
 - 通关界面 `.q-card-pop`：标题 `text-gold-ink` + `fa-trophy`，奖励 `.q-tag-blue/green/orange/purple`，返回 `.q-btn-primary`
 - 契约：`tests/regression/dungeonPanelContract.test.js`（id 契约 / 2 列 / 卡片不拼样式 + 用 metadata icon / 难度 locked 单一 class / 委托钩子保留 / 挑战后关列表 / 通关界面 / metadata icon 在本地 FA 里存在）
+
+### 通用弹窗（`#alert-modal` / `#selection-modal` / `#equipment-obtain-modal`，v2.10 重排）
+
+```
+┌──────────────────────────────┐   ┌────────────────────────────────────┐
+│ (⚠) 提示                     │   │ 选择要使用的药水                ◎× │
+│                              │   │ 点击选择要使用的药水                │
+│ 确定要退出副本吗？退出将消耗  │   │ ┌──────────────────────────────┐   │
+│ 1次挑战次数且无法获得奖励。  │   │ │ ① 生命药水                 › │   │
+│                              │   │ │   恢复50%最大生命值           │   │
+│                   [✓ 确定]  │   │ └──────────────────────────────┘   │
+└──────────────────────────────┘   │ ┌──────────────────────────────┐   │
+                                   │ │ ② 灵力药水                 › │   │
+                                   │ └──────────────────────────────┘   │
+                                   │                           [× 取消] │
+                                   └────────────────────────────────────┘
+```
+
+- 三个全系统共用的弹窗。旧壳 `bg-dark border border-glass`（纸白但无描边 / 阴影）+ `text-light` 标题 + `text-accent` 标题（2.0:1）+ `text-light/70` 描述 + 选项行 `bg-dark/50 border-glass/50` + 手写 `bg-accent` 按钮
+- alert：`.q-card` 纸贴 + `.q-alert.q-alert-{info|warning|error|success}` 圆盘图标（`showAlertModal` 只切语义 class，不再每次重写 `fa fa-xxx text-accent text-2xl mr-3` 整条 className）+ `.q-btn-primary` 确定
+- selection：`.q-card` + `.q-close` + 选项 `.q-list-row.q-list-row-flex` + 序号 `.q-list-num` + 取消 `.q-btn`
+- equipment-obtain（JS 拼整个弹窗）：`.q-card-pop` + `.q-inset` 装备卡（品质描边仍走内联 `border-color`——品质色是数据）+ `.q-btn-primary`
+- 契约：`tests/regression/commonModalsContract.test.js`（三壳纸贴 / 无 border-glass / 无 text-light / showAlertModal 不重写 className / 选项行词汇）
+
+### 充值 + 仙玉商店（`#recharge-modal` / `#vip-shop-modal`，v2.10 重排）
+
+- 充值：壳 `bg-dark-card backdrop-blur` + `text-yellow-400` 标题 → 纸贴 + `.q-close`；状态条 `bg-yellow-900/20`（纸底上几乎透明）→ `.q-inset`（紫宝石余额 + 金冠 VIP）；卡密输入 `bg-paper/80 border-yellow-500/30` → `.q-input`（聚焦青环）；兑换按钮黄渐变黑字 → `.q-btn-gold`；**inline `onclick="game.confirmRecharge()"` / `onkeydown` → `bindEvent`**；结果消息 `text-green-400 / text-red-400` 每次重写 className → `_setRechargeMessage()` 只切 `.q-msg-ok / .q-msg-err`；价目卡黄渐变 → `.q-card` + `.q-tag-purple`
+- 仙玉商店：壳 `border-purple-500/30` + `text-purple-400` 标题 → 纸贴；**商品复用 `.q-shop-item` 同款**（图标圆盘按 `type` / 宝箱品质：紫 / 金 / 彩宝箱、突破石蓝、修为丹绿星、重铸橙、合成青、灵兽蛋蛋）+ `.q-shop-price` 金底价签 + `.q-buy`；**买不起 disabled + 「仙玉不足」**（旧版紫渐变 `text-white` 按钮点了才报错）；**inline `onclick="game.buyVIPItem(...)"` → `#vip-shop-items` 事件委托**；14 件商品整壳 `overflow-y-auto` 溢出 256px → flex-col 只商品区滚动，`overflow: 0`；`buyVIPItem` 成功后 `renderVIPShopItems()` 刷新余额和按钮态
+- 契约：`tests/regression/rechargePanelContract.test.js`（两壳纸贴 / 无 -300/400 浅字 / 输入框和按钮词汇 / 无 inline onclick / 价目卡 / 消息语义 class / 商品复用 .q-shop-* / 事件委托 / FA 图标存在）
 
 ### 战斗弹窗（`#battle-modal`，v2.0 全屏）
 
@@ -483,6 +516,7 @@
 | v2.7 | 2026-12-17 | **L3 ④ 任务面板重排**（5 tab + 每日任务 + 4 个附属弹窗）：`switchQuestTab` 提升为 `game` 方法、只切 `.active`——修 `dailyQuest.showDailyQuestPanel` 用资源名拼无效颜色 class 且漏两个 tab 的 bug；内容区 JS 不拼样式（`.q-card / .q-inset / .q-check / .q-progress(--w) / .q-tag-* / .q-list-row / .q-btn-*`）；清除 `spiritStones` 假 class ×15、`border-white/10` 等纸底不可见 class、紫粉渐变按钮；`#daily-reward-popup` / `#instant-complete-modal` / `#quest-complete-popup` / `#breakthrough-notification` 改纸贴；好感度等级色 `.q-aff-N`；新增 `.q-tag-orange/ink` |
 | v2.8 | 2026-12-17 | **L3 ⑤ 商店面板重排**：商品从 `metadata.shop.items` 渲染（旧 HTML 手抄 7 张卡，描述已漂移）；图标弃用 `Images/*-potion.jpg` 黑底写实图，改 `.q-shop-icon` 纸黄圆盘 + FA 语义色；购买改事件委托（`data-item-id`）；买不起时按钮 disabled + 「灵石不足」（旧版点了才报错）；新增 `.q-shop-item / .q-shop-price / .q-buy(-disabled) / .q-shop-broke` |
 | v2.9 | 2026-12-17 | **L3 ⑥ 副本面板重排**（卡片 / 难度 / 通关界面）：卡片 `from-slate-800 to-slate-900` 深底 + 墨字标题 → `.q-dungeon-card` 纸贴 + `.q-dungeon-icon-${type}` 语义圆盘，图标直接用 `dungeon.icon`（删 JS 里的 `iconMap` / `colorMap`）；难度按钮 `.q-diff-{easy,medium,hard}` 淡底深字，锁定 / 次数用完统一 `.q-diff-locked`；扫荡 `.q-sweep`；网格 3 列 → 2 列（4 张卡 2×2，overflow 130 → 0）；inline `onclick` 关闭改 `bindEvent`；点挑战先 `hideDungeonList()`；通关界面 `.q-card-pop` + `.q-tag-*` 奖励 |
+| v2.10 | 2026-12-17 | **L3 ⑦ 通用弹窗 + 充值 + 仙玉商店重排**：alert / selection / equipment-obtain 三个共用弹窗统一纸贴壳（`.q-alert-{type}` 语义圆盘、`.q-list-row-flex` + `.q-list-num` 选项行、`.q-card-pop`）；`showAlertModal` 不再重写 className；充值 `.q-inset` 状态条 + `.q-input` + `.q-btn-gold` + inline onclick → `bindEvent` + `_setRechargeMessage` 切 `.q-msg-ok/err`；仙玉商店商品复用 `.q-shop-*`（14 件，overflow 256 → 0）+ 买不起 disabled + 事件委托 |
 
 ### v1.20 详细更新说明
 
