@@ -1890,6 +1890,19 @@ class EndlessCultivationGame {
         bindEvent('#dungeon-btn', 'click', () => {
             this.showDungeonList();
         });
+        bindEvent('#close-dungeon-list', 'click', () => {
+            this.hideDungeonList();
+        });
+        bindEvent('#close-dungeon-complete', 'click', () => {
+            this.closeDungeonComplete();
+        });
+        // 点遮罩关闭列表（通关界面是结果页，必须点「返回副本列表」，不給遮罩关闭）
+        const dungeonListEl = document.getElementById('dungeon-list-container');
+        if (dungeonListEl) {
+            dungeonListEl.addEventListener('click', (e) => {
+                if (e.target === dungeonListEl) this.hideDungeonList();
+            });
+        }
 
         // 关闭主线任务模态框
         bindEvent('#close-quest-modal', 'click', () => {
@@ -2165,6 +2178,8 @@ class EndlessCultivationGame {
                 const difficulty = btn.dataset.difficulty;
 
                 if (dungeonId && difficulty && !btn.disabled) {
+                    // 进入战斗前关掉列表（战斗壳 z 更高，但通关 / 退出后 showDungeonList 会重新打开）
+                    this.hideDungeonList();
                     // 悟道秘境使用多敌人波次战斗
                     if (dungeonId === 'exp_dungeon') {
                         this.dungeon.enterWaveDungeon(dungeonId, difficulty);
@@ -7863,6 +7878,12 @@ class EndlessCultivationGame {
         this.renderDungeonList();
     }
 
+    /** 关闭副本列表（关闭按钮 / 点挑战进入战斗时调用） */
+    hideDungeonList() {
+        const container = document.getElementById('dungeon-list-container');
+        if (container) container.classList.add('hidden');
+    }
+
     /**
      * 渲染副本列表
      */
@@ -7883,43 +7904,27 @@ class EndlessCultivationGame {
     }
 
     /**
-     * 创建副本卡片
+     * 创建副本卡片（样式走 .q-dungeon-card；图标取 metadata 的 dungeon.icon，圆盘语义色按 dungeon.type）
      */
     createDungeonCard(dungeonId, dungeon) {
         const card = document.createElement('div');
-        card.className = 'dungeon-card bg-gradient-to-br from-slate-800 to-slate-900 rounded-xl p-6 border border-slate-700';
-
-        const iconMap = {
-            spirit_stone_mine: 'fa-gem',
-            herb_garden: 'fa-leaf',
-            iron_mine: 'fa-gem',
-            exp_dungeon: 'fa-brain'
-        };
-
-        const colorMap = {
-            spirit_stone_mine: 'text-blue-400',
-            herb_garden: 'text-green-400',
-            iron_mine: 'text-orange-400',
-            exp_dungeon: 'text-purple-400'
-        };
+        card.className = 'q-dungeon-card';
 
         card.innerHTML = `
-            <div class="dungeon-header mb-4">
-                <div class="flex items-center gap-3">
-                    <i class="fa ${iconMap[dungeonId]} ${colorMap[dungeonId]} text-3xl"></i>
-                    <div>
-                        <h3 class="text-xl font-bold text-ink">${dungeon.name}</h3>
-                        <p class="text-sm text-ink-soft">${dungeon.description}</p>
-                    </div>
+            <div class="dungeon-header flex items-center gap-3">
+                <div class="q-dungeon-icon q-dungeon-icon-${dungeon.type}"><i class="fa ${dungeon.icon}"></i></div>
+                <div class="min-w-0">
+                    <h3 class="text-base font-bold text-ink">${dungeon.name}</h3>
+                    <p class="text-xs text-ink-soft leading-snug mt-0.5">${dungeon.description}</p>
                 </div>
             </div>
 
-            <div class="difficulty-buttons space-y-2">
+            <div class="difficulty-buttons flex flex-col gap-2">
                 ${this.createDifficultyButtons(dungeonId, dungeon)}
             </div>
 
-            <div class="dungeon-info mt-4 text-xs text-ink-soft">
-                <p>VIP特权: VIP1可扫荡</p>
+            <div class="dungeon-info text-xs text-ink-soft">
+                <p><i class="fa fa-crown text-gold-ink mr-1"></i>VIP特权: VIP1可扫荡</p>
             </div>
         `;
 
@@ -7927,16 +7932,11 @@ class EndlessCultivationGame {
     }
 
     /**
-     * 创建难度按钮
+     * 创建难度按钮（.dungeon-btn / .sweep-btn 是 document 级事件委托的钩子，必须保留）
      */
     createDifficultyButtons(dungeonId, dungeon) {
         const difficulties = ['easy', 'medium', 'hard'];
         const difficultyNames = { easy: '简单', medium: '普通', hard: '困难' };
-        const difficultyColors = {
-            easy: 'from-green-600 to-green-500',
-            medium: 'from-yellow-600 to-yellow-500',
-            hard: 'from-red-600 to-red-500'
-        };
 
         const vipLevel = this.persistentState.vip?.level || 0;
         const canSweep = vipLevel >= 1;
@@ -7953,25 +7953,26 @@ class EndlessCultivationGame {
             // 与 dungeon.js 保持一致，使用 calculateTotalLevel()
             const isLocked = this.calculateTotalLevel() < config.level_req;
             const hasCleared = this.hasClearedDungeon(dungeonId, diff);
+            const blocked = isLocked || !hasRemaining;
 
             html += `
                 <div class="difficulty-row flex gap-2">
-                    <button class="flex-1 dungeon-btn bg-gradient-to-r ${difficultyColors[diff]} text-white py-2 px-4 rounded-lg font-bold ${isLocked || !hasRemaining ? 'opacity-50 cursor-not-allowed' : 'hover:scale-105 transition-transform'}"
+                    <button class="dungeon-btn q-diff q-diff-${diff}${blocked ? ' q-diff-locked' : ''}"
                         data-dungeon="${dungeonId}"
                         data-difficulty="${diff}"
-                        ${isLocked || !hasRemaining ? 'disabled' : ''}>
-                        <div class="flex justify-between items-center">
+                        ${blocked ? 'disabled' : ''}>
+                        <span class="flex justify-between items-center">
                             <span>${difficultyNames[diff]}</span>
-                            <span class="text-xs">${currentAttempts}/${maxAttempts}</span>
-                        </div>
-                        ${isLocked ? `<div class="text-xs">Lv.${config.level_req}解锁</div>` : ''}
+                            <span class="text-xs font-bold">${currentAttempts}/${maxAttempts}</span>
+                        </span>
+                        ${isLocked ? `<span class="q-diff-lv">Lv.${config.level_req}解锁</span>` : ''}
                     </button>
                     ${canSweep && hasCleared ? `
-                        <button class="sweep-btn bg-gradient-to-r from-purple-600 to-purple-500 text-white py-2 px-4 rounded-lg font-bold ${!hasRemaining ? 'opacity-50 cursor-not-allowed' : 'hover:scale-105 transition-transform'}"
+                        <button class="sweep-btn q-sweep${!hasRemaining ? ' q-sweep-locked' : ''}"
                             data-dungeon="${dungeonId}"
                             data-difficulty="${diff}"
                             ${!hasRemaining ? 'disabled' : ''}>
-                            一键扫荡
+                            <i class="fa fa-broom mr-1"></i>扫荡
                         </button>
                     ` : ''}
                 </div>
@@ -7996,40 +7997,30 @@ class EndlessCultivationGame {
         const container = document.getElementById('dungeon-complete-container');
         if (!container) return;
 
+        // 扫荡不走战斗：通关界面直接盖在列表上，先把列表收起来
+        this.hideDungeonList();
         container.classList.remove('hidden');
 
-        // 渲染奖励
+        // 渲染奖励（样式走 .q-tag-*，颜色按资源语义）
         const rewardDiv = document.getElementById('dungeon-reward');
         if (rewardDiv) {
-            let rewardHtml = '<h3 class="text-2xl font-bold text-yellow-400 mb-4">副本通关！</h3>';
-            rewardHtml += '<div class="space-y-2">';
+            let rewardHtml = '<h3 class="text-2xl font-bold text-gold-ink mb-4"><i class="fa fa-trophy mr-2"></i>副本通关！</h3>';
+            rewardHtml += '<div class="flex flex-wrap justify-center gap-2">';
 
             if (reward.spirit_stones) {
-                rewardHtml += `<div class="flex items-center gap-2 text-blue-400">
-                    <i class="fa fa-gem"></i>
-                    <span>灵石 +${reward.spirit_stones.toLocaleString()}</span>
-                </div>`;
+                rewardHtml += `<span class="q-tag q-tag-blue"><i class="fa fa-gem mr-1"></i>灵石 +${reward.spirit_stones.toLocaleString()}</span>`;
             }
 
             if (reward.herbs) {
-                rewardHtml += `<div class="flex items-center gap-2 text-green-400">
-                    <i class="fa fa-leaf"></i>
-                    <span>灵草 +${reward.herbs}</span>
-                </div>`;
+                rewardHtml += `<span class="q-tag q-tag-green"><i class="fa fa-leaf mr-1"></i>灵草 +${reward.herbs}</span>`;
             }
 
             if (reward.iron) {
-                rewardHtml += `<div class="flex items-center gap-2 text-orange-400">
-                    <i class="fa fa-gem"></i>
-                    <span>玄铁 +${reward.iron}</span>
-                </div>`;
+                rewardHtml += `<span class="q-tag q-tag-orange"><i class="fa fa-cubes mr-1"></i>玄铁 +${reward.iron}</span>`;
             }
 
             if (reward.exp) {
-                rewardHtml += `<div class="flex items-center gap-2 text-purple-400">
-                    <i class="fa fa-star"></i>
-                    <span>经验 +${reward.exp.toLocaleString()}</span>
-                </div>`;
+                rewardHtml += `<span class="q-tag q-tag-purple"><i class="fa fa-star mr-1"></i>经验 +${reward.exp.toLocaleString()}</span>`;
             }
 
             rewardHtml += '</div>';

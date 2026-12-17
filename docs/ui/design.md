@@ -1,6 +1,6 @@
 # UI 界面设计文档
 
-**最后更新**: 2026-12-17（v2.8：商店面板重排（商品从 metadata 渲染）；v2.7：任务面板重排（5 tab + 每日 / 附属弹窗）；v2.6：技能树面板重排 + FA 图标契约；v2.5：背包面板重排；v2.4：L3 面板内部词汇 + 角色面板重排；v2.3：关键事件纸贴 Toast；v2.2：敌人关注目标）
+**最后更新**: 2026-12-17（v2.9：副本面板重排（卡片 / 难度 / 通关界面）；v2.8：商店面板重排（商品从 metadata 渲染）；v2.7：任务面板重排（5 tab + 每日 / 附属弹窗）；v2.6：技能树面板重排 + FA 图标契约；v2.5：背包面板重排；v2.4：L3 面板内部词汇 + 角色面板重排；v2.3：关键事件纸贴 Toast；v2.2：敌人关注目标）
 
 ## 概述
 
@@ -109,6 +109,7 @@
 | `.q-card-pop` | 弹出小卡（奖励 / 任务完成 / 突破提示） | `.q-card` + `q-pop` 入场弹跳 |
 | `.q-aff-{1..5}` | 好感度等级色 | 陌生淡墨 → 相识绿 → 信任金褐 → 挚友橙 → 生死之交红（`affinitySystem.getTier` 返回 class 名） |
 | `.q-shop-item` / `.q-shop-icon(-heal/-energy/-attack/-defense/-speed/-luck/-box)` / `.q-shop-price` / `.q-buy(-disabled)` / `.q-shop-broke` | 商店商品卡（`game.renderShop` 生成） | 纸贴卡 + 48px 纸黄圆盘 + FA 语义色图标（心红 / 电紫 / 火橙 / 盾金 / 风青 / 三叶草绿 / 箱墨）+ 金底价格胶囊；买不起 = 淡按钮 + 红字「灵石不足」 |
+| `.q-dungeon-card` / `.q-dungeon-icon(-spirit_stones/-herbs/-iron/-exp)` / `.q-diff(-easy/-medium/-hard/-locked/-lv)` / `.q-sweep(-locked)` | 副本卡片（`game.createDungeonCard` 生成） | 纸贴卡 + 语义色圆盘（按 `dungeon.type`）；难度按钮「淡底 + 语义深字」（绿 / 金褐 / 红）+ 右侧次数 + 下方解锁要求；锁定 / 次数用完 = 纸黄淡墨；扫荡紫淡底 |
 
 **可读性 token**（`tailwind.config.theme.extend.colors`）：`gold` / `primary` / `accent` / `spirit` 改为对象形式 `{ DEFAULT, ink, … }`——`DEFAULT` 保持原值给底色 / 图标 / 描边（`bg-gold` `border-gold` `from-gold-dark to-gold` 全部不变），**文字一律用 `*-ink` 档**：`gold-ink #8A5A0B`（白 5.7 / 纸黄 5.2）、`primary-ink` / `accent-ink #15736E`（白 5.7 / 纸黄 5.1）、`spirit-ink #5B4BC4`（白 6.3 / 纸黄 5.7）。规则：面板 HTML 里不出现 `text-gold` / `text-accent` / `text-primary` / `text-spirit`（无 `-ink` 后缀，`<i>` 图标除外）和 `text-light/NN`（NN < 70）。
 
@@ -251,6 +252,44 @@
 - **买不起时按钮 disabled** + 红字「灵石不足」（旧版只在点了之后 `addBattleLog` 报错）；`buyShopItem` 成功后 `renderShop()` 刷新余额和按钮态
 - 外壳：`bg-paper` 纸贴 + `.q-close` + 余额条（`#shop-balance`）；商品区 `grid-cols-1 sm:grid-cols-2`
 - 契约：`tests/regression/shopPanelContract.test.js`（id 契约 / HTML 不再手抄商品 / 从 metadata 渲染 / 事件委托 / disabled 态 / Q 版外壳 / 图标在本地 FA 里存在）
+
+### 副本面板（`#dungeon-list-container` + `#dungeon-complete-container`，v2.9 重排）
+
+```
+┌──────────────────────────────────────────────────────────────────┐
+│ 🏰 资源副本                                                  ◎× │
+│ ┌──────────────────────────────────────────────────────────────┐ │
+│ │ ℹ 资源副本是获取资源的唯一途径。VIP玩家可扫荡并拥有更多挑战次数。 │ │
+│ └──────────────────────────────────────────────────────────────┘ │
+│ ┌───────────────────────────────┐ ┌─────────────────────────────┐ │
+│ │ (💎) 灵石矿脉                 │ │ (🌿) 灵草园                 │ │
+│ │      深入矿脉采集灵石         │ │      采摘珍稀灵草           │ │
+│ │ ┌──────────────────────────┐ │ │ ┌─────────────────────────┐ │ │
+│ │ │ 简单               0/3  │ │ │ │ 简单              0/3  │ │ │
+│ │ └──────────────────────────┘ │ │ └─────────────────────────┘ │ │
+│ │ ┌──────────────────────────┐ │ │ ┌─────────────────────────┐ │ │
+│ │ │ 普通    Lv.10解锁   0/3 │ │ │ │ 普通   Lv.10解锁  0/3  │ │ │
+│ │ └──────────────────────────┘ │ │ └─────────────────────────┘ │ │
+│ │ ┌──────────────────────────┐ │ │ ┌─────────────────────────┐ │ │
+│ │ │ 困难    Lv.20解锁   0/3 │ │ │ │ 困难   Lv.20解锁  0/3  │ │ │
+│ │ └──────────────────────────┘ │ │ └─────────────────────────┘ │ │
+│ │ 👑 VIP特权: VIP1可扫荡       │ │ 👑 VIP特权: VIP1可扫荡      │ │
+│ └───────────────────────────────┘ └─────────────────────────────┘ │
+│ ┌───────────────────────────────┐ ┌─────────────────────────────┐ │
+│ │ (🧊) 玄铁矿   …               │ │ (🧠) 悟道秘境  …            │ │
+│ └───────────────────────────────┘ └─────────────────────────────┘ │
+└──────────────────────────────────────────────────────────────────┘
+```
+
+- **全动态面板**：壳在 HTML，卡片 / 难度按钮 / 通关奖励都由 `game.js` 生成——旧的全是拼样式字符串：卡片 `from-slate-800 to-slate-900` 深蓝渐变 + `text-ink` 墨字标题（L1 翻转后深底上直接消失，截图里标题是一团黑）；难度按钮 `from-green-600 / from-yellow-600 / from-red-600` + `text-white`；扫荡紫渐变；通关界面 `text-yellow-400` 标题 + 四色 `-400` 奖励行 + 蓝渐变按钮
+- 卡片 `.q-dungeon-card`：图标圆盘 `.q-dungeon-icon-${dungeon.type}`（spirit_stones 蓝 / herbs 绿 / iron 橙 / exp 紫），**图标直接用 `dungeon.icon`**（metadata 已有，旧 JS 自己维护 `iconMap` / `colorMap` 两份映射——而且 `iron_mine` 的图标被映射成 `fa-gem`，和灵石矿撞图标）
+- 难度按钮 `.q-diff.q-diff-${diff}`：淡底 + 语义深字（绿 / 金褐 / 红，同 `.q-tag`），右次数、下解锁要求（`.q-diff-lv`）；**锁定 / 次数用完统一 `.q-diff-locked`**（旧版 `opacity-50 cursor-not-allowed` 和 `disabled` 各写一遍）；`.dungeon-btn` / `.sweep-btn` 是 `document` 级事件委托的钩子，保留
+- 扫荡 `.q-sweep`：紫淡底 + `fa-broom`，只在 VIP1 + 已通关时渲染，和难度按钮等高
+- 网格 3 列 → **2 列**：4 张卡 2×2（旧版第 4 张落单，`overflow: 130`）
+- 关闭按钮从 inline `onclick="document.getElementById(...).classList.add('hidden')"` 改 `#close-dungeon-list` + `bindEvent`，遮罩可关；通关界面 `#close-dungeon-complete`
+- **点「挑战」时先 `hideDungeonList()`**（旧版列表不关，留在战斗壳后面，通关 / 退出后再 `showDungeonList`）；扫荡直接出通关界面前也先收起列表
+- 通关界面 `.q-card-pop`：标题 `text-gold-ink` + `fa-trophy`，奖励 `.q-tag-blue/green/orange/purple`，返回 `.q-btn-primary`
+- 契约：`tests/regression/dungeonPanelContract.test.js`（id 契约 / 2 列 / 卡片不拼样式 + 用 metadata icon / 难度 locked 单一 class / 委托钩子保留 / 挑战后关列表 / 通关界面 / metadata icon 在本地 FA 里存在）
 
 ### 战斗弹窗（`#battle-modal`，v2.0 全屏）
 
@@ -443,6 +482,7 @@
 | v2.6 | 2026-12-17 | **L3 ③ 技能树面板重排 + FA 图标契约**：节点不再用 `Images/skill-*.jpg` 黑底 3D 图标（33 张 + 1.5MB 背景图全部弃用），改 `.q-skill-node` 纸贴圆盘 + 类型图标；三态（解锁 / 锁定 / 可升级）；境界 tab 只切 `.active`；升级按钮不再每次重写样式字符串、修图标被 `textContent` 抹掉；新增 `.q-tag-*` 属性标签、`spirit-ink` token；`primary-ink` / `accent-ink` 加深到 `#15736E`（原 `#1B8C87` 白底只有 4.1:1）；新增 `fontAwesomeIcons.test.js`——抓出 `fa-sword` / `fa-backpack` / `fa-bat` / `fa-wolf-pack` / `fa-tree-alt` 五个本地 FA Free 没有的 Pro 图标（静默空白） |
 | v2.7 | 2026-12-17 | **L3 ④ 任务面板重排**（5 tab + 每日任务 + 4 个附属弹窗）：`switchQuestTab` 提升为 `game` 方法、只切 `.active`——修 `dailyQuest.showDailyQuestPanel` 用资源名拼无效颜色 class 且漏两个 tab 的 bug；内容区 JS 不拼样式（`.q-card / .q-inset / .q-check / .q-progress(--w) / .q-tag-* / .q-list-row / .q-btn-*`）；清除 `spiritStones` 假 class ×15、`border-white/10` 等纸底不可见 class、紫粉渐变按钮；`#daily-reward-popup` / `#instant-complete-modal` / `#quest-complete-popup` / `#breakthrough-notification` 改纸贴；好感度等级色 `.q-aff-N`；新增 `.q-tag-orange/ink` |
 | v2.8 | 2026-12-17 | **L3 ⑤ 商店面板重排**：商品从 `metadata.shop.items` 渲染（旧 HTML 手抄 7 张卡，描述已漂移）；图标弃用 `Images/*-potion.jpg` 黑底写实图，改 `.q-shop-icon` 纸黄圆盘 + FA 语义色；购买改事件委托（`data-item-id`）；买不起时按钮 disabled + 「灵石不足」（旧版点了才报错）；新增 `.q-shop-item / .q-shop-price / .q-buy(-disabled) / .q-shop-broke` |
+| v2.9 | 2026-12-17 | **L3 ⑥ 副本面板重排**（卡片 / 难度 / 通关界面）：卡片 `from-slate-800 to-slate-900` 深底 + 墨字标题 → `.q-dungeon-card` 纸贴 + `.q-dungeon-icon-${type}` 语义圆盘，图标直接用 `dungeon.icon`（删 JS 里的 `iconMap` / `colorMap`）；难度按钮 `.q-diff-{easy,medium,hard}` 淡底深字，锁定 / 次数用完统一 `.q-diff-locked`；扫荡 `.q-sweep`；网格 3 列 → 2 列（4 张卡 2×2，overflow 130 → 0）；inline `onclick` 关闭改 `bindEvent`；点挑战先 `hideDungeonList()`；通关界面 `.q-card-pop` + `.q-tag-*` 奖励 |
 
 ### v1.20 详细更新说明
 
