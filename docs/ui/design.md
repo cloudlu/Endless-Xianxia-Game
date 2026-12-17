@@ -1,6 +1,6 @@
 # UI 界面设计文档
 
-**最后更新**: 2026-12-17（v2.5：背包面板重排；v2.4：L3 面板内部词汇 + 角色面板重排；v2.3：关键事件纸贴 Toast；v2.2：敌人关注目标）
+**最后更新**: 2026-12-17（v2.6：技能树面板重排 + FA 图标契约；v2.5：背包面板重排；v2.4：L3 面板内部词汇 + 角色面板重排；v2.3：关键事件纸贴 Toast；v2.2：敌人关注目标）
 
 ## 概述
 
@@ -100,8 +100,13 @@
 | `.q-tip` / `.q-tip-name` / `.q-tip-row` / `.q-tip-desc` | 物品悬停卡（JS 建节点、定位置） | 纸白 + 墨描边 + 硬阴影，`max-width 240px`；名字 13px 品质色 |
 | `.q-craft-slot` / `.q-craft-slot.drag-over` / `.q-craft-result` / `.q-craft-item` | 合成槽 | 64px 圆 + 虚线描边；拖入 = 青实线 + 浅青底 + 放大；结果槽实线墨描边；失败 `q-shake` 抖动 |
 | `.q-menu-item` / `.q-menu-item-danger` | 右键 / 操作菜单项（`#context-menu`，纸贴 `.q-card`） | 13px 墨字 + 图标；hover 纸黄；危险项红字 hover 粉底 |
+| `.q-skill-node` / `-locked` / `-upgradeable` / `.q-skill-disc` / `.q-skill-lv` / `.q-skill-up` | 技能树节点 | 84px 纸贴圆盘（3px 墨描边 + 4px 硬阴影）+ 32px 类型图标 + 12px 名字 + 青底等级胶囊；锁定 = 纸黄底淡墨锁 + 白底等级；可升级 = 金色外环 + 右上角金角标（`q-bob` 浮动） |
+| `.q-skill-board` / `.q-skill-hub` / `.q-skill-link-*` | 技能树画板 | 淡墨点阵纸面 + 中心金色太极枢纽 + 四向 3px 虚线（位置与 `generateSkillNodes` 的百分比一致：上 16 / 下 84 / 左 22 / 右 78） |
+| `.q-tag` / `.q-tag-{red,blue,green,yellow,purple}` | 小属性标签（技能详情 / 通用） | 999px 胶囊，淡色底 + 语义深字（`#FDECEA`/`#C5281D` …） |
 
-**可读性 token**（`tailwind.config.theme.extend.colors`）：`gold` / `primary` / `accent` / `spirit` 改为对象形式 `{ DEFAULT, ink, … }`——`DEFAULT` 保持原值给底色 / 图标 / 描边（`bg-gold` `border-gold` `from-gold-dark to-gold` 全部不变），**文字一律用 `*-ink` 档**：`gold-ink #8A5A0B`（5.5:1）、`primary-ink` / `accent-ink #1B8C87`（4.6:1）。规则：面板 HTML 里不出现 `text-gold` / `text-accent` / `text-primary`（无 `-ink` 后缀）和 `text-light/NN`（NN < 70）。
+**可读性 token**（`tailwind.config.theme.extend.colors`）：`gold` / `primary` / `accent` / `spirit` 改为对象形式 `{ DEFAULT, ink, … }`——`DEFAULT` 保持原值给底色 / 图标 / 描边（`bg-gold` `border-gold` `from-gold-dark to-gold` 全部不变），**文字一律用 `*-ink` 档**：`gold-ink #8A5A0B`（白 5.7 / 纸黄 5.2）、`primary-ink` / `accent-ink #15736E`（白 5.7 / 纸黄 5.1）、`spirit-ink #5B4BC4`（白 6.3 / 纸黄 5.7）。规则：面板 HTML 里不出现 `text-gold` / `text-accent` / `text-primary` / `text-spirit`（无 `-ink` 后缀，`<i>` 图标除外）和 `text-light/NN`（NN < 70）。
+
+**图标只用本地 Font Awesome Free 里有的**（`tests/regression/fontAwesomeIcons.test.js` 锁住）：`fa-sword` / `fa-backpack` / `fa-bat` / `fa-wolf-pack` / `fa-tree-alt` 都是 Pro 图标，本地没有，写上去不会报错只会静默空白。武器图标统一用 `fa-khanda`，背包用 `fa-box-open`。
 
 **悬停提示只由 CSS 负责**：`[data-tooltip]::after` 纸白提示（L1）是唯一出口；`game.js::initTooltips` 退化为只清历史残留（旧实现用 JS 再画一个深灰 `.custom-tooltip`，和 CSS 的叠成双重提示，且动态创建的按钮从未有过 JS tooltip）。
 
@@ -160,6 +165,35 @@
 - 右键菜单 `#context-menu` 改 `.q-card` 纸贴 + `.q-menu-item`；**修 bug**：旧实现先量 `offsetWidth` 再 `remove('hidden')`，`display:none` 时尺寸为 0 → 边界检查永远通过，靠视口边缘时菜单被裁
 - 分解弹窗 `#disassemble-modal` 按钮改 `.q-btn` / `.q-btn-danger`（旧 `bg-paper-2 text-white` 纸黄底白字 1.1:1）
 - 契约：`tests/regression/inventoryPanelContract.test.js`（id 契约 / tab 只切 active / JS 不拼样式 class / Q 版词汇 / 菜单先显示再量）
+
+### 技能树面板（`#skill-tree-modal`，v2.6 重排）
+
+```
+┌──────────────────────────────────────────────────────────────────────┐
+│ ✨ 技能树  修炼功法与技能                                         ◎× │
+│ ★ 境界：武者境 │ ⚡ 灵力：100/100                       技能点：0    │
+│ [武者境(选中)]                                                       │
+│ ┌────────────────────────────────────┐ ┌─────────────────────────┐ │
+│ │            (⚔) 强力打击系            │ │ (⚔) 强力打击系    Lv.2  │ │
+│ │             Lv.2/4 ↻               │ │      武者境 · 攻击技能    │ │
+│ │                ┊                    │ │ ┌─────────────────────┐ │ │
+│ │ (❤) 耐力恢复系 ┄┄┄ (☯) ┄┄┄ (🛡) 铁布衫系 │ │ │ 全力一击，造成1.3倍伤害 │ │
+│ │  Lv.0/3             Lv.1/2          │ │ └─────────────────────┘ │ │
+│ │                ┊                    │ │ [伤害 1.3x] [消耗 14]      │ │
+│ │            (✦) 武者直觉系            │ │ 需要后期阶段                │ │
+│ │             Lv.0/2                  │ │ [ ⊘ 无法升级 ]            │ │
+│ └────────────────────────────────────┘ └─────────────────────────┘ │
+└──────────────────────────────────────────────────────────────────────┘
+```
+
+- 外壳 `max-w-4xl h-[90vh]`：头部（标题）→ 境界 / 灵力 / 技能点条 → 境界 tab 行 → 左画板 `flex-1` + 右详情 320px（`bg-paper-2/60` 凹陷感）
+- **节点不再用图片**：旧素材 `Images/skill-N.jpg` 是「黑底 + 金光」写实 3D 图标（右上角带水印），在纸白面板上是一个黑方块；33 张 + 1.5MB 的 `skill-tree.jpg` 背景全部不再引用。现在 `.q-skill-disc` 纸贴圆盘 + Font Awesome 类型图标（攻击 `fa-khanda` 红 / 防御 `fa-shield-halved` 金 / 恢复 `fa-heart` 绿 / 特殊 `fa-star` 紫），名字 + 等级胶囊在圆盘下
+- 三态：已解锁 = 白底彩图标 + 青底等级；锁定 = 纸黄底淡墨锁 + 白底等级（`q-skill-node-locked`）；可升级 = 金色外环 + 右上角金色 ↑ 角标（`q-skill-node-upgradeable`，`q-bob` 浮动）
+- 画板 `.q-skill-board` 淡墨点阵纸面；中心 `.q-skill-hub` 金色太极；四条 `.q-skill-link-*` 虚线用百分比定位（上下左右四个方向，不需要斜线）
+- 境界 tab `.q-tab` + `.active`（旧 JS toggle `border-purple text-purple` ↔ `border-transparent text-light/50`）
+- 详情面板：头部类型图标 `#skill-detail-icon`（`q-skill-icon-<type>` 语义色）、等级胶囊 `q-inset`、描述 `q-inset` 纸黄、属性 `.q-tag-*`（旧 `bg-red/20 text-red-200` 在纸底上是浅字）、升级按钮 `.q-btn`（旧 JS 每次 `showSkillDetail` 重写 className 为紫渐变 / `bg-dark/50` 两套，且 `textContent = '升级'` 把 `<i>` 图标抹掉——现在 `innerHTML` 文案 + 图标一起写）
+- 文字色：境界 `gold-ink`、灵力 / 消耗 `spirit-ink`（新增 `#5B4BC4`）、技能点 `accent-ink`
+- 契约：`tests/regression/skillTreePanelContract.test.js`（id 契约 / tab 只切 active / 节点不引用图片素材 / 升级按钮不重写样式字符串 / Q 版词汇）；`tests/regression/fontAwesomeIcons.test.js`（全源码 `fa-*` 必须在本地 FA Free 里存在）
 
 ### 战斗弹窗（`#battle-modal`，v2.0 全屏）
 
@@ -247,9 +281,9 @@
 | 纸底三层 | `paper` / `paper-2` / `paper-3` | `#FFF8EC` / `#FDF1DC` / `#F5E3C6` | 页面 → 面板 → 凹陷层（输入框、进度轨道） |
 | 墨色三级 | `ink` / `ink-soft` / `ink-faint` | `#3D2B2B` / `#7A6560` / `#B3A29A` | 正文 / 次要 / 占位、禁用 |
 | 描边 | `line` | `#3D2B2B` | 与立绘描边同色；分隔线用 `line/20` |
-| 主色 | `primary` / `secondary` / `accent` / `primary-ink` / `accent-ink` | `#2FB5B0` / `#259C98` / `#4FC9C4` / `#1B8C87` / `#1B8C87` | 男主腰带青；DEFAULT 做底色 / 图标 / 描边，**做字色一律用 `-ink`**（4.6:1） |
-| 金 | `gold` / `gold-dark` / `gold-ink` | `#F6B73C` / `#C98A1B` / `#8A5A0B` | 境界、突破、重要按钮（金底配墨字）；**金字用 `gold-ink`**（5.5:1，`gold` 本身当字色只有 1.8:1） |
-| 灵力 | `spirit` / `spirit-light` | `#7C6BE8` / `#A79BF0` | 灵力条、技能树（紫底配白字） |
+| 主色 | `primary` / `secondary` / `accent` / `primary-ink` / `accent-ink` | `#2FB5B0` / `#259C98` / `#4FC9C4` / `#15736E` / `#15736E` | 男主腰带青；DEFAULT 做底色 / 图标 / 描边，**做字色一律用 `-ink`**（白 5.7 / 纸黄 5.1） |
+| 金 | `gold` / `gold-dark` / `gold-ink` | `#F6B73C` / `#C98A1B` / `#8A5A0B` | 境界、突破、重要按钮（金底配墨字）；**金字用 `gold-ink`**（5.7:1，`gold` 本身当字色只有 1.8:1） |
+| 灵力 | `spirit` / `spirit-light` / `spirit-ink` | `#7C6BE8` / `#A79BF0` / `#5B4BC4` | 灵力条、技能树（紫底配白字）；**紫字用 `spirit-ink`**（6.3:1，DEFAULT 4.1） |
 | 生命 / 成功 | `life` / `success` | `#4CC38A` | HP 条、成功按钮 |
 | 危险 | `danger` | `#EF5F6B` | 红点、删除、敌人 HP（珊瑚红而非正红） |
 
@@ -349,6 +383,7 @@
 | v2.3 | 2026-12-16 | **L2 ④ 关键事件纸贴 `src/ui/Toast.js`**：订阅 `eventManager` 上已有的 6 个业务事件（升级 / 突破 / 掉落 / 技能 / 副本 / 充值），顶部居中弹纸贴（最多 3 条、停留 2.6s 自动消失、品质边框）；战斗逐击事件和 `quest:complete`（已有专属弹窗）不弹。补上 L2 ① 收起日志后丢失的关键反馈出口 |
 | v2.4 | 2026-12-17 | **L3 ① 面板内部共享件 + 角色面板重排**：`.q-card / .q-inset / .q-btn / .q-close / .q-stat / .q-slot` 一组纸贴词汇；`gold / primary / accent / spirit` 调色板改对象形式并加 `-ink` 可读档（DEFAULT 不变）；`initTooltips` 退化为清残留（消除 CSS + JS 双重 tooltip）；角色面板三列 → 左右两列，全部内容一屏可见，立绘不再被白雾渐变覆盖，总战力金底墨字 |
 | v2.5 | 2026-12-17 | **L3 ② 背包面板重排**：新增 `.q-tab / .q-item / .q-tip / .q-craft-slot / .q-menu-item / .q-btn-sm / .q-btn-danger`；tab 选中态从 JS toggle 渐变 class 改为只切 `.active`；物品格 / tooltip / 合成槽外观从 JS 字符串移到 CSS；删除从未被引用的死 UI `#item-details`；修操作菜单先量尺寸后显示导致靠边被裁的 bug |
+| v2.6 | 2026-12-17 | **L3 ③ 技能树面板重排 + FA 图标契约**：节点不再用 `Images/skill-*.jpg` 黑底 3D 图标（33 张 + 1.5MB 背景图全部弃用），改 `.q-skill-node` 纸贴圆盘 + 类型图标；三态（解锁 / 锁定 / 可升级）；境界 tab 只切 `.active`；升级按钮不再每次重写样式字符串、修图标被 `textContent` 抹掉；新增 `.q-tag-*` 属性标签、`spirit-ink` token；`primary-ink` / `accent-ink` 加深到 `#15736E`（原 `#1B8C87` 白底只有 4.1:1）；新增 `fontAwesomeIcons.test.js`——抓出 `fa-sword` / `fa-backpack` / `fa-bat` / `fa-wolf-pack` / `fa-tree-alt` 五个本地 FA Free 没有的 Pro 图标（静默空白） |
 
 ### v1.20 详细更新说明
 

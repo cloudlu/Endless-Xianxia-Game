@@ -108,9 +108,9 @@ describe('角色面板 · Q 版词汇契约', () => {
         const cfg = HTML.slice(HTML.indexOf('colors: {'), HTML.indexOf('fontFamily'));
         expect(cfg).toMatch(/gold:\s*\{\s*DEFAULT:\s*'#F6B73C'/);
         expect(cfg).toMatch(/gold:[^\n]*ink:\s*'#8A5A0B'/);
-        expect(cfg).toMatch(/primary:\s*\{\s*DEFAULT:\s*'#2FB5B0',\s*ink:\s*'#1B8C87'\s*\}/);
-        expect(cfg).toMatch(/accent:\s*\{\s*DEFAULT:\s*'#4FC9C4',\s*ink:\s*'#1B8C87'\s*\}/);
-        expect(cfg).toMatch(/spirit:\s*\{\s*DEFAULT:\s*'#7C6BE8',\s*light:\s*'#A79BF0'\s*\}/);
+        expect(cfg).toMatch(/primary:\s*\{\s*DEFAULT:\s*'#2FB5B0',\s*ink:\s*'#15736E'\s*\}/);
+        expect(cfg).toMatch(/accent:\s*\{\s*DEFAULT:\s*'#4FC9C4',\s*ink:\s*'#15736E'\s*\}/);
+        expect(cfg).toMatch(/spirit:\s*\{\s*DEFAULT:\s*'#7C6BE8',\s*light:\s*'#A79BF0',\s*ink:\s*'#5B4BC4'\s*\}/);
         // 旧的平铺 key 不该并存（会出现两份定义）
         expect(cfg).not.toMatch(/'gold-dark':/);
         expect(cfg).not.toMatch(/'spirit-light':/);

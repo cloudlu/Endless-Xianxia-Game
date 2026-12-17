@@ -3544,28 +3544,20 @@ class EndlessCultivationGame {
         tabsContainer.innerHTML = '';
         const currentRealm = this.persistentState.player.realm.currentRealm;
 
-        // 只显示当前已达到的境界
+        // 只显示当前已达到的境界（选中态只切 .active，外观由 CSS .q-tab.active 负责）
         this.metadata.realmConfig.forEach((realmConfig, realmIndex) => {
             if (realmIndex > currentRealm) return;
 
             const tab = document.createElement('button');
-            tab.className = `px-4 py-2 border-b-2 transition-colors font-semibold text-sm ${
-                realmIndex === currentRealm
-                    ? 'border-purple text-purple'
-                    : 'border-transparent text-light/50 hover:text-light/80'
-            }`;
+            tab.className = `q-tab${realmIndex === currentRealm ? ' active' : ''}`;
             tab.textContent = realmConfig.name + '境';
             tab.dataset.realm = realmIndex;
 
             tab.addEventListener('click', () => {
                 this.showRealmSkillTree(realmIndex);
                 // 更新tab样式
-                tabsContainer.querySelectorAll('button').forEach(t => {
-                    t.classList.remove('border-purple', 'text-purple');
-                    t.classList.add('border-transparent', 'text-light/50');
-                });
-                tab.classList.remove('border-transparent', 'text-light/50');
-                tab.classList.add('border-purple', 'text-purple');
+                tabsContainer.querySelectorAll('button').forEach(t => t.classList.remove('active'));
+                tab.classList.add('active');
             });
 
             tabsContainer.appendChild(tab);
@@ -3577,17 +3569,18 @@ class EndlessCultivationGame {
         const container = document.getElementById('skill-tree-container');
         if (!container) return;
 
-        // 创建技能树可视化
+        // 创建技能树可视化（L3：纸贴节点 + 虚线连线；不再铺 Images/skill-tree.jpg 黑底背景图）
         container.innerHTML = `
-            <div class="relative w-full h-full">
-                <!-- 背景图片 -->
-                <div class="absolute inset-0 bg-gradient-radial from-purple/10 to-dark/50">
-                    <img src="Images/skill-tree.jpg"
-                         alt="技能树"
-                         class="w-full h-full object-contain opacity-80"
-                         onerror="this.style.display='none'">
+            <div class="relative w-full h-full q-skill-board">
+                <!-- 四向虚线连线（中心 → 节点位置；节点在上下左右，不需要斜线） -->
+                <div class="q-skill-links">
+                    <div class="q-skill-link q-skill-link-up"></div>
+                    <div class="q-skill-link q-skill-link-right"></div>
+                    <div class="q-skill-link q-skill-link-left"></div>
+                    <div class="q-skill-link q-skill-link-down"></div>
                 </div>
-
+                <!-- 中心枢纽 -->
+                <div class="q-skill-hub"><i class="fa fa-yin-yang"></i></div>
                 <!-- 技能节点叠加层 -->
                 <div id="skill-nodes-layer" class="absolute inset-0">
                     <!-- 节点将在这里动态生成 -->
@@ -3599,7 +3592,7 @@ class EndlessCultivationGame {
         this.generateSkillNodes(realmIndex);
     }
 
-    // 生成技能节点
+    // 生成技能节点（外观走 CSS .q-skill-node 系列；图标按技能类型）
     generateSkillNodes(realmIndex) {
         const nodesLayer = document.getElementById('skill-nodes-layer');
         if (!nodesLayer) return;
@@ -3609,10 +3602,10 @@ class EndlessCultivationGame {
 
         // 按类型分配位置（四个方向）
         const positions = [
-            { type: 'attack', x: '50%', y: '13%', label: '攻击技能' },
-            { type: 'defense', x: '78%', y: '50%', label: '防御技能' },
-            { type: 'recovery', x: '22%', y: '50%', label: '恢复技能' },
-            { type: 'special', x: '50%', y: '86%', label: '特殊技能' }
+            { type: 'attack', x: '50%', y: '16%', label: '攻击技能', icon: 'fa-khanda' },
+            { type: 'defense', x: '78%', y: '50%', label: '防御技能', icon: 'fa-shield-halved' },
+            { type: 'recovery', x: '22%', y: '50%', label: '恢复技能', icon: 'fa-heart' },
+            { type: 'special', x: '50%', y: '84%', label: '特殊技能', icon: 'fa-star' }
         ];
 
         positions.forEach(pos => {
@@ -3626,54 +3619,20 @@ class EndlessCultivationGame {
 
             // 创建节点
             const node = document.createElement('div');
-            node.className = `absolute transform -translate-x-1/2 -translate-y-1/2 cursor-pointer transition-all ${
-                isUnlocked ? 'skill-node-active' : 'skill-node-locked'
-            } ${canUpgrade.canUpgrade ? 'skill-node-upgradeable' : ''}`;
+            node.className = `q-skill-node q-skill-${pos.type}${isUnlocked ? '' : ' q-skill-node-locked'}${
+                canUpgrade.canUpgrade ? ' q-skill-node-upgradeable' : ''
+            } absolute -translate-x-1/2 -translate-y-1/2 cursor-pointer`;
             node.style.left = pos.x;
             node.style.top = pos.y;
-
-            // 节点图标
-            const iconColors = {
-                'attack': '#f87171',
-                'defense': '#fbbf24',
-                'recovery': '#4ade80',
-                'special': '#a78bfa'
-            };
+            node.dataset.skillType = pos.type;
 
             node.innerHTML = `
-                <div class="relative">
-                    <!-- 外圈光环 -->
-                    <div class="absolute inset-0 rounded-full ${isUnlocked ? 'animate-pulse' : ''}"
-                         style="background: radial-gradient(circle, ${iconColors[pos.type]}40 0%, transparent 70%);
-                                width: 120px; height: 120px; left: -12px; top: -12px;"></div>
-
-                    <!-- 节点本体 -->
-                    <div class="w-24 h-24 rounded-full border-4 flex items-center justify-center relative ${ isUnlocked ? 'border-purple bg-purple/30'
-                            : 'border-light/20 bg-dark/50'
-                    } ${canUpgrade.canUpgrade ? 'ring-2 ring-yellow/50 ring-offset-2 ring-offset-dark' : ''}">
-                        ${isUnlocked
-                            ? `<img src="Images/skill-${skillTree.baseImageId || 1}.jpg"
-                                    alt="${skillTree.name}"
-                                    class="w-full h-full rounded-full object-cover"
-                                    onerror="this.style.display='none'; this.parentElement.innerHTML='<i class=\\'fa fa-magic text-4xl text-purple\\'></i>'">`
-                            : `<i class="fa fa-lock text-3xl text-light/30"></i>`
-                        }
-                    </div>
-
-                    <!-- 等级标签 -->
-                    <div class="absolute left-1/2 transform -translate-x-1/2 px-4 py-2 rounded-lg text-base font-bold shadow-lg z-10 ${ isUnlocked ? 'bg-purple/90 text-ink'
-                            : 'bg-dark/90 text-light/50'
-                    }" style="bottom: -28px;">
-                        Lv.${currentLevel}/${maxLevel}
-                    </div>
-
-                    <!-- 升级提示 -->
-                    ${canUpgrade.canUpgrade ? `
-                        <div class="absolute -top-2 -right-2 w-8 h-8 bg-yellow rounded-full flex items-center justify-center animate-bounce">
-                            <i class="fa fa-arrow-up text-base text-dark"></i>
-                        </div>
-                    ` : ''}
+                <div class="q-skill-disc">
+                    <i class="fa ${isUnlocked ? pos.icon : 'fa-lock'}"></i>
                 </div>
+                <div class="q-skill-name">${skillTree.name}</div>
+                <div class="q-skill-lv${isUnlocked ? '' : ' q-skill-lv-locked'}">Lv.${currentLevel}/${maxLevel}</div>
+                ${canUpgrade.canUpgrade ? '<div class="q-skill-up"><i class="fa fa-arrow-up"></i></div>' : ''}
             `;
 
             // 点击事件
@@ -3714,49 +3673,54 @@ class EndlessCultivationGame {
         document.getElementById('skill-detail-desc').textContent =
             currentSkill?.description || '未学习此技能';
 
-        // 技能属性 - 改为紧凑的标签式显示
+        // 技能属性 - 紧凑标签（.q-tag-* 语义色，CSS 负责外观）
         const statsDiv = document.getElementById('skill-detail-stats');
         statsDiv.innerHTML = '';
         if (currentSkill) {
             const stats = [];
 
             if (currentSkill.damageMultiplier) {
-                stats.push(`<span class="px-2 py-1 bg-red/20 text-red-200 rounded">伤害 ${currentSkill.damageMultiplier}x</span>`);
+                stats.push(`<span class="q-tag q-tag-red">伤害 ${currentSkill.damageMultiplier}x</span>`);
             }
             if (currentSkill.defenseBonus) {
-                stats.push(`<span class="px-2 py-1 bg-blue/20 text-blue-200 rounded">减伤 ${Math.round(currentSkill.defenseBonus * 100)}%</span>`);
+                stats.push(`<span class="q-tag q-tag-blue">减伤 ${Math.round(currentSkill.defenseBonus * 100)}%</span>`);
             }
             if (currentSkill.healPercentage) {
-                stats.push(`<span class="px-2 py-1 bg-green/20 text-green-200 rounded">恢复 ${Math.round(currentSkill.healPercentage * 100)}%</span>`);
+                stats.push(`<span class="q-tag q-tag-green">恢复 ${Math.round(currentSkill.healPercentage * 100)}%</span>`);
             }
             if (currentSkill.dodgeBonus) {
-                stats.push(`<span class="px-2 py-1 bg-yellow/20 text-yellow-200 rounded">闪避 +${Math.round(currentSkill.dodgeBonus * 100)}%</span>`);
+                stats.push(`<span class="q-tag q-tag-yellow">闪避 +${Math.round(currentSkill.dodgeBonus * 100)}%</span>`);
             }
-            stats.push(`<span class="px-2 py-1 bg-purple/20 text-purple-200 rounded">消耗 ${currentSkill.energyCost}</span>`);
+            stats.push(`<span class="q-tag q-tag-purple">消耗 ${currentSkill.energyCost}</span>`);
 
             statsDiv.innerHTML = stats.join('');
         }
 
-        // 升级成本 - 更紧凑的显示
+        // 详情头部的类型图标
+        const typeIcon = { attack: 'fa-khanda', defense: 'fa-shield-halved', recovery: 'fa-heart', special: 'fa-star' }[skillTree.type] || 'fa-magic';
+        const iconEl = document.getElementById('skill-detail-icon');
+        if (iconEl) iconEl.className = `fa ${typeIcon} q-skill-icon-${skillTree.type} text-lg`;
+
+        // 升级成本
         const costDiv = document.getElementById('skill-upgrade-cost');
         if (nextSkill && canUpgrade.canUpgrade) {
-            costDiv.innerHTML = `<span class="text-purple">${nextSkill.energyCost} 灵力</span>`;
+            costDiv.innerHTML = `<span class="text-spirit-ink font-bold">${nextSkill.energyCost} 灵力</span>`;
         } else if (currentLevel >= maxLevel) {
-            costDiv.innerHTML = '<span class="text-accent text-xs">已满级</span>';
+            costDiv.innerHTML = '<span class="text-gold-ink text-xs font-bold">已满级</span>';
         } else {
-            costDiv.innerHTML = `<span class="text-red/60 text-xs">${canUpgrade.reason}</span>`;
+            costDiv.innerHTML = `<span class="text-red-400 text-xs">${canUpgrade.reason}</span>`;
         }
 
-        // 升级按钮
+        // 升级按钮（外观走 .q-btn；文案 + 图标一起写，旧实现 textContent 会把 <i> 抹掉）
         const upgradeBtn = document.getElementById('skill-upgrade-btn');
         upgradeBtn.disabled = !canUpgrade.canUpgrade;
 
         if (canUpgrade.canUpgrade) {
-            upgradeBtn.className = 'px-4 py-1.5 bg-gradient-to-r from-purple/40 to-purple/60 hover:from-purple/50 hover:to-purple/70 text-white text-xs rounded-full transition-all font-semibold shadow-sm hover:shadow-md hover:shadow-purple/30';
-            upgradeBtn.textContent = '升级';
+            upgradeBtn.className = 'q-btn q-btn-primary w-full';
+            upgradeBtn.innerHTML = '<i class="fa fa-arrow-up"></i> 升级';
         } else {
-            upgradeBtn.className = 'px-4 py-1.5 bg-dark/50 text-light/40 text-xs rounded-full cursor-not-allowed';
-            upgradeBtn.textContent = currentLevel >= maxLevel ? '已满级' : '无法升级';
+            upgradeBtn.className = 'q-btn w-full';
+            upgradeBtn.innerHTML = currentLevel >= maxLevel ? '<i class="fa fa-check"></i> 已满级' : '<i class="fa fa-ban"></i> 无法升级';
         }
 
         // 移除旧的点击事件监听器

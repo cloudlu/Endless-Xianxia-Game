@@ -121,7 +121,7 @@ const gameMetadata = {
 
     // 装备槽位统一配置（新增装备只需在此添加一条）
     equipmentSlotConfig: {
-        weapon:         { name: '武器', icon: 'fa-sword',        image: 'Images/weapon-sword.jpg',       fallbackIcon: 'fa-sword',        order: 1 },
+        weapon:         { name: '武器', icon: 'fa-khanda',       image: 'Images/weapon-sword.jpg',       fallbackIcon: 'fa-khanda',       order: 1 },
         helmet:         { name: '头盔', icon: 'fa-hat-wizard',   image: 'Images/helmet.jpg',             fallbackIcon: 'fa-hat-wizard',   order: 2 },
         armor:          { name: '护甲', icon: 'fa-shield',       image: 'Images/armor-chestplate.jpg',   fallbackIcon: 'fa-shield',       order: 3 },
         spiritTreasure: { name: '灵宝', icon: 'fa-gem',          image: 'Images/spirit-treasure.jpg',    fallbackIcon: 'fa-gem',          order: 4 },
@@ -897,7 +897,7 @@ const gameMetadata = {
             baseDodge: 12,
             expMultiplier: 2.0,
             resourceMultiplier: 1.5,
-            icon: "fa-tree-alt",
+            icon: "fa-tree",
             image: "https://neeko-copilot.bytedance.net/api/text2image?prompt=cartoon%20forest%20guardian%2C%20chinese%20xianxia%20style%2C%20cute%20style%2C%20simple%20background&size=512x512",
             flying: false
         },
@@ -1047,7 +1047,7 @@ const gameMetadata = {
             baseDodge: 25,
             expMultiplier: 1.2,
             resourceMultiplier: 1.05,
-            icon: "fa-bat",
+            icon: "fa-crow",
             image: "https://neeko-copilot.bytedance.net/api/text2image?prompt=cartoon%20cave%20bat%2C%20chinese%20xianxia%20style%2C%20cute%20style%2C%20simple%20background&size=512x512",
             flying: false
         },
@@ -1544,7 +1544,7 @@ const gameMetadata = {
             baseDodge: 18,
             expMultiplier: 1.5,
             resourceMultiplier: 1.2,
-            icon: "fa-wolf-pack",
+            icon: "fa-dog",
             image: "https://neeko-copilot.bytedance.net/api/text2image?prompt=cartoon%20grassland%20wolf%2C%20chinese%20xianxia%20style%2C%20cute%20style%2C%20simple%20background&size=512x512",
             flying: false
         },
@@ -1604,7 +1604,7 @@ const gameMetadata = {
             baseDodge: 20,
             expMultiplier: 1.65,
             resourceMultiplier: 1.25,
-            icon: "fa-wolf-pack",
+            icon: "fa-dog",
             image: "https://neeko-copilot.bytedance.net/api/text2image?prompt=cartoon%20wind%20wolf%2C%20chinese%20xianxia%20style%2C%20cute%20style%2C%20simple%20background&size=512x512",
             flying: false
         },

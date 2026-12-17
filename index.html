@@ -49,15 +49,15 @@
                         'ink-soft': '#7A6560',
                         'ink-faint': '#B3A29A',
                         line: '#3D2B2B',
-                        // 主色：男主腰带青（原 primary #4a9eff）
-                        primary: { DEFAULT: '#2FB5B0', ink: '#1B8C87' },
+                        // 主色：男主腰带青（原 primary #4a9eff）。ink 档 = 纸底可读的深青（白 5.7 / 纸黄 5.1 / 纸 5.4）
+                        primary: { DEFAULT: '#2FB5B0', ink: '#15736E' },
                         secondary: '#259C98',
-                        accent: { DEFAULT: '#4FC9C4', ink: '#1B8C87' },
+                        accent: { DEFAULT: '#4FC9C4', ink: '#15736E' },
                         // 金：境界 / 重要信息（原 #ffd700 过刺眼）
                         // ink 档 = 纸底上可读的深金褐（5.5:1）：DEFAULT 只做底色 / 图标 / 描边，当字色用 gold-ink
                         gold: { DEFAULT: '#F6B73C', dark: '#C98A1B', ink: '#8A5A0B' },
-                        // 灵力色（提亮一档，暖纸上更清楚）
-                        spirit: { DEFAULT: '#7C6BE8', light: '#A79BF0' },
+                        // 灵力色（提亮一档，暖纸上更清楚）；ink 档 = 纸底可读的深紫（DEFAULT 只有 4.1:1）
+                        spirit: { DEFAULT: '#7C6BE8', light: '#A79BF0', ink: '#5B4BC4' },
                         // 生命 / 成功
                         life: '#4CC38A',
                         success: '#4CC38A',
@@ -691,27 +691,58 @@
             box-shadow: 0 2px 8px rgba(168, 85, 247, 0.3);
         }
 
-        /* 技能节点样式 */
-        .skill-node-active {
-            filter: drop-shadow(0 0 10px rgba(168, 85, 247, 0.5));
+        /* ===== 技能树（L3）：纸贴节点 + SVG 虚线连线。不再用 Images/skill-*.jpg（黑底金光 3D 图标，纸底上是一个黑方块）===== */
+        .q-skill-board { background-image: radial-gradient(rgba(61, 43, 43, 0.09) 1.2px, transparent 1.2px); background-size: 18px 18px; }
+        .q-skill-hub {
+            position: absolute; left: 50%; top: 50%; width: 44px; height: 44px; transform: translate(-50%, -50%);
+            border-radius: 50%; background: #F6B73C; border: 2px solid #3D2B2B; box-shadow: 0 3px 0 0 #3D2B2B;
+            display: flex; align-items: center; justify-content: center; color: #3D2B2B; font-size: 18px; z-index: 1; pointer-events: none;
         }
-
-        .skill-node-locked {
-            filter: grayscale(100%) opacity(0.5);
+        .q-skill-links { position: absolute; inset: 0; pointer-events: none; }
+        /* 四条虚线：中心 (50%,50%) → 上 16% / 下 84% / 左 22% / 右 78%（与 generateSkillNodes 的 positions 一致） */
+        .q-skill-link { position: absolute; }
+        .q-skill-link-up    { left: 50%; top: 16%; height: 34%; border-left: 3px dashed rgba(61, 43, 43, 0.35); }
+        .q-skill-link-down  { left: 50%; top: 50%; height: 34%; border-left: 3px dashed rgba(61, 43, 43, 0.35); }
+        .q-skill-link-left  { top: 50%; left: 22%; width: 28%; border-top: 3px dashed rgba(61, 43, 43, 0.35); }
+        .q-skill-link-right { top: 50%; left: 50%; width: 28%; border-top: 3px dashed rgba(61, 43, 43, 0.35); }
+        /* 节点：纸贴圆盘 + 类型图标 + 名字 + 等级；锁定 = 纸黄底 + 淡墨锁；可升级 = 金环 + 轻微浮动 */
+        .q-skill-node { position: absolute; z-index: 2; display: flex; flex-direction: column; align-items: center; gap: 5px; width: 124px; cursor: pointer; }
+        .q-skill-disc {
+            width: 84px; height: 84px; border-radius: 50%; background: #FFFFFF; border: 3px solid #3D2B2B;
+            box-shadow: 0 4px 0 0 #3D2B2B; display: flex; align-items: center; justify-content: center;
+            font-size: 32px; position: relative; transition: box-shadow 0.15s, background 0.15s, transform 0.15s;
         }
-
-        .skill-node-upgradeable {
-            animation: skill-glow 2s ease-in-out infinite;
+        .q-skill-node:hover .q-skill-disc { transform: translateY(-3px); box-shadow: 0 7px 0 0 #3D2B2B; }
+        .q-skill-attack .q-skill-disc   { color: #D93025; }
+        .q-skill-defense .q-skill-disc  { color: #C98A1B; }
+        .q-skill-recovery .q-skill-disc { color: #1F9D6B; }
+        .q-skill-special .q-skill-disc  { color: #5B4BC4; }
+        .q-skill-node.q-skill-node-locked .q-skill-disc { background: #FDF1DC; border-color: rgba(61, 43, 43, 0.35); box-shadow: 0 3px 0 0 rgba(61, 43, 43, 0.35); color: #B3A29A; }
+        .q-skill-node.q-skill-node-locked .q-skill-name { color: #7A6560; }
+        .q-skill-node.q-skill-node-upgradeable .q-skill-disc { box-shadow: 0 4px 0 0 #3D2B2B, 0 0 0 5px rgba(246, 183, 60, 0.5); }
+        .q-skill-name { font-size: 12px; font-weight: 700; color: #3D2B2B; line-height: 1.2; text-align: center; white-space: nowrap; }
+        .q-skill-lv {
+            padding: 3px 10px; border-radius: 999px; font-size: 12px; font-weight: 700; font-variant-numeric: tabular-nums;
+            background: #2FB5B0; color: #3D2B2B; border: 2px solid #3D2B2B; line-height: 1;
         }
-
-        @keyframes skill-glow {
-            0%, 100% {
-                filter: drop-shadow(0 0 10px rgba(251, 191, 36, 0.5));
-            }
-            50% {
-                filter: drop-shadow(0 0 20px rgba(251, 191, 36, 0.8));
-            }
+        .q-skill-lv.q-skill-lv-locked { background: #FFFFFF; color: #7A6560; border-color: rgba(61, 43, 43, 0.35); }
+        .q-skill-up {
+            position: absolute; top: -6px; right: 8px; width: 28px; height: 28px; border-radius: 50%;
+            background: #F6B73C; border: 2px solid #3D2B2B; box-shadow: 0 2px 0 0 #3D2B2B;
+            display: flex; align-items: center; justify-content: center; color: #3D2B2B; font-size: 13px; animation: q-bob 1.2s ease-in-out infinite;
         }
+        @keyframes q-bob { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-4px); } }
+        /* 详情面板的属性标签：淡色底 + 语义深字 */
+        .q-tag { display: inline-flex; align-items: center; padding: 4px 10px; border-radius: 999px; font-size: 12px; font-weight: 700; background: #FFFFFF; color: #3D2B2B; }
+        .q-tag-red    { color: #C5281D; background: #FDECEA; }
+        .q-tag-blue   { color: #1D4FB8; background: #EAF1FD; }
+        .q-tag-green  { color: #177A52; background: #E7F6EE; }
+        .q-tag-yellow { color: #8A5A0B; background: #FDF3DC; }
+        .q-tag-purple { color: #5B4BC4; background: #EFECFC; }
+        .q-skill-icon-attack   { color: #D93025; }
+        .q-skill-icon-defense  { color: #C98A1B; }
+        .q-skill-icon-recovery { color: #1F9D6B; }
+        .q-skill-icon-special  { color: #5B4BC4; }
 
         @keyframes fadeIn {
             from {
@@ -1153,7 +1184,7 @@
                         <h3 class="q-h3"><i class="fa fa-shield-halved text-accent-ink"></i> 装备栏 <span class="text-[11px] font-normal text-ink-soft ml-1">点击槽位后可在下方精炼 · 双击卸下</span></h3>
                         <div class="grid grid-cols-8 gap-2">
                             <div class="equipment-slot-modal q-slot" data-slot="helmet"><img id="character-helmet-modal" src="" alt="头盔" class="w-8 h-8 object-contain opacity-0"><i class="fa fa-helmet-safety"></i><span>头盔</span></div>
-                            <div class="equipment-slot-modal q-slot" data-slot="weapon"><img id="character-weapon-modal" src="" alt="武器" class="w-8 h-8 object-contain opacity-0"><i class="fa fa-sword"></i><span>武器</span></div>
+                            <div class="equipment-slot-modal q-slot" data-slot="weapon"><img id="character-weapon-modal" src="" alt="武器" class="w-8 h-8 object-contain opacity-0"><i class="fa fa-khanda"></i><span>武器</span></div>
                             <div class="equipment-slot-modal q-slot" data-slot="armor"><img id="character-armor-modal" src="" alt="护甲" class="w-8 h-8 object-contain opacity-0"><i class="fa fa-shield-halved"></i><span>护甲</span></div>
                             <div class="equipment-slot-modal q-slot" data-slot="spiritTreasure"><img id="character-spiritTreasure-modal" src="" alt="灵宝" class="w-8 h-8 object-contain opacity-0"><i class="fa fa-gem"></i><span>灵宝</span></div>
                             <div class="equipment-slot-modal q-slot" data-slot="pants"><img id="character-pants-modal" src="" alt="下裳" class="w-8 h-8 object-contain opacity-0"><i class="fa fa-socks"></i><span>下裳</span></div>
@@ -1169,7 +1200,7 @@
                         <div class="q-card q-inset p-3 flex gap-4 items-stretch">
                             <div class="w-24 h-24 shrink-0 rounded-xl border-2 border-ink/15 bg-white flex items-center justify-center overflow-hidden">
                                 <img id="refine-equipment-image-modal" src="" alt="装备" class="w-full h-full object-contain opacity-0">
-                                <i id="refine-equipment-icon-modal" class="fa fa-sword text-4xl text-ink-faint"></i>
+                                <i id="refine-equipment-icon-modal" class="fa fa-khanda text-4xl text-ink-faint"></i>
                             </div>
                             <div class="flex-1 min-w-0 space-y-1.5 text-sm">
                                 <div class="flex justify-between items-center gap-3">
@@ -1263,7 +1294,7 @@
                 </h3>
                 <button id="manual-attack-btn" class="w-full p-4 rounded-lg bg-gradient-to-r from-red-600/20 to-red-500/20 border border-red-500/30 hover:from-red-600/30 hover:to-red-500/30 transition-all flex items-center justify-between">
                     <div class="flex items-center gap-3">
-                        <i class="fa fa-sword text-2xl text-red-400"></i>
+                        <i class="fa fa-khanda text-2xl text-red-400"></i>
                         <div class="text-left">
                             <div class="font-bold text-ink">攻击当前敌人</div>
                             <div class="text-xs text-light/60">消耗 10 灵力</div>
@@ -1499,7 +1530,7 @@
             <div class="px-6 py-4 border-b-2 border-ink/10">
                 <div class="flex justify-between items-center">
                     <h2 class="text-xl font-bold text-ink flex items-center gap-2">
-                        <i class="fa fa-backpack text-accent-ink"></i> 背包 <span id="inventory-capacity" class="text-xs font-normal text-ink-soft ml-1"></span>
+                        <i class="fa fa-box-open text-accent-ink"></i> 背包 <span id="inventory-capacity" class="text-xs font-normal text-ink-soft ml-1"></span>
                     </h2>
                     <button id="close-inventory" class="q-close" aria-label="关闭">
                         <i class="fa fa-times"></i>
@@ -1521,7 +1552,7 @@
                         <!-- 装备类型子 Tab -->
                         <div id="equipment-type-tabs" class="flex flex-wrap gap-1 mb-3">
                             <button class="q-tab equipment-type-tab active" data-type="all">全部</button>
-                            <button class="q-tab equipment-type-tab" data-type="weapon"><i class="fa fa-sword"></i>武器</button>
+                            <button class="q-tab equipment-type-tab" data-type="weapon"><i class="fa fa-khanda"></i>武器</button>
                             <button class="q-tab equipment-type-tab" data-type="helmet"><i class="fa fa-hat-wizard"></i>头盔</button>
                             <button class="q-tab equipment-type-tab" data-type="armor"><i class="fa fa-shield"></i>护甲</button>
                             <button class="q-tab equipment-type-tab" data-type="spiritTreasure"><i class="fa fa-gem"></i>灵宝</button>
@@ -1697,75 +1728,63 @@
         </div>
     </div>
 
-    <!-- 技能树模态窗口 -->
+    <!-- 技能树模态窗口（L3 Q 版重排：节点不再用黑底 3D 图标，改纸贴圆 + 类型图标） -->
     <div id="skill-tree-modal" class="modal hidden fixed inset-0 bg-ink/40 flex items-center justify-center z-50">
-        <div class="bg-dark-card rounded-2xl w-11/12 max-w-4xl h-[90vh] overflow-hidden border border-spirit/50 shadow-2xl shadow-spirit/30 flex flex-col relative">
-            <!-- 背景装饰 -->
-            <div class="absolute inset-0 overflow-hidden pointer-events-none">
-                <div class="absolute -top-32 -right-32 w-64 h-64 bg-spirit/15 rounded-full blur-3xl"></div>
-                <div class="absolute -bottom-32 -left-32 w-64 h-64 bg-purple/15 rounded-full blur-3xl"></div>
-            </div>
-
-            <!-- 技能树头部 -->
-            <div class="relative px-6 py-4 border-b border-spirit/30 bg-gradient-to-r from-spirit/10 to-transparent">
+        <div class="bg-dark-card rounded-2xl w-11/12 max-w-4xl h-[90vh] overflow-hidden border border-spirit/50 shadow-2xl flex flex-col relative">
+            <!-- 头部 -->
+            <div class="px-6 py-4 border-b-2 border-ink/10">
                 <div class="flex justify-between items-center">
                     <div class="flex items-center gap-3">
-                        <div class="w-12 h-12 rounded-xl bg-gradient-to-br from-spirit to-purple flex items-center justify-center shadow-lg shadow-spirit/40 animate-pulse">
-                            <i class="fa fa-magic text-ink text-xl"></i>
-                        </div>
-                        <div>
-                            <h2 class="text-2xl font-bold text-light">技能树</h2>
-                            <p class="text-xs text-light/50">修炼功法与技能</p>
-                        </div>
+                        <h2 class="text-xl font-bold text-ink flex items-center gap-2">
+                            <i class="fa fa-magic text-spirit"></i> 技能树 <span class="text-xs font-normal text-ink-soft ml-1">修炼功法与技能</span>
+                        </h2>
                     </div>
-                    <button id="close-skill-tree-modal" class="w-10 h-10 rounded-full bg-dark/50 border border-spirit/20 flex items-center justify-center text-light/60 hover:text-white hover:bg-spirit/20 hover:border-spirit/40 transition-all hover:scale-110">
+                    <button id="close-skill-tree-modal" class="q-close" aria-label="关闭">
                         <i class="fa fa-times"></i>
                     </button>
                 </div>
             </div>
 
             <!-- 当前境界和灵力信息 -->
-            <div class="relative p-4 bg-dark/30 border-b border-spirit/20">
-                <div class="flex justify-between items-center">
-                    <div class="flex items-center gap-4">
-                        <div class="flex items-center gap-2">
-                            <i class="fa fa-star text-gold"></i>
-                            <span class="text-sm text-light/60">境界：</span>
-                            <span id="skill-tree-realm" class="text-gold font-bold">武者期</span>
-                        </div>
-                        <div class="h-4 w-px bg-primary/20"></div>
-                        <div class="flex items-center gap-2">
-                            <i class="fa fa-bolt text-spirit-light"></i>
-                            <span class="text-sm text-light/60">灵力：</span>
-                            <span id="skill-tree-energy" class="text-spirit font-bold">100/100</span>
-                        </div>
+            <div class="px-6 py-2.5 border-b-2 border-ink/10 flex justify-between items-center text-sm">
+                <div class="flex items-center gap-4">
+                    <div class="flex items-center gap-2">
+                        <i class="fa fa-star text-gold"></i>
+                        <span class="text-ink-soft">境界：</span>
+                        <span id="skill-tree-realm" class="text-gold-ink font-bold">武者期</span>
                     </div>
-                    <div class="flex items-center gap-2 text-sm">
-                        <span class="text-light/40">技能点：</span>
-                        <span id="skill-points" class="text-accent font-bold">0</span>
+                    <div class="h-4 w-px bg-ink/15"></div>
+                    <div class="flex items-center gap-2">
+                        <i class="fa fa-bolt text-spirit"></i>
+                        <span class="text-ink-soft">灵力：</span>
+                        <span id="skill-tree-energy" class="text-spirit-ink font-bold tabular-nums">100/100</span>
                     </div>
+                </div>
+                <div class="flex items-center gap-2">
+                    <span class="text-ink-soft">技能点：</span>
+                    <span id="skill-points" class="text-accent-ink font-bold tabular-nums">0</span>
                 </div>
             </div>
 
-            <!-- 境界选择Tabs -->
-            <div class="relative border-b border-spirit/20 bg-dark/20">
-                <div id="skill-realm-tabs" class="flex px-4 pt-2 gap-1">
+            <!-- 境界选择Tabs（game.generateRealmTabs 生成 .q-tab） -->
+            <div class="border-b-2 border-ink/10">
+                <div id="skill-realm-tabs" class="flex px-4 py-2 gap-1.5 flex-wrap">
                     <!-- Tabs将在这里动态生成 -->
                 </div>
             </div>
 
             <!-- 主内容区域：左侧技能树 + 右侧详情 -->
             <div class="flex-1 flex overflow-hidden">
-                <!-- 左侧：技能树容器 -->
-                <div id="skill-tree-container" class="flex-1 relative overflow-auto border-r border-spirit/20 bg-gradient-to-br from-dark/50 to-spirit/5">
-                    <!-- 技能树背景图片和节点将在这里动态生成 -->
+                <!-- 左侧：技能树容器（game.showRealmSkillTree 生成节点 + 连线） -->
+                <div id="skill-tree-container" class="flex-1 relative overflow-auto">
+                    <!-- 技能树节点将在这里动态生成 -->
                 </div>
 
                 <!-- 右侧：技能详情面板 -->
-                <div id="skill-detail-panel" class="w-80 bg-dark/95 border-l border-spirit/30 p-4 overflow-y-auto">
+                <div id="skill-detail-panel" class="w-80 shrink-0 border-l-2 border-ink/10 p-4 overflow-y-auto bg-paper-2/60">
                     <!-- 默认提示 -->
-                    <div id="skill-detail-placeholder" class="h-full flex flex-col items-center justify-center text-light/40">
-                        <div class="w-16 h-16 rounded-full bg-spirit/10 flex items-center justify-center mb-4">
+                    <div id="skill-detail-placeholder" class="h-full flex flex-col items-center justify-center text-ink-soft">
+                        <div class="w-16 h-16 rounded-full q-inset flex items-center justify-center mb-4">
                             <i class="fa fa-hand-pointer text-2xl"></i>
                         </div>
                         <p class="text-sm text-center">点击左侧技能节点<br>查看详情</p>
@@ -1774,33 +1793,31 @@
                     <!-- 技能详情内容（初始隐藏） -->
                     <div id="skill-detail-content" class="hidden">
                         <!-- 头部：技能名称 + 等级 -->
-                        <div class="flex items-center gap-2 mb-4 pb-3 border-b border-spirit/20">
-                            <div class="w-10 h-10 rounded-lg bg-gradient-to-br from-spirit to-purple flex items-center justify-center">
-                                <i class="fa fa-magic text-ink"></i>
+                        <div class="flex items-center gap-3 mb-4 pb-3 border-b-2 border-ink/10">
+                            <div class="w-11 h-11 rounded-xl q-card q-inset flex items-center justify-center shrink-0">
+                                <i id="skill-detail-icon" class="fa fa-magic text-spirit text-lg"></i>
                             </div>
-                            <div class="flex-1">
-                                <h3 id="skill-detail-name" class="text-lg font-bold text-light"></h3>
-                                <span id="skill-detail-type" class="text-xs text-light/50"></span>
+                            <div class="flex-1 min-w-0">
+                                <h3 id="skill-detail-name" class="text-base font-bold text-ink truncate"></h3>
+                                <span id="skill-detail-type" class="text-xs text-ink-soft"></span>
                             </div>
-                            <span id="skill-detail-level" class="px-3 py-1 bg-gradient-to-r from-spirit/30 to-purple/30 text-spirit-light text-sm rounded-full font-bold border border-spirit/30"></span>
+                            <span id="skill-detail-level" class="px-3 py-1 q-inset rounded-full text-spirit-ink text-sm font-bold tabular-nums shrink-0"></span>
                         </div>
 
                         <!-- 描述 -->
-                        <p id="skill-detail-desc" class="text-sm text-light/70 mb-4 leading-relaxed bg-dark/30 p-3 rounded-lg border border-spirit/10"></p>
+                        <p id="skill-detail-desc" class="text-sm text-ink mb-4 leading-relaxed q-inset p-3 rounded-xl"></p>
 
-                        <!-- 属性区域 -->
+                        <!-- 属性区域（game.showSkillDetail 生成 .q-tag） -->
                         <div id="skill-detail-stats" class="flex flex-wrap gap-2 mb-4"></div>
 
                         <!-- 升级区域 -->
-                        <div class="pt-4 border-t border-spirit/20">
-                            <div id="skill-upgrade-cost" class="text-sm text-light/60 mb-3 flex items-center gap-2">
-                                <i class="fa fa-bolt text-spirit-light"></i>
+                        <div class="pt-4 border-t-2 border-ink/10">
+                            <div id="skill-upgrade-cost" class="text-sm text-ink-soft mb-3 flex items-center gap-2">
+                                <i class="fa fa-bolt text-spirit"></i>
                                 <span>升级消耗：</span>
-                                <span id="upgrade-cost-value" class="text-spirit font-bold">0</span>
+                                <span id="upgrade-cost-value" class="text-spirit-ink font-bold tabular-nums">0</span>
                             </div>
-                            <button id="skill-upgrade-btn" class="w-full px-4 py-3 bg-gradient-to-r from-spirit to-purple hover:from-spirit/80 hover:to-purple/80 text-white text-sm rounded-xl transition-all font-bold shadow-lg shadow-spirit/30 hover:shadow-spirit/50 hover:scale-[1.02] flex items-center justify-center gap-2">
-                                <i class="fa fa-arrow-up"></i> 升级技能
-                            </button>
+                            <button id="skill-upgrade-btn" class="q-btn q-btn-primary w-full"><i class="fa fa-arrow-up"></i> 升级技能</button>
                         </div>
                     </div>
                 </div>
