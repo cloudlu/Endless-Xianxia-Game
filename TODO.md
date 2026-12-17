@@ -19,7 +19,7 @@
 
 ---
 
-## 🎨 Q 版 UI 改版（进行中）
+## 🎨 Q 版 UI 改版（已完成 2026-12-17，遗留三项见末尾）
 
 来源：2026-12，地图 / 战斗场景已是 Q 版，UI 整体跟进。设计规范见 [docs/ui/design.md](docs/ui/design.md) v2.0「配色方案与设计语言」。分层推进，每层独立提交、先 review 再进下一层。
 
@@ -39,6 +39,9 @@
 - [x] ~~**L3 ⑧ 灵兽面板**~~ 2026-12-17：卡片 `data-pet-id` + `data-action` 事件委托（替代每卡 / 每按钮 inline onclick）；`.q-pet-card(-active/-selected)` / `.q-pet-q{0..3}` 品质徽章 / `.q-pet-stat` 胶囊 / `.q-pet-preview` 淡青绿舞台。契约：`tests/regression/petPanelContract.test.js`。遗留：`_handleFeed` / `_handleRelease` 仍用原生 `confirm()`（待换 `showSelectionModal` / `showAlertModal`）。
 - [x] ~~**L3 ⑨ 图鉴面板**~~ 2026-12-17：抽出 `collectionPanel.js`（235 行，`game.js` −398 行）；主 tab `.q-tab` toggle、子 tab `data-*` 委托 + 品质语义色、格子 `.q-cg-*`、徽章 `_rewardBadge()` 一处、说明面板静态 `<details class="q-collapse">`。顺带修两个线上 bug（地图名漏 id / 奖励文案不一致）。契约：`tests/regression/collectionPanelContract.test.js`。
 - [x] ~~**L3 面板逐个重排（续）**~~ 充值 / 仙玉商店 / 灵兽 / 图鉴 / 通用弹窗全部完成（L3 ①–⑨）。收尾：~~原生 `confirm()`~~（L3 ⑩）；~~裸 `text-gold` → `text-gold-ink`~~（L3 ⑪）；~~品质色白装用「浅灰白 + 描边」~~（L3 ⑫：冷灰白系 `#5F6B7A / #C9BAB2 / #EEF1F4`，单一来源 `getEquipmentColor()`）；~~剧情覆盖层 `#story-overlay` 文本框 `bg-dark-card/95 border-gold/30` 旧壳~~（L3 ⑬：galgame 纸贴 `.q-story-*`，全站最后一处旧壳）。**L3 Q 版化全部完成（含剧情覆盖层）。****装备图标仍是黑底方块旧素材**（`Images/weapon-sword.jpg` 等 8 张槽位图；角色面板装备槽 / 精炼区 / 背包 tooltip 用到）——需要一套 Q 版透明底装备图（商店药水图 / 技能图已用 FA 图标替代，可同样处理）；消耗品默认图 `Images/potion-default.jpg` 不存在（404）。
+- [ ] **Q 版化遗留 · 装备图标素材**：8 张黑底槽位图（见上）二选一——出 Q 版透明底图，或像商店药水 / 技能节点那样改 `.q-shop-icon` 式纸黄圆盘 + FA 语义图标（`equipment.getEquipmentIcon` 已有 FA 名映射，可直接复用）。同时处理 `Images/potion-default.jpg` 404
+- [ ] **Q 版化遗留 · 副本入口实机回归**：`BATTLE_SCENES` 移除后「进副本 → 战斗 → 结算 → 退出」整条路径没在真实浏览器里走过一遍（单测 + smoke 只覆盖逻辑层）；用 Playwright 跑一次，重点看 `dungeon.js` 进出场景壳的切换
+- [ ] **Q 版化遗留 · 敌人属性封顶平衡**：`game-metadata.js` 里有 accuracy > 95 / dodge > 50 的怪——命中 / 闪避公式下玩家几乎打不中 / 怪几乎不被打中。是数值设计决定（封顶 / 改公式 / 调表），不是 bug，需定方案后改
 
 ---
 
@@ -68,10 +71,10 @@
 - [ ] `battle2d.js` 防御姿态（`defenseActive`）和护盾（`shieldValue`）在视觉上是**同一个**蓝色椭圆（`createDefenseEffect` 不区分、`defenseEffect === defenseShield`），`updateHealthBars` 按 `defenseActive || shieldValue > 0` 显隐。3D 时代是两个独立效果（黄球 + 蓝环）。要么视觉上分开，要么文档写明"2D 版合并"。当前「合并」行为已由 `tests/combat/battle2d.test.js` 的真实用例锁定（2026-12-16）；原来断言相反行为（`removeDefenseEffect` 保留护盾）的 `shieldEffect.test.js` 测的是 `MockFactory` 自带方法，已删除——决定分开时改那条真实用例即可
 
 ### D. 文件体量（开发流程 §3.1：类 ≤250 行、新文件 ≤300 行）
-- [ ] `game.js` 8412 行：按职责拆（状态/存档、背包/商店/合成、任务、UI 事件绑定、设置），原型方法分文件挂载
+- [ ] `game.js` ~7960 行（Q 版化 L3 抽出 `collectionPanel.js` / `equipmentPrompts.js` 后从 8412 降下来）：按职责拆（状态/存档、背包/商店/合成、任务、UI 事件绑定、设置），原型方法分文件挂载
 - [ ] `combatlogic.js` 1507 行：`useSkill` 单方法 ~370 行，伤害技能/非伤害技能/效果应用拆函数；两处 `skill.effects / buffs / debuffs / shield / energyRecover` 应用块完全重复
 - [ ] `equipment.js` 1572 行：生成 / 精炼 / 合成 / 图鉴拆分（2026-12-16 已先把属性公式收敛到 `calculateStatsFromTemplate` 一个入口，拆分时不会再复制公式）
-- [ ] `map.js` 1496 行：布局生成 / 寻路碰撞 / 场景生命周期 / 小地图拆分
+- [ ] `map.js` ~1400 行：布局生成 / 寻路碰撞 / 场景生命周期 / 小地图拆分
 - [ ] `qmap.js` 803 行 / `battle2d.js` 1063 行：见 A / B 节
 
 ---
