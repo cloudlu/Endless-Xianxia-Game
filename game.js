@@ -1940,6 +1940,29 @@ class EndlessCultivationGame {
         bindEvent('#close-dungeon-complete', 'click', () => {
             this.closeDungeonComplete();
         });
+
+        // ==================== 通用提示 / 确认 / 选择框（关闭事件只绑一次；旧版 showAlertModal / showSelectionModal 每次调用重写 .onclick） ====================
+        // 确认框开着 → 按结果结算；否则只是普通提示框 → 直接关
+        const settleAlert = (result) => {
+            if (this._confirmResolve) this._confirmResolve(result);
+            else this.hideAlertModal();
+        };
+        bindEvent('#close-alert-modal', 'click', () => settleAlert(true));
+        bindEvent('#cancel-alert-modal', 'click', () => settleAlert(false));
+        const alertModalEl = document.getElementById('alert-modal');
+        if (alertModalEl) {
+            alertModalEl.addEventListener('click', (e) => {
+                if (e.target === alertModalEl) settleAlert(false);
+            });
+        }
+        bindEvent('#close-selection-modal', 'click', () => this.hideSelectionModal());
+        bindEvent('#cancel-selection', 'click', () => this.hideSelectionModal());
+        const selectionModalEl = document.getElementById('selection-modal');
+        if (selectionModalEl) {
+            selectionModalEl.addEventListener('click', (e) => {
+                if (e.target === selectionModalEl) this.hideSelectionModal();
+            });
+        }
         // 点遮罩关闭列表（通关界面是结果页，必须点「返回副本列表」，不給遮罩关闭）
         const dungeonListEl = document.getElementById('dungeon-list-container');
         if (dungeonListEl) {
@@ -4531,12 +4554,8 @@ class EndlessCultivationGame {
             contentElement.appendChild(itemElement);
         });
 
-        // 显示模态框
+        // 显示模态框（关闭 / 取消事件在 bindEvents 里 bindEvent 一次）
         modal.classList.remove('hidden');
-
-        // 绑定关闭事件
-        document.getElementById('close-selection-modal').onclick = () => this.hideSelectionModal();
-        document.getElementById('cancel-selection').onclick = () => this.hideSelectionModal();
     }
 
     // 隐藏选择模态框
@@ -4567,9 +4586,43 @@ class EndlessCultivationGame {
         iconElement.innerHTML = `<i class="fa ${icons[type_]}"></i>`;
 
         modal.classList.remove('hidden');
+        // 关闭事件在 bindEvents 里 bindEvent 一次（旧版每次调用都重写 .onclick）
+    }
 
-        // 绑定关闭事件
-        document.getElementById('close-alert-modal').onclick = () => this.hideAlertModal();
+    /**
+     * Q 版确认框（替代浏览器原生确认对话框）：复用 #alert-modal 壳，多一个「取消」按钮。
+     * @param {string} title
+     * @param {string} message
+     * @param {{ danger?: boolean, confirmText?: string, cancelText?: string }} [opts] danger = 红色确认按钮（放生 / 丢弃 / 退出副本）
+     * @returns {Promise<boolean>} 确定 → true；取消 / 点遮罩 → false
+     */
+    showConfirmModal(title, message, opts = {}) {
+        return new Promise((resolve) => {
+            // 上一个确认框还没关（连点）→ 先按取消结算，防止 Promise 悬挂
+            if (this._confirmResolve) this._confirmResolve(false);
+
+            const modal = document.getElementById('alert-modal');
+            const cancelBtn = document.getElementById('cancel-alert-modal');
+            const okBtn = document.getElementById('close-alert-modal');
+            this.showAlertModal(title, message, opts.danger ? 'warning' : 'info');
+
+            cancelBtn.textContent = opts.cancelText || '取消';
+            cancelBtn.classList.remove('hidden');
+            okBtn.innerHTML = `<i class="fa fa-check"></i> ${opts.confirmText || '确定'}`;
+            okBtn.classList.toggle('q-btn-danger', !!opts.danger);
+            okBtn.classList.toggle('q-btn-primary', !opts.danger);
+
+            const finish = (result) => {
+                this._confirmResolve = null;
+                cancelBtn.classList.add('hidden');
+                okBtn.classList.remove('q-btn-danger');
+                okBtn.classList.add('q-btn-primary');
+                okBtn.innerHTML = '<i class="fa fa-check"></i> 确定';
+                this.hideAlertModal();
+                resolve(result);
+            };
+            this._confirmResolve = finish;
+        });
     }
 
     // 显示通知（简化版本，直接调用alertModal）
@@ -7373,16 +7426,14 @@ class EndlessCultivationGame {
                     this.showDisassembleModal(item, inventory, index);
                 };
                 
-                document.getElementById('context-drop').onclick = () => {
-                    // 丢弃
-                    const confirmDrop = confirm(`确定要丢弃 ${item.name} 吗？`);
-                    if (confirmDrop) {
-                        inventory.splice(index, 1);
-                        this.addBattleLog(`已丢弃 ${item.name}！`);
-                        this.updateUI();
-                        this.showInventory();
-                    }
+                document.getElementById('context-drop').onclick = async () => {
+                    // 丢弃（Q 版确认框，替代原生 confirm）
                     contextMenu.classList.add('hidden');
+                    if (!(await this.showConfirmModal('丢弃装备', `确定要丢弃 ${item.name} 吗？丢弃后无法找回。`, { danger: true, confirmText: '丢弃' }))) return;
+                    inventory.splice(index, 1);
+                    this.addBattleLog(`已丢弃 ${item.name}！`);
+                    this.updateUI();
+                    this.showInventory();
                 };
             }
         });

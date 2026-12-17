@@ -595,8 +595,12 @@ class DungeonSystem {
      * 玩家主动退出
      */
     exitDungeonManually() {
-        // 确认对话框
-        if (confirm('确定要退出副本吗？退出将消耗1次挑战次数且无法获得奖励。')) {
+        // Q 版确认框（替代原生 confirm）：确认后才消耗次数并退出
+        const ask = this.game?.showConfirmModal
+            ? this.game.showConfirmModal('退出副本', '确定要退出副本吗？退出将消耗1次挑战次数且无法获得奖励。', { danger: true, confirmText: '退出' })
+            : Promise.resolve(true);   // 无宿主 UI（单测 / 无 game）时直接退出
+        return ask.then((ok) => {
+            if (!ok) return false;
             // 消耗次数
             this.consumeAttempt(this.currentDungeon, this.currentDifficulty);
 
@@ -605,7 +609,8 @@ class DungeonSystem {
 
             // 清理并退出
             this.exitDungeon('主动退出', true);
-        }
+            return true;
+        });
     }
 
     /**

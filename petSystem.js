@@ -542,16 +542,15 @@ class PetSystem {
         const expGain = Math.floor(fodder.level * qualityMultiplier * 30);
         const qualityName = PetSystem.QUALITIES[fodder.quality || 0]?.name || '凡品';
 
-        const confirmed = confirm(`确认将【${qualityName} ${fodder.name}】Lv.${fodder.level} 喂给【${activePet.name}】？\n预计获得 ${expGain} 经验`);
-        if (!confirmed) return;
-
-        const result = this.feedPetToActive(fodderId);
-        if (result.success) {
-            this.game.showNotification(result.message, 'success');
-        } else {
-            this.game.showNotification(result.message, 'error');
-        }
-        this.renderPetManagementPanel();
+        // Q 版确认框（替代原生 confirm；\n 在弹窗里按行显示）
+        return this._confirm('喂食灵兽',
+            `确认将【${qualityName} ${fodder.name}】Lv.${fodder.level} 喂给【${activePet.name}】？\n预计获得 ${expGain} 经验`,
+            { confirmText: '喂食' }).then((confirmed) => {
+            if (!confirmed) return;
+            const result = this.feedPetToActive(fodderId);
+            this._notifyResult(result);
+            this.renderPetManagementPanel();
+        });
     }
 
     /**
@@ -567,16 +566,23 @@ class PetSystem {
         const stoneReturn = Math.floor(qualityMultiplier * 2);
         const qualityName = PetSystem.QUALITIES[pet.quality || 0]?.name || '凡品';
 
-        const confirmed = confirm(`确认放生【${qualityName} ${pet.name}】Lv.${pet.level}？\n回收：灵石+${spiritStonesReturn}，突破石+${stoneReturn}`);
-        if (!confirmed) return;
+        return this._confirm('放生灵兽',
+            `确认放生【${qualityName} ${pet.name}】Lv.${pet.level}？\n回收：灵石+${spiritStonesReturn}，突破石+${stoneReturn}`,
+            { danger: true, confirmText: '放生' }).then((confirmed) => {
+            if (!confirmed) return;
+            const result = this.releasePet(instanceId);
+            this._notifyResult(result);
+            this.renderPetManagementPanel();
+        });
+    }
 
-        const result = this.releasePet(instanceId);
-        if (result.success) {
-            this.game.showNotification(result.message, 'success');
-        } else {
-            this.game.showNotification(result.message, 'error');
-        }
-        this.renderPetManagementPanel();
+    /** 确认框：宿主有 showConfirmModal（浏览器）→ Q 版弹窗；没有（单测 / 无 UI）→ 直接放行 */
+    _confirm(title, message, opts) {
+        return this.game?.showConfirmModal ? this.game.showConfirmModal(title, message, opts) : Promise.resolve(true);
+    }
+
+    _notifyResult(result) {
+        this.game.showNotification?.(result.message, result.success ? 'success' : 'error');
     }
 }
 

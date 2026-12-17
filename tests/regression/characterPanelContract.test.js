@@ -41,7 +41,7 @@ describe('角色面板 · HTML ↔ JS id 契约', () => {
         // 死引用：max-hp-attr-modal（game.js:3423 查找，新旧 HTML 都没有）、refine-info-modal（equipment.js:651 赋值后从未使用）
         const others = new Set([
             'auto-battle-modal', 'delete-account-modal', 'skill-tree-modal', 'shop-modal', 'recharge-modal', 'vip-shop-modal',
-            'collection-modal', 'pet-management-modal', 'selection-modal', 'close-selection-modal', 'alert-modal', 'close-alert-modal',
+            'collection-modal', 'pet-management-modal', 'selection-modal', 'close-selection-modal', 'alert-modal', 'close-alert-modal', 'cancel-alert-modal',
             'equipment-obtain-modal', 'password-modal', 'disassemble-modal', 'inventory-modal', 'refresh-confirm-modal',
             'instant-complete-modal', 'main-quest-modal', 'temp-map-modal', 'battle-modal', 'collect-resources-modal',
             'max-hp-attr-modal', 'refine-info-modal',

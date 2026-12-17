@@ -1,6 +1,6 @@
 # UI 界面设计文档
 
-**最后更新**: 2026-12-17（v2.12：图鉴面板重排 + 抽出 collectionPanel.js；修地图名漏 id / 奖励文案不一致两个线上 bug；v2.11：灵兽面板重排（卡片 / 品质徽章 / 预览舞台）；v2.10：通用弹窗（alert / selection / equipment-obtain）+ 充值 + 仙玉商店重排；v2.9：副本面板重排（卡片 / 难度 / 通关界面）；v2.8：商店面板重排（商品从 metadata 渲染）；v2.7：任务面板重排（5 tab + 每日 / 附属弹窗）；v2.6：技能树面板重排 + FA 图标契约；v2.5：背包面板重排；v2.4：L3 面板内部词汇 + 角色面板重排；v2.3：关键事件纸贴 Toast；v2.2：敌人关注目标）
+**最后更新**: 2026-12-17（v2.13：Q 版确认框 `showConfirmModal` 替代全站原生 `confirm()`；v2.12：图鉴面板重排 + 抽出 collectionPanel.js；修地图名漏 id / 奖励文案不一致两个线上 bug；v2.11：灵兽面板重排（卡片 / 品质徽章 / 预览舞台）；v2.10：通用弹窗（alert / selection / equipment-obtain）+ 充值 + 仙玉商店重排；v2.9：副本面板重排（卡片 / 难度 / 通关界面）；v2.8：商店面板重排（商品从 metadata 渲染）；v2.7：任务面板重排（5 tab + 每日 / 附属弹窗）；v2.6：技能树面板重排 + FA 图标契约；v2.5：背包面板重排；v2.4：L3 面板内部词汇 + 角色面板重排；v2.3：关键事件纸贴 Toast；v2.2：敌人关注目标）
 
 ## 概述
 
@@ -323,7 +323,8 @@
 - alert：`.q-card` 纸贴 + `.q-alert.q-alert-{info|warning|error|success}` 圆盘图标（`showAlertModal` 只切语义 class，不再每次重写 `fa fa-xxx text-accent text-2xl mr-3` 整条 className）+ `.q-btn-primary` 确定
 - selection：`.q-card` + `.q-close` + 选项 `.q-list-row.q-list-row-flex` + 序号 `.q-list-num` + 取消 `.q-btn`
 - equipment-obtain（JS 拼整个弹窗）：`.q-card-pop` + `.q-inset` 装备卡（品质描边仍走内联 `border-color`——品质色是数据）+ `.q-btn-primary`
-- 契约：`tests/regression/commonModalsContract.test.js`（三壳纸贴 / 无 border-glass / 无 text-light / showAlertModal 不重写 className / 选项行词汇）
+- **确认框 `showConfirmModal(title, message, { danger, confirmText, cancelText }) → Promise<boolean>`（v2.13）**：复用 `#alert-modal` 壳 + 多一个「取消」按钮 `#cancel-alert-modal`（`.q-btn`，默认 `hidden`）。`danger` = 红色确认 `.q-btn-danger`（放生 / 丢弃 / 退出副本）+ `q-alert-warning` 圆盘；否则 `.q-btn-primary` + `q-alert-info`。消息区 `whitespace-pre-line`（原生 `confirm` 的 `\n` 继续按行显示）。确定 → `true`；取消 / 点遮罩 → `false`；连点两次 → 上一个先按 `false` 结算（Promise 不悬挂）。**浏览器原生 `confirm()` 已全站清零**：灵兽喂食 / 放生（`petSystem._confirm`）、丢弃装备、退出副本全部 `await showConfirmModal`；无宿主 UI（单测）时直接放行。`showAlertModal / showSelectionModal` 不再每次调用重写 `.onclick`——关闭 / 取消 / 遮罩在 `bindEvents` 里 `bindEvent` 一次
+- 契约：`tests/regression/commonModalsContract.test.js`（三壳纸贴 / 无 border-glass / 无 text-light / showAlertModal 不重写 className / 选项行词汇 / 确认框取消按钮 / `.onclick` 只绑一次 / Promise 结算 / 原生 confirm 清零）
 
 ### 充值 + 仙玉商店（`#recharge-modal` / `#vip-shop-modal`，v2.10 重排）
 
@@ -581,6 +582,7 @@
 | v2.10 | 2026-12-17 | **L3 ⑦ 通用弹窗 + 充值 + 仙玉商店重排**：alert / selection / equipment-obtain 三个共用弹窗统一纸贴壳（`.q-alert-{type}` 语义圆盘、`.q-list-row-flex` + `.q-list-num` 选项行、`.q-card-pop`）；`showAlertModal` 不再重写 className；充值 `.q-inset` 状态条 + `.q-input` + `.q-btn-gold` + inline onclick → `bindEvent` + `_setRechargeMessage` 切 `.q-msg-ok/err`；仙玉商店商品复用 `.q-shop-*`（14 件，overflow 256 → 0）+ 买不起 disabled + 事件委托 |
 | v2.11 | 2026-12-17 | **L3 ⑧ 灵兽面板重排**：壳 `bg-dark-card` + `text-green-400` 标题 → 纸贴；卡片每张 inline `onclick` 拼 `find(p=>p.instanceId===…)` + 按钮各自 inline onclick → `data-pet-id` + `data-action` 事件委托；出战卡 `bg-green-900/40` → `.q-pet-card-active`；品质徽章内联 `background:${color}22`（凡品灰 2.5:1）→ `.q-pet-q{0..3}`；700 实底按钮 → `.q-btn-sm`；预览舞台深青绿 → `.q-pet-preview` 淡青绿 + 标签胶囊（顺带修 `relative` 缺失） |
 | v2.12 | 2026-12-17 | **L3 ⑨ 图鉴面板重排 + 抽出 `collectionPanel.js`**：壳纸贴；说明面板 JS 重写 → 静态 `<details class="q-collapse">`；主 tab `className` 整条重写 → `.q-tab` toggle；子 tab inline onclick + `bg-indigo-600 text-white` → `data-*` 委托 + 品质语义色 `.q-tab.active.q-rarity-*`；格子 `.q-cg-cell(.q-cg-on)`；徽章 `_rewardBadge()` 一处；~400 行渲染从 `game.js` 抽出。修两个线上 bug：地图名漏 id、奖励文案不一致 |
+| v2.13 | 2026-12-17 | **L3 ⑩ Q 版确认框**：浏览器原生 `confirm()`（灵兽喂食 / 放生、丢弃装备、退出副本）→ `showConfirmModal() → Promise<boolean>`（`#alert-modal` 壳 + 隐藏的取消按钮；`danger` 红色确认 + 警告圆盘）；`showAlertModal / showSelectionModal` 的 `.onclick` 每次重写 → `bindEvents` 绑一次 |
 
 ### v1.20 详细更新说明
 

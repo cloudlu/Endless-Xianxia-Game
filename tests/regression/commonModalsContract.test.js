@@ -14,6 +14,8 @@ import { readFileSync } from 'node:fs';
 const HTML = readFileSync(new URL('../../index.html', import.meta.url), 'utf8');
 const norm = s => s.replace(/\r\n/g, '\n');
 const GAME = norm(readFileSync(new URL('../../game.js', import.meta.url), 'utf8'));
+const DUNGEON = norm(readFileSync(new URL('../../dungeon.js', import.meta.url), 'utf8'));
+const PET = norm(readFileSync(new URL('../../petSystem.js', import.meta.url), 'utf8'));
 
 /** 抓 id=xxx 的整个开标签（class / id 顺序无关） */
 function tag(html, id) {
@@ -71,6 +73,50 @@ describe('通用提示框 #alert-modal', () => {
         for (const sel of ['.q-alert', '.q-alert-info', '.q-alert-warning', '.q-alert-error', '.q-alert-success']) {
             expect(HTML, sel).toMatch(new RegExp('\\n\\s*' + sel.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '\\s*\\{'));
         }
+    });
+});
+
+describe('通用确认框 showConfirmModal（原生 confirm() → Q 版弹窗）', () => {
+    test('alert 壳有取消按钮 #cancel-alert-modal（.q-btn，默认 hidden）', () => {
+        expect(hasClass(tag(ALERT, 'cancel-alert-modal'), 'q-btn')).toBe(true);
+        expect(hasClass(tag(ALERT, 'cancel-alert-modal'), 'hidden')).toBe(true);
+    });
+
+    test('showAlertModal / showSelectionModal 不再每次重写 .onclick；关闭 / 取消在 bindEvents 里 bindEvent 一次', () => {
+        for (const sig of ['showAlertModal(', 'showSelectionModal(']) {
+            expect(method(GAME, sig), sig).not.toMatch(/\.onclick = /);
+        }
+        for (const id of ['close-alert-modal', 'cancel-selection', 'close-selection-modal']) {
+            expect(GAME).toContain(`bindEvent('#${id}', 'click'`);
+        }
+    });
+
+    test('showConfirmModal 返回 Promise<boolean>；确认 resolve(true) / 取消 × 遮罩 resolve(false)；危险操作确认按钮 .q-btn-danger', () => {
+        const body = method(GAME, 'showConfirmModal(');
+        expect(body).toContain('new Promise');
+        expect(body).toContain('cancel-alert-modal');
+        expect(body).toMatch(/q-btn-danger/);
+        expect(body).toContain('hidden');   // 关闭后把取消按钮藏回去
+        // Promise 完成后清掉一次性监听（防止叠加）
+        expect(body).toMatch(/_confirmResolve/);
+    });
+
+    test('原生 confirm() 清零：dungeon.exitDungeonManually / game 丢弃装备 / petSystem 喂食 & 放生 全部 await showConfirmModal', () => {
+        for (const [file, src] of [['game.js', GAME], ['dungeon.js', DUNGEON], ['petSystem.js', PET]]) {
+            expect(src, file).not.toMatch(/(^|[^\w.])(confirm|prompt)\(/);
+        }
+        expect(method(DUNGEON, 'exitDungeonManually(')).toContain('showConfirmModal(');
+        // 灵兽两处经 _confirm() helper（无宿主 UI 时直接放行，单测不卡 Promise）
+        for (const sig of ['_handleFeed(', '_handleRelease(']) {
+            const body = method(PET, sig);
+            expect(body, sig).toContain('this._confirm(');
+            expect(body, sig).not.toMatch(/showNotification/);   // 经 _notifyResult
+        }
+        const helper = method(PET, '_confirm(');
+        expect(helper).toContain('showConfirmModal(');
+        expect(helper).toContain('Promise.resolve(true)');
+        expect(method(DUNGEON, 'exitDungeonManually(')).toContain('Promise.resolve(true)');
+        expect(GAME).toMatch(/if \(!\(await this\.showConfirmModal\(/);
     });
 });
 

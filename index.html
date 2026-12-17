@@ -1717,10 +1717,13 @@
                 <span class="q-alert q-alert-info" id="alert-modal-icon"><i class="fa fa-info-circle"></i></span>
                 <h3 class="text-lg font-bold text-ink" id="alert-modal-title">提示</h3>
             </div>
-            <div class="text-ink-soft mb-6 leading-relaxed" id="alert-modal-message">
+            <div class="text-ink-soft mb-6 leading-relaxed whitespace-pre-line" id="alert-modal-message">
                 <!-- 提示信息将通过 JavaScript 动态添加 -->
             </div>
-            <div class="flex justify-end">
+            <div class="flex justify-end gap-2">
+                <button id="cancel-alert-modal" class="q-btn hidden">
+                    取消
+                </button>
                 <button id="close-alert-modal" class="q-btn q-btn-primary">
                     <i class="fa fa-check"></i> 确定
                 </button>
