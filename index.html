@@ -476,6 +476,61 @@
         .q-slot > span { font-size: 11px; color: #7A6560; line-height: 1; }
         .q-slot:hover { transform: translateY(-2px); box-shadow: 0 3px 0 0 rgba(61, 43, 43, 0.4); }
         .q-slot.selected { box-shadow: 0 0 0 3px #F6B73C; }
+        /* 按钮小号 + 危险款（背包 / 后续面板复用） */
+        .q-btn-sm { padding: 6px 10px; font-size: 13px; border-radius: 10px; box-shadow: 0 2px 0 0 #3D2B2B; }
+        .q-btn-sm:hover { box-shadow: 0 4px 0 0 #3D2B2B; }
+        .q-btn-sm:active { box-shadow: 0 1px 0 0 #3D2B2B; }
+        .q-btn-danger { background: #FFFFFF; color: #C82333; border-color: #C82333; box-shadow: 0 3px 0 0 #C82333; }
+        .q-btn-danger:hover { background: #FFE3E6; box-shadow: 0 5px 0 0 #C82333; }
+        .q-btn-danger:active { box-shadow: 0 1px 0 0 #C82333; }
+        /* Tab：纸贴页签；选中 = 青底墨字（JS 只切 .active，不再 toggle 渐变 class） */
+        .q-tab {
+            display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+            padding: 7px 12px; border-radius: 10px; font-size: 13px; font-weight: 700; line-height: 1;
+            background: #FFFFFF; color: #7A6560; border: 2px solid rgba(61, 43, 43, 0.15); cursor: pointer;
+            transition: transform 0.1s, background 0.15s, color 0.15s, border-color 0.15s;
+        }
+        .q-tab:hover { background: #FDF1DC; color: #3D2B2B; border-color: rgba(61, 43, 43, 0.4); }
+        .q-tab.active { background: #2FB5B0; color: #3D2B2B; border-color: #3D2B2B; box-shadow: 0 2px 0 0 #3D2B2B; }
+        .q-tab.active:hover { background: #3FC9C4; }
+        /* 背包物品格：纸白方卡 + 品质描边（border class 由 JS 按品质加）；名字 10px 墨字 */
+        .q-item {
+            position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
+            aspect-ratio: 1 / 1; padding: 4px; border-radius: 10px; background: #FFFFFF;
+            border: 2px solid rgba(61, 43, 43, 0.15); box-shadow: 0 2px 0 0 rgba(61, 43, 43, 0.25);
+            cursor: pointer; overflow: hidden; transition: transform 0.1s, box-shadow 0.1s;
+        }
+        .q-item:hover { transform: translateY(-2px); box-shadow: 0 4px 0 0 rgba(61, 43, 43, 0.35); }
+        .q-item-icon { font-size: 18px; color: #3D2B2B; }
+        .q-item-name { font-size: 10px; line-height: 1.1; color: #3D2B2B; text-align: center; width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        .q-item-img { width: 100%; height: 100%; object-fit: cover; border-radius: 6px; }
+        /* 物品悬停卡（JS 建节点、定位置；外观在这里）：纸白 + 墨描边 + 硬阴影 */
+        .q-tip {
+            position: absolute; z-index: 50; width: max-content; max-width: 240px; padding: 10px 12px;
+            background: #FFFFFF; border: 2px solid #3D2B2B; border-radius: 12px; box-shadow: 0 3px 0 0 #3D2B2B;
+            font-size: 12px; line-height: 1.5; color: #7A6560;
+        }
+        .q-tip-name { font-size: 13px; font-weight: 700; margin-bottom: 4px; color: #3D2B2B; }
+        .q-tip-row { color: #7A6560; }
+        .q-tip-desc { color: #3D2B2B; margin-top: 2px; }
+        /* 合成槽：圆形纸卡（JS 只写内容和 drag-over） */
+        .q-craft-slot {
+            display: flex; align-items: center; justify-content: center; width: 64px; height: 64px; border-radius: 50%;
+            background: #FFFFFF; border: 2px dashed rgba(61, 43, 43, 0.3); padding: 4px; overflow: hidden;
+            transition: transform 0.1s, border-color 0.15s, box-shadow 0.1s;
+        }
+        .q-craft-slot.drag-over { border-style: solid; border-color: #2FB5B0; background: #E6FAF9; transform: scale(1.08); box-shadow: 0 0 0 3px rgba(47, 181, 176, 0.35); }
+        .q-craft-result { border-style: solid; border-color: #3D2B2B; box-shadow: 0 3px 0 0 #3D2B2B; }
+        .q-craft-item { display: flex; flex-direction: column; align-items: center; gap: 2px; font-size: 10px; line-height: 1.1; text-align: center; width: 100%; }
+        .q-craft-icon { font-size: 16px; color: #3D2B2B; }
+        .q-craft-name { width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 700; }
+        .q-craft-fail { animation: q-shake 0.4s ease; }
+        @keyframes q-shake { 0%, 100% { transform: translateX(0); } 25% { transform: translateX(-4px); } 75% { transform: translateX(4px); } }
+        /* 右键菜单项 */
+        .q-menu-item { padding: 8px 14px; font-size: 13px; font-weight: 700; color: #3D2B2B; display: flex; align-items: center; gap: 8px; cursor: pointer; transition: background 0.15s; }
+        .q-menu-item:hover { background: #FDF1DC; }
+        .q-menu-item-danger { color: #C82333; }
+        .q-menu-item-danger:hover { background: #FFE3E6; }
         /* 战斗画面不显示的元素：JS 会 toggle hidden，这里兜底强制隐藏 */
         .battle-hidden { display: none !important; }
         /* 右下技能栏最后一个按钮（逃跑）贴视口右缘：tooltip 默认居中会被截断，改为右对齐，箭头跟着右移 */
@@ -1437,194 +1492,98 @@
         </div>
     </div>
 
-    <!-- 背包模态框 -->
+    <!-- 背包模态框（L3 Q 版重排：左 物品网格 + 详情 / 右 合成） -->
     <div id="inventory-modal" class="fixed inset-0 bg-ink/40 flex items-center justify-center z-50 hidden">
-        <div class="bg-dark-card rounded-2xl w-11/12 max-w-6xl max-h-[85vh] overflow-hidden border border-primary/30 backdrop-blur-sm shadow-2xl shadow-primary/20 flex flex-col relative">
-            <!-- 背景装饰 -->
-            <div class="absolute inset-0 overflow-hidden pointer-events-none">
-                <div class="absolute -top-24 -right-24 w-48 h-48 bg-primary/10 rounded-full blur-3xl"></div>
-                <div class="absolute -bottom-24 -left-24 w-48 h-48 bg-accent/10 rounded-full blur-3xl"></div>
-            </div>
-
-            <!-- 标题区域 -->
-            <div class="relative px-6 py-4 border-b border-primary/20 bg-gradient-to-r from-primary/5 to-transparent">
+        <div class="bg-dark-card rounded-2xl w-11/12 max-w-6xl max-h-[88vh] overflow-hidden border border-primary/30 backdrop-blur-sm shadow-2xl flex flex-col relative">
+            <!-- 标题栏 -->
+            <div class="px-6 py-4 border-b-2 border-ink/10">
                 <div class="flex justify-between items-center">
-                    <div class="flex items-center gap-3">
-                        <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-primary to-accent flex items-center justify-center shadow-lg shadow-primary/30">
-                            <i class="fa fa-backpack text-ink"></i>
-                        </div>
-                        <div>
-                            <h2 class="text-xl font-bold text-light">背包</h2>
-                            <p class="text-xs text-light/50">管理你的装备和物品</p>
-                        </div>
-                    </div>
-                    <button id="close-inventory" class="w-9 h-9 rounded-full bg-dark/50 border border-primary/20 flex items-center justify-center text-light/60 hover:text-white hover:bg-primary/20 hover:border-primary/40 transition-all hover:scale-110">
+                    <h2 class="text-xl font-bold text-ink flex items-center gap-2">
+                        <i class="fa fa-backpack text-accent-ink"></i> 背包 <span id="inventory-capacity" class="text-xs font-normal text-ink-soft ml-1"></span>
+                    </h2>
+                    <button id="close-inventory" class="q-close" aria-label="关闭">
                         <i class="fa fa-times"></i>
                     </button>
                 </div>
             </div>
 
             <!-- 主内容 -->
-            <div class="flex-1 overflow-y-auto p-6">
-                <div class="flex flex-col lg:flex-row gap-6">
+            <div class="flex-1 overflow-y-auto p-5">
+                <div class="flex flex-col lg:flex-row gap-5">
                     <!-- 左侧：背包物品 -->
-                    <div class="flex-1">
-                        <!-- 主Tab切换按钮 -->
-                        <div class="flex gap-1 mb-3 p-1 bg-dark/30 rounded-lg">
-                            <button id="tab-equipment" class="flex-1 px-4 py-2 text-sm font-medium rounded-md bg-gradient-to-r from-primary/20 to-accent/10 text-primary border border-primary/30 flex items-center justify-center gap-2 transition-all">
-                                <i class="fa fa-shield-alt"></i> 装备
-                            </button>
-                            <button id="tab-consumables" class="flex-1 px-4 py-2 text-sm font-medium rounded-md text-light/60 hover:text-light hover:bg-dark/50 flex items-center justify-center gap-2 transition-all">
-                                <i class="fa fa-flask"></i> 消耗品
-                            </button>
+                    <div class="flex-1 min-w-0">
+                        <!-- 主 Tab -->
+                        <div class="flex gap-1 mb-3">
+                            <button id="tab-equipment" class="q-tab active flex-1"><i class="fa fa-shield-alt"></i> 装备</button>
+                            <button id="tab-consumables" class="q-tab flex-1"><i class="fa fa-flask"></i> 消耗品</button>
                         </div>
 
-                        <!-- 装备类型子Tab -->
+                        <!-- 装备类型子 Tab -->
                         <div id="equipment-type-tabs" class="flex flex-wrap gap-1 mb-3">
-                            <button data-type="all" class="equipment-type-tab px-3 py-1 text-xs font-medium rounded-md bg-primary/20 text-primary border border-primary/30 transition-all">
-                                全部
-                            </button>
-                            <button data-type="weapon" class="equipment-type-tab px-3 py-1 text-xs font-medium rounded-md text-light/50 hover:text-light hover:bg-dark/50 transition-all">
-                                <i class="fa fa-sword mr-1"></i>武器
-                            </button>
-                            <button data-type="helmet" class="equipment-type-tab px-3 py-1 text-xs font-medium rounded-md text-light/50 hover:text-light hover:bg-dark/50 transition-all">
-                                <i class="fa fa-hat-wizard mr-1"></i>头盔
-                            </button>
-                            <button data-type="armor" class="equipment-type-tab px-3 py-1 text-xs font-medium rounded-md text-light/50 hover:text-light hover:bg-dark/50 transition-all">
-                                <i class="fa fa-shield mr-1"></i>护甲
-                            </button>
-                            <button data-type="spiritTreasure" class="equipment-type-tab px-3 py-1 text-xs font-medium rounded-md text-light/50 hover:text-light hover:bg-dark/50 transition-all">
-                                <i class="fa fa-gem mr-1"></i>灵宝
-                            </button>
-                            <button data-type="pants" class="equipment-type-tab px-3 py-1 text-xs font-medium rounded-md text-light/50 hover:text-light hover:bg-dark/50 transition-all">
-                                <i class="fa fa-user mr-1"></i>下裳
-                            </button>
-                            <button data-type="boots" class="equipment-type-tab px-3 py-1 text-xs font-medium rounded-md text-light/50 hover:text-light hover:bg-dark/50 transition-all">
-                                <i class="fa fa-shoe-prints mr-1"></i>靴子
-                            </button>
-                            <button data-type="magicArtifact" class="equipment-type-tab px-3 py-1 text-xs font-medium rounded-md text-light/50 hover:text-light hover:bg-dark/50 transition-all">
-                                <i class="fa fa-wand-sparkles mr-1"></i>法器
-                            </button>
-                            <button data-type="amulet" class="equipment-type-tab px-3 py-1 text-xs font-medium rounded-md text-light/50 hover:text-light hover:bg-dark/50 transition-all">
-                                <i class="fa fa-scroll mr-1"></i>护符
-                            </button>
+                            <button class="q-tab equipment-type-tab active" data-type="all">全部</button>
+                            <button class="q-tab equipment-type-tab" data-type="weapon"><i class="fa fa-sword"></i>武器</button>
+                            <button class="q-tab equipment-type-tab" data-type="helmet"><i class="fa fa-hat-wizard"></i>头盔</button>
+                            <button class="q-tab equipment-type-tab" data-type="armor"><i class="fa fa-shield"></i>护甲</button>
+                            <button class="q-tab equipment-type-tab" data-type="spiritTreasure"><i class="fa fa-gem"></i>灵宝</button>
+                            <button class="q-tab equipment-type-tab" data-type="pants"><i class="fa fa-user"></i>下裳</button>
+                            <button class="q-tab equipment-type-tab" data-type="boots"><i class="fa fa-shoe-prints"></i>靴子</button>
+                            <button class="q-tab equipment-type-tab" data-type="magicArtifact"><i class="fa fa-wand-sparkles"></i>法器</button>
+                            <button class="q-tab equipment-type-tab" data-type="amulet"><i class="fa fa-scroll"></i>护符</button>
                         </div>
 
-                        <!-- 背包容量提示 -->
-                        <div id="inventory-capacity" class="mb-3 text-sm font-medium text-light/60"></div>
-
-                        <!-- 装备物品区域 -->
-                        <div id="inventory-equipment" class="grid grid-cols-5 sm:grid-cols-6 md:grid-cols-8 lg:grid-cols-10 gap-2 mb-4">
-                            <!-- 装备将通过 JavaScript 动态添加 -->
-                        </div>
+                        <!-- 装备物品区域（格子由 game.createItemElement 生成：.q-item） -->
+                        <div id="inventory-equipment" class="grid grid-cols-5 sm:grid-cols-6 md:grid-cols-8 lg:grid-cols-10 gap-2 mb-4"></div>
 
                         <!-- 消耗品物品区域 -->
-                        <div id="inventory-consumables" class="grid grid-cols-5 sm:grid-cols-6 md:grid-cols-8 lg:grid-cols-10 gap-2 mb-4 hidden">
-                            <!-- 消耗品将通过 JavaScript 动态添加 -->
-                        </div>
+                        <div id="inventory-consumables" class="grid grid-cols-5 sm:grid-cols-6 md:grid-cols-8 lg:grid-cols-10 gap-2 mb-4 hidden"></div>
 
-                        <!-- 分页导航 -->
-                        <div id="inventory-pagination" class="flex items-center justify-center gap-2 mt-4 mb-4">
-                            <button id="inventory-prev-page" class="px-3 py-1 rounded-lg bg-dark/50 border border-primary/30 text-light/70 hover:bg-primary/20 hover:text-light transition-all disabled:opacity-40 disabled:cursor-not-allowed">
-                                <i class="fa fa-chevron-left"></i>
-                            </button>
-                            <span id="inventory-page-info" class="text-sm text-light/70 min-w-[100px] text-center">第 1 页 / 共 1 页</span>
-                            <button id="inventory-next-page" class="px-3 py-1 rounded-lg bg-dark/50 border border-primary/30 text-light/70 hover:bg-primary/20 hover:text-light transition-all disabled:opacity-40 disabled:cursor-not-allowed">
-                                <i class="fa fa-chevron-right"></i>
-                            </button>
+                        <!-- 分页 -->
+                        <div id="inventory-pagination" class="flex items-center justify-center gap-2 my-3">
+                            <button id="inventory-prev-page" class="q-btn q-btn-sm" aria-label="上一页"><i class="fa fa-chevron-left"></i></button>
+                            <span id="inventory-page-info" class="text-sm text-ink-soft min-w-[100px] text-center tabular-nums">第 1 页 / 共 1 页</span>
+                            <button id="inventory-next-page" class="q-btn q-btn-sm" aria-label="下一页"><i class="fa fa-chevron-right"></i></button>
                         </div>
-
-                        <div id="item-details" class="bg-dark/50 rounded-xl p-4 border border-primary/20 hidden">
-                            <h3 class="font-bold text-ink mb-2 flex items-center gap-2" id="selected-item-name">
-                                <i class="fa fa-cube text-primary"></i> 物品名称
-                            </h3>
-                            <div class="text-sm text-light/70 mb-4" id="selected-item-info">物品信息</div>
-                            <div class="flex flex-wrap gap-2" id="item-actions">
-                                <button id="use-equip-item" class="px-4 py-2 rounded-lg bg-gradient-to-r from-success to-life text-white text-sm font-medium hover:opacity-80 transition-opacity flex items-center gap-2 shadow-lg shadow-success/20">
-                                    <i class="fa fa-check"></i> 使用/装备
-                                </button>
-                                <button id="disassemble-item" class="px-4 py-2 rounded-lg bg-gradient-to-r from-accent to-primary text-white text-sm font-medium hover:opacity-80 transition-opacity flex items-center gap-2 shadow-lg shadow-accent/20">
-                                    <i class="fa fa-cogs"></i> 分解
-                                </button>
-                                <button id="drop-item" class="px-4 py-2 rounded-lg bg-gradient-to-r from-danger to-red-400 text-white text-sm font-medium hover:opacity-80 transition-opacity flex items-center gap-2 shadow-lg shadow-danger/20">
-                                    <i class="fa fa-trash"></i> 丢弃
-                                </button>
-                                <button id="cancel-item" class="px-4 py-2 rounded-lg bg-paper-2 to-gray-500 text-white text-xs font-medium hover:opacity-80 transition-opacity flex items-center gap-1">
-                                    <i class="fa fa-times"></i> 取消
-                                </button>
-                            </div>
-                        </div>
+                        <p class="text-xs text-ink-soft text-center mb-2"><i class="fa fa-hand-pointer"></i> 点击装备 → 使用 / 分解 / 丢弃 · 拖到右侧合成槽可合成</p>
                     </div>
 
                     <!-- 右侧：合成装备 -->
-                    <div class="w-full lg:w-80 shrink-0">
-                        <div class="bg-dark/30 rounded-xl p-4 border border-accent/20">
-                            <div class="flex justify-between items-center mb-4">
-                                <h3 class="text-lg font-bold text-light flex items-center gap-2">
-                                    <div class="w-8 h-8 rounded-lg bg-gradient-to-br from-accent to-spirit flex items-center justify-center">
-                                        <i class="fa fa-magic text-ink text-sm"></i>
-                                    </div>
-                                    合成装备
-                                </h3>
+                    <div class="w-full lg:w-[320px] shrink-0">
+                        <div class="q-card p-4">
+                            <h3 class="q-h3 mb-3"><i class="fa fa-magic text-accent-ink"></i> 合成装备 <span class="text-[11px] font-normal text-ink-soft ml-1">三件同品质 → 一件更高品质</span></h3>
+
+                            <div class="grid grid-cols-2 gap-2 mb-4">
+                                <button id="auto-add" class="q-btn q-btn-sm"><i class="fa fa-plus"></i> 一键添加</button>
+                                <button id="auto-craft" class="q-btn q-btn-sm"><i class="fa fa-magic"></i> 一键合成</button>
                             </div>
 
-                            <div class="flex gap-2 mb-4">
-                                <button id="auto-add" class="flex-1 px-3 py-2 rounded-lg bg-gradient-to-r from-accent/80 to-primary/80 text-white text-xs font-medium hover:opacity-80 transition-opacity flex items-center justify-center gap-1">
-                                    <i class="fa fa-plus"></i> 一键添加
-                                </button>
-                                <button id="auto-craft" class="flex-1 px-3 py-2 rounded-lg bg-gradient-to-r from-spirit/80 to-accent/80 text-white text-xs font-medium hover:opacity-80 transition-opacity flex items-center justify-center gap-1">
-                                    <i class="fa fa-magic"></i> 一键合成
-                                </button>
-                            </div>
-
-                            <!-- 合成界面 -->
+                            <!-- 合成界面：三个输入槽 + 中间结果槽 -->
                             <div class="relative w-56 h-56 mx-auto mb-4">
-                                <!-- 连接线 -->
-                                <div class="absolute inset-0 flex items-center justify-center">
-                                    <div class="w-44 h-44 border-2 border-accent/30 rounded-full absolute left-1/2 top-1/2 transform -translate-x-1/2 -translate-y-1/2"></div>
-                                    <div class="w-44 h-44 border border-accent/10 rounded-full absolute left-1/2 top-1/2 transform -translate-x-1/2 -translate-y-1/2 animate-pulse"></div>
-                                </div>
-
-                                <!-- 周围三个圆圈 -->
-                                <div class="absolute top-[0%] left-1/2 transform -translate-x-1/2 w-16 h-16 rounded-full border-2 border-accent/50 flex items-center justify-center bg-dark/80 hover:bg-accent/20 hover:border-accent transition-all cursor-pointer hover:scale-110" craft-data-slot="1">
-                                    <div class="text-xs text-light/60 text-center">拖放<br>装备</div>
-                                </div>
-                                <div class="absolute top-1/2 left-[0%] transform -translate-y-1/2 w-16 h-16 rounded-full border-2 border-accent/50 flex items-center justify-center bg-dark/80 hover:bg-accent/20 hover:border-accent transition-all cursor-pointer hover:scale-110" craft-data-slot="2">
-                                    <div class="text-xs text-light/60 text-center">拖放<br>装备</div>
-                                </div>
-                                <div class="absolute top-1/2 right-[0%] transform -translate-y-1/2 w-16 h-16 rounded-full border-2 border-accent/50 flex items-center justify-center bg-dark/80 hover:bg-accent/20 hover:border-accent transition-all cursor-pointer hover:scale-110" craft-data-slot="3">
-                                    <div class="text-xs text-light/60 text-center">拖放<br>装备</div>
-                                </div>
-
-                                <!-- 中间圆圈 -->
-                                <div id="craft-result-slot" class="absolute top-1/2 left-1/2 transform -translate-x-1/2 -translate-y-1/2 w-20 h-20 rounded-full border-2 border-gold/50 flex items-center justify-center bg-gradient-to-br from-gold/10 to-accent/10">
-                                    <div class="text-xs text-gold/80 text-center">合成<br>结果</div>
-                                </div>
+                                <div class="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-44 h-44 rounded-full border-2 border-dashed border-ink/15"></div>
+                                <div class="q-craft-slot absolute top-0 left-1/2 -translate-x-1/2" craft-data-slot="1"><div class="text-xs text-ink-soft text-center">拖放<br>装备</div></div>
+                                <div class="q-craft-slot absolute top-1/2 left-0 -translate-y-1/2" craft-data-slot="2"><div class="text-xs text-ink-soft text-center">拖放<br>装备</div></div>
+                                <div class="q-craft-slot absolute top-1/2 right-0 -translate-y-1/2" craft-data-slot="3"><div class="text-xs text-ink-soft text-center">拖放<br>装备</div></div>
+                                <div id="craft-result-slot" class="q-craft-slot q-craft-result absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2"><div class="text-xs text-ink-soft text-center">合成<br>结果</div></div>
                             </div>
 
-                            <!-- 成功率显示 -->
-                            <div class="text-center mb-4 p-3 bg-dark/50 rounded-lg border border-accent/10">
-                                <p class="text-light/60 text-sm">合成成功率</p>
-                                <p id="craft-success-rate" class="text-2xl font-bold text-success">0%</p>
+                            <!-- 成功率 -->
+                            <div class="text-center mb-3 p-2.5 q-inset rounded-xl">
+                                <p class="text-ink-soft text-xs">合成成功率</p>
+                                <p id="craft-success-rate" class="text-2xl font-bold text-ink tabular-nums">0%</p>
                             </div>
 
-                            <!-- 使用合成石选项 -->
-                            <div class="mb-4 p-3 bg-dark/50 rounded-lg border border-accent/10">
+                            <!-- 合成石 -->
+                            <div class="mb-4 p-2.5 q-inset rounded-xl">
                                 <label class="flex items-center gap-2 cursor-pointer">
-                                    <input type="checkbox" id="use-fusion-stone" class="w-4 h-4 rounded border-accent/50 bg-dark/80 text-accent focus:ring-accent/50">
-                                    <span class="text-light/80 text-sm">使用合成石（+20%成功率）</span>
-                                    <span id="fusion-stone-count" class="text-xs text-accent/80 ml-auto">拥有: 0</span>
+                                    <input type="checkbox" id="use-fusion-stone" class="w-4 h-4 accent-[#2FB5B0]">
+                                    <span class="text-ink text-sm">使用合成石 <span class="text-ink-soft text-xs">（+20% 成功率）</span></span>
+                                    <span id="fusion-stone-count" class="text-xs text-ink-soft ml-auto tabular-nums">拥有: 0</span>
                                 </label>
                             </div>
 
-                            <!-- 操作按钮 -->
+                            <!-- 操作 -->
                             <div class="flex gap-2">
-                                <button id="clear-craft" class="flex-1 px-4 py-2 rounded-lg bg-paper-2 to-gray-500 text-white text-xs font-medium hover:opacity-80 transition-opacity flex items-center justify-center gap-1">
-                                    <i class="fa fa-refresh"></i> 清空
-                                </button>
-                                <button id="confirm-craft" class="flex-1 px-4 py-2 rounded-lg bg-gradient-to-r from-gold-dark to-gold text-black text-xs font-bold hover:opacity-80 transition-opacity flex items-center justify-center gap-1 shadow-lg shadow-gold/30">
-                                    <i class="fa fa-check"></i> 合成
-                                </button>
+                                <button id="clear-craft" class="q-btn flex-1"><i class="fa fa-refresh"></i> 清空</button>
+                                <button id="confirm-craft" class="q-btn q-btn-gold flex-1" disabled><i class="fa fa-check"></i> 合成</button>
                             </div>
                         </div>
                     </div>
@@ -1632,39 +1591,27 @@
             </div>
         </div>
     </div>
-    
+
     <!-- 分解提示框 -->
     <div id="disassemble-modal" class="fixed inset-0 bg-ink/40 flex items-center justify-center hidden" style="z-index: 60;">
         <div class="bg-dark-card rounded-xl p-6 max-w-md w-full border border-primary/30 backdrop-blur-sm shadow-2xl">
-            <h3 class="text-xl font-bold text-accent mb-4 flex items-center gap-2">
-                <i class="fa fa-cogs"></i> 分解装备
+            <h3 class="text-xl font-bold text-ink mb-4 flex items-center gap-2">
+                <i class="fa fa-cogs text-accent-ink"></i> 分解装备
             </h3>
-            <div class="text-light/80 mb-6" id="disassemble-modal-info">
-                <!-- 分解信息将通过 JavaScript 动态添加 -->
-            </div>
-            <div class="flex justify-center space-x-4">
-                <button id="cancel-disassemble" class="px-4 py-2 rounded-lg bg-paper-2 to-gray-500 text-white text-sm font-medium hover:opacity-80 transition-opacity flex items-center gap-2">
-                    <i class="fa fa-times"></i> 取消
-                </button>
-                <button id="confirm-disassemble" class="px-4 py-2 rounded-lg bg-gradient-to-r from-danger to-red-500 text-white text-sm font-medium hover:opacity-80 transition-opacity flex items-center gap-2">
-                    <i class="fa fa-check"></i> 确认分解
-                </button>
+            <div id="disassemble-modal-info" class="text-ink-soft mb-6"></div>
+            <div class="flex justify-center gap-3">
+                <button id="cancel-disassemble" class="q-btn"><i class="fa fa-times"></i> 取消</button>
+                <button id="confirm-disassemble" class="q-btn q-btn-danger"><i class="fa fa-check"></i> 确认分解</button>
             </div>
         </div>
     </div>
 
-    <!-- 右键菜单 -->
-    <div id="context-menu" class="fixed z-[9999] bg-dark-card border border-primary/30 rounded-lg shadow-xl hidden w-48 backdrop-blur-sm">
+    <!-- 右键菜单（背包物品；纸贴小卡，项 .q-menu-item） -->
+    <div id="context-menu" class="q-card fixed z-[9999] hidden w-48 !rounded-xl overflow-hidden">
         <div class="py-1">
-            <div id="context-use" class="px-4 py-2 text-sm text-light hover:bg-primary/20 cursor-pointer flex items-center gap-2 transition-colors">
-                <i class="fa fa-check text-success"></i> 使用/装备
-            </div>
-            <div id="context-disassemble" class="px-4 py-2 text-sm text-light hover:bg-primary/20 cursor-pointer flex items-center gap-2 transition-colors">
-                <i class="fa fa-cogs text-accent"></i> 分解
-            </div>
-            <div id="context-drop" class="px-4 py-2 text-sm text-light hover:bg-danger/20 cursor-pointer flex items-center gap-2 transition-colors">
-                <i class="fa fa-trash text-danger"></i> 丢弃
-            </div>
+            <div id="context-use" class="q-menu-item"><i class="fa fa-check text-success"></i> 使用/装备</div>
+            <div id="context-disassemble" class="q-menu-item"><i class="fa fa-cogs text-accent-ink"></i> 分解</div>
+            <div id="context-drop" class="q-menu-item q-menu-item-danger"><i class="fa fa-trash text-danger"></i> 丢弃</div>
         </div>
     </div>
 

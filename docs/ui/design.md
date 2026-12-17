@@ -1,6 +1,6 @@
 # UI 界面设计文档
 
-**最后更新**: 2026-12-17（v2.4：L3 面板内部词汇 + 角色面板重排；v2.3：关键事件纸贴 Toast；v2.2：敌人关注目标）
+**最后更新**: 2026-12-17（v2.5：背包面板重排；v2.4：L3 面板内部词汇 + 角色面板重排；v2.3：关键事件纸贴 Toast；v2.2：敌人关注目标）
 
 ## 概述
 
@@ -94,6 +94,12 @@
 | `.q-stat` / `.q-stat-label` / `.q-stat-value` | 属性格 | 凹陷层 + 语义色 12px 粗体标签 + 墨色 15px 数值（`tabular-nums`） |
 | `.q-power` | 总战力条 | 金底墨字，24px |
 | `.q-slot` / `.q-slot.selected` | 装备槽（方形） | 白底 + 图标 + 11px 标签；描边色由 `equipment.updateSingleEquipmentSlot` 按品质**内联**写入；选中态用 `box-shadow` 金环（class 盖不过内联 border） |
+| `.q-tab` / `.q-tab.active` | 页签（背包主 Tab / 类型 Tab） | 纸白 + 淡墨描边；选中 = 青底墨字 + 墨描边。**JS 只切 `.active`**，不再 toggle 渐变 class |
+| `.q-btn-sm` / `.q-btn-danger` | 小按钮 / 危险按钮 | 小号 13px 2px 硬阴影；危险 = 红字红描边红硬阴影（hover 粉底） |
+| `.q-item` / `.q-item-icon` / `.q-item-name` / `.q-item-img` | 背包物品格 | 方形纸白卡 + 18px 图标 + 10px 墨字名；品质描边由 JS 加 `border-*-400` class（Tailwind 工具类优先级高于 `.q-item`） |
+| `.q-tip` / `.q-tip-name` / `.q-tip-row` / `.q-tip-desc` | 物品悬停卡（JS 建节点、定位置） | 纸白 + 墨描边 + 硬阴影，`max-width 240px`；名字 13px 品质色 |
+| `.q-craft-slot` / `.q-craft-slot.drag-over` / `.q-craft-result` / `.q-craft-item` | 合成槽 | 64px 圆 + 虚线描边；拖入 = 青实线 + 浅青底 + 放大；结果槽实线墨描边；失败 `q-shake` 抖动 |
+| `.q-menu-item` / `.q-menu-item-danger` | 右键 / 操作菜单项（`#context-menu`，纸贴 `.q-card`） | 13px 墨字 + 图标；hover 纸黄；危险项红字 hover 粉底 |
 
 **可读性 token**（`tailwind.config.theme.extend.colors`）：`gold` / `primary` / `accent` / `spirit` 改为对象形式 `{ DEFAULT, ink, … }`——`DEFAULT` 保持原值给底色 / 图标 / 描边（`bg-gold` `border-gold` `from-gold-dark to-gold` 全部不变），**文字一律用 `*-ink` 档**：`gold-ink #8A5A0B`（5.5:1）、`primary-ink` / `accent-ink #1B8C87`（4.6:1）。规则：面板 HTML 里不出现 `text-gold` / `text-accent` / `text-primary`（无 `-ink` 后缀）和 `text-light/NN`（NN < 70）。
 
@@ -124,6 +130,36 @@
 - 装备栏 8 格一行 `.q-slot`，带中文小标签（空槽也看得出是什么位置）；点击 → 精炼区切换 + `.selected` 金环，双击卸下
 - 精炼区横向：92px 装备图 ｜ 装备名（品质色）/ 等级（`gold-ink`）/ 材料 / 属性明细 ｜ 说明 + 两个按钮（`data-tooltip` 代替旧的 `group-hover` 自定义浮层）
 - 所有 id 与旧版一致（`game.js::updateCharacterModal` / `equipment.js::updateRefineInfoModal` / `updateCharacterEquipmentDisplayModal` 按id 定位，零改动）；契约由 `tests/regression/characterPanelContract.test.js` 锁住
+
+### 背包面板（`#inventory-modal`，v2.5 重排）
+
+```
+┌────────────────────────────────────────────────────────────────────────┐
+│ 🎒 背包  8/400                                                      ◎× │
+│ ┌──────────────────────────────────────────┐  ┌─ 合成装备 三件同品质→一件 ─┐│
+│ │ [█ 装备 (选中)] [  消耗品  ]              │  │ [+ 一键添加] [✨ 一键合成]    ││
+│ │ [全部*][武器][头盔][护甲][灵宝][下裳][靴子]…│  │        (拖放装备)          ││
+│ │ ┌───┐┌───┐┌───┐┌───┐┌───┐┌───┐┌───┐┌───┐  │  │  (拖放)  (结果)  (拖放)     ││
+│ │ │剑 ││剑+││盔 ││靴 ││镜 ││玉 ││符 ││锁 │  │  │        (拖放装备)          ││
+│ │ └───┘└───┘└───┘└───┘└───┘└───┘└───┘└───┘  │  │  ┌ 合成成功率 ───────┐     ││
+│ │      ‹  第 1 页 / 共 1 页  ›              │  │  │       0%          │     ││
+│ │  👆 点击装备 → 使用/分解/丢弃 · 拖到右侧…  │  │  └──────────────────┘     ││
+│ └──────────────────────────────────────────┘  │  ☐ 使用合成石   拥有: 0     ││
+│                                               │  [🔄 清空] [✓ 合成(禁用)]   ││
+│                                               └──────────────────────────┘│
+└────────────────────────────────────────────────────────────────────────┘
+```
+
+- 外壳 `max-w-6xl max-h-[88vh]`；左 `flex-1`（Tab + 类型 Tab + 10 列格子网格 + 分页），右 320px `.q-card` 合成区。1280×800 下 1152×645，`overflow: 0`
+- 容量 `8/400` 放标题旁（`#inventory-capacity`），当前数墨色、≥70% 黄、≥90% 红
+- **Tab 选中态只切 `.active`**：旧 JS 对两个主 Tab / 九个类型 Tab toggle 五六个渐变 + 文字色 class（`bg-gradient-to-r from-primary/20 to-accent/10 text-primary border-primary/30` ↔ `text-light/60`），纸底上 2.5:1 且 JS 与样式耦合；现在 CSS 一处定义
+- 物品格 `.q-item`（`game.js::createItemElement` 只写 `className = 'q-item <品质 border class>'` + 内容）；名字从 8px 品质色改成 10px 墨色（品质靠描边）
+- **物品 tooltip** 改 `.q-tip`（纸白 + 墨描边），JS 只定位置；行文案 `text-light/60/70` → 墨色三级
+- 合成槽 `.q-craft-slot`：拖入高亮从 `border-accent` class 改为 `.drag-over`；槽内装备 / 结果 `.q-craft-item`（图标 + 品质色名字），失败 `q-shake` 抖动
+- **死 UI 已删**：旧 `#item-details`（物品详情 + 使用/分解/丢弃/取消 4 按钮）从未被任何 JS 引用，一直 `hidden`——左键点击装备格的真实交互是弹 `#context-menu` 操作菜单；现在底部有一行操作提示
+- 右键菜单 `#context-menu` 改 `.q-card` 纸贴 + `.q-menu-item`；**修 bug**：旧实现先量 `offsetWidth` 再 `remove('hidden')`，`display:none` 时尺寸为 0 → 边界检查永远通过，靠视口边缘时菜单被裁
+- 分解弹窗 `#disassemble-modal` 按钮改 `.q-btn` / `.q-btn-danger`（旧 `bg-paper-2 text-white` 纸黄底白字 1.1:1）
+- 契约：`tests/regression/inventoryPanelContract.test.js`（id 契约 / tab 只切 active / JS 不拼样式 class / Q 版词汇 / 菜单先显示再量）
 
 ### 战斗弹窗（`#battle-modal`，v2.0 全屏）
 
@@ -312,6 +348,7 @@
 | v2.2 | 2026-12-16 | **L2 ② 敌人关注目标**：删除常驻敌人信息面板 `#enemy-info-panel` 和 `#confirm-attack-btn`；`qmap.js` 给每只怪画头顶名字牌「名字 Lv.N」+ 关注目标金环 / 名字放大；左下悬停卡 `#enemy-hover-card`（默认 hidden）显示关注目标详情；dock 攻击按钮直接绑 `encounterEnemy`（删除 MutationObserver 镜像 hack），感知范围内即亮 |
 | v2.3 | 2026-12-16 | **L2 ④ 关键事件纸贴 `src/ui/Toast.js`**：订阅 `eventManager` 上已有的 6 个业务事件（升级 / 突破 / 掉落 / 技能 / 副本 / 充值），顶部居中弹纸贴（最多 3 条、停留 2.6s 自动消失、品质边框）；战斗逐击事件和 `quest:complete`（已有专属弹窗）不弹。补上 L2 ① 收起日志后丢失的关键反馈出口 |
 | v2.4 | 2026-12-17 | **L3 ① 面板内部共享件 + 角色面板重排**：`.q-card / .q-inset / .q-btn / .q-close / .q-stat / .q-slot` 一组纸贴词汇；`gold / primary / accent / spirit` 调色板改对象形式并加 `-ink` 可读档（DEFAULT 不变）；`initTooltips` 退化为清残留（消除 CSS + JS 双重 tooltip）；角色面板三列 → 左右两列，全部内容一屏可见，立绘不再被白雾渐变覆盖，总战力金底墨字 |
+| v2.5 | 2026-12-17 | **L3 ② 背包面板重排**：新增 `.q-tab / .q-item / .q-tip / .q-craft-slot / .q-menu-item / .q-btn-sm / .q-btn-danger`；tab 选中态从 JS toggle 渐变 class 改为只切 `.active`；物品格 / tooltip / 合成槽外观从 JS 字符串移到 CSS；删除从未被引用的死 UI `#item-details`；修操作菜单先量尺寸后显示导致靠边被裁的 bug |
 
 ### v1.20 详细更新说明
 

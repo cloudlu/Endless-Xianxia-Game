@@ -5538,16 +5538,16 @@ class EndlessCultivationGame {
     
     // 初始化合成界面
     initCraftInterface() {
-        // 清空所有槽位
+        // 清空所有槽位（外观走 CSS .q-craft-slot，这里只写内容）
         const slots = document.querySelectorAll('[craft-data-slot]');
         slots.forEach(slot => {
-            slot.innerHTML = '<div class="text-xs text-light/60">拖放装备</div>';
+            slot.innerHTML = '<div class="text-xs text-ink-soft text-center">拖放装备</div>';
             slot.dataset.itemId = '';
         });
 
         // 清空结果槽位
         const resultSlot = document.getElementById('craft-result-slot');
-        resultSlot.innerHTML = '<div class="text-xs text-light/60">合成结果</div>';
+        resultSlot.innerHTML = '<div class="text-xs text-ink-soft text-center">合成结果</div>';
 
         // 重置成功率
         document.getElementById('craft-success-rate').textContent = '0%';
@@ -5599,20 +5599,20 @@ class EndlessCultivationGame {
             });
         });
         
-        // 为合成槽位添加拖放事件
+        // 为合成槽位添加拖放事件（拖入高亮走 .q-craft-slot.drag-over）
         craftSlots.forEach(slot => {
             slot.addEventListener('dragover', (e) => {
                 e.preventDefault();
-                slot.classList.add('border-accent');
+                slot.classList.add('drag-over');
             });
             
             slot.addEventListener('dragleave', () => {
-                slot.classList.remove('border-accent');
+                slot.classList.remove('drag-over');
             });
             
             slot.addEventListener('drop', (e) => {
                 e.preventDefault();
-                slot.classList.remove('border-accent');
+                slot.classList.remove('drag-over');
                 const index = e.dataTransfer.getData('text/plain');
                 this.dropItemToCraftSlot(index, slot);
             });
@@ -5630,14 +5630,14 @@ class EndlessCultivationGame {
             return;
         }
         
-        // 显示装备信息
+        // 显示装备信息（外观走 CSS .q-craft-item；品质色只给名字）
         const itemType = item.equipmentType || item.type;
         const rarityColor = this.equipmentSystem.getRarityColor(item.rarity || 'white');
 
         slot.innerHTML = `
-            <div class="text-xs ${rarityColor} text-center">
-                <i class="fa ${this.equipmentSystem.getEquipmentIcon(itemType)}"></i><br>
-                ${item.name}
+            <div class="q-craft-item">
+                <i class="fa ${this.equipmentSystem.getEquipmentIcon(itemType)} q-craft-icon"></i>
+                <div class="q-craft-name ${rarityColor}">${item.name}</div>
             </div>
         `;
         
@@ -5896,9 +5896,9 @@ class EndlessCultivationGame {
             // 显示合成成功动画，使用装备品质对应的颜色
             const newEquipmentColorClass = this.equipmentSystem.getEquipmentColorClass(newEquipment);
             resultSlot.innerHTML = `
-                <div class="text-xs ${newEquipmentColorClass} text-center animate-pulse">
-                    <i class="fa ${this.equipmentSystem.getEquipmentIcon(firstType)}"></i><br>
-                    ${newEquipment.name}
+                <div class="q-craft-item">
+                    <i class="fa ${this.equipmentSystem.getEquipmentIcon(firstType)} q-craft-icon"></i>
+                    <div class="q-craft-name ${newEquipmentColorClass}">${newEquipment.name}</div>
                 </div>
             `;
         } else {
@@ -5922,9 +5922,9 @@ class EndlessCultivationGame {
             // 显示合成失败动画，使用装备品质对应的颜色
             const failedEquipmentColorClass = this.equipmentSystem.getEquipmentColorClass(failedEquipment);
             resultSlot.innerHTML = `
-                <div class="text-xs ${failedEquipmentColorClass} text-center animate-pulse">
-                    <i class="fa ${this.equipmentSystem.getEquipmentIcon(firstType)}"></i><br>
-                    ${failedEquipment.name}
+                <div class="q-craft-item q-craft-fail">
+                    <i class="fa ${this.equipmentSystem.getEquipmentIcon(firstType)} q-craft-icon"></i>
+                    <div class="q-craft-name ${failedEquipmentColorClass}">${failedEquipment.name}</div>
                 </div>
             `;
         }
@@ -7352,13 +7352,10 @@ class EndlessCultivationGame {
             // ✅ 绑定装备类型子Tab点击事件
             this.bindEquipmentTypeTabs();
 
-            // 绑定Tab切换事件
+            // 绑定Tab切换事件（选中态只切 .active，外观由 CSS .q-tab.active 负责）
             document.getElementById('tab-equipment').onclick = () => {
-                // 切换到装备Tab
-                document.getElementById('tab-equipment').classList.add('bg-gradient-to-r', 'from-primary/20', 'to-accent/10', 'text-primary', 'border-primary/30');
-                document.getElementById('tab-equipment').classList.remove('text-light/60');
-                document.getElementById('tab-consumables').classList.add('text-light/60');
-                document.getElementById('tab-consumables').classList.remove('bg-gradient-to-r', 'from-primary/20', 'to-accent/10', 'text-primary', 'border-primary/30');
+                document.getElementById('tab-equipment').classList.add('active');
+                document.getElementById('tab-consumables').classList.remove('active');
 
                 // 显示装备区域，隐藏消耗品区域
                 document.getElementById('inventory-equipment').classList.remove('hidden');
@@ -7372,11 +7369,8 @@ class EndlessCultivationGame {
             };
 
             document.getElementById('tab-consumables').onclick = () => {
-                // 切换到消耗品Tab
-                document.getElementById('tab-consumables').classList.add('bg-gradient-to-r', 'from-primary/20', 'to-accent/10', 'text-primary', 'border-primary/30');
-                document.getElementById('tab-consumables').classList.remove('text-light/60');
-                document.getElementById('tab-equipment').classList.add('text-light/60');
-                document.getElementById('tab-equipment').classList.remove('bg-gradient-to-r', 'from-primary/20', 'to-accent/10', 'text-primary', 'border-primary/30');
+                document.getElementById('tab-consumables').classList.add('active');
+                document.getElementById('tab-equipment').classList.remove('active');
 
                 // 显示消耗品区域，隐藏装备区域
                 document.getElementById('inventory-consumables').classList.remove('hidden');
@@ -7514,13 +7508,9 @@ class EndlessCultivationGame {
 
         typeTabs.forEach(tab => {
             tab.onclick = () => {
-                // 更新选中状态
-                typeTabs.forEach(t => {
-                    t.classList.remove('bg-primary/20', 'text-primary', 'border-primary/30');
-                    t.classList.add('text-light/50');
-                });
-                tab.classList.add('bg-primary/20', 'text-primary', 'border-primary/30');
-                tab.classList.remove('text-light/50');
+                // 更新选中状态（只切 .active）
+                typeTabs.forEach(t => t.classList.remove('active'));
+                tab.classList.add('active');
 
                 // 更新当前类型
                 const selectedType = tab.dataset.type;
@@ -7536,22 +7526,20 @@ class EndlessCultivationGame {
         const currentType = this.inventoryPagination.currentEquipmentType;
         const activeTab = document.querySelector(`.equipment-type-tab[data-type="${currentType}"]`);
         if (activeTab) {
-            typeTabs.forEach(t => {
-                t.classList.remove('bg-primary/20', 'text-primary', 'border-primary/30');
-                t.classList.add('text-light/50');
-            });
-            activeTab.classList.add('bg-primary/20', 'text-primary', 'border-primary/30');
-            activeTab.classList.remove('text-light/50');
+            typeTabs.forEach(t => t.classList.remove('active'));
+            activeTab.classList.add('active');
         }
     }
 
-    // 创建物品元素
+    // 创建物品元素（格子外观走 CSS .q-item；品质用描边 class）
     createItemElement(item, index, container) {
         const itemElement = document.createElement('div');
-        itemElement.className = 'bg-dark/30 rounded p-0.5 hover:bg-dark/40 transition-colors border border-dark/50 shadow-sm cursor-pointer aspect-square flex flex-col items-center justify-center';
+        // 品质描边（白 / 蓝 / 紫 / 金 / 彩 → border-*-400 / border-line/40）；消耗品无品质
+        const rarityBorder = item.type === 'consumable' ? '' : this.equipmentSystem.getEquipmentColor(item.rarityDisplayName || item.rarity, 'border');
+        itemElement.className = `q-item${rarityBorder ? ' ' + rarityBorder : ''}`;
         itemElement.dataset.index = index;
 
-        // 物品品质颜色
+        // 物品品质颜色（tooltip 里用）
         const rarityColor = item.type === 'consumable' ? 'text-ink' : this.equipmentSystem.getEquipmentColorClass(item);
 
         // 消耗品显示图片
@@ -7568,49 +7556,45 @@ class EndlessCultivationGame {
             const imagePath = potionImages[item.id] || 'Images/potion-default.jpg';
 
             itemElement.innerHTML = `
-                <img src="${imagePath}" alt="${item.name}" class="w-full h-full object-cover rounded">
+                <img src="${imagePath}" alt="${item.name}" class="q-item-img">
             `;
         } else {
             // 装备显示图标（从统一配置获取）
             const itemIcon = this.equipmentSystem.getEquipmentIcon(item.type);
 
             itemElement.innerHTML = `
-                <div class="text-xs ${rarityColor} mb-0.5">
-                    <i class="fa ${itemIcon}"></i>
-                </div>
-                <div class="text-[8px] text-center ${rarityColor} truncate w-full">
-                    ${item.name}
-                </div>
+                <i class="fa ${itemIcon} q-item-icon"></i>
+                <div class="q-item-name">${item.name}</div>
             `;
         }
 
-        // 绑定鼠标悬停事件
+        // 绑定鼠标悬停事件（tooltip 外观走 CSS .q-tip；这里只定位置）
         itemElement.addEventListener('mouseenter', (e) => {
             // ✅ 清理旧的tooltip（防止多个tooltip同时存在）
             document.querySelectorAll('#item-tooltip').forEach(tooltip => tooltip.remove());
 
             // 创建提示框
             const tooltip = document.createElement('div');
-            tooltip.className = 'absolute z-50 bg-dark/90 border border-accent/50 rounded p-2 text-xs text-ink shadow-lg';
+            tooltip.className = 'q-tip';
             tooltip.style.left = `${e.pageX + 10}px`;
             tooltip.style.top = `${e.pageY + 10}px`;
             tooltip.style.pointerEvents = 'none';
             tooltip.id = 'item-tooltip';
 
             // 生成物品信息
-            let info = `<div class="font-bold mb-1 ${rarityColor}">${item.name}</div>`;
+            let info = `<div class="q-tip-name ${rarityColor}">${item.name}</div>`;
             if (item.type === 'consumable') {
-                info += `<div class="text-light/70">类型: 消耗品</div>`;
-                info += `<div class="text-light/60 mt-1">${item.description || '无描述'}</div>`;
+                info += `<div class="q-tip-row">类型: 消耗品</div>`;
+                info += `<div class="q-tip-desc">${item.description || '无描述'}</div>`;
             } else {
-                info += `<div class="text-light/70">类型: 装备 (${this.equipmentSystem.getSlotDisplayName(item.type)})</div>`;
-                info += `<div class="text-light/70">等级: ${item.realmName || item.level || 1}</div>`;
+                info += `<div class="q-tip-row">类型: 装备 (${this.equipmentSystem.getSlotDisplayName(item.type)})</div>`;
+                info += `<div class="q-tip-row">等级: ${item.realmName || item.level || 1}</div>`;
                 if (item.stats) {
-                    info += `<div class="text-light/60 mt-1">${this.equipmentSystem.getStatsDescription(item.stats)}</div>`;
+                    info += `<div class="q-tip-desc">${this.equipmentSystem.getStatsDescription(item.stats)}</div>`;
                 }
-                info += `<div class="text-light/70 mt-1">品质: <span class="${rarityColor}">${item.rarityDisplayName || '白色'}</span></div>`;
+                info += `<div class="q-tip-row">品质: <span class="${rarityColor}">${item.rarityDisplayName || '白色'}</span></div>`;
                 if (item.refineLevel && item.refineLevel > 0) {
-                    info += `<div class="text-light/70">精炼: +${item.refineLevel}</div>`;
+                    info += `<div class="q-tip-row">精炼: +${item.refineLevel}</div>`;
                 }
             }
             tooltip.innerHTML = info;
@@ -7665,7 +7649,13 @@ class EndlessCultivationGame {
             } else {
                 // 显示操作菜单
                 const contextMenu = document.getElementById('context-menu');
-                
+
+                // 先显示再量尺寸：display:none 时 offsetWidth/offsetHeight 为 0，
+                // 旧实现先量后显示 → 边界检查永远通过，首次弹出固定在鼠标处（视口外则被裁）
+                contextMenu.style.left = '0px';
+                contextMenu.style.top = '0px';
+                contextMenu.classList.remove('hidden');
+
                 // 计算鼠标位置，确保菜单在可视区域内
                 let left = e.clientX;
                 let top = e.clientY;
@@ -7689,8 +7679,7 @@ class EndlessCultivationGame {
                 contextMenu.style.top = `${top}px`;
                 contextMenu.style.position = 'fixed';
                 contextMenu.style.zIndex = '9999';
-                contextMenu.classList.remove('hidden');
-                
+
                 // 绑定菜单选项点击事件
                 document.getElementById('context-use').onclick = () => {
                     // 使用/装备
@@ -7803,7 +7792,7 @@ class EndlessCultivationGame {
 
         if (capacityElement) {
             // 根据容量使用情况显示不同颜色
-            let colorClass = 'text-green-400';
+            let colorClass = 'text-ink';
             if (capacity.percent >= 90) {
                 colorClass = 'text-red-400';
             } else if (capacity.percent >= 70) {
@@ -7812,8 +7801,8 @@ class EndlessCultivationGame {
 
             capacityElement.innerHTML = `
                 <span class="${colorClass}">${capacity.current}</span>
-                <span class="text-light/50">/</span>
-                <span class="text-light/70">${capacity.max}</span>
+                <span class="text-ink-faint">/</span>
+                <span class="text-ink-soft">${capacity.max}</span>
             `;
         }
     }
