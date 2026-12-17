@@ -1990,11 +1990,13 @@ class EndlessCultivationGame {
                 this.equipmentSystem.updateRefineInfoModal(selectedSlot);
                 // 更新选中样式
                 document.querySelectorAll('.equipment-slot-modal').forEach(s => {
-                    s.classList.remove('border-accent', 'border-gold');
+                    s.classList.remove('border-accent', 'border-gold', 'selected');
                     s.classList.add('border-primary/30');
                 });
                 slot.classList.remove('border-primary/30');
                 slot.classList.add('border-gold');
+                // 选中态用 box-shadow 金环（.q-slot.selected）：描边色被 equipment.updateSingleEquipmentSlot 按品质内联写入，class 盖不住
+                slot.classList.add('selected');
             });
 
             // 双击装备槽脱下装备
@@ -7735,81 +7737,13 @@ class EndlessCultivationGame {
 
     
     // 初始化tooltip
+    // L3 起 tooltip 只由 CSS 伪元素负责（index.html 的 [data-tooltip]::after，纸白 + 墨描边）。
+    // 旧实现在 hover 时用 JS 再画一个深灰 .custom-tooltip，和 CSS 的叠成双重提示；
+    // 且只对 bindEvents 时刻已在 DOM 里的元素生效，动态创建的按钮从未有过 JS tooltip。
+    // 这里只负责清掉历史残留（旧会话里可能挂在 body 上的节点）。
     initTooltips() {
-        // 移除所有现有的tooltip
         document.querySelectorAll('.custom-tooltip').forEach(tooltip => {
             tooltip.remove();
-        });
-        
-        // 找到所有带有data-tooltip属性的元素
-        const elements = document.querySelectorAll('[data-tooltip]');
-        
-        elements.forEach(element => {
-            // 检查元素是否已经有tooltip事件监听器
-            if (element._hasTooltipListeners) {
-                return; // 跳过已添加监听器的元素
-            }
-            
-            // 标记元素已添加tooltip监听器
-            element._hasTooltipListeners = true;
-            
-            // 添加鼠标悬停事件
-            element.addEventListener('mouseenter', (e) => {
-                const tooltipText = element.getAttribute('data-tooltip');
-                if (!tooltipText) return;
-                
-                // 检查元素是否已经有一个tooltip元素存在
-                if (element._tooltip) {
-                    return; // 跳过已存在tooltip的元素
-                }
-                
-                // 创建tooltip元素
-                const tooltip = document.createElement('div');
-                tooltip.className = 'custom-tooltip';
-                tooltip.textContent = tooltipText;
-                
-                // 设置tooltip样式
-                tooltip.style.position = 'fixed';
-                tooltip.style.backgroundColor = 'rgba(30, 41, 59, 0.9)';
-                tooltip.style.color = '#f1f5f9';
-                tooltip.style.padding = '6px 10px';
-                tooltip.style.borderRadius = '6px';
-                tooltip.style.fontSize = '12px';
-                tooltip.style.whiteSpace = 'nowrap';
-                tooltip.style.zIndex = '9999';
-                tooltip.style.border = '1px solid rgba(96, 165, 250, 0.5)';
-                tooltip.style.boxShadow = '0 2px 8px rgba(0, 0, 0, 0.3)';
-                tooltip.style.pointerEvents = 'none';
-                
-                // 计算tooltip位置
-                const rect = element.getBoundingClientRect();
-                tooltip.style.left = `${rect.left + rect.width / 2}px`;
-                tooltip.style.top = `${rect.top - 30}px`;
-                tooltip.style.transform = 'translateX(-50%)';
-                
-                // 添加到文档
-                document.body.appendChild(tooltip);
-                
-                // 存储tooltip引用
-                element._tooltip = tooltip;
-            });
-            
-            // 添加鼠标离开事件
-            element.addEventListener('mouseleave', () => {
-                if (element._tooltip) {
-                    element._tooltip.remove();
-                    delete element._tooltip;
-                }
-            });
-            
-            // 添加鼠标移动事件，使tooltip跟随鼠标
-            element.addEventListener('mousemove', (e) => {
-                if (element._tooltip) {
-                    element._tooltip.style.left = `${e.clientX}px`;
-                    element._tooltip.style.top = `${e.clientY - 20}px`;
-                    element._tooltip.style.transform = 'translateX(-50%) translateY(-100%)';
-                }
-            });
         });
     }
 

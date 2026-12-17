@@ -540,7 +540,7 @@ class EquipmentSystem {
             element.src = '';
             const container = element.parentElement;
             if (container) {
-                container.style.borderColor = 'rgba(74, 158, 255, 0.3)';
+                container.style.borderColor = 'rgba(61, 43, 43, 0.15)';   // 空槽：墨色淡描边（Q 版纸底，与 .q-slot 默认一致）
 
                 // 显示占位图标
                 const placeholderIcon = container.querySelector('i.fa');

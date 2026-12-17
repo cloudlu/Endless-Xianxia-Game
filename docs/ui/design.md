@@ -1,6 +1,6 @@
 # UI 界面设计文档
 
-**最后更新**: 2026-12-16（v2.3：关键事件纸贴 Toast；v2.2：敌人关注目标）
+**最后更新**: 2026-12-17（v2.4：L3 面板内部词汇 + 角色面板重排；v2.3：关键事件纸贴 Toast；v2.2：敌人关注目标）
 
 ## 概述
 
@@ -77,7 +77,53 @@
 
 ### 统一弹窗外壳
 
-所有 `fixed inset-0 bg-ink/40` 遮罩的第一层子元素由 CSS 选择器 `.fixed.inset-0 > div:first-child` 统一为：纯白底 + 2px 墨描边 + `20px` 圆角 + 硬阴影（`#battle-modal` / `#story-overlay` 是全屏纸底，排除）。各面板内部的布局 / 内容卡片在 L3 逐个重排。
+所有 `fixed inset-0 bg-ink/40` 遮罩的第一层子元素由 CSS 选择器 `.fixed.inset-0 > div:first-child` 统一为：纯白底 + 2px 墨描边 + `20px` 圆角 + 硬阴影（`#battle-modal` / `#story-overlay` 是全屏纸底，排除）。
+
+### 面板内部共享件（v2.4，L3）
+
+面板内部不再各写一套 Tailwind 渐变 / 半透明，统一用下面这组「纸贴」词汇（`index.html` 里 `.q-*` 普通类，可用 Tailwind 微调尺寸）：
+
+| 类 | 用途 | 规格 |
+|---|---|---|
+| `.q-card` | 内容卡（白） | `#FFFFFF` + 2px 墨描边 + `16px` 圆角 + `0 3px 0 0` 墨硬阴影 |
+| `.q-inset` | 凹陷层（纸黄）——卡片里的分区 / 属性格 | `#FDF1DC` + 2px 墨 12% 描边，无阴影；可叠在 `.q-card` 上 |
+| `.q-h3` | 区块小标题 | 13px / 700 + 图标 13px，间距 6px |
+| `.q-close` | 关闭圆钮 | 34px 圆 + 墨描边 + 硬阴影；hover 粉底红 × |
+| `.q-btn` | 按钮 | 纸白 + 墨描边 + 硬阴影；hover 上浮 2px、按下沉 2px；`:disabled` 灰化 55% |
+| `.q-btn-gold` / `.q-btn-primary` | 主按钮（金底 / 青底） | **都是墨字**（`#F6B73C` 上白字 1.8:1、`#2FB5B0` 上白字 2.5:1 都不可读；墨字 7.7:1 / 5.3:1） |
+| `.q-stat` / `.q-stat-label` / `.q-stat-value` | 属性格 | 凹陷层 + 语义色 12px 粗体标签 + 墨色 15px 数值（`tabular-nums`） |
+| `.q-power` | 总战力条 | 金底墨字，24px |
+| `.q-slot` / `.q-slot.selected` | 装备槽（方形） | 白底 + 图标 + 11px 标签；描边色由 `equipment.updateSingleEquipmentSlot` 按品质**内联**写入；选中态用 `box-shadow` 金环（class 盖不过内联 border） |
+
+**可读性 token**（`tailwind.config.theme.extend.colors`）：`gold` / `primary` / `accent` / `spirit` 改为对象形式 `{ DEFAULT, ink, … }`——`DEFAULT` 保持原值给底色 / 图标 / 描边（`bg-gold` `border-gold` `from-gold-dark to-gold` 全部不变），**文字一律用 `*-ink` 档**：`gold-ink #8A5A0B`（5.5:1）、`primary-ink` / `accent-ink #1B8C87`（4.6:1）。规则：面板 HTML 里不出现 `text-gold` / `text-accent` / `text-primary`（无 `-ink` 后缀）和 `text-light/NN`（NN < 70）。
+
+**悬停提示只由 CSS 负责**：`[data-tooltip]::after` 纸白提示（L1）是唯一出口；`game.js::initTooltips` 退化为只清历史残留（旧实现用 JS 再画一个深灰 `.custom-tooltip`，和 CSS 的叠成双重提示，且动态创建的按钮从未有过 JS tooltip）。
+
+### 角色面板（`#character-modal`，v2.4 重排）
+
+```
+┌──────────────────────────────────────────────────────────────┐
+│ 👤 人物详情                                               ◎× │
+│ ┌──────────┐  基础属性                                        │
+│ │          │  [生命 ███████ 100/100] [灵力 ███████ 100/100]   │
+│ │  立绘    │  [攻击 10] [防御 5] [速度 10] [幸运 2]            │
+│ │ 3:4 相框 │  [暴击 5%] [命中 95%] [闪避 0%] [韧性 0%]        │
+│ │          │  [暴伤 0] [ 总战力 ██████ 68 ]                    │
+│ └──────────┘  装备栏 [头盔][武器][护甲][灵宝][下裳][靴子][法器][护符] │
+│ 武者期·初期 1阶 Lv.1    装备精炼                                │
+│ ▬▬▬▬▬ 88/100 [图] 装备 青钢剑 +3 材料 │ [精炼装备] [刷新属性]   │
+│ [境界突破] [自动装备]                                          │
+│ 拥有资源 灵石/灵草/玄铁/突破石                                 │
+└──────────────────────────────────────────────────────────────┘
+```
+
+- 外壳 `w-[960px] max-w-[96vw] max-h-[92vh]`；左列固定 280px，右列 `flex-1`。1280×800 下外壳 960×691，**全部内容一屏可见，无需滚动**（旧三列布局装备栏被截断）
+- 立绘：`.q-card` 相框（`aspect-[3/4]`，`bg-paper-2`），**境界信息放相框下方的纸条里**，不再用 `absolute bottom-0` 渐变叠在图上（旧 `from-dark/90` 在 L1 的 `dark = 纸底` 语义下实际是一层白雾，盖住立绘下 1/4 且金字不可读）
+- 境界名 `text-gold-ink` 16px/700；阶 / 等级 12px 墨；经验条 `bg-primary` + `tabular-nums`
+- 属性格 4 列网格（生命 / 灵力各跨 2 列）；标签语义色（`red-400` `blue-400` `cyan-400` …——L1 翻转后的深档）；百分号小字 `text-ink-soft`；总战力 `.q-power` 跨 3 列
+- 装备栏 8 格一行 `.q-slot`，带中文小标签（空槽也看得出是什么位置）；点击 → 精炼区切换 + `.selected` 金环，双击卸下
+- 精炼区横向：92px 装备图 ｜ 装备名（品质色）/ 等级（`gold-ink`）/ 材料 / 属性明细 ｜ 说明 + 两个按钮（`data-tooltip` 代替旧的 `group-hover` 自定义浮层）
+- 所有 id 与旧版一致（`game.js::updateCharacterModal` / `equipment.js::updateRefineInfoModal` / `updateCharacterEquipmentDisplayModal` 按id 定位，零改动）；契约由 `tests/regression/characterPanelContract.test.js` 锁住
 
 ### 战斗弹窗（`#battle-modal`，v2.0 全屏）
 
@@ -165,8 +211,8 @@
 | 纸底三层 | `paper` / `paper-2` / `paper-3` | `#FFF8EC` / `#FDF1DC` / `#F5E3C6` | 页面 → 面板 → 凹陷层（输入框、进度轨道） |
 | 墨色三级 | `ink` / `ink-soft` / `ink-faint` | `#3D2B2B` / `#7A6560` / `#B3A29A` | 正文 / 次要 / 占位、禁用 |
 | 描边 | `line` | `#3D2B2B` | 与立绘描边同色；分隔线用 `line/20` |
-| 主色 | `primary` / `secondary` / `accent` | `#2FB5B0` / `#259C98` / `#4FC9C4` | 男主腰带青；`accent`、`success` 偏浅 → 上面用墨字 |
-| 金 | `gold` / `gold-dark` | `#F6B73C` / `#C98A1B` | 境界、突破、重要按钮（金底配墨字） |
+| 主色 | `primary` / `secondary` / `accent` / `primary-ink` / `accent-ink` | `#2FB5B0` / `#259C98` / `#4FC9C4` / `#1B8C87` / `#1B8C87` | 男主腰带青；DEFAULT 做底色 / 图标 / 描边，**做字色一律用 `-ink`**（4.6:1） |
+| 金 | `gold` / `gold-dark` / `gold-ink` | `#F6B73C` / `#C98A1B` / `#8A5A0B` | 境界、突破、重要按钮（金底配墨字）；**金字用 `gold-ink`**（5.5:1，`gold` 本身当字色只有 1.8:1） |
 | 灵力 | `spirit` / `spirit-light` | `#7C6BE8` / `#A79BF0` | 灵力条、技能树（紫底配白字） |
 | 生命 / 成功 | `life` / `success` | `#4CC38A` | HP 条、成功按钮 |
 | 危险 | `danger` | `#EF5F6B` | 红点、删除、敌人 HP（珊瑚红而非正红） |
@@ -264,7 +310,8 @@
 | v2.0 | 2026-12-16 | **L1 Q 版 Token 层**：配色改为「暖纸卷轴」（纸底 / 墨色 / 糖果强调），`dark`/`light` 旧名语义翻转；Tailwind 调色板 200–400 档重定向为深色（暖纸可读）；本地资源圆体子集；形状语言（`rounded-q*` / `shadow-q-*` 硬阴影）；源码级 `text-white`/`bg-black`/`gray`/`white-alpha` → 语义 token 迁移；tooltip / 品质色 / login.html 同步 |
 | v2.1 | 2026-12-16 | **L2 ① 主界面重排**：nav 两行 → 44px 单行状态条（头像菜单收纳人物详情 / 退出 / 注销）；11 个功能入口 → 72px 底部 Q 版 dock（统一纸白贴纸 + 语义色图标 + 红点角标）+「自动」开关 + 圆形攻击按钮；地图 `fixed top/bottom` 铺满中间（nav 高度只在 `--hud-top` / `--hud-dock` 变量里）；战斗日志默认收起；统一弹窗外壳选择器 |
 | v2.2 | 2026-12-16 | **L2 ② 敌人关注目标**：删除常驻敌人信息面板 `#enemy-info-panel` 和 `#confirm-attack-btn`；`qmap.js` 给每只怪画头顶名字牌「名字 Lv.N」+ 关注目标金环 / 名字放大；左下悬停卡 `#enemy-hover-card`（默认 hidden）显示关注目标详情；dock 攻击按钮直接绑 `encounterEnemy`（删除 MutationObserver 镜像 hack），感知范围内即亮 |
-| v2.3 | 2026-12-16 | **L2 ④ 关键事件纸贴 `src/ui/Toast.js`**：订阅 `eventManager` 上已有的 6 个业务事件（升级 / 突破 / 掉落 / 技能 / 任务 / 副本 / 充值），顶部居中弹纸贴（最多 3 条、停留 2.6s 自动消失、品质边框）；战斗逐击事件不弹。补上 L2 ① 收起日志后丢失的关键反馈出口 |
+| v2.3 | 2026-12-16 | **L2 ④ 关键事件纸贴 `src/ui/Toast.js`**：订阅 `eventManager` 上已有的 6 个业务事件（升级 / 突破 / 掉落 / 技能 / 副本 / 充值），顶部居中弹纸贴（最多 3 条、停留 2.6s 自动消失、品质边框）；战斗逐击事件和 `quest:complete`（已有专属弹窗）不弹。补上 L2 ① 收起日志后丢失的关键反馈出口 |
+| v2.4 | 2026-12-17 | **L3 ① 面板内部共享件 + 角色面板重排**：`.q-card / .q-inset / .q-btn / .q-close / .q-stat / .q-slot` 一组纸贴词汇；`gold / primary / accent / spirit` 调色板改对象形式并加 `-ink` 可读档（DEFAULT 不变）；`initTooltips` 退化为清残留（消除 CSS + JS 双重 tooltip）；角色面板三列 → 左右两列，全部内容一屏可见，立绘不再被白雾渐变覆盖，总战力金底墨字 |
 
 ### v1.20 详细更新说明
 
