@@ -654,7 +654,7 @@
         button[data-tooltip], .q-slot[data-tooltip] { cursor: pointer; }   /* 可点击的元素不该是 help 光标 */
         /* 装备品质颜色（暖纸可读版；实际品质色走 equipment.js getEquipmentColor 的 Tailwind 类，
            这里是独立类名备用 / L3 图鉴改版用） */
-        .quality-white { color: #9C8C85; }
+        .quality-white { color: #5F6B7A; }
         .quality-green { color: #1A9747; }
         .quality-blue { color: #275DD8; }
         .quality-cyan { color: #0D87A5; }
@@ -881,6 +881,16 @@
         .q-tab.active.q-rarity-gold    { color: var(--qc); background: var(--qb); border-color: var(--qc); box-shadow: 0 2px 0 0 var(--qc); }
         .q-tab.active.q-rarity-rainbow { color: var(--qc); background: var(--qb); border-color: var(--qc); box-shadow: 0 2px 0 0 var(--qc); }
         .q-progress > div.q-rarity-fill { background: var(--qc, #2FB5B0); }
+        /* 品质标签形态（敌人悬停卡掉率等）：字 --qc / 底 --qb / 描边 --qc；彩虹 = 彩色描边 */
+        .q-tag.q-rarity-white   { color: var(--qc); background: var(--qb); border: 1px solid var(--qc); }
+        .q-tag.q-rarity-blue    { color: var(--qc); background: var(--qb); border: 1px solid var(--qc); }
+        .q-tag.q-rarity-purple  { color: var(--qc); background: var(--qb); border: 1px solid var(--qc); }
+        .q-tag.q-rarity-gold    { color: var(--qc); background: var(--qb); border: 1px solid var(--qc); }
+        .q-tag.q-rarity-rainbow {
+            color: var(--qc);
+            border: 1px solid transparent;
+            background: linear-gradient(var(--qb), var(--qb)) padding-box, linear-gradient(90deg, #C5281D, #BC8108, #1A9747, #1D4FB8, #8A32D7) border-box;
+        }
         /* 可折叠说明（图鉴等；原生 details，无 JS） */
         .q-collapse { background: #FDF1DC; border: 2px solid rgba(61, 43, 43, 0.12); border-radius: 12px; padding: 0 12px; }
         .q-collapse-summary { display: flex; align-items: center; gap: 8px; padding: 8px 0; font-size: 13px; font-weight: 700; color: #3D2B2B; cursor: pointer; list-style: none; }

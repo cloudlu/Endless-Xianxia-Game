@@ -55,7 +55,8 @@ EndlessCultivationGame.prototype.refreshSceneEnemies = function() {
 //   攻击按钮 —— 底部 dock 的 #dock-attack-btn（map.js 直接绑 onclick；没有关注目标时禁用）
 // 三个方法的名字 / 调用点不变（checkSceneMonsterCollision / restoreMapScene / 测试都靠它们）。
 
-/** 把掉率表按幸运值调整并归一化，返回 [{ rarity, name, colorClass, percent }]（percent > 0 的才返回） */
+/** 把掉率表按幸运值调整并归一化，返回 [{ rarity, name, percent }]（percent > 0 的才返回）。
+ *  标签外观由 CSS .q-tag.q-rarity-{name} 决定（品质色单一来源；旧版这里每个品质各写一套 bg-x / text-x 内联） */
 EndlessCultivationGame.prototype._enemyDropRates = function (enemy) {
     const cfg = this.metadata && this.metadata.dropRates;
     if (!cfg) return [];
@@ -71,17 +72,11 @@ EndlessCultivationGame.prototype._enemyDropRates = function (enemy) {
         rainbow: Math.max(0, table.rainbow + luckBonus * 2)
     };
     const total = Object.values(adjusted).reduce((sum, r) => sum + r, 0) || 1;
-    const META = {
-        white:   { name: '白色', colorClass: 'bg-paper-3 text-ink' },
-        blue:    { name: '蓝色', colorClass: 'bg-spirit/20 text-spirit-dark' },
-        purple:  { name: '紫色', colorClass: 'bg-purple-500/20 text-purple-700' },
-        gold:    { name: '金色', colorClass: 'bg-gold/30 text-gold-dark' },
-        rainbow: { name: '彩虹', colorClass: 'bg-gradient-to-r from-danger/30 via-gold/30 to-spirit/30 text-ink' }
-    };
+    const NAMES = { white: '白色', blue: '蓝色', purple: '紫色', gold: '金色', rainbow: '彩虹' };
     const out = [];
     for (const [rarity, rate] of Object.entries(adjusted)) {
         const percent = Math.round(rate / total * 100);
-        if (percent > 0) out.push({ rarity, percent, ...META[rarity] });
+        if (percent > 0) out.push({ rarity, percent, name: NAMES[rarity] });
     }
     return out;
 };
@@ -144,7 +139,7 @@ EndlessCultivationGame.prototype.showEnemyInfo = function (enemyInfo) {
         dropEl.innerHTML = '';
         for (const r of this._enemyDropRates(enemy)) {
             const span = document.createElement('span');
-            span.className = `px-1.5 py-0.5 rounded font-medium ${r.colorClass}`;
+            span.className = `q-tag q-rarity-${r.rarity}`;
             span.textContent = `${r.name} ${r.percent}%`;
             dropEl.appendChild(span);
         }

@@ -404,10 +404,12 @@ class EquipmentSystem {
     // 这里的 color hex 与之保持一致，供 style.borderColor 等非 class 场景使用）
     getEquipmentColor(rarity, type = 'text') {
         const colorMap = {
+            // 白装 = 冷灰白系（字 #5F6B7A / 描边 #C9BAB2）：暖纸底上用冷灰和蓝 / 紫 / 金 / 彩区分；
+            // 旧值 text-ink-soft / border-line/40（墨 40%）在纸底上「看不出是白装」。色值和 CSS .quality-white / .q-rarity-white / .q-pet-q0 同源
             white: {
-                text: 'text-ink-soft',
-                border: 'border-line/40',
-                color: '#7A6560'
+                text: 'quality-white',
+                border: 'border-quality-white',
+                color: '#C9BAB2'
             },
             blue: {
                 text: 'text-blue-400',

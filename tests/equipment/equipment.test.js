@@ -513,6 +513,33 @@ describe('槽位 / 品质小工具', () => {
     });
 });
 
+describe('getEquipmentColor：品质色单一来源（白装 = 冷灰白系，和 .q-rarity-white / .q-pet-q0 同色）', () => {
+    // 2026-12-17 L3 ⑫：白装旧值 text-ink-soft #7A6560 / border-line/40（墨 40%）在暖纸底上「看不见是白装」；
+    // 且和 CSS .quality-white #9C8C85、.q-rarity-white #5F6B7A 三处不一致。统一：字 #5F6B7A / 描边 #C9BAB2 / 底 #EEF1F4
+    const s = mk();
+    const HTML = readFileSync(new URL('../../index.html', import.meta.url), 'utf8');
+    it('white 三档：text = quality-white、border = border-quality-white、color = #C9BAB2；其它品质仍是 -400 深档', () => {
+        expect(s.getEquipmentColor('white', 'text')).toBe('quality-white');
+        expect(s.getEquipmentColor('白色', 'text')).toBe('quality-white');
+        expect(s.getEquipmentColor('white', 'border')).toBe('border-quality-white');
+        expect(s.getEquipmentColor('white', 'color')).toBe('#C9BAB2');
+        expect(s.getEquipmentColor('blue', 'text')).toBe('text-blue-400');
+        expect(s.getEquipmentColor('gold', 'border')).toBe('border-yellow-400');
+        expect(s.getEquipmentColor('nope', 'text')).toBe('quality-white');     // 未知 → 白
+    });
+    it('getEquipmentColorClass(item)：按 rarityDisplayName / rarity 取；白装名 class 为 quality-white（不再是 text-ink-soft）', () => {
+        expect(s.getEquipmentColorClass({ rarity: 'white' })).toBe('quality-white');
+        expect(s.getEquipmentColorClass({ rarityDisplayName: '白色', rarity: 'white' })).toBe('quality-white');
+        expect(s.getEquipmentColorClass({ rarity: 'purple' })).toBe('text-purple-400');
+    });
+    it('CSS：.quality-white #5F6B7A / .border-quality-white #C9BAB2，与 .q-rarity-white --qc/--qb 同值；不再有 .quality-white 暖灰旧值', () => {
+        expect(HTML).toMatch(/\n\s*\.quality-white\s*\{\s*color:\s*#5F6B7A;\s*\}/);
+        expect(HTML).toMatch(/\n\s*\.border-quality-white\s*\{\s*border-color:\s*#C9BAB2;\s*\}/);
+        expect(HTML).toMatch(/\.q-rarity-white\s*\{[^}]*--qc:\s*#5F6B7A;[^}]*--qb:\s*#EEF1F4;/);
+        expect(HTML).not.toMatch(/\.quality-white\s*\{\s*color:\s*#9C8C85/);
+    });
+});
+
 // =====================================================================
 // game.js::generateCraftedEquipment（合成装备）—— 真实 game.js + 真实 EquipmentSystem
 // =====================================================================

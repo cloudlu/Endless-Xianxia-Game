@@ -1,6 +1,6 @@
 # UI 界面设计文档
 
-**最后更新**: 2026-12-17（v2.14：装备替换 / 潜力装备确认弹窗重排 + 抽出 `equipmentPrompts.js`；属性明细 tooltip 纸贴；全站裸 `text-gold` 做文字色清零；v2.13：Q 版确认框 `showConfirmModal` 替代全站原生 `confirm()`；v2.12：图鉴面板重排 + 抽出 collectionPanel.js；修地图名漏 id / 奖励文案不一致两个线上 bug；v2.11：灵兽面板重排（卡片 / 品质徽章 / 预览舞台）；v2.10：通用弹窗（alert / selection / equipment-obtain）+ 充值 + 仙玉商店重排；v2.9：副本面板重排（卡片 / 难度 / 通关界面）；v2.8：商店面板重排（商品从 metadata 渲染）；v2.7：任务面板重排（5 tab + 每日 / 附属弹窗）；v2.6：技能树面板重排 + FA 图标契约；v2.5：背包面板重排；v2.4：L3 面板内部词汇 + 角色面板重排；v2.3：关键事件纸贴 Toast；v2.2：敌人关注目标）
+**最后更新**: 2026-12-17（v2.15：品质色单一来源——白装冷灰白系（字 `#5F6B7A` / 描边 `#C9BAB2` / 底 `#EEF1F4`），掉率标签 `.q-tag.q-rarity-*`；v2.14：装备替换 / 潜力装备确认弹窗重排 + 抽出 `equipmentPrompts.js`；属性明细 tooltip 纸贴；全站裸 `text-gold` 做文字色清零；v2.13：Q 版确认框 `showConfirmModal` 替代全站原生 `confirm()`；v2.12：图鉴面板重排 + 抽出 collectionPanel.js；修地图名漏 id / 奖励文案不一致两个线上 bug；v2.11：灵兽面板重排（卡片 / 品质徽章 / 预览舞台）；v2.10：通用弹窗（alert / selection / equipment-obtain）+ 充值 + 仙玉商店重排；v2.9：副本面板重排（卡片 / 难度 / 通关界面）；v2.8：商店面板重排（商品从 metadata 渲染）；v2.7：任务面板重排（5 tab + 每日 / 附属弹窗）；v2.6：技能树面板重排 + FA 图标契约；v2.5：背包面板重排；v2.4：L3 面板内部词汇 + 角色面板重排；v2.3：关键事件纸贴 Toast；v2.2：敌人关注目标）
 
 ## 概述
 
@@ -119,7 +119,8 @@
 | `.q-pet-q0..3` | 灵兽品质徽章 | 凡品灰蓝 / 灵品紫 / 仙品金褐 / 神品红——淡底 + 同色描边 + 深字（替代内联 `background:${color}22; color:${color}`） |
 | `.q-pet-stat` | 灵兽属性胶囊 | 纸黄淡底 + FA 图标 + 墨字数值 |
 | `.q-cg-group(-done)` / `.q-cg-title` / `.q-cg-grid(-4)` / `.q-cg-cell(.q-cg-on)` / `.q-cg-icon` / `.q-cg-sub(-name)` | 图鉴分组卡 / 格子 / 装备槽位子卡（`collectionPanel.js` 生成） | 纸白分组卡（全解锁 = 绿描边 + 绿底阴影）；格子纸黄淡墨（未解锁 = 灰图标 + 灰字）/ 淡绿 + 绿字（已解锁）；敌人种类用 FA user / star / crown 区分普通 / 精英 / Boss |
-| `.q-rarity-{white,blue,purple,gold,rainbow}` / `.q-tab.active.q-rarity-*` / `.q-progress > .q-rarity-fill` | 装备品质语义色（CSS 变量 `--qc` / `--qb`） | 品质子 tab 选中 = 品质淡底 + 品质描边 + 品质深字；进度条同色 |
+| `.q-rarity-{white,blue,purple,gold,rainbow}` / `.q-tab.active.q-rarity-*` / `.q-progress > .q-rarity-fill` / `.q-tag.q-rarity-*` | 装备品质语义色（CSS 变量 `--qc` / `--qb`） | 品质子 tab 选中 = 品质淡底 + 品质描边 + 品质深字；进度条同色；标签形态（敌人悬停卡掉率）字 `--qc` / 底 `--qb` / 描边 `--qc`，彩虹 = 渐变描边（`padding-box` + `border-box` 双背景，保留胶囊圆角）。**白 = 冷灰白系** `#5F6B7A / #EEF1F4`（暖纸底上靠冷灰和蓝紫金彩区分） |
+| `.quality-white` / `.border-quality-white` | 白装文字 / 描边（`equipment.getEquipmentColor('white')` 返回的 class） | `#5F6B7A` / `#C9BAB2`，与 `.q-rarity-white` / `.q-pet-q0` 同源；全站品质色只经 `getEquipmentColor()` 一个入口 |
 | `.q-collapse` / `.q-collapse-summary` / `.q-collapse-arrow` | 可折叠说明（原生 `<details>`，无 JS） | 纸黄卡一行标题 + 箭头，展开后箭头翻转 |
 | `.q-tip-fixed` | 属性明细 tooltip（`bindCustomTooltip`：`fixed` + `style.left/top` 定位） | 复用 `.q-tip` 外观（纸白 + 墨描边 + 硬阴影），只改定位 |
 | `.q-msg-ok` / `.q-msg-warn` / `.q-msg-err` | 一行结果提示文字（确认框 / 装备对比弹窗） | 绿 `#177A52` / 金褐 `#8A5A0B` / 红 `#C5281D` 加粗，配 FA 图标 |
@@ -542,7 +543,7 @@
 | `bg-white/5~10` / `hover:bg-white/10` | `bg-paper-2` / `hover:bg-paper-3` | 凹陷层；饱和底上的 `bg-white/20` 徽章保留 |
 | `border-white/10~30` | `border-line/20` | 分隔线 |
 
-品质色仍走 `equipment.js getEquipmentColor`（`text-gray-400` / `blue-400` / `purple-400` / `yellow-400` / `pink-400`），经色阶翻转后在暖纸上可读；`color` hex 与 class 保持一致供 `style.borderColor` 使用。
+品质色仍走 `equipment.js getEquipmentColor`（**白 = `quality-white` / `border-quality-white`（冷灰白系，v2.15）**；蓝 / 紫 / 金 / 彩 = `blue-400` / `purple-400` / `yellow-400` / `pink-400`），经色阶翻转后在暖纸上可读；`color` hex 与 class 保持一致供 `style.borderColor` 使用。
 
 ---
 
@@ -610,6 +611,7 @@
 | v2.12 | 2026-12-17 | **L3 ⑨ 图鉴面板重排 + 抽出 `collectionPanel.js`**：壳纸贴；说明面板 JS 重写 → 静态 `<details class="q-collapse">`；主 tab `className` 整条重写 → `.q-tab` toggle；子 tab inline onclick + `bg-indigo-600 text-white` → `data-*` 委托 + 品质语义色 `.q-tab.active.q-rarity-*`；格子 `.q-cg-cell(.q-cg-on)`；徽章 `_rewardBadge()` 一处；~400 行渲染从 `game.js` 抽出。修两个线上 bug：地图名漏 id、奖励文案不一致 |
 | v2.13 | 2026-12-17 | **L3 ⑩ Q 版确认框**：浏览器原生 `confirm()`（灵兽喂食 / 放生、丢弃装备、退出副本）→ `showConfirmModal() → Promise<boolean>`（`#alert-modal` 壳 + 隐藏的取消按钮；`danger` 红色确认 + 警告圆盘）；`showAlertModal / showSelectionModal` 的 `.onclick` 每次重写 → `bindEvents` 绑一次 |
 | v2.14 | 2026-12-17 | **L3 ⑪ 装备替换 / 潜力装备确认弹窗**：两个 ~90% 重复的 JS 拼深色壳 → 抽出 `equipmentPrompts.js`（`.q-card-pop` + `.q-inset` 对比卡 + `.q-tag-*` + `.q-btn(-gold)`，`data-action` 委托）；属性明细 tooltip → `.q-tip-fixed`；全站裸 `text-gold` 做文字色清零（tooltip 数值 `-ink` 档、剧情说话人） |
+| v2.15 | 2026-12-17 | **L3 ⑫ 品质色单一来源**：白装三处不一致（`text-ink-soft` / `border-line/40`、`.quality-white #9C8C85`、`.q-rarity-white #5F6B7A`）→ 统一冷灰白系（字 `#5F6B7A` / 描边 `#C9BAB2` / 底 `#EEF1F4`），只经 `getEquipmentColor()`；`map.js` 掉率标签五套内联 `bg-*/text-*` → `.q-tag.q-rarity-{name}`（JS 不持有颜色 class） |
 
 ### v1.20 详细更新说明
 

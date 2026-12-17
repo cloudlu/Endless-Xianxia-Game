@@ -966,7 +966,9 @@ describe('卷轴地图 · 敌人关注目标（悬停卡 + 地图高亮 + dock �
         game.persistentState.player.luck = 20;   // luckBonus = 0.1：white 59.7 / blue 29.85 / purple 8.1 / gold 2.15 / rainbow 0.2
         const r = P._enemyDropRates.call(game, { hp: 1 });
         expect(r.map(x => `${x.rarity}:${x.percent}`)).toEqual(['white:60', 'blue:30', 'purple:8', 'gold:2']);   // rainbow 0.2% 四舍五入为 0 → 不显示
-        expect(r.every(x => x.percent > 0 && x.name && x.colorClass)).toBe(true);
+        // 外观由 CSS .q-tag.q-rarity-{rarity} 决定；JS 不再带 colorClass（品质色单一来源）
+        expect(r.every(x => x.percent > 0 && x.name)).toBe(true);
+        expect(r.every(x => x.colorClass === undefined)).toBe(true);
     });
 
     it('clearEnemyInfo：悬停卡隐藏、取消地图关注、攻击按钮禁用并解绑 onclick', () => {
