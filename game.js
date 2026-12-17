@@ -2089,33 +2089,12 @@ class EndlessCultivationGame {
             this.useSkill();
         });
 
-        // 商店购买按钮
-        bindEvent('#buy-health-potion', 'click', () => {
-            this.buyShopItem('health_potion');
-        });
-        
-        bindEvent('#buy-energy-potion', 'click', () => {
-            this.buyShopItem('energy_potion');
-        });
-        
-        bindEvent('#buy-attack-potion', 'click', () => {
-            this.buyShopItem('attack_potion');
-        });
-        
-        bindEvent('#buy-defense-potion', 'click', () => {
-            this.buyShopItem('defense_potion');
-        });
-
-        bindEvent('#buy-speed-potion', 'click', () => {
-            this.buyShopItem('speed_potion');
-        });
-
-        bindEvent('#buy-luck-potion', 'click', () => {
-            this.buyShopItem('luck_potion');
-        });
-
-        bindEvent('#buy-white-equipment-box', 'click', () => {
-            this.buyShopItem('white_equipment_box');
+        // 商店购买：事件委托（商品卡由 renderShop 从 metadata 生成，按钮带 data-item-id）
+        bindEvent('#shop-items', 'click', (e) => {
+            const btn = e.target.closest('.q-buy');
+            if (!btn || btn.classList.contains('q-buy-disabled')) return;
+            const itemId = btn.dataset.itemId;
+            if (itemId) this.buyShopItem(itemId);
         });
         
         // 注销账号按钮
@@ -3961,8 +3940,46 @@ class EndlessCultivationGame {
     openShopModal() {
         const modal = document.getElementById('shop-modal');
         if (modal) {
+            this.renderShop();
             modal.classList.remove('hidden');
         }
+    }
+
+    /**
+     * 渲染商店商品（单一数据源：metadata.shop.items；旧 HTML 手抄了 7 张卡，描述已经和 metadata 漂移）。
+     * 外观走 CSS .q-shop-*；图标按 effect 语义映射，不再用 Images/*-potion.jpg（黑底写实图）。
+     */
+    renderShop() {
+        const container = document.getElementById('shop-items');
+        if (!container) return;
+
+        const items = this.metadata.shop?.items || [];
+        const stones = this.persistentState.resources?.spiritStones || 0;
+        const ICONS = { heal: 'fa-heart-pulse', energy: 'fa-bolt', attack: 'fa-fire', defense: 'fa-shield-halved', speed: 'fa-wind', luck: 'fa-clover', box: 'fa-box-open' };
+        // 图标 key：药水按 effect，装备箱按 type
+        const iconKey = (item) => item.type === 'random_equipment' ? 'box' : (item.effect || 'box');
+
+        const balance = document.getElementById('shop-balance');
+        if (balance) balance.textContent = stones;
+
+        container.innerHTML = items.map(item => {
+            const key = iconKey(item);
+            const canAfford = stones >= item.price;
+            return `
+                <div class="q-shop-item">
+                    <div class="q-shop-icon q-shop-icon-${key}"><i class="fa ${ICONS[key] || 'fa-box-open'}"></i></div>
+                    <div class="flex-1 min-w-0">
+                        <h4 class="text-sm font-bold text-ink">${item.name}</h4>
+                        <p class="text-xs text-ink-soft leading-snug mt-0.5">${item.description}</p>
+                        <div class="flex items-center gap-2 mt-1.5">
+                            <span class="q-shop-price"><i class="fa fa-coins"></i>${item.price}</span>
+                            ${!canAfford ? '<span class="q-shop-broke">灵石不足</span>' : ''}
+                        </div>
+                    </div>
+                    <button class="q-buy${canAfford ? '' : ' q-buy-disabled'}" data-item-id="${item.id}" ${canAfford ? '' : 'disabled'}>购买</button>
+                </div>
+            `;
+        }).join('');
     }
 
     // 关闭商店弹窗
@@ -6857,6 +6874,9 @@ class EndlessCultivationGame {
                 if (typeof this.updateHealthBars === 'function') {
                     this.updateHealthBars();
                 }
+
+                // 商店开着 → 刷新余额和「买不起」态
+                this.renderShop();
             });
             return; // 提前返回，UI更新在回调中处理
         } else if (item.type === 'equipment') {
@@ -6888,14 +6908,17 @@ class EndlessCultivationGame {
                 this.addBattleLog(`购买了 ${item.name}！`);
             }
         }
-        
+
         // 更新UI
         this.updateUI();
-        
+
         // 更新血条显示
         if (typeof this.updateHealthBars === 'function') {
             this.updateHealthBars();
         }
+
+        // 商店开着 → 刷新余额和「买不起」态（只重渲染商品区，不影响其他面板）
+        this.renderShop();
     }
     
     // 重置临时状态

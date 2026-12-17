@@ -1,6 +1,6 @@
 # UI 界面设计文档
 
-**最后更新**: 2026-12-17（v2.7：任务面板重排（5 tab + 每日 / 附属弹窗）；v2.6：技能树面板重排 + FA 图标契约；v2.5：背包面板重排；v2.4：L3 面板内部词汇 + 角色面板重排；v2.3：关键事件纸贴 Toast；v2.2：敌人关注目标）
+**最后更新**: 2026-12-17（v2.8：商店面板重排（商品从 metadata 渲染）；v2.7：任务面板重排（5 tab + 每日 / 附属弹窗）；v2.6：技能树面板重排 + FA 图标契约；v2.5：背包面板重排；v2.4：L3 面板内部词汇 + 角色面板重排；v2.3：关键事件纸贴 Toast；v2.2：敌人关注目标）
 
 ## 概述
 
@@ -108,6 +108,7 @@
 | `.q-list-row` / `.q-list-row-locked` | 可点列表行（剧情回顾 / 外传） | 纸白圆角行，hover 纸黄 + 墨描边；锁定行 60% 不透明 + 不可点 |
 | `.q-card-pop` | 弹出小卡（奖励 / 任务完成 / 突破提示） | `.q-card` + `q-pop` 入场弹跳 |
 | `.q-aff-{1..5}` | 好感度等级色 | 陌生淡墨 → 相识绿 → 信任金褐 → 挚友橙 → 生死之交红（`affinitySystem.getTier` 返回 class 名） |
+| `.q-shop-item` / `.q-shop-icon(-heal/-energy/-attack/-defense/-speed/-luck/-box)` / `.q-shop-price` / `.q-buy(-disabled)` / `.q-shop-broke` | 商店商品卡（`game.renderShop` 生成） | 纸贴卡 + 48px 纸黄圆盘 + FA 语义色图标（心红 / 电紫 / 火橙 / 盾金 / 风青 / 三叶草绿 / 箱墨）+ 金底价格胶囊；买不起 = 淡按钮 + 红字「灵石不足」 |
 
 **可读性 token**（`tailwind.config.theme.extend.colors`）：`gold` / `primary` / `accent` / `spirit` 改为对象形式 `{ DEFAULT, ink, … }`——`DEFAULT` 保持原值给底色 / 图标 / 描边（`bg-gold` `border-gold` `from-gold-dark to-gold` 全部不变），**文字一律用 `*-ink` 档**：`gold-ink #8A5A0B`（白 5.7 / 纸黄 5.2）、`primary-ink` / `accent-ink #15736E`（白 5.7 / 纸黄 5.1）、`spirit-ink #5B4BC4`（白 6.3 / 纸黄 5.7）。规则：面板 HTML 里不出现 `text-gold` / `text-accent` / `text-primary` / `text-spirit`（无 `-ink` 后缀，`<i>` 图标除外）和 `text-light/NN`（NN < 70）。
 
@@ -228,6 +229,28 @@
 - 附属弹窗一并纸贴：`#daily-reward-popup`（奖励）、`#instant-complete-modal`（速通确认）、`#quest-complete-popup`（任务完成）、`#breakthrough-notification`（突破提示）——旧的是 `from-green-900 / from-purple-900 / from-amber-900 / from-indigo-900` 深色渐变底 + 墨字不可读；奖励行 JS 也改 `.q-tag-*`
 - 好感度等级色 `getTier()` 从返回 Tailwind class（`text-red-400`）改为 `.q-aff-N`
 - 契约：`tests/regression/questPanelContract.test.js`（id 契约 / 初始态 / switchQuestTab 只切 active / 无效 class 清零 / 进度条变量 / 按钮词汇 / 附属弹窗）
+
+### 商店面板（`#shop-modal`，v2.8 重排）
+
+```
+┌──────────────────────────────────────────────────────────────┐
+│ 🏪 修仙商店  灵石换丹药 · 装备箱                           ◎× │
+│ 🪙 我的灵石：20                🏰 灵石可通过资源副本获取      │
+│ ┌─────────────────────────────┐ ┌──────────────────────────┐ │
+│ │ (❤) 生命药水                │ │ (⚡) 灵力药水             │ │
+│ │      恢复50%最大生命值       │ │      恢复满灵力           │ │
+│ │      🪙50  灵石不足  [购买]  │ │      🪙30  灵石不足 [购买] │ │
+│ └─────────────────────────────┘ └──────────────────────────┘ │
+│ …（7 件，metadata.shop.items 有几件就渲染几件）                │
+└──────────────────────────────────────────────────────────────┘
+```
+
+- **商品从 `metadata.shop.items` 渲染**（`game.renderShop()`），旧 HTML 手抄了 7 张卡——名称 / 描述 / 价格是第二份副本，已经漂移（HTML 写「恢复50%灵力」，metadata 是「恢复满灵力」；「持续30秒」整个漏掉）
+- 图标弃用 `Images/*-potion.jpg`（黑底 + 发光 + 水印写实图，48px 圆裁后是一个黑点）：`.q-shop-icon` 纸黄圆盘 + FA 图标按 `effect` 语义映射（heal `fa-heart-pulse` 红 / energy `fa-bolt` 紫 / attack `fa-fire` 橙 / defense `fa-shield-halved` 金 / speed `fa-wind` 青 / luck `fa-clover` 绿 / 装备箱 `fa-box-open` 墨）
+- 购买走**事件委托**（`#shop-items` 上一次 `click`，按钮 `data-item-id`），替代 7 个 `bindEvent('#buy-xxx')`
+- **买不起时按钮 disabled** + 红字「灵石不足」（旧版只在点了之后 `addBattleLog` 报错）；`buyShopItem` 成功后 `renderShop()` 刷新余额和按钮态
+- 外壳：`bg-paper` 纸贴 + `.q-close` + 余额条（`#shop-balance`）；商品区 `grid-cols-1 sm:grid-cols-2`
+- 契约：`tests/regression/shopPanelContract.test.js`（id 契约 / HTML 不再手抄商品 / 从 metadata 渲染 / 事件委托 / disabled 态 / Q 版外壳 / 图标在本地 FA 里存在）
 
 ### 战斗弹窗（`#battle-modal`，v2.0 全屏）
 
@@ -419,6 +442,7 @@
 | v2.5 | 2026-12-17 | **L3 ② 背包面板重排**：新增 `.q-tab / .q-item / .q-tip / .q-craft-slot / .q-menu-item / .q-btn-sm / .q-btn-danger`；tab 选中态从 JS toggle 渐变 class 改为只切 `.active`；物品格 / tooltip / 合成槽外观从 JS 字符串移到 CSS；删除从未被引用的死 UI `#item-details`；修操作菜单先量尺寸后显示导致靠边被裁的 bug |
 | v2.6 | 2026-12-17 | **L3 ③ 技能树面板重排 + FA 图标契约**：节点不再用 `Images/skill-*.jpg` 黑底 3D 图标（33 张 + 1.5MB 背景图全部弃用），改 `.q-skill-node` 纸贴圆盘 + 类型图标；三态（解锁 / 锁定 / 可升级）；境界 tab 只切 `.active`；升级按钮不再每次重写样式字符串、修图标被 `textContent` 抹掉；新增 `.q-tag-*` 属性标签、`spirit-ink` token；`primary-ink` / `accent-ink` 加深到 `#15736E`（原 `#1B8C87` 白底只有 4.1:1）；新增 `fontAwesomeIcons.test.js`——抓出 `fa-sword` / `fa-backpack` / `fa-bat` / `fa-wolf-pack` / `fa-tree-alt` 五个本地 FA Free 没有的 Pro 图标（静默空白） |
 | v2.7 | 2026-12-17 | **L3 ④ 任务面板重排**（5 tab + 每日任务 + 4 个附属弹窗）：`switchQuestTab` 提升为 `game` 方法、只切 `.active`——修 `dailyQuest.showDailyQuestPanel` 用资源名拼无效颜色 class 且漏两个 tab 的 bug；内容区 JS 不拼样式（`.q-card / .q-inset / .q-check / .q-progress(--w) / .q-tag-* / .q-list-row / .q-btn-*`）；清除 `spiritStones` 假 class ×15、`border-white/10` 等纸底不可见 class、紫粉渐变按钮；`#daily-reward-popup` / `#instant-complete-modal` / `#quest-complete-popup` / `#breakthrough-notification` 改纸贴；好感度等级色 `.q-aff-N`；新增 `.q-tag-orange/ink` |
+| v2.8 | 2026-12-17 | **L3 ⑤ 商店面板重排**：商品从 `metadata.shop.items` 渲染（旧 HTML 手抄 7 张卡，描述已漂移）；图标弃用 `Images/*-potion.jpg` 黑底写实图，改 `.q-shop-icon` 纸黄圆盘 + FA 语义色；购买改事件委托（`data-item-id`）；买不起时按钮 disabled + 「灵石不足」（旧版点了才报错）；新增 `.q-shop-item / .q-shop-price / .q-buy(-disabled) / .q-shop-broke` |
 
 ### v1.20 详细更新说明
 

@@ -767,6 +767,27 @@
         .q-aff-3 { color: #8A5A0B; }
         .q-aff-4 { color: #B53F0F; }
         .q-aff-5 { color: #C5281D; font-weight: 700; }
+        /* ===== 商店（L3 ⑤）：商品卡 = 纸贴卡 + 语义色圆盘图标 + 价格胶囊 + 购买按钮 ===== */
+        .q-shop-item { display: flex; align-items: center; gap: 12px; padding: 12px; border-radius: 14px; background: #FFFFFF; border: 2px solid #3D2B2B; box-shadow: 0 3px 0 0 #3D2B2B; transition: transform 0.15s, box-shadow 0.15s; }
+        .q-shop-item:hover { transform: translateY(-2px); box-shadow: 0 5px 0 0 #3D2B2B; }
+        /* 圆盘：纸黄底 + 墨描边，图标颜色按 effect 语义（CSS 负责外观，JS 只写 q-shop-icon-<effect>） */
+        .q-shop-icon { width: 48px; height: 48px; border-radius: 50%; background: #FDF1DC; border: 2px solid #3D2B2B; display: flex; align-items: center; justify-content: center; font-size: 20px; flex-shrink: 0; box-shadow: inset 0 -3px 0 0 rgba(61, 43, 43, 0.12); }
+        .q-shop-icon-heal    { color: #D93025; }
+        .q-shop-icon-energy  { color: #5B4BC4; }
+        .q-shop-icon-attack  { color: #D9540F; }
+        .q-shop-icon-defense { color: #C98A1B; }
+        .q-shop-icon-speed   { color: #15736E; }
+        .q-shop-icon-luck    { color: #1F9D6B; }
+        .q-shop-icon-box     { color: #3D2B2B; }
+        /* 价格胶囊：金底墨字 */
+        .q-shop-price { display: inline-flex; align-items: center; gap: 4px; padding: 2px 9px; border-radius: 999px; background: #F6B73C; border: 2px solid #3D2B2B; color: #3D2B2B; font-size: 12px; font-weight: 700; font-variant-numeric: tabular-nums; }
+        .q-shop-price .fa-coins { font-size: 11px; }
+        /* 购买按钮：复用 .q-btn 的交互，但更小；买不起 → 纸黄底淡墨「灵石不足」 */
+        .q-buy { flex-shrink: 0; padding: 8px 14px; border-radius: 12px; background: #2FB5B0; color: #3D2B2B; border: 2px solid #3D2B2B; box-shadow: 0 3px 0 0 #3D2B2B; font-size: 13px; font-weight: 700; transition: transform 0.1s, box-shadow 0.1s, background 0.15s; }
+        .q-buy:hover:not(.q-buy-disabled) { background: #4FC9C4; }
+        .q-buy:active:not(.q-buy-disabled) { transform: translateY(2px); box-shadow: 0 1px 0 0 #3D2B2B; }
+        .q-buy-disabled { background: #F5E3C6; color: #6B5651; box-shadow: 0 3px 0 0 rgba(61, 43, 43, 0.35); cursor: not-allowed; border-color: rgba(61, 43, 43, 0.35); }
+        .q-shop-broke { color: #C5281D; font-size: 11px; font-weight: 700; }
         .q-skill-icon-attack   { color: #D93025; }
         .q-skill-icon-defense  { color: #C98A1B; }
         .q-skill-icon-recovery { color: #1F9D6B; }
@@ -1421,132 +1442,30 @@
         </div>
     </div>
 
-    <!-- 商店弹窗 -->
-    <div id="shop-modal" class="fixed inset-0 bg-ink/40 flex items-center justify-center z-50 hidden">
-        <div class="bg-dark-card rounded-xl p-6 max-w-2xl w-full mx-4 max-h-[90vh] overflow-y-auto border border-primary/30 backdrop-blur-sm shadow-2xl">
+    <!-- 商店弹窗（L3 Q 版重排：商品由 game.renderShop 从 metadata.shop.items 渲染，不再 HTML 手抄 7 张卡） -->
+    <div id="shop-modal" class="modal hidden fixed inset-0 bg-ink/40 flex items-center justify-center z-50">
+        <div class="bg-paper rounded-2xl w-11/12 max-w-2xl max-h-[90vh] flex flex-col overflow-hidden border-2 border-ink/80 shadow-[0_8px_0_0_#3D2B2B]">
             <!-- 标题栏 -->
-            <div class="flex justify-between items-center mb-6">
+            <div class="flex justify-between items-center px-5 py-3.5 border-b-2 border-ink/10 shrink-0">
                 <h2 class="text-xl font-bold text-ink flex items-center gap-2">
-                    <i class="fa fa-store text-accent"></i> 修仙商店
+                    <i class="fa fa-store text-gold"></i> 修仙商店 <span class="text-xs font-normal text-ink-soft ml-1">灵石换丹药 · 装备箱</span>
                 </h2>
-                <button id="close-shop-modal" class="text-light/60 hover:text-ink transition-colors">
-                    <i class="fa fa-times text-xl"></i>
+                <button id="close-shop-modal" class="q-close" aria-label="关闭">
+                    <i class="fa fa-times"></i>
                 </button>
             </div>
-
-            <!-- 商品网格 -->
-            <div class="grid grid-cols-2 gap-3">
-                <div class="bg-dark/30 rounded p-3 hover:bg-dark/40 transition-colors border border-dark/50 shadow-sm">
-                    <div class="flex items-center gap-3">
-                        <img src="Images/health-potion.jpg" alt="生命药水" class="w-12 h-12 rounded object-cover">
-                        <div class="flex-1">
-                            <h4 class="font-medium text-ink">生命药水</h4>
-                            <p class="text-xs text-light/60">恢复50%生命</p>
-                            <p class="font-bold text-accent text-xs mt-1">
-                                <i class="fa fa-diamond text-cyan-400 mr-1"></i> 50 <span class="text-light/60">灵石</span>
-                            </p>
-                        </div>
-                        <button id="buy-health-potion" class="btn-primary bg-primary hover:bg-primary/80 px-3 py-1 rounded text-xs transition-all shadow-sm">
-                            购买
-                        </button>
-                    </div>
+            <!-- 余额条 -->
+            <div class="flex items-center justify-between px-5 py-2.5 border-b-2 border-ink/10 text-sm shrink-0">
+                <div class="flex items-center gap-2">
+                    <i class="fa fa-coins text-gold"></i>
+                    <span class="text-ink-soft">我的灵石：</span>
+                    <span id="shop-balance" class="text-ink font-bold text-base tabular-nums">0</span>
                 </div>
-
-                <div class="bg-dark/30 rounded p-3 hover:bg-dark/40 transition-colors border border-dark/50 shadow-sm">
-                    <div class="flex items-center gap-3">
-                        <img src="Images/energy-potion.jpg" alt="灵力药水" class="w-12 h-12 rounded object-cover">
-                        <div class="flex-1">
-                            <h4 class="font-medium text-ink">灵力药水</h4>
-                            <p class="text-xs text-light/60">恢复50%灵力</p>
-                            <p class="font-bold text-accent text-xs mt-1">
-                                <i class="fa fa-diamond text-cyan-400 mr-1"></i> 30 <span class="text-light/60">灵石</span>
-                            </p>
-                        </div>
-                        <button id="buy-energy-potion" class="btn-primary bg-primary hover:bg-primary/80 px-3 py-1 rounded text-xs transition-all shadow-sm">
-                            购买
-                        </button>
-                    </div>
-                </div>
-
-                <div class="bg-dark/30 rounded p-3 hover:bg-dark/40 transition-colors border border-dark/50 shadow-sm">
-                    <div class="flex items-center gap-3">
-                        <img src="Images/attack-potion.jpg" alt="攻击药水" class="w-12 h-12 rounded object-cover">
-                        <div class="flex-1">
-                            <h4 class="font-medium text-ink">攻击药水</h4>
-                            <p class="text-xs text-light/60">临时提升20%攻击</p>
-                            <p class="font-bold text-accent text-xs mt-1">
-                                <i class="fa fa-diamond text-cyan-400 mr-1"></i> 40 <span class="text-light/60">灵石</span>
-                            </p>
-                        </div>
-                        <button id="buy-attack-potion" class="btn-primary bg-primary hover:bg-primary/80 px-3 py-1 rounded text-xs transition-all shadow-sm">
-                            购买
-                        </button>
-                    </div>
-                </div>
-
-                <div class="bg-dark/30 rounded p-3 hover:bg-dark/40 transition-colors border border-dark/50 shadow-sm">
-                    <div class="flex items-center gap-3">
-                        <img src="Images/defense-potion.jpg" alt="防御药水" class="w-12 h-12 rounded object-cover">
-                        <div class="flex-1">
-                            <h4 class="font-medium text-ink">防御药水</h4>
-                            <p class="text-xs text-light/60">临时提升20%防御</p>
-                            <p class="font-bold text-accent text-xs mt-1">
-                                <i class="fa fa-diamond text-cyan-400 mr-1"></i> 40 <span class="text-light/60">灵石</span>
-                            </p>
-                        </div>
-                        <button id="buy-defense-potion" class="btn-primary bg-primary hover:bg-primary/80 px-3 py-1 rounded text-xs transition-all shadow-sm">
-                            购买
-                        </button>
-                    </div>
-                </div>
-
-                <div class="bg-dark/30 rounded p-3 hover:bg-dark/40 transition-colors border border-dark/50 shadow-sm">
-                    <div class="flex items-center gap-3">
-                        <img src="Images/speed-potion.jpg" alt="速度药水" class="w-12 h-12 rounded object-cover">
-                        <div class="flex-1">
-                            <h4 class="font-medium text-ink">速度药水</h4>
-                            <p class="text-xs text-light/60">临时提升20%速度</p>
-                            <p class="font-bold text-accent text-xs mt-1">
-                                <i class="fa fa-diamond text-cyan-400 mr-1"></i> 40 <span class="text-light/60">灵石</span>
-                            </p>
-                        </div>
-                        <button id="buy-speed-potion" class="btn-primary bg-primary hover:bg-primary/80 px-3 py-1 rounded text-xs transition-all shadow-sm">
-                            购买
-                        </button>
-                    </div>
-                </div>
-
-                <div class="bg-dark/30 rounded p-3 hover:bg-dark/40 transition-colors border border-dark/50 shadow-sm">
-                    <div class="flex items-center gap-3">
-                        <img src="Images/lucky-potion.jpg" alt="幸运药水" class="w-12 h-12 rounded object-cover">
-                        <div class="flex-1">
-                            <h4 class="font-medium text-ink">幸运药水</h4>
-                            <p class="text-xs text-light/60">临时提升20%幸运</p>
-                            <p class="font-bold text-accent text-xs mt-1">
-                                <i class="fa fa-diamond text-cyan-400 mr-1"></i> 40 <span class="text-light/60">灵石</span>
-                            </p>
-                        </div>
-                        <button id="buy-luck-potion" class="btn-primary bg-primary hover:bg-primary/80 px-3 py-1 rounded text-xs transition-all shadow-sm">
-                            购买
-                        </button>
-                    </div>
-                </div>
-
-                <div class="bg-dark/30 rounded p-3 hover:bg-dark/40 transition-colors border border-dark/50 shadow-sm">
-                    <div class="flex items-center gap-3">
-                        <img src="Images/white-box.jpg" alt="白色装备箱" class="w-12 h-12 rounded object-cover">
-                        <div class="flex-1">
-                            <h4 class="font-medium text-ink">白色装备箱</h4>
-                            <p class="text-xs text-light/60">随机白色装备</p>
-                            <p class="font-bold text-accent text-xs mt-1">
-                                <i class="fa fa-diamond text-cyan-400 mr-1"></i> 100 <span class="text-light/60">灵石</span>
-                            </p>
-                        </div>
-                        <button id="buy-white-equipment-box" class="btn-primary bg-primary hover:bg-primary/80 px-3 py-1 rounded text-xs transition-all shadow-sm">
-                            购买
-                        </button>
-                    </div>
-                </div>
+                <span class="text-xs text-ink-soft"><i class="fa fa-dungeon text-primary mr-1"></i>灵石可通过资源副本获取</span>
+            </div>
+            <!-- 商品网格（game.renderShop 生成 .q-shop-item） -->
+            <div id="shop-items" class="flex-1 overflow-y-auto p-5 grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <!-- 商品卡将在这里动态生成 -->
             </div>
         </div>
     </div>
