@@ -1,6 +1,6 @@
 # UI 界面设计文档
 
-**最后更新**: 2026-12-17（v2.13：Q 版确认框 `showConfirmModal` 替代全站原生 `confirm()`；v2.12：图鉴面板重排 + 抽出 collectionPanel.js；修地图名漏 id / 奖励文案不一致两个线上 bug；v2.11：灵兽面板重排（卡片 / 品质徽章 / 预览舞台）；v2.10：通用弹窗（alert / selection / equipment-obtain）+ 充值 + 仙玉商店重排；v2.9：副本面板重排（卡片 / 难度 / 通关界面）；v2.8：商店面板重排（商品从 metadata 渲染）；v2.7：任务面板重排（5 tab + 每日 / 附属弹窗）；v2.6：技能树面板重排 + FA 图标契约；v2.5：背包面板重排；v2.4：L3 面板内部词汇 + 角色面板重排；v2.3：关键事件纸贴 Toast；v2.2：敌人关注目标）
+**最后更新**: 2026-12-17（v2.14：装备替换 / 潜力装备确认弹窗重排 + 抽出 `equipmentPrompts.js`；属性明细 tooltip 纸贴；全站裸 `text-gold` 做文字色清零；v2.13：Q 版确认框 `showConfirmModal` 替代全站原生 `confirm()`；v2.12：图鉴面板重排 + 抽出 collectionPanel.js；修地图名漏 id / 奖励文案不一致两个线上 bug；v2.11：灵兽面板重排（卡片 / 品质徽章 / 预览舞台）；v2.10：通用弹窗（alert / selection / equipment-obtain）+ 充值 + 仙玉商店重排；v2.9：副本面板重排（卡片 / 难度 / 通关界面）；v2.8：商店面板重排（商品从 metadata 渲染）；v2.7：任务面板重排（5 tab + 每日 / 附属弹窗）；v2.6：技能树面板重排 + FA 图标契约；v2.5：背包面板重排；v2.4：L3 面板内部词汇 + 角色面板重排；v2.3：关键事件纸贴 Toast；v2.2：敌人关注目标）
 
 ## 概述
 
@@ -121,6 +121,8 @@
 | `.q-cg-group(-done)` / `.q-cg-title` / `.q-cg-grid(-4)` / `.q-cg-cell(.q-cg-on)` / `.q-cg-icon` / `.q-cg-sub(-name)` | 图鉴分组卡 / 格子 / 装备槽位子卡（`collectionPanel.js` 生成） | 纸白分组卡（全解锁 = 绿描边 + 绿底阴影）；格子纸黄淡墨（未解锁 = 灰图标 + 灰字）/ 淡绿 + 绿字（已解锁）；敌人种类用 FA user / star / crown 区分普通 / 精英 / Boss |
 | `.q-rarity-{white,blue,purple,gold,rainbow}` / `.q-tab.active.q-rarity-*` / `.q-progress > .q-rarity-fill` | 装备品质语义色（CSS 变量 `--qc` / `--qb`） | 品质子 tab 选中 = 品质淡底 + 品质描边 + 品质深字；进度条同色 |
 | `.q-collapse` / `.q-collapse-summary` / `.q-collapse-arrow` | 可折叠说明（原生 `<details>`，无 JS） | 纸黄卡一行标题 + 箭头，展开后箭头翻转 |
+| `.q-tip-fixed` | 属性明细 tooltip（`bindCustomTooltip`：`fixed` + `style.left/top` 定位） | 复用 `.q-tip` 外观（纸白 + 墨描边 + 硬阴影），只改定位 |
+| `.q-msg-ok` / `.q-msg-warn` / `.q-msg-err` | 一行结果提示文字（确认框 / 装备对比弹窗） | 绿 `#177A52` / 金褐 `#8A5A0B` / 红 `#C5281D` 加粗，配 FA 图标 |
 
 **可读性 token**（`tailwind.config.theme.extend.colors`）：`gold` / `primary` / `accent` / `spirit` 改为对象形式 `{ DEFAULT, ink, … }`——`DEFAULT` 保持原值给底色 / 图标 / 描边（`bg-gold` `border-gold` `from-gold-dark to-gold` 全部不变），**文字一律用 `*-ink` 档**：`gold-ink #8A5A0B`（白 5.7 / 纸黄 5.2）、`primary-ink` / `accent-ink #15736E`（白 5.7 / 纸黄 5.1）、`spirit-ink #5B4BC4`（白 6.3 / 纸黄 5.7）。规则：面板 HTML 里不出现 `text-gold` / `text-accent` / `text-primary` / `text-spirit`（无 `-ink` 后缀，`<i>` 图标除外）和 `text-light/NN`（NN < 70）。
 
@@ -325,6 +327,30 @@
 - equipment-obtain（JS 拼整个弹窗）：`.q-card-pop` + `.q-inset` 装备卡（品质描边仍走内联 `border-color`——品质色是数据）+ `.q-btn-primary`
 - **确认框 `showConfirmModal(title, message, { danger, confirmText, cancelText }) → Promise<boolean>`（v2.13）**：复用 `#alert-modal` 壳 + 多一个「取消」按钮 `#cancel-alert-modal`（`.q-btn`，默认 `hidden`）。`danger` = 红色确认 `.q-btn-danger`（放生 / 丢弃 / 退出副本）+ `q-alert-warning` 圆盘；否则 `.q-btn-primary` + `q-alert-info`。消息区 `whitespace-pre-line`（原生 `confirm` 的 `\n` 继续按行显示）。确定 → `true`；取消 / 点遮罩 → `false`；连点两次 → 上一个先按 `false` 结算（Promise 不悬挂）。**浏览器原生 `confirm()` 已全站清零**：灵兽喂食 / 放生（`petSystem._confirm`）、丢弃装备、退出副本全部 `await showConfirmModal`；无宿主 UI（单测）时直接放行。`showAlertModal / showSelectionModal` 不再每次调用重写 `.onclick`——关闭 / 取消 / 遮罩在 `bindEvents` 里 `bindEvent` 一次
 - 契约：`tests/regression/commonModalsContract.test.js`（三壳纸贴 / 无 border-glass / 无 text-light / showAlertModal 不重写 className / 选项行词汇 / 确认框取消按钮 / `.onclick` 只绑一次 / Promise 结算 / 原生 confirm 清零）
+
+### 装备替换 / 潜力装备确认弹窗（JS 动态拼壳，v2.14 重排 + 抽出 `equipmentPrompts.js`）
+
+```
+┌──────────────────────────────────────────┐
+│ ⇄ 获得更好的装备                           │  ← text-gold-ink + FA（DEFAULT 金做图标）
+├──────────────────────────────────────────┤
+│ ┌ 当前装备 ──────┐  ┌ 新装备 ───────┐    │  ← .q-inset + .q-tag-ink / .q-tag-green
+│ │ 旧铁剑（品质色）│  │ 新灵剑（品质色）│    │  ← 装备名 class 来自 equipmentSystem.getEquipmentColorClass
+│ │ 精炼: +0       │  │ 精炼: +0       │    │
+│ │ 攻击: +50      │  │ 攻击: +80      │    │
+│ │ ⚡战力: 150     │  │ ⚡战力: 240     │    │  ← .text-gold-ink + fa-bolt
+│ └────────────────┘  └────────────────┘    │
+│        ✓ 新装备战力更高，推荐替换            │  ← .q-msg-ok / .q-msg-warn
+│ [ 放入背包 ]        [   替换装备   ]        │  ← .q-btn / .q-btn-gold
+└──────────────────────────────────────────┘
+```
+
+- 旧版 `game.js::showEquipReplacePrompt / showEquipUpgradePrompt` 两个方法 ~90% 重复，各自拼深色壳：`bg-dark-card border-gold/40` + `text-gold` 标题 + `text-red-400 / text-green-400` 硬编码语义色 + 裸 `text-gold`「⚔ 战力」emoji + 渐变按钮 `from-gold-dark to-gold text-black` + 各自 `querySelector(...).addEventListener`。这是全站最后两处裸 `text-gold` 做文字色
+- 抽到 **`equipmentPrompts.js`（130 行，UMD 同 UIManager）**：`openReplace(new, cur)` / `openUpgrade(new, cur)` 共用 `_open(cfg)`——标题 / 图标 / 提示语 / 按钮文案 / 日志由 cfg 驱动；对比卡 `_card()`；事件走 `data-action` 委托。`game.js` 8106 → 7966 行，两个入口只剩委托
+- **行为对齐两处**：① 旧版点遮罩没反应（必须点按钮）→ 遮罩 = 放入背包（和其它弹窗「遮罩 = 取消」一致）；② 旧版确认换装后不调 `updateUI`（HUD 战力要等下次刷新）→ 确认后立即刷新
+- 品质色（装备名）仍来自 `equipmentSystem.getEquipmentColorClass`——品质色是数据，允许 `-400` 深档 class 变量；语义标签（当前 / 新）走 `.q-tag-*`，不硬编码
+- 顺带：**属性明细 tooltip**（`bindCustomTooltip`）壳 `bg-dark/95 border-accent/50 backdrop-blur` → `.q-tip.q-tip-fixed`（复用物品悬停卡外观）；`getStatTooltip` 数值行裸 `text-accent / text-spirit / text-gold`（DEFAULT 亮色在纸底 ~2:1）→ `-ink` 档；剧情说话人 `text-gold/80` → `text-gold-ink`。剧情章节标题 `text-gold` 浮在场景图上（galgame 风格）保留
+- 契约：`tests/regression/equipmentPromptsContract.test.js`（文件 / 委托 / 加载顺序 / 壳词汇 / 无裸 text-gold 做文字色 / 对比卡 / 两个弹窗差异 / 行为 / 全站裸 text-gold 清零 / tooltip）
 
 ### 充值 + 仙玉商店（`#recharge-modal` / `#vip-shop-modal`，v2.10 重排）
 
@@ -583,6 +609,7 @@
 | v2.11 | 2026-12-17 | **L3 ⑧ 灵兽面板重排**：壳 `bg-dark-card` + `text-green-400` 标题 → 纸贴；卡片每张 inline `onclick` 拼 `find(p=>p.instanceId===…)` + 按钮各自 inline onclick → `data-pet-id` + `data-action` 事件委托；出战卡 `bg-green-900/40` → `.q-pet-card-active`；品质徽章内联 `background:${color}22`（凡品灰 2.5:1）→ `.q-pet-q{0..3}`；700 实底按钮 → `.q-btn-sm`；预览舞台深青绿 → `.q-pet-preview` 淡青绿 + 标签胶囊（顺带修 `relative` 缺失） |
 | v2.12 | 2026-12-17 | **L3 ⑨ 图鉴面板重排 + 抽出 `collectionPanel.js`**：壳纸贴；说明面板 JS 重写 → 静态 `<details class="q-collapse">`；主 tab `className` 整条重写 → `.q-tab` toggle；子 tab inline onclick + `bg-indigo-600 text-white` → `data-*` 委托 + 品质语义色 `.q-tab.active.q-rarity-*`；格子 `.q-cg-cell(.q-cg-on)`；徽章 `_rewardBadge()` 一处；~400 行渲染从 `game.js` 抽出。修两个线上 bug：地图名漏 id、奖励文案不一致 |
 | v2.13 | 2026-12-17 | **L3 ⑩ Q 版确认框**：浏览器原生 `confirm()`（灵兽喂食 / 放生、丢弃装备、退出副本）→ `showConfirmModal() → Promise<boolean>`（`#alert-modal` 壳 + 隐藏的取消按钮；`danger` 红色确认 + 警告圆盘）；`showAlertModal / showSelectionModal` 的 `.onclick` 每次重写 → `bindEvents` 绑一次 |
+| v2.14 | 2026-12-17 | **L3 ⑪ 装备替换 / 潜力装备确认弹窗**：两个 ~90% 重复的 JS 拼深色壳 → 抽出 `equipmentPrompts.js`（`.q-card-pop` + `.q-inset` 对比卡 + `.q-tag-*` + `.q-btn(-gold)`，`data-action` 委托）；属性明细 tooltip → `.q-tip-fixed`；全站裸 `text-gold` 做文字色清零（tooltip 数值 `-ink` 档、剧情说话人） |
 
 ### v1.20 详细更新说明
 

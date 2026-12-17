@@ -33,7 +33,7 @@ const PROJECT = {
     EndlessCultivationGame: 'readonly', SIZES: 'readonly', GameMetadata: 'readonly', eventManager: 'readonly', audioManager: 'readonly', uiManager: 'readonly',
     Progression: 'readonly', SaveMigration: 'readonly', ConfigValidator: 'readonly', UIManager: 'readonly', AudioManager: 'readonly', EventManager: 'readonly',
     CombatEngine: 'readonly', CombatContextBuilder: 'readonly', DungeonSystem: 'readonly', MainQuestSystem: 'readonly', DailyQuestSystem: 'readonly',
-    CollectionSystem: 'readonly', PetSystem: 'readonly', EquipmentSystem: 'readonly', PetPreview2D: 'readonly', CollectionPanel: 'readonly',
+    CollectionSystem: 'readonly', PetSystem: 'readonly', EquipmentSystem: 'readonly', PetPreview2D: 'readonly', CollectionPanel: 'readonly', EquipmentPrompts: 'readonly',
     StoryEngine: 'readonly', StoryBeatEngine: 'readonly', AffinitySystem: 'readonly', RealmSkillSystem: 'readonly', VipSystem: 'readonly', JadeShop: 'readonly',
     StoryData: 'readonly', storyScenes: 'readonly', game: 'readonly',
     QArt: 'readonly', QFacing: 'readonly', QBar: 'readonly', B2D: 'readonly',

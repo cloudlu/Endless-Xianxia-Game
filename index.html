@@ -513,6 +513,8 @@
         .q-tip-name { font-size: 13px; font-weight: 700; margin-bottom: 4px; color: #3D2B2B; }
         .q-tip-row { color: #7A6560; }
         .q-tip-desc { color: #3D2B2B; margin-top: 2px; }
+        /* 属性明细 tooltip（bindCustomTooltip 用 fixed + style.left/top 定位） */
+        .q-tip-fixed { position: fixed; z-index: 9999; max-width: 280px; pointer-events: none; }
         /* 合成槽：圆形纸卡（JS 只写内容和 drag-over） */
         .q-craft-slot {
             display: flex; align-items: center; justify-content: center; width: 64px; height: 64px; border-radius: 50%;
@@ -823,6 +825,7 @@
         .q-input::placeholder { color: #B3A29A; }
         .q-input:focus { border-color: #2FB5B0; box-shadow: 0 0 0 3px rgba(47, 181, 176, 0.25); }
         .q-msg-ok  { color: #177A52; font-weight: 700; }
+        .q-msg-warn { color: #8A5A0B; font-weight: 700; }
         .q-msg-err { color: #C5281D; font-weight: 700; }
         /* 仙玉商店图标语义色（按商品 type：宝箱按品质） */
         .q-shop-icon-box        { color: #3D2B2B; }
@@ -1930,7 +1933,7 @@
 
             <!-- 文本框（右侧） -->
             <div class="flex-1 bg-dark-card/95 backdrop-blur-sm border border-gold/30 rounded-xl p-8 shadow-2xl min-w-[400px] min-h-[40vh] flex flex-col justify-center">
-                <div id="story-speaker" class="text-gold/80 text-sm font-medium mb-3 h-5"></div>
+                <div id="story-speaker" class="text-gold-ink text-sm font-bold mb-3 h-5"></div>
                 <div id="story-text" class="text-ink text-base leading-relaxed"></div>
                 <div id="story-page-indicator" class="text-ink-faint text-xs mt-4 text-right"></div>
                 <!-- 分支选择（Phase 3） -->
@@ -2146,6 +2149,7 @@
     <script src="jadeShop.js"></script>
     <script src="collectionSystem.js"></script>
     <script src="collectionPanel.js"></script>
+    <script src="equipmentPrompts.js"></script>
     <script src="petSystem.js"></script>
     <script src="dungeon.js"></script>
     <!-- 纯函数式战斗引擎（需在 game.js 之前加载） -->

@@ -157,6 +157,9 @@ class EndlessCultivationGame {
         // 图鉴面板渲染（collectionPanel.js：从 game.js 抽出的 renderCollection 系列）
         const CollectionPanelClass = typeof window !== 'undefined' ? window.CollectionPanel : require('./collectionPanel');
         this.collectionPanel = CollectionPanelClass ? new CollectionPanelClass(this) : null;
+        // 装备替换 / 潜力装备确认弹窗（equipmentPrompts.js：从 game.js 抽出的 showEquipReplacePrompt / showEquipUpgradePrompt）
+        const EquipmentPromptsClass = typeof window !== 'undefined' ? window.EquipmentPrompts : require('./equipmentPrompts');
+        this.equipmentPrompts = EquipmentPromptsClass ? new EquipmentPromptsClass(this) : null;
 
         // 初始化宠物系统
         const PetSystemClass = typeof window !== 'undefined' ? window.PetSystem : null;
@@ -2637,7 +2640,7 @@ class EndlessCultivationGame {
             if (!content) return;
 
             const tooltip = document.createElement('div');
-            tooltip.className = 'fixed z-[9999] bg-dark/95 border border-accent/50 rounded-lg px-3 py-2 text-xs text-ink shadow-xl backdrop-blur-sm max-w-xs';
+            tooltip.className = 'q-tip q-tip-fixed';
             tooltip.id = 'custom-stat-tooltip';
             tooltip.innerHTML = content;
             tooltip.style.pointerEvents = 'none';
@@ -2788,11 +2791,11 @@ class EndlessCultivationGame {
         lines.push(`<div class="flex justify-between gap-4"><span class="text-light/60">基础</span><span class="text-ink font-medium">${formatValue(stat.base)}${unit}</span></div>`);
 
         if (stat.equipment > 0) {
-            lines.push(`<div class="flex justify-between gap-4"><span class="text-light/60">装备</span><span class="text-accent">+${formatValue(stat.equipment)}${unit}</span></div>`);
+            lines.push(`<div class="flex justify-between gap-4"><span class="text-light/60">装备</span><span class="text-accent-ink">+${formatValue(stat.equipment)}${unit}</span></div>`);
         }
 
         if (stat.realm > 0) {
-            lines.push(`<div class="flex justify-between gap-4"><span class="text-light/60">境界</span><span class="text-spirit">+${formatValue(stat.realm)}${unit}</span></div>`);
+            lines.push(`<div class="flex justify-between gap-4"><span class="text-light/60">境界</span><span class="text-spirit-ink">+${formatValue(stat.realm)}${unit}</span></div>`);
         }
 
         // 显示幸运加成（暴击率、命中率）
@@ -2806,7 +2809,7 @@ class EndlessCultivationGame {
         }
 
         if (stat.vip && stat.vip > 0) {
-            lines.push(`<div class="flex justify-between gap-4"><span class="text-light/60">VIP</span><span class="text-gold">+${formatValue(stat.vip)}${unit}</span></div>`);
+            lines.push(`<div class="flex justify-between gap-4"><span class="text-light/60">VIP</span><span class="text-gold-ink">+${formatValue(stat.vip)}${unit}</span></div>`);
         }
 
         lines.push(`<div class="border-t border-line/20 my-1"></div>`);
@@ -6401,157 +6404,14 @@ class EndlessCultivationGame {
      * 显示装备替换确认弹窗（非战斗场景，新装备更强时）
      */
     showEquipReplacePrompt(newItem, currentItem) {
-        const newItemPower = this.calculateEquipmentCombatPower(newItem);
-        const currentItemPower = currentItem ? this.calculateEquipmentCombatPower(currentItem) : 0;
-
-        const newStats = this.equipmentSystem.getStatsDescription(newItem.stats);
-        const curStats = currentItem ? this.equipmentSystem.getStatsDescription(currentItem.stats) : '无';
-        const newColor = this.equipmentSystem.getEquipmentColorClass(newItem);
-        const curColor = currentItem ? this.equipmentSystem.getEquipmentColorClass(currentItem) : '';
-        const slotName = this.equipmentSystem.getSlotDisplayName(newItem.type);
-
-        const overlay = document.createElement('div');
-        overlay.className = 'fixed inset-0 bg-ink/40 flex items-center justify-center z-[200]';
-        overlay.innerHTML = `
-            <div class="bg-dark-card border border-gold/40 rounded-xl p-5 max-w-sm w-full mx-4 shadow-2xl">
-                <h3 class="text-gold font-bold text-base mb-3 text-center">
-                    <i class="fa fa-star mr-1"></i> 获得更好的${slotName}
-                </h3>
-                <div class="grid grid-cols-2 gap-3 mb-4">
-                    ${currentItem ? `
-                    <div class="bg-paper/80 rounded-lg p-3 border border-red-500/30">
-                        <div class="text-xs text-red-400 mb-1">当前装备</div>
-                        <div class="text-sm ${curColor} font-bold mb-1">${currentItem.name}</div>
-                        <div class="text-xs text-ink-soft">精炼: +${currentItem.refineLevel || 0}</div>
-                        <div class="text-xs text-ink-soft">${curStats}</div>
-                        <div class="text-xs text-gold mt-1">⚔ 战力: ${currentItemPower}</div>
-                    </div>
-                    ` : `
-                    <div class="bg-paper/80 rounded-lg p-3 border border-line/20">
-                        <div class="text-xs text-ink-soft mb-1">当前装备</div>
-                        <div class="text-sm text-ink-soft font-bold mb-1">无装备</div>
-                    </div>
-                    `}
-                    <div class="bg-paper/80 rounded-lg p-3 border border-green-500/30">
-                        <div class="text-xs text-green-400 mb-1">新装备</div>
-                        <div class="text-sm ${newColor} font-bold mb-1">${newItem.name}</div>
-                        <div class="text-xs text-ink-soft">精炼: +${newItem.refineLevel || 0}</div>
-                        <div class="text-xs text-ink-soft">${newStats}</div>
-                        <div class="text-xs text-gold mt-1">⚔ 战力: ${newItemPower}</div>
-                    </div>
-                </div>
-                <p class="text-xs text-green-400 text-center mb-4">
-                    <i class="fa fa-check-circle mr-1"></i>
-                    新装备战力更高，推荐替换${currentItem ? '' : '装备'}
-                </p>
-                <div class="flex gap-3">
-                    <button id="equip-replace-cancel" class="flex-1 px-3 py-2 rounded-lg bg-paper-3 hover:bg-ink/10 text-ink text-sm transition-colors">
-                        放入背包
-                    </button>
-                    <button id="equip-replace-confirm" class="flex-1 px-3 py-2 rounded-lg bg-gradient-to-r from-gold-dark to-gold hover:opacity-80 text-black text-sm font-bold transition-colors">
-                        ${currentItem ? '替换装备' : '装备'}
-                    </button>
-                </div>
-            </div>
-        `;
-
-        document.body.appendChild(overlay);
-
-        overlay.querySelector('#equip-replace-cancel').addEventListener('click', () => {
-            this.persistentState.player.inventory.push(newItem);
-            this.addBattleLog(`${newItem.name} 已放入背包`);
-            this.updateUI();
-            overlay.remove();
-        });
-
-        overlay.querySelector('#equip-replace-confirm').addEventListener('click', () => {
-            // 旧装备放入背包
-            if (currentItem) {
-                this.persistentState.player.inventory.push(currentItem);
-            }
-            // 卸下旧装备
-            this.persistentState.player.equipment[newItem.type] = null;
-            // 穿上新装备
-            this.equipItem(newItem);
-            this.addBattleLog(`${newItem.name}${currentItem ? '替换了 ' + currentItem.name : '已装备'}！`);
-            overlay.remove();
-        });
+        this.equipmentPrompts?.openReplace(newItem, currentItem);
     }
 
     /**
      * 显示潜力装备替换确认弹窗
      */
     showEquipUpgradePrompt(newItem, currentItem) {
-        const newItemPower = this.calculateEquipmentCombatPower(newItem);
-        const currentItemPower = this.calculateEquipmentCombatPower(currentItem);
-        const newItemBase = this.calculateEquipmentCombatPower({ ...newItem, refineLevel: 0 });
-        const currentItemBase = this.calculateEquipmentCombatPower({ ...currentItem, refineLevel: 0 });
-
-        const newStats = this.equipmentSystem.getStatsDescription(newItem.stats);
-        const curStats = this.equipmentSystem.getStatsDescription(currentItem.stats);
-        const newColor = this.equipmentSystem.getEquipmentColorClass(newItem);
-        const curColor = this.equipmentSystem.getEquipmentColorClass(currentItem);
-        const slotName = this.equipmentSystem.getSlotDisplayName(newItem.type);
-
-        const overlay = document.createElement('div');
-        overlay.className = 'fixed inset-0 bg-ink/40 flex items-center justify-center z-[200]';
-        overlay.innerHTML = `
-            <div class="bg-dark-card border border-gold/40 rounded-xl p-5 max-w-sm w-full mx-4 shadow-2xl">
-                <h3 class="text-gold font-bold text-base mb-3 text-center">
-                    <i class="fa fa-arrow-up mr-1"></i> 发现潜力更高的${slotName}
-                </h3>
-                <div class="grid grid-cols-2 gap-3 mb-4">
-                    <div class="bg-paper/80 rounded-lg p-3 border border-red-500/30">
-                        <div class="text-xs text-red-400 mb-1">当前装备</div>
-                        <div class="text-sm ${curColor} font-bold mb-1">${currentItem.name}</div>
-                        <div class="text-xs text-ink-soft">精炼: +${currentItem.refineLevel || 0}</div>
-                        <div class="text-xs text-ink-soft">${curStats}</div>
-                        <div class="text-xs text-gold mt-1">⚔ 战力: ${currentItemPower}</div>
-                    </div>
-                    <div class="bg-paper/80 rounded-lg p-3 border border-green-500/30">
-                        <div class="text-xs text-green-400 mb-1">新装备</div>
-                        <div class="text-sm ${newColor} font-bold mb-1">${newItem.name}</div>
-                        <div class="text-xs text-ink-soft">精炼: +${newItem.refineLevel || 0}</div>
-                        <div class="text-xs text-ink-soft">${newStats}</div>
-                        <div class="text-xs text-gold mt-1">⚔ 战力: ${newItemPower}</div>
-                    </div>
-                </div>
-                <p class="text-xs text-yellow-400 text-center mb-4">
-                    <i class="fa fa-info-circle mr-1"></i>
-                    新装备基础属性更好，精炼后可超越当前装备
-                </p>
-                <div class="flex gap-3">
-                    <button id="equip-upgrade-cancel" class="flex-1 px-3 py-2 rounded-lg bg-paper-3 hover:bg-ink/10 text-ink text-sm transition-colors">
-                        放入背包
-                    </button>
-                    <button id="equip-upgrade-confirm" class="flex-1 px-3 py-2 rounded-lg bg-gradient-to-r from-gold-dark to-gold hover:opacity-80 text-black text-sm font-bold transition-colors">
-                        替换装备
-                    </button>
-                </div>
-            </div>
-        `;
-
-        document.body.appendChild(overlay);
-
-        overlay.querySelector('#equip-upgrade-cancel').addEventListener('click', () => {
-            this.persistentState.player.inventory.push(newItem);
-            this.addBattleLog(`${newItem.name} 已放入背包（潜力装备）`);
-            this.updateUI();
-            overlay.remove();
-        });
-
-        overlay.querySelector('#equip-upgrade-confirm').addEventListener('click', () => {
-            // 旧装备放入背包
-            this.persistentState.player.inventory.push(currentItem);
-            // 卸下旧装备
-            this.persistentState.player.equipment[newItem.type] = null;
-            // 从背包移除新装备并穿上
-            const idx = this.persistentState.player.inventory.indexOf(newItem);
-            if (idx > -1) this.persistentState.player.inventory.splice(idx, 1);
-            this.equipItem(newItem);
-            this.addBattleLog(`${newItem.name} 替换了 ${currentItem.name}！`);
-            overlay.remove();
-        });
+        this.equipmentPrompts?.openUpgrade(newItem, currentItem);
     }
     
     // 购买商店物品（v2.0资源系统重构：使用灵石）
