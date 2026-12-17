@@ -27,8 +27,11 @@ const slice = (start, endMarker, from = 0) => {
     return HTML.slice(i, j);
 };
 const OVERLAY = slice('<div id="story-overlay"', '<!-- ========== 每日任务奖励弹窗');
-// 最后一个 <style> 块 = Q 版词汇表（第一个是 @font-face）
-const CSS = slice('<style', '</style>', HTML.lastIndexOf('<style'));
+// 最后一个 <style> 块 = Q 版词汇表（第一个是 @font-face）。
+// 按「行首 <style」定位：页面注释里也有 "<style" 字样，裸 lastIndexOf 会切到注释上、丢掉词汇表前半段
+const styleStart = HTML.lastIndexOf('\n    <style>');
+expect(styleStart).toBeGreaterThan(0);
+const CSS = slice('<style', '</style>', styleStart);
 const cssRule = (selector) => {
     const m = CSS.match(new RegExp('\\n\\s*' + selector.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '\\s*\\{([^}]*)\\}'));
     expect(m, selector).not.toBeNull();

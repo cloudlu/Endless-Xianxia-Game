@@ -24,10 +24,10 @@
 来源：2026-12，地图 / 战斗场景已是 Q 版，UI 整体跟进。设计规范见 [docs/ui/design.md](docs/ui/design.md) v2.0「配色方案与设计语言」。分层推进，每层独立提交、先 review 再进下一层。
 
 - [x] ~~**L1 Token 层**~~ 2026-12-16：暖纸色板 + 圆体子集 + 调色板浅档翻转 + 源码级 `text-white`/`bg-black`/`gray`/`white-alpha` 迁移；`login.html` 同步。
-- [x] ~~**L2 ① 顶栏 + dock**~~ 2026-12-16：44px 状态条（头像菜单收纳人物详情 / 退出 / 注销）+ 72px 底部 Q 版 dock（10 个功能入口 + 自动 + 圆形攻击按钮，红点角标）；地图 `fixed top/bottom` 铺满；日志默认收起；统一弹窗外壳选择器。
+- [x] ~~**L2 ① 顶栏 + dock**~~ 2026-12-16：44px 状态条（头像菜单收纳人物详情 / 退出 / 注销）+ 72px 底部 Q 版 dock（10 个功能入口 + 自动 + 圆形攻击按钮，红点角标）；地图 `fixed top/bottom` 铺满；日志默认收起（2026-12-17 玩家 report 后改为**默认隐藏 + 入口按钮**，见下方「玩家 report」）；统一弹窗外壳选择器。
 - [x] ~~**L2 ①' 战斗弹窗全屏简化**~~ 2026-12-16：去卡片外壳 / 标题栏，画布铺满视口；技能栏浮右下 + 逃跑按钮（`fleeBattle`，消耗 10 灵力）；左上角无地图名 / ×，左下角无宠物血条。
-- [x] ~~**L2 ② 敌人头顶标签 + 悬停卡**~~ 2026-12-16：删除 `#enemy-info-panel` / `#confirm-attack-btn`；`qmap.js` 头顶名字牌「名字 Lv.N」+ 关注目标金环 / 名字放大（`_qmapSetFocusEnemy`）；左下悬停卡 `#enemy-hover-card`（默认 hidden）；修 `map.js` 未判空引用；掉率抽成 `_enemyDropRates`。
-- [x] ~~**L2 ③ 攻击区收口**~~ 2026-12-16（并入 L2 ②）：dock `#dock-attack-btn` 直接绑 `onclick → encounterEnemy`，删除 `bindDockAttackButton` 的 MutationObserver + `onclick` 拦截；感知范围内即亮（`.attack-ready-off` 禁用态）。「地图点击敌人 = 选中」**不做**：感知范围内最近的一只自动成为关注目标，再点一次选中是多余操作。
+- [x] ~~**L2 ② 敌人头顶标签 + 悬停卡**~~ 2026-12-16：删除 `#enemy-info-panel` / `#confirm-attack-btn`；`qmap.js` 头顶名字牌「名字 Lv.N」+ 关注目标金环 / 名字放大（`_qmapSetFocusEnemy`）；左下悬停卡 `#enemy-hover-card`（默认 hidden；**2026-12-17 改为鼠标悬停 / 点选才显示，接近不弹**）；修 `map.js` 未判空引用；掉率抽成 `_enemyDropRates`。
+- [x] ~~**L2 ③ 攻击区收口**~~ 2026-12-16（并入 L2 ②）：dock `#dock-attack-btn` 直接绑 `onclick → encounterEnemy`，删除 `bindDockAttackButton` 的 MutationObserver + `onclick` 拦截；感知范围内即亮（`.attack-ready-off` 禁用态）。~~「地图点击敌人 = 选中」**不做**~~——**2026-12-17 翻回来做了一半**：点怪 = 选中并钉住详情卡（不移动玩家），攻击按钮仍只认感知范围内最近的一只（点选不改变攻击目标；触屏用户靠点选看怪详情）。
 - [x] ~~**L2 ④ 日志 toast**~~ 2026-12-16：`src/ui/Toast.js` 订阅 6 个关键事件（升级 / 突破 / 掉落 / 技能 / 副本 / 充值），顶部纸贴、最多 3 条、2.6s 自动消失；战斗逐击不弹；任务完成不弹（已有专属弹窗）。
 - [x] ~~**L3 ① 共享件 + 角色面板**~~ 2026-12-17：`.q-card / .q-inset / .q-btn / .q-close / .q-stat / .q-slot` 纸贴词汇；`gold / primary / accent` 加 `-ink` 可读档（做字色一律 `-ink`）；`initTooltips` 退化为清残留（消除 CSS + JS 双重 tooltip）；角色面板两列布局一屏可见。契约：`tests/regression/characterPanelContract.test.js`。
 - [x] ~~**L3 ② 背包面板**~~ 2026-12-17：`.q-tab / .q-item / .q-tip / .q-craft-slot / .q-menu-item`；tab 只切 `.active`；物品格 / tooltip / 合成槽外观从 JS 移到 CSS；删死 UI `#item-details`；修操作菜单先量后显示被裁 bug。契约：`tests/regression/inventoryPanelContract.test.js`。
@@ -42,6 +42,16 @@
 - [ ] **Q 版化遗留 · 装备图标素材**：8 张黑底槽位图（见上）二选一——出 Q 版透明底图，或像商店药水 / 技能节点那样改 `.q-shop-icon` 式纸黄圆盘 + FA 语义图标（`equipment.getEquipmentIcon` 已有 FA 名映射，可直接复用）。同时处理 `Images/potion-default.jpg` 404
 - [ ] **Q 版化遗留 · 副本入口实机回归**：`BATTLE_SCENES` 移除后「进副本 → 战斗 → 结算 → 退出」整条路径没在真实浏览器里走过一遍（单测 + smoke 只覆盖逻辑层）；用 Playwright 跑一次，重点看 `dungeon.js` 进出场景壳的切换
 - [ ] **Q 版化遗留 · 敌人属性封顶平衡**：`game-metadata.js` 里有 accuracy > 95 / dodge > 50 的怪——命中 / 闪避公式下玩家几乎打不中 / 怪几乎不被打中。是数值设计决定（封顶 / 改公式 / 调表），不是 bug，需定方案后改
+ 
+---
+
+## 🐛 玩家 report（2026-12-17 起，按严重程度排；每条走六步法：红测试复现 → 修 → 反向验证 → 同 commit 文档）
+
+- [x] ~~**HUD · 右下角战斗日志窗口没有消失**~~ 2026-12-17：它从来不会消失——常驻窗口只有展开 / 收起两态，收起也占一块。改为默认完全隐藏 + dock 上方 `#battle-log-fab` 入口 + 点外部关闭 + `localStorage.battleLogOpen` 记忆展开态；「最小化显示最后一条」整块删除（Toast 是唯一出口）。契约 `tests/regression/hudOverlayContract.test.js`。
+- [x] ~~**HUD · 左下角属性窗口接近敌人就出现**~~ 2026-12-17：L2 ② 的「关注目标 → 弹卡」触发是点击移动后的距离判定，不是悬停。拆成：接近只亮地图关注环 + 攻击按钮；卡由 `hoverEnemy`（qmap `pointermove` → `_qmapPickEnemy`）/ `selectEnemy`（点怪钉住，不移动玩家）驱动。顺带 Q 版化这张卡（L2 做的，L3 漏了）。实机 27/27。
+- [ ] **HUD · 点选怪是否也应成为攻击目标**：现在点一下怪只钉住详情卡，`#dock-attack-btn` 打的仍是感知范围内**最近**的一只（`selectEnemy` 不改关注目标——这是刻意的，和悬停一致）。玩家点了一只想打的怪再按攻击，如果它不是最近的那只会打错。两个方向：(a) 点选 = 改关注目标（攻击按钮跟着走），需要「点空白取消选中后回到最近的一只」；(b) 保持现状，卡上提示文案写清楚「攻击按钮打最近的一只」。需定方案后改
+- [ ] **敌人卡 · 站着不动怪走开**：`checkSceneMonsterCollision` 只在点击移动 / 场景建好时跑，玩家站着不动、怪巡逻走开时关注环 / 攻击按钮不会自动收（本次只修了卡：卡由鼠标驱动不受影响）。修法是 `animateMapScene` 每帧（或每 N 帧）算一次最近怪距离、变化了才调 `showAttackConfirmation` / `clearEnemyInfo`；成本很低但要防每帧重建 DOM——只在关注目标变化时才走 `showEnemyInfo`。
+- [x] ~~**开发流程 · 契约测试切 CSS 的坑**~~ 2026-12-17：`index.html` 的注释里也有 `<style` 字样，`HTML.lastIndexOf('<style')` 会切到注释上、丢掉词汇表前半段（`storyOverlayContract` 侥幸通过因为规则在后半段）。已改成按行首 `\n    <style>` 定位；全 `tests/` 搜过只有这两个文件切 CSS。**经验**：切 HTML 里的块用行首锚点，别用裸 `indexOf('<tag')`——注释 / 文案里随时可能出现同样的字串。
 
 ---
 

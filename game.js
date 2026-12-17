@@ -1882,14 +1882,21 @@ class EndlessCultivationGame {
 
         // 退出登录：从头像菜单进入（绑定见上方「头像下拉菜单」）
 
-        // 悬浮战斗日志窗口最小化/展开：按钮 + 标题栏都可点
-        bindEvent('#toggle-battle-log-btn', 'click', () => {
+        // 战斗日志面板（默认隐藏）：右下入口 / 标题栏 / 关闭按钮 → 显示隐藏切换；点面板外部收起；按 localStorage 恢复展开态
+        bindEvent('#battle-log-fab', 'click', () => {
             this.toggleBattleLogWindow();
         });
         bindEvent('#battle-log-window .cursor-pointer', 'click', (e) => {
-            if (e.target.closest('#toggle-battle-log-btn')) return; // 按钮自己已处理
+            if (e.target.closest('#close-battle-log-btn')) return; // 关闭按钮自己已处理
             this.toggleBattleLogWindow();
         });
+        bindEvent('#close-battle-log-btn', 'click', () => {
+            this.toggleBattleLogWindow(false);
+        });
+        document.addEventListener('pointerdown', (event) => {
+            this.closeBattleLogIfOutside(event);
+        });
+        this.restoreBattleLogWindow();
 
         // dock 攻击按钮 #dock-attack-btn 由 map.js::showEnemyInfo / clearEnemyInfo 直接绑 onclick（感知范围内有怪就亮）
 
@@ -4427,54 +4434,52 @@ class EndlessCultivationGame {
         this.updateBattleLogUI(message);
     }
 
-    // 更新战斗日志UI
+    // 更新战斗日志UI（只写面板内容；「最后一条」的出口是 Toast，不再有最小化态）
     updateBattleLogUI(message) {
-        // 更新悬浮战斗日志窗口
         const battleLogContent = document.getElementById('battle-log-content');
-        const lastLogMessage = document.getElementById('last-log-message');
+        if (!battleLogContent) return;
+        const logEntry = document.createElement('p');
+        logEntry.textContent = message;
+        logEntry.className = 'text-ink-soft';
+        battleLogContent.appendChild(logEntry);
 
-        if (battleLogContent) {
-            const logEntry = document.createElement('p');
-            logEntry.textContent = message;
-            logEntry.className = 'text-light/80';
-            battleLogContent.appendChild(logEntry);
-
-            // 限制显示数量
-            while (battleLogContent.children.length > 50) {
-                battleLogContent.removeChild(battleLogContent.firstChild);
-            }
-
-            // 自动滚动到底部
-            battleLogContent.scrollTop = battleLogContent.scrollHeight;
+        // 限制显示数量
+        while (battleLogContent.children.length > 50) {
+            battleLogContent.removeChild(battleLogContent.firstChild);
         }
 
-        // 更新最小化状态的最后一条消息
-        if (lastLogMessage) {
-            lastLogMessage.textContent = message;
-        }
+        // 自动滚动到底部
+        battleLogContent.scrollTop = battleLogContent.scrollHeight;
     }
 
-    // 切换战斗日志窗口的最小化状态
-    toggleBattleLogWindow() {
-        const battleLogContent = document.getElementById('battle-log-content');
-        const battleLogMinimized = document.getElementById('battle-log-minimized');
-        const toggleBtn = document.getElementById('toggle-battle-log-btn');
+    // 战斗日志面板：显示 / 隐藏切换。默认隐藏（入口是右下 #battle-log-fab），展开态记 localStorage，刷新后保持
+    toggleBattleLogWindow(forceOpen) {
+        const battleLogWindow = document.getElementById('battle-log-window');
+        const toggleBtn = document.getElementById('battle-log-fab');
+        if (!battleLogWindow) return;
 
-        if (!battleLogContent || !battleLogMinimized || !toggleBtn) return;
-
-        const isMinimized = battleLogContent.classList.contains('hidden');
-
-        if (isMinimized) {
-            // 展开
-            battleLogContent.classList.remove('hidden');
-            battleLogMinimized.classList.add('hidden');
-            toggleBtn.innerHTML = '<i class="fa fa-minus text-xs"></i>';
-        } else {
-            // 最小化
-            battleLogContent.classList.add('hidden');
-            battleLogMinimized.classList.remove('hidden');
-            toggleBtn.innerHTML = '<i class="fa fa-plus text-xs"></i>';
+        const willOpen = typeof forceOpen === 'boolean' ? forceOpen : battleLogWindow.classList.contains('hidden');
+        battleLogWindow.classList.toggle('hidden', !willOpen);
+        if (toggleBtn) {
+            toggleBtn.classList.toggle('on', willOpen);
+            toggleBtn.setAttribute('aria-expanded', String(willOpen));
         }
+        try { localStorage.setItem('battleLogOpen', willOpen ? '1' : '0'); } catch (e) { /* 隐私模式下不可写：只是不记忆，不影响使用 */ }
+    }
+
+    // 点面板 / 入口以外的地方 → 收起（document 级 pointerdown，由 bindEvents 挂）
+    closeBattleLogIfOutside(event) {
+        const battleLogWindow = document.getElementById('battle-log-window');
+        if (!battleLogWindow || battleLogWindow.classList.contains('hidden')) return;
+        if (event.target && event.target.closest && event.target.closest('#battle-log-window, #battle-log-fab')) return;
+        this.toggleBattleLogWindow(false);
+    }
+
+    // 登录 / 读档后按 localStorage 恢复日志面板展开态（没记录过 = 保持隐藏）
+    restoreBattleLogWindow() {
+        let open = false;
+        try { open = localStorage.getItem('battleLogOpen') === '1'; } catch (e) { /* 读不到 = 隐藏 */ }
+        this.toggleBattleLogWindow(open);
     }
 
     // 逃跑（右下逃跑按钮 flee-btn；v2.0 战斗画面没有 × 按钮）。

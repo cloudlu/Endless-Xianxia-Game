@@ -899,7 +899,9 @@ describe('卷轴地图 · 敌人关注目标（悬停卡 + 地图高亮 + dock �
     beforeEach(() => {
         focusCalls = [];
         game = createMockGame();
-        for (const n of ['showEnemyInfo', 'clearEnemyInfo', 'showAttackConfirmation', '_enemyDropRates']) game[n] = P[n];
+        for (const n of ['showEnemyInfo', 'clearEnemyInfo', 'showAttackConfirmation', '_enemyDropRates',
+                         '_enemyCardSubject', '_fillEnemyCard', '_focusEnemyOnMap', '_applyEnemyCardVisibility',
+                         'hoverEnemy', 'unhoverEnemy', 'selectEnemy', 'deselectEnemy']) game[n] = P[n];
         game.calculateEnemyCombatPower = () => 120;
         game.calculatePlayerCombatPower = () => 200;
         game._qmapSetFocusEnemy = (info) => { focusCalls.push(info); return true; };
@@ -908,18 +910,21 @@ describe('卷轴地图 · 敌人关注目标（悬停卡 + 地图高亮 + dock �
         game.metadata.dropRates = { normal: { white: 60, blue: 30, purple: 8, gold: 2, rainbow: 0 }, elite: { white: 30, blue: 40, purple: 20, gold: 9, rainbow: 1 }, boss: { white: 10, blue: 30, purple: 35, gold: 20, rainbow: 5 } };
     });
 
-    it('showAttackConfirmation：设置 transientState.enemy 并走 showEnemyInfo', () => {
+    it('showAttackConfirmation：设置 transientState.enemy、填卡 + 关注目标设到地图 + 攻击按钮亮起——但【不显示悬停卡】（接近 ≠ 弹卡，玩家 report）', () => {
         const wolf = { name: '雪原狼', level: 3, hp: 30, maxHp: 30, attack: 8, defense: 2, speed: 5, luck: 1 };
         P.showAttackConfirmation.call(game, wolf);
         expect(game.transientState.enemy).toBe(wolf);
-        expect(card.classList.contains('hidden')).toBe(false);
-        expect(els['enemy-name'].textContent).toBe('雪原狼');
+        expect(card.classList.contains('hidden')).toBe(true);          // 接近：只亮地图关注环 + 攻击按钮
+        expect(els['enemy-name'].textContent).toBe('雪原狼');           // 卡内容已填好（悬停时直接显示，不用再填）
+        expect(attackBtn.classList.contains('attack-ready-off')).toBe(false);
         expect(focusCalls).toEqual([wolf]);
     });
 
-    it('showEnemyInfo：悬停卡显示并填满属性 / 战力 / 掉率；关注目标设到地图；dock 攻击按钮亮起并直接绑 encounterEnemy', () => {
+    it('showEnemyInfo：填满属性 / 战力 / 掉率；关注目标设到地图；dock 攻击按钮亮起并直接绑 encounterEnemy；卡只在悬停 / 点选时显示', () => {
         const elite = { name: '冰原熊', level: 5, hp: 80, maxHp: 80, attack: 14, defense: 4, speed: 3, luck: 0, isElite: true, icon: 'fa-paw' };
         P.showEnemyInfo.call(game, elite);
+        expect(card.classList.contains('hidden')).toBe(true);           // 没悬停 / 没点选 → 不显示
+        P.hoverEnemy.call(game, elite);
         expect(card.classList.contains('hidden')).toBe(false);
         expect(card.classList.contains('hover-elite')).toBe(true);
         expect(els['enemy-level'].textContent).toBe(5);
@@ -944,6 +949,53 @@ describe('卷轴地图 · 敌人关注目标（悬停卡 + 地图高亮 + dock �
         expect(game.encounterEnemy).toHaveBeenCalledWith(elite);
     });
 
+    it('hoverEnemy / unhoverEnemy：鼠标移到怪身上弹卡、移开消失；可以悬停非关注目标（地图远处的怪）；悬停不改关注目标 / 不动攻击按钮', () => {
+        const far = { name: '远处的狼', level: 9, hp: 90, maxHp: 90, attack: 20 };
+        const focusBefore = focusCalls.length, btnBefore = attackBtn.className + attackBtn.classList.contains('attack-ready-off') + attackBtn.onclick;
+        P.hoverEnemy.call(game, far);
+        expect(card.classList.contains('hidden')).toBe(false);
+        expect(els['enemy-name'].textContent).toBe('远处的狼');
+        expect(focusCalls.length).toBe(focusBefore);                    // 悬停不改关注目标
+        expect(attackBtn.className + attackBtn.classList.contains('attack-ready-off') + attackBtn.onclick).toBe(btnBefore);   // 也不动攻击按钮（按钮只认关注目标）
+        P.unhoverEnemy.call(game);
+        expect(card.classList.contains('hidden')).toBe(true);
+        P.unhoverEnemy.call(game);                                        // 重复 unhover 不抛
+        P.hoverEnemy.call(game, null);                                    // null = 没悬停任何怪
+        expect(card.classList.contains('hidden')).toBe(true);
+    });
+
+    it('selectEnemy / deselectEnemy：点一下怪 = 选中钉住（移开鼠标也不消失）；点空白处取消；离开感知范围 clearEnemyInfo 一并清掉', () => {
+        const wolf = { name: '雪原狼', level: 3, hp: 30, maxHp: 30, attack: 8 };
+        P.selectEnemy.call(game, wolf);
+        expect(card.classList.contains('hidden')).toBe(false);
+        P.unhoverEnemy.call(game);
+        expect(card.classList.contains('hidden')).toBe(false);           // 钉住的不会被 unhover 关掉
+        P.deselectEnemy.call(game);
+        expect(card.classList.contains('hidden')).toBe(true);
+        // 悬停中点选 → 再取消点选：鼠标还在身上，应该还显示
+        P.hoverEnemy.call(game, wolf); P.selectEnemy.call(game, wolf);
+        P.deselectEnemy.call(game);
+        expect(card.classList.contains('hidden')).toBe(false);
+        P.unhoverEnemy.call(game);
+        expect(card.classList.contains('hidden')).toBe(true);
+        // clearEnemyInfo 清所有状态
+        P.hoverEnemy.call(game, wolf); P.selectEnemy.call(game, wolf);
+        P.clearEnemyInfo.call(game);
+        expect(card.classList.contains('hidden')).toBe(true);
+        P.unhoverEnemy.call(game);                                         // 已清空，再 unhover 不抛
+    });
+
+    it('悬停的怪被击败 / 从场景移除后：下一次 showEnemyInfo（关注目标换了）不能把已消失的怪的卡重新显示出来', () => {
+        const a = { name: 'A', level: 1, hp: 1, maxHp: 1 }, b = { name: 'B', level: 1, hp: 1, maxHp: 1 };
+        P.hoverEnemy.call(game, a);
+        expect(card.classList.contains('hidden')).toBe(false);
+        // a 被打掉：逻辑层 clearEnemyInfo（关注目标没了）→ 卡应该关
+        P.clearEnemyInfo.call(game);
+        expect(card.classList.contains('hidden')).toBe(true);
+        P.showEnemyInfo.call(game, b);
+        expect(card.classList.contains('hidden')).toBe(true);
+    });
+
     it('普通怪按敌我战力比着色：弱 → 绿、相当 → 黄、强 → 红', () => {
         const mk = (name) => ({ name, level: 1, hp: 1, maxHp: 1, attack: 1, defense: 0, speed: 1, luck: 0 });
         game.calculateEnemyCombatPower = () => 100;
@@ -956,7 +1008,7 @@ describe('卷轴地图 · 敌人关注目标（悬停卡 + 地图高亮 + dock �
         const boss = { name: '麒麟', level: 10, hp: 500, maxHp: 500, attack: 30, defense: 10, speed: 2, luck: 5, isBoss: true };
         P.showEnemyInfo.call(game, boss);
         expect(els['enemy-elite-badge'].textContent).toBe('BOSS');
-        expect(els['enemy-elite-badge'].className).toContain('bg-purple-500');
+        expect(els['enemy-elite-badge'].className).toContain('q-tag-purple');
         expect(card.classList.contains('hover-boss')).toBe(true);
         expect(icon.className).toContain('text-purple-500');
         expect(els['enemy-drop-rates'].children.map(c => c.textContent)).toEqual(['白色 10%', '蓝色 30%', '紫色 35%', '金色 20%', '彩虹 5%']);
@@ -973,6 +1025,7 @@ describe('卷轴地图 · 敌人关注目标（悬停卡 + 地图高亮 + dock �
 
     it('clearEnemyInfo：悬停卡隐藏、取消地图关注、攻击按钮禁用并解绑 onclick', () => {
         P.showEnemyInfo.call(game, { name: '雪原狼', level: 3, hp: 30, maxHp: 30, attack: 8 });
+        P.hoverEnemy.call(game, { name: '雪原狼', level: 3, hp: 30, maxHp: 30, attack: 8 });
         P.clearEnemyInfo.call(game);
         expect(card.classList.contains('hidden')).toBe(true);
         expect(card.classList.contains('hover-elite')).toBe(false);
@@ -992,7 +1045,7 @@ describe('卷轴地图 · 敌人关注目标（悬停卡 + 地图高亮 + dock �
     it('没有 _qmapSetFocusEnemy（沙箱 / 3D 时代壳）时 showEnemyInfo 仍然填卡 + 亮按钮', () => {
         game._qmapSetFocusEnemy = undefined;
         P.showEnemyInfo.call(game, { name: '雪原狼', level: 3, hp: 30, maxHp: 30 });
-        expect(card.classList.contains('hidden')).toBe(false);
+        expect(els['enemy-name'].textContent).toBe('雪原狼');
         expect(attackBtn.classList.contains('attack-ready-off')).toBe(false);
     });
 });

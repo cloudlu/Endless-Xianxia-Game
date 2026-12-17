@@ -51,8 +51,10 @@ EndlessCultivationGame.prototype.refreshSceneEnemies = function() {
 // ==================== 敌人信息区域 ====================
 // L2 ②：常驻的左下「敌人信息面板」已删除。现在：
 //   地图上   —— qmap.js 给每只怪画头顶名字牌「名字 Lv.N」+ 血条；感知范围内最近的一只 = 关注目标（名字放大 + 脚底金环）
-//   悬停卡   —— #enemy-hover-card（左下，默认 hidden）显示关注目标的详情（战力 / 属性 / 掉率）
 //   攻击按钮 —— 底部 dock 的 #dock-attack-btn（map.js 直接绑 onclick；没有关注目标时禁用）
+//   悬停卡   —— #enemy-hover-card（左下，默认 hidden）。2026-12-17 玩家 report「接近敌人就弹一大块」：
+//               接近（关注目标变化）只填内容、不显示；鼠标移到怪身上（hoverEnemy）/ 点一下怪（selectEnemy）才显示，
+//               移开（unhoverEnemy）/ 点空白（deselectEnemy）消失。触屏没有 hover，点选是唯一入口。
 // 三个方法的名字 / 调用点不变（checkSceneMonsterCollision / restoreMapScene / 测试都靠它们）。
 
 /** 把掉率表按幸运值调整并归一化，返回 [{ rarity, name, percent }]（percent > 0 的才返回）。
@@ -81,11 +83,29 @@ EndlessCultivationGame.prototype._enemyDropRates = function (enemy) {
     return out;
 };
 
-// 显示敌人信息（关注目标的悬停卡 + 地图高亮 + 攻击按钮亮起）
+// 显示敌人信息：填卡 + 关注目标设到地图 + 攻击按钮亮起。
+// 卡片本身只在悬停 / 点选时显示（见文件头「敌人信息区域」）；这里先把内容填好，悬停时直接出现、不再闪一下空白。
 EndlessCultivationGame.prototype.showEnemyInfo = function (enemyInfo) {
     const enemy = enemyInfo || this.transientState.enemy;
     if (!enemy) { this.clearEnemyInfo(); return; }
 
+    // 卡片内容：鼠标正指着 / 已点选的怪优先（玩家移动时关注目标换了，不能把鼠标下那只怪的卡换掉）
+    this._fillEnemyCard(this._enemyCardSubject() || enemy);
+
+    // 关注目标 → 地图高亮 + 攻击按钮
+    this._focusEnemyOnMap(enemy);
+
+    this._applyEnemyCardVisibility();
+};
+
+// 当前应该显示在卡上的怪：鼠标悬停 > 点选钉住；都没有 → null
+EndlessCultivationGame.prototype._enemyCardSubject = function () {
+    return this._enemyHover || this._enemyPin || null;
+};
+
+// 把怪的属性 / 战力 / 掉率填进 #enemy-hover-card（不显示）
+EndlessCultivationGame.prototype._fillEnemyCard = function (enemy) {
+    if (!enemy) return;
     const set = (id, v) => { const el = document.getElementById(id); if (el) el.textContent = v; };
     set('enemy-name', enemy.name);
     set('enemy-level', enemy.level);
@@ -96,10 +116,10 @@ EndlessCultivationGame.prototype.showEnemyInfo = function (enemyInfo) {
     set('enemy-speed', enemy.speed || 0);
     set('enemy-luck', enemy.luck || 0);
 
-    // 悬停卡显示（精英 / BOSS 用不同描边色；原来的 *-900/NN 深底在暖纸主题下不存在了）
+    // 精英 / BOSS 用不同描边色（hover-elite / hover-boss；卡片的显示 / 隐藏由 _applyEnemyCardVisibility 管）
     const card = document.getElementById('enemy-hover-card');
     if (card) {
-        card.classList.remove('hidden', 'hover-elite', 'hover-boss');
+        card.classList.remove('hover-elite', 'hover-boss');
         if (enemy.isBoss) card.classList.add('hover-boss');
         else if (enemy.isElite) card.classList.add('hover-elite');
     }
@@ -120,16 +140,14 @@ EndlessCultivationGame.prototype.showEnemyInfo = function (enemyInfo) {
     }
     set('enemy-combat-power', Number(enemyPower).toLocaleString());
 
-    // 精英 / BOSS 徽章
+    // 精英 / BOSS 徽章（外观由 CSS .q-tag-purple / .q-tag-yellow 决定，JS 只切 class）
     const eliteBadge = document.getElementById('enemy-elite-badge');
     if (eliteBadge) {
         if (enemy.isElite || enemy.isBoss) {
             eliteBadge.textContent = enemy.isBoss ? 'BOSS' : '精英';
-            eliteBadge.className = enemy.isBoss
-                ? 'text-xs bg-purple-500 text-white px-1.5 py-0.5 rounded font-bold shrink-0'
-                : 'text-xs bg-yellow-500 text-black px-1.5 py-0.5 rounded font-bold shrink-0';
+            eliteBadge.className = enemy.isBoss ? 'q-tag q-tag-purple shrink-0' : 'q-tag q-tag-yellow shrink-0';
         } else {
-            eliteBadge.className = 'text-xs bg-yellow-500 text-black px-1.5 py-0.5 rounded hidden font-bold shrink-0';
+            eliteBadge.className = 'q-tag q-tag-yellow shrink-0 hidden';
         }
     }
 
@@ -144,17 +162,54 @@ EndlessCultivationGame.prototype.showEnemyInfo = function (enemyInfo) {
             dropEl.appendChild(span);
         }
     }
+};
 
-    // 地图上高亮关注目标（名字放大 + 脚底金环）；qmap 不在（沙箱 / 战斗壳）时静默
+// 关注目标 → 地图高亮（名字放大 + 脚底金环）+ 攻击按钮亮起并直接绑进入战斗
+EndlessCultivationGame.prototype._focusEnemyOnMap = function (enemy) {
     if (typeof this._qmapSetFocusEnemy === 'function') this._qmapSetFocusEnemy(enemy);
-
-    // 攻击按钮：亮起 + 直接绑进入战斗
     const attackBtn = document.getElementById('dock-attack-btn');
     if (attackBtn) {
         attackBtn.classList.remove('attack-ready-off');
         attackBtn.setAttribute('aria-disabled', 'false');
         attackBtn.onclick = () => this.encounterEnemy(enemy);
     }
+};
+
+// 悬停卡显示 / 隐藏：鼠标指着或已点选才显示。qmap.js 在 pointermove / pointerleave / pointerdown 时调下面四个方法。
+EndlessCultivationGame.prototype._applyEnemyCardVisibility = function () {
+    const card = document.getElementById('enemy-hover-card');
+    if (!card) return;
+    if (this._enemyCardSubject()) card.classList.remove('hidden');
+    else card.classList.add('hidden');
+};
+
+EndlessCultivationGame.prototype.hoverEnemy = function (info) {
+    if (!info) { this.unhoverEnemy(); return; }
+    if (this._enemyHover === info && !document.getElementById('enemy-hover-card')?.classList.contains('hidden')) return;   // 同一只、已显示：不重填
+    this._enemyHover = info;
+    this._fillEnemyCard(info);
+    this._applyEnemyCardVisibility();
+};
+
+EndlessCultivationGame.prototype.unhoverEnemy = function () {
+    this._enemyHover = null;
+    // 鼠标移开但有点选的怪 → 卡片换成点选的那只
+    if (this._enemyPin) this._fillEnemyCard(this._enemyPin);
+    this._applyEnemyCardVisibility();
+};
+
+// 点一下怪 = 选中钉住（触屏没有 hover，这是唯一入口）；点空白处 deselectEnemy
+EndlessCultivationGame.prototype.selectEnemy = function (info) {
+    if (!info) { this.deselectEnemy(); return; }
+    this._enemyPin = info;
+    this._fillEnemyCard(info);
+    this._applyEnemyCardVisibility();
+};
+
+EndlessCultivationGame.prototype.deselectEnemy = function () {
+    this._enemyPin = null;
+    if (this._enemyHover) this._fillEnemyCard(this._enemyHover);
+    this._applyEnemyCardVisibility();
 };
 
 // 敌人信息区默认状态配置（统一管理，避免重复代码）
@@ -171,8 +226,10 @@ EndlessCultivationGame.prototype.ENEMY_INFO_DEFAULTS = {
     icon: 'fa fa-question text-base text-ink-soft'
 };
 
-// 清空敌人信息并禁用攻击按钮（恢复到默认状态）
+// 清空敌人信息并禁用攻击按钮（恢复到默认状态）。关注目标 / 悬停 / 点选一起清。
 EndlessCultivationGame.prototype.clearEnemyInfo = function () {
+    this._enemyHover = null;
+    this._enemyPin = null;
     const card = document.getElementById('enemy-hover-card');
     if (card) {
         card.classList.add('hidden');
@@ -198,6 +255,9 @@ EndlessCultivationGame.prototype.encounterEnemy = function(enemyInfo, initScene 
     if (enemyInfo) {
         // 保存当前地图场景状态，包括玩家位置
         this.saveMapState();
+
+        // 进战斗：详情卡（悬停 / 点选）收起、地图关注环取消、攻击按钮禁用——战斗壳自己画敌人血条
+        this.clearEnemyInfo();
         
         // 从场景怪物数据中移除该敌人
         if (this.transientState.sceneMonsters) {
@@ -810,8 +870,7 @@ EndlessCultivationGame.prototype.checkSceneMonsterCollision = function() {
     if (nearestDistance < DETECTION_RANGE && nearestEnemy) {
         this.showAttackConfirmation(nearestEnemy);
     } else {
-        // 玩家离开了所有敌人的感知范围，清除敌人信息
-        console.log('玩家离开敌人感知范围，清除敌人信息');
+        // 玩家离开了所有敌人的感知范围，清除敌人信息（关注环 / 攻击按钮 / 可能还钉着的卡）
         this.transientState.battle.inBattle = false;
         this.clearEnemyInfo();
         this.transientState.enemy = null;

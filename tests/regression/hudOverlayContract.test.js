@@ -1,0 +1,153 @@
+/**
+ * 主界面 HUD 两块浮层的行为 / 外观契约：战斗日志窗口 + 敌人详情卡
+ *
+ * 背景（2026-12-17 玩家 report）：
+ *   1) 「右下角战斗日志窗口没有消失」——旧版是常驻窗口，只有展开 / 收起两态，收起时也占一块（标题栏 + 最后一行），
+ *      从来不会「消失」。新契约：默认完全隐藏；右下一个 hud-icon-btn 入口（#battle-log-fab）点开面板，
+ *      再点 / 点面板外部关闭；展开态记 localStorage（刷新后保持）。Toast 是关键事件的唯一出口，
+ *      日志面板只是回看——所以不再有「最小化显示最后一条」那一块。
+ *   2) 「左下角属性窗口接近敌人就出现」——L2 ② 把常驻敌人面板改成「关注目标 → 显示卡」，触发是点击移动后的距离判定，
+ *      不是鼠标悬停。新契约：接近只亮地图关注环 + 攻击按钮（map.js::showEnemyInfo 不显示卡）；
+ *      鼠标移到怪身上（qmap pointermove → hoverEnemy）/ 点一下怪（pointerdown → selectEnemy）才显示，
+ *      移开 / 点空白消失。卡的壳走 .q-card-pop，徽章走 .q-tag-*，JS 不持有颜色 class 串。
+ */
+import { describe, test, expect } from 'vitest';
+import { readFileSync } from 'node:fs';
+
+const norm = s => s.replace(/\r\n/g, '\n');
+const HTML = readFileSync(new URL('../../index.html', import.meta.url), 'utf8');
+const GAME = norm(readFileSync(new URL('../../game.js', import.meta.url), 'utf8'));
+const MAP = norm(readFileSync(new URL('../../map.js', import.meta.url), 'utf8'));
+const QMAP = norm(readFileSync(new URL('../../qmap.js', import.meta.url), 'utf8'));
+
+const slice = (start, endMarker, from = 0) => {
+    const i = HTML.indexOf(start, from);
+    expect(i, start).toBeGreaterThan(0);
+    const j = HTML.indexOf(endMarker, i);
+    expect(j, endMarker).toBeGreaterThan(i);
+    return HTML.slice(i, j);
+};
+const CARD = slice('<div id="enemy-hover-card"', '<!-- ===== 战斗日志');
+const LOG = slice('<!-- ===== 战斗日志', '<!-- ===== 底部 dock');
+// 最后一个 <style> 块 = Q 版词汇表（第一个是 @font-face）。
+// 注意按「行首 <style」定位：L419 的注释文字里也有 "<style"，裸 lastIndexOf 会切到注释上（storyOverlayContract 侥幸通过是因为它切出来的片段够长）
+const styleStart = HTML.lastIndexOf('\n    <style>');
+expect(styleStart).toBeGreaterThan(0);
+const CSS = slice('<style', '</style>', styleStart);
+const cssRule = (selector) => {
+    const m = CSS.match(new RegExp('\\n\\s*' + selector.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '\\s*\\{([^}]*)\\}'));
+    expect(m, selector).not.toBeNull();
+    return m[1];
+};
+const classOf = (html, id) => { const m = html.match(new RegExp('<[a-z]+ id="' + id + '" class="([^"]*)"')); expect(m, id).not.toBeNull(); return m[1]; };
+
+describe('战斗日志 · 壳（index.html）', () => {
+    test('窗口默认 hidden（彻底不显示，而不是「收起只剩标题栏」）；没有「最小化显示最后一条」那一块', () => {
+        expect(classOf(LOG, 'battle-log-window')).toMatch(/\bhidden\b/);
+        expect(LOG).not.toContain('battle-log-minimized');
+        expect(LOG).not.toContain('last-log-message');
+    });
+    test('窗口壳是 .q-card-pop，不再手写 bg-paper / border-ink / shadow-q', () => {
+        const cls = classOf(LOG, 'battle-log-window');
+        expect(cls).toMatch(/\bq-card-pop\b/);
+        expect(cls).not.toMatch(/\bbg-paper\b|\bshadow-q\b|\bborder-ink\b/);
+        expect(cls).toMatch(/\bright-3\b/);
+        expect(LOG).toMatch(/--hud-dock/);
+    });
+    test('入口是一个 hud-icon-btn（#battle-log-fab），固定在 dock 之上、右侧；内容区 #battle-log-content 默认展开（窗口本身 hidden，不再两层 hidden）', () => {
+        expect(LOG).toMatch(/<button id="battle-log-fab" class="[^"]*\bhud-icon-btn\b[^"]*"/);
+        expect(LOG).toMatch(/<i class="fa fa-scroll[^"]*"><\/i>/);
+        const fab = slice('<button id="battle-log-fab"', '</button>');
+        expect(fab).toMatch(/--hud-dock/);
+        const content = classOf(LOG, 'battle-log-content');
+        expect(content).not.toMatch(/\bhidden\b/);
+        expect(classOf(LOG, 'close-battle-log-btn')).toMatch(/\bhud-icon-btn\b/);
+        expect(LOG).not.toContain('toggle-battle-log-btn');
+    });
+    test('窗口里的图标按钮不带内联 style（样式由 .hud-icon-btn 决定）', () => {
+        expect(LOG).not.toMatch(/style="box-shadow:none;border:0;"/);
+    });
+    test('日志行颜色是 -ink 档（旧 text-light/80 在纸底偏淡）', () => {
+        expect(GAME).toMatch(/logEntry\.className = 'text-ink-soft'/);
+    });
+});
+
+describe('战斗日志 · 行为（game.js）', () => {
+    test('toggleBattleLogWindow 是显示 / 隐藏切换（不再展开 / 最小化），不写 innerHTML 换图标', () => {
+        const i = GAME.indexOf('toggleBattleLogWindow(forceOpen) {');
+        expect(i).toBeGreaterThan(0);
+        const body = GAME.slice(i, GAME.indexOf('\n    }', i));
+        expect(body).toContain("localStorage.setItem('battleLogOpen'");
+        expect(body).toContain("classList.toggle('hidden'");
+        expect(body).not.toContain('innerHTML');
+        expect(body).not.toContain('battle-log-minimized');
+    });
+    test('初始化按 localStorage 恢复展开态；点面板 / 入口以外的地方关闭', () => {
+        expect(GAME).toContain("localStorage.getItem('battleLogOpen')");
+        expect(GAME).toMatch(/this\.restoreBattleLogWindow\(\);/);
+        expect(GAME).toMatch(/document\.addEventListener\('pointerdown',\s*\(event\)\s*=>\s*\{\s*this\.closeBattleLogIfOutside\(event\)/);
+        const i = GAME.indexOf('closeBattleLogIfOutside(event) {');
+        expect(i).toBeGreaterThan(0);
+        const body = GAME.slice(i, GAME.indexOf('\n    }', i));
+        expect(body).toContain("closest('#battle-log-window, #battle-log-fab')");
+        expect(body).toContain('this.toggleBattleLogWindow(false)');
+    });
+    test('绑定：入口 + 窗口标题栏 + 关闭按钮都走 bindEvent（无内联 onclick）', () => {
+        expect(GAME).toMatch(/bindEvent\('#battle-log-fab', 'click',/);
+        expect(GAME).toMatch(/bindEvent\('#close-battle-log-btn', 'click',/);
+        expect(GAME).not.toMatch(/#toggle-battle-log-btn/);
+        expect(LOG).not.toMatch(/onclick=/);
+    });
+});
+
+describe('敌人详情卡 · 壳（index.html）', () => {
+    test('默认 hidden；壳是 .q-card-pop；精英 / BOSS 描边色仍由 hover-elite / hover-boss 决定', () => {
+        const cls = classOf(CARD, 'enemy-hover-card');
+        expect(cls).toMatch(/\bhidden\b/);
+        expect(cls).toMatch(/\bq-card-pop\b/);
+        expect(cls).not.toMatch(/\bbg-paper\b|\bshadow-q\b|\bborder-ink\b/);
+        expect(cssRule('#enemy-hover-card.hover-elite')).toContain('border-color');
+        expect(cssRule('#enemy-hover-card.hover-boss')).toContain('border-color');
+    });
+    test('徽章走 .q-tag（旧 bg-yellow-500 text-black 深色主题遗留清零）；卡里没有裸 text-accent / text-danger 做文字色、没有 emoji', () => {
+        expect(classOf(CARD, 'enemy-elite-badge')).toMatch(/\bq-tag\b/);
+        expect(classOf(CARD, 'enemy-elite-badge')).not.toMatch(/bg-yellow-500|text-black/);
+        expect(CARD).not.toMatch(/\btext-accent\b|\btext-danger\b|\btext-gold-dark\b/);
+        expect(CARD).not.toMatch(/⚔/);
+        expect(CARD).toMatch(/fa-fist-raised/);
+    });
+    test('操作提示写清了「鼠标移上去 / 点一下」的触发方式', () => {
+        expect(CARD).toMatch(/移到怪身上|点一下怪/);
+    });
+});
+
+describe('敌人详情卡 · 行为（map.js / qmap.js）', () => {
+    test('showEnemyInfo 不再直接 remove hidden：显示与否只由 _applyEnemyCardVisibility（悬停 / 点选）决定', () => {
+        const i = MAP.indexOf('prototype.showEnemyInfo = function');
+        const body = MAP.slice(i, MAP.indexOf('\n};', i));
+        expect(body).not.toMatch(/classList\.remove\('hidden'/);
+        expect(body).toContain('_applyEnemyCardVisibility()');
+        expect(MAP).toContain('prototype.hoverEnemy = function');
+        expect(MAP).toContain('prototype.unhoverEnemy = function');
+        expect(MAP).toContain('prototype.selectEnemy = function');
+        expect(MAP).toContain('prototype.deselectEnemy = function');
+    });
+    test('徽章 / 掉率标签的 class 串里没有颜色工具类（外观由 .q-tag-* 决定）', () => {
+        expect(MAP).not.toMatch(/eliteBadge\.className = [^;]*(bg-|text-white|text-black)/);
+        expect(MAP).toMatch(/span\.className = `q-tag q-rarity-\$\{r\.rarity\}`/);
+    });
+    test('qmap：canvas 绑 pointermove / pointerleave（悬停）+ pointerdown 点怪选中；命中走 _qmapPickEnemy', () => {
+        expect(QMAP).toContain("canvas.addEventListener('pointermove'");
+        expect(QMAP).toContain("canvas.addEventListener('pointerleave'");
+        expect(QMAP).toMatch(/P\._qmapPickEnemy = function/);
+        expect(QMAP).toContain('game.hoverEnemy(hit)');
+        expect(QMAP).toContain('game.selectEnemy(hit)');
+        expect(QMAP).toContain('game.unhoverEnemy()');
+        expect(QMAP).toContain('game.deselectEnemy()');
+    });
+    test('进战斗时卡收起（encounterEnemy 调 clearEnemyInfo）', () => {
+        const i = MAP.indexOf('prototype.encounterEnemy = function');
+        const body = MAP.slice(i, MAP.indexOf('this.createBattleScene(', i));
+        expect(body).toContain('this.clearEnemyInfo()');
+    });
+});

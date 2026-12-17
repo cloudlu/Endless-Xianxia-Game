@@ -356,6 +356,84 @@ describe('qmap.js · _qmapSpawnEnemy / _qmapSetFocusEnemy：头顶名字牌 + �
         expect(g._qmapSetFocusEnemy(null)).toBe(false);
     });
 
+    it('_qmapPickEnemy：屏幕坐标 → 命中立绘包围盒（脚底往上一个身高、宽 0.7 立绘宽）；没立绘的怪按身高一半宽；点空白 / 没场景返回 null', async () => {
+        const { g, pixi } = await spawn([WOLF, ELITE]);
+        g.animateMapScene({ deltaMS: 16, lastTime: 1000 });
+        const layer = pixi.apps[0].stage.children.at(-1);
+        const entryOf = (info) => { for (const c of layer.children) { const t = c.children.find(k => k._kind === 'nameTag'); if (t && t.text.startsWith(info.name)) return c; } return null; };
+        const wolfC = entryOf(WOLF);
+        expect(wolfC).toBeTruthy();
+        // 把怪的脚底 (container.position) 经 mapLayer 变换到屏幕坐标
+        const toScreen = (lx, ly) => ({ x: lx * layer.scale.x + layer.position.x, y: ly * layer.scale.y + layer.position.y });
+        const feet = toScreen(wolfC.position.x, wolfC.position.y);
+        const mid = toScreen(wolfC.position.x, wolfC.position.y - 40);       // 身体中段
+        const miss = toScreen(wolfC.position.x + 400, wolfC.position.y - 40);
+        expect(g._qmapPickEnemy(feet.x, feet.y - 2)).toBe(WOLF);
+        expect(g._qmapPickEnemy(mid.x, mid.y)).toBe(WOLF);
+        expect(g._qmapPickEnemy(feet.x, feet.y + 30)).toBeNull();              // 脚底以下（阴影）不算
+        expect(g._qmapPickEnemy(miss.x, miss.y)).toBeNull();
+        expect(g._qmapPickEnemy(-50, -50)).toBeNull();                          // 画面外
+        const saved = g.mapScene; g.mapScene = null;
+        expect(g._qmapPickEnemy(feet.x, feet.y)).toBeNull();                    // 没场景
+        g.mapScene = saved;
+    });
+
+    it('输入：canvas 绑 pointermove / pointerleave；鼠标移到怪身上 → game.hoverEnemy(info)，移开 → unhoverEnemy()；点怪 = selectEnemy 且不移动玩家，点空白 = deselectEnemy', async () => {
+        const { g, mapCanvas, sandbox } = await spawn([WOLF, ELITE]);
+        sandbox.game = g;                                                      // 输入处理器读 window.game（沙箱里 window === sandbox）
+        const listeners = {};
+        for (const [ev, fn] of mapCanvas.addEventListener.mock.calls) listeners[ev] = fn;
+        expect(typeof listeners.pointermove).toBe('function');
+        expect(typeof listeners.pointerleave).toBe('function');
+        expect(typeof listeners.pointerdown).toBe('function');
+        const hover = vi.fn(), unhover = vi.fn(), select = vi.fn(), deselect = vi.fn();
+        Object.assign(g, { hoverEnemy: hover, unhoverEnemy: unhover, selectEnemy: select, deselectEnemy: deselect });
+        // 让 _qmapPickEnemy 可预测：直接桩掉（命中算法在上一个用例里测）
+        let picked = WOLF;
+        g._qmapPickEnemy = vi.fn(() => picked);
+        g.animateMapScene({ deltaMS: 16, lastTime: 1000 });
+        listeners.pointermove({ clientX: 100, clientY: 200 });
+        expect(hover).toHaveBeenCalledWith(WOLF);
+        listeners.pointermove({ clientX: 100, clientY: 200 });
+        expect(hover).toHaveBeenCalledTimes(1);                                 // 同一只怪内移动：不重复调
+        picked = ELITE;
+        listeners.pointermove({ clientX: 300, clientY: 200 });
+        expect(hover).toHaveBeenLastCalledWith(ELITE);
+        picked = null;
+        listeners.pointermove({ clientX: 300, clientY: 200 });
+        expect(unhover).toHaveBeenCalledTimes(1);
+        listeners.pointermove({ clientX: 300, clientY: 200 });
+        expect(unhover).toHaveBeenCalledTimes(1);                               // 空白上继续移动：不重复调
+        picked = WOLF;
+        listeners.pointermove({ clientX: 100, clientY: 200 });
+        listeners.pointerleave();
+        expect(unhover).toHaveBeenCalledTimes(2);
+        // 点怪：选中、不走 handleMouseClick（不移动）
+        g.handleMouseClick = vi.fn();
+        const before = hover.mock.calls.length;
+        listeners.pointerdown({ clientX: 100, clientY: 200 });
+        expect(select).toHaveBeenCalledWith(WOLF);
+        expect(g.handleMouseClick).not.toHaveBeenCalled();
+        expect(hover).toHaveBeenCalledTimes(before + 1);                       // 点的同时也当悬停（触屏没有 hover，点一下要能显示卡）
+        // 点空白：取消选中 + 正常移动
+        picked = null;
+        listeners.pointerdown({ clientX: 900, clientY: 500 });
+        expect(deselect).toHaveBeenCalledTimes(1);
+        expect(g.handleMouseClick).toHaveBeenCalledTimes(1);
+        // 战斗中：不悬停、不选中、不移动
+        picked = WOLF;
+        g.transientState.battle.inBattle = true;
+        const h = hover.mock.calls.length, u = unhover.mock.calls.length;
+        listeners.pointermove({ clientX: 100, clientY: 200 });
+        listeners.pointerdown({ clientX: 100, clientY: 200 });
+        listeners.pointerleave();
+        expect(hover).toHaveBeenCalledTimes(h);
+        expect(unhover).toHaveBeenCalledTimes(u);
+        expect(select).toHaveBeenCalledTimes(1);
+        expect(g.handleMouseClick).toHaveBeenCalledTimes(1);
+        g.transientState.battle.inBattle = false;
+    });
+
     it('被关注的怪从地图移除（scene.remove）后 focus 清空，animateMapScene 不碰已销毁的环', async () => {
         const { g, pixi } = await spawn([WOLF]);
         const layer = pixi.apps[0].stage.children.at(-1);

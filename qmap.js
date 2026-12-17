@@ -560,11 +560,59 @@
         canvas.addEventListener('pointerdown', (e) => {
             const game = window.game;
             if (!hasMapScene(game) || game.transientState.battle.inBattle) return;
+            // 点在怪身上 = 选中（弹详情卡；触屏没有 hover，这是唯一入口），同时当悬停处理，并且不移动玩家
+            const hit = game._qmapPickEnemy(e.clientX, e.clientY);
+            if (hit) {
+                game.hoverEnemy(hit);
+                game.selectEnemy(hit);
+                return;
+            }
+            // 点空白：取消选中 + 正常移动
+            game.deselectEnemy();
             game.mapScene.scene.pointerX = e.clientX;
             game.mapScene.scene.pointerY = e.clientY;
             game.handleMouseClick();
             setTimeout(() => game.checkSceneMonsterCollision(), 0);
         });
+        // 鼠标移到怪身上 → 详情卡；移开 / 离开画布 → 收起（卡本身显示逻辑在 map.js::hoverEnemy / unhoverEnemy）
+        let hovered = null;
+        canvas.addEventListener('pointermove', (e) => {
+            const game = window.game;
+            // 战斗中不响应（进战斗时 map.js::encounterEnemy 已 clearEnemyInfo 把卡收掉）
+            if (!hasMapScene(game) || game.transientState.battle.inBattle) { hovered = null; return; }
+            const hit = game._qmapPickEnemy(e.clientX, e.clientY);
+            if (hit === hovered) return;
+            hovered = hit;
+            if (hit) game.hoverEnemy(hit); else game.unhoverEnemy();
+        });
+        canvas.addEventListener('pointerleave', () => {
+            const game = window.game;
+            hovered = null;
+            if (hasMapScene(game) && !game.transientState.battle.inBattle) game.unhoverEnemy();
+        });
+    };
+
+    // 屏幕坐标 → 命中的怪（info）或 null。不走 PIXI 交互系统（输入一直是原生 canvas 事件）：
+    // 把 clientX/Y 换到 mapLayer 本地坐标（mapLayer.position = -cam × scale，scale = camScale），
+    // 和每帧记在 entry 上的命中盒（脚底锚、向上 hitH、宽 hitW）比对。场景没建 / 没怪 → null。
+    P._qmapPickEnemy = function (clientX, clientY) {
+        const b3d = this.mapScene;
+        if (!b3d || !mapLayer || !state.mapper) return null;
+        const rect = pixiApp.canvas.getBoundingClientRect ? pixiApp.canvas.getBoundingClientRect() : { left: 0, top: 0 };
+        const sx = pixiApp.screen.width / Math.max(1, rect.width || pixiApp.screen.width);
+        const sy = pixiApp.screen.height / Math.max(1, rect.height || pixiApp.screen.height);
+        const px = ((clientX - rect.left) * sx - mapLayer.position.x) / mapLayer.scale.x;
+        const py = ((clientY - rect.top) * sy - mapLayer.position.y) / mapLayer.scale.y;
+        // 多只怪重叠时取屏幕上更靠前（y 大）的那只——和视觉遮挡一致
+        let best = null;
+        for (const [, e] of state.enemies) {
+            if (!e.info || !e.info.position || !e.hitW) continue;
+            const ex = e.container.position.x, ey = e.container.position.y;
+            if (Math.abs(px - ex) > e.hitW / 2) continue;
+            if (py > ey + 6 || py < ey - e.hitH) continue;
+            if (!best || ey > best.container.position.y) best = e;
+        }
+        return best ? best.info : null;
     };
 
     // ==================== 每帧更新 ====================
@@ -691,6 +739,10 @@
                 }
             }
             e.container.zIndex = e.container.y;
+            // 鼠标命中盒（_qmapPickEnemy 用）：脚底为锚，向上一个身高（含头顶血条 / 名字牌的一小段），宽 = 立绘宽
+            // 没立绘时 esw 按身高一半估的（见上），够用——命中盒只是「鼠标是不是指着这只怪」
+            e.hitW = esw * 1.1;
+            e.hitH = eh + 14;
         }
 
         // ---- 跨段检测：玩家进入新段时，由逻辑层决定刷不刷（map.js::onPlayerZoneChanged）；

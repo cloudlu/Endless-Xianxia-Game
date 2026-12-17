@@ -1097,51 +1097,53 @@
 
         <!-- ===== 敌人悬停卡：玩家靠近（感知范围内最近的一只）时显示该怪的详情；默认 hidden。
              头顶名字 / 等级 / 血条由 qmap.js 画在地图上（L2 ② 删除了常驻的敌人信息面板）。 ===== -->
-        <div id="enemy-hover-card" class="fixed left-3 z-40 bg-paper border-2 border-ink rounded-q shadow-q p-3 transition-all overflow-hidden hidden" style="bottom: calc(var(--hud-dock) + 8px); width: 300px; max-width: calc(100vw - 2rem);">
+        <!-- 敌人详情卡：默认 hidden。接近怪（关注目标）只亮地图关注环 + 攻击按钮，不弹卡；
+             鼠标移到怪身上（qmap pointermove → map.js::hoverEnemy）或点一下怪（selectEnemy）才显示，移开 / 点空白消失 -->
+        <div id="enemy-hover-card" class="fixed left-3 z-40 q-card q-card-pop p-3 transition-all overflow-hidden hidden" style="bottom: calc(var(--hud-dock) + 8px); width: 300px; max-width: calc(100vw - 2rem);">
             <div class="flex items-center gap-3">
-                <div id="enemy-icon" class="w-10 h-10 rounded-full bg-danger/20 flex items-center justify-center border-2 border-ink/60 shrink-0">
+                <div id="enemy-icon" class="w-10 h-10 rounded-full bg-danger/15 flex items-center justify-center border-2 border-ink/60 shrink-0">
                     <i class="fa fa-question text-base text-ink-soft"></i>
                 </div>
                 <div class="min-w-0 flex-1">
                     <div class="flex items-center gap-2">
                         <h3 id="enemy-name" class="font-bold text-ink text-base truncate">等待敌人...</h3>
-                        <span id="enemy-elite-badge" class="text-xs bg-yellow-500 text-black px-1.5 py-0.5 rounded hidden font-bold shrink-0">精英</span>
+                        <span id="enemy-elite-badge" class="q-tag q-tag-yellow shrink-0 hidden">精英</span>
                     </div>
-                    <p class="text-sm text-ink-soft">Lv.<span id="enemy-level" class="text-accent font-bold">?</span> HP:<span id="enemy-hp" class="text-danger font-bold">?</span>/<span id="enemy-max-hp">?</span></p>
+                    <p class="text-sm text-ink-soft">Lv.<span id="enemy-level" class="text-primary-ink font-bold">?</span> HP:<span id="enemy-hp" class="text-rose-400 font-bold">?</span>/<span id="enemy-max-hp">?</span></p>
                     <div class="text-xs text-ink-soft flex gap-2 mt-0.5">
                         <span>攻:<span id="enemy-attack" class="text-ink font-medium">?</span></span>
                         <span>防:<span id="enemy-defense" class="text-ink font-medium">?</span></span>
                         <span>速:<span id="enemy-speed" class="text-ink font-medium">?</span></span>
                         <span>运:<span id="enemy-luck" class="text-ink font-medium">?</span></span>
-                        <span class="text-gold-dark">⚔<span id="enemy-combat-power" class="font-medium">?</span></span>
+                        <span class="text-gold-ink inline-flex items-center gap-0.5"><i class="fa fa-fist-raised"></i><span id="enemy-combat-power" class="font-medium">?</span></span>
                     </div>
                 </div>
             </div>
-            <!-- 装备掉率信息 -->
+            <!-- 装备掉率信息（标签由 map.js 生成，外观 .q-tag.q-rarity-*） -->
             <div id="enemy-drop-rates" class="flex flex-wrap gap-1 mt-2 pt-2 border-t border-line/20 text-xs">
                 <!-- 掉率信息将由JavaScript动态生成 -->
             </div>
-            <p class="mt-2 text-xs text-ink-faint flex items-center gap-1"><i class="fa fa-fist-raised text-danger"></i>点右下角攻击按钮进入战斗</p>
+            <p class="mt-2 text-xs text-ink-faint flex items-center gap-1"><i class="fa fa-hand-pointer text-primary-ink"></i>鼠标移到怪身上 / 点一下怪查看；点右下角攻击按钮进入战斗</p>
         </div>
 
-        <!-- ===== 悬浮战斗日志窗口：默认收起，只显示最后一条；点标题展开 ===== -->
-        <div id="battle-log-window" class="fixed right-3 z-40 bg-paper border-2 border-ink rounded-q shadow-q transition-all duration-300 overflow-hidden" style="bottom: calc(var(--hud-dock) + 8px); width: 320px; max-width: calc(100vw - 2rem);">
+        <!-- ===== 战斗日志：默认完全隐藏；右下 hud-icon-btn 入口点开面板，再点 / 点面板外部关闭；展开态记 localStorage。
+             关键事件（升级 / 掉落 / 任务）走 Toast，这里只是回看，所以不再有「最小化显示最后一条」 ===== -->
+        <button id="battle-log-fab" class="hud-icon-btn fixed right-3 z-40" data-tooltip="战斗日志" aria-label="战斗日志" aria-expanded="false" style="bottom: calc(var(--hud-dock) + 8px);">
+            <i class="fa fa-scroll text-gold-ink"></i>
+        </button>
+        <div id="battle-log-window" class="fixed right-3 z-40 q-card q-card-pop transition-all duration-300 overflow-hidden hidden" style="bottom: calc(var(--hud-dock) + 8px); width: 320px; max-width: calc(100vw - 2rem);" role="log" aria-label="战斗日志">
             <!-- 标题栏 -->
             <div class="flex items-center justify-between pl-3 pr-1.5 py-1.5 border-b border-line/20 cursor-pointer">
                 <h3 class="font-bold text-xs text-ink flex items-center gap-2 select-none">
-                    <i class="fa fa-scroll text-accent"></i> 战斗日志
+                    <i class="fa fa-scroll text-gold-ink"></i> 战斗日志
                 </h3>
-                <button id="toggle-battle-log-btn" class="hud-icon-btn !w-6 !h-6 !shadow-none !border-0" style="box-shadow:none;border:0;">
-                    <i class="fa fa-plus text-xs"></i>
+                <button id="close-battle-log-btn" class="hud-icon-btn !w-6 !h-6 !shadow-none !border-0" aria-label="关闭">
+                    <i class="fa fa-times text-xs"></i>
                 </button>
             </div>
-            <!-- 日志内容（默认 hidden = 收起） -->
-            <div id="battle-log-content" class="hidden p-3 max-h-56 overflow-y-auto text-sm space-y-1 text-ink-soft">
+            <!-- 日志内容（窗口显示即展开） -->
+            <div id="battle-log-content" class="p-3 max-h-56 overflow-y-auto text-sm space-y-1 text-ink-soft">
                 <p class="text-ink-faint">欢迎来到修仙世界...</p>
-            </div>
-            <!-- 最小化状态：只显示最后一条 -->
-            <div id="battle-log-minimized" class="px-3 pb-2 text-sm text-ink-soft">
-                <p id="last-log-message" class="text-ink-soft truncate">欢迎来到修仙世界...</p>
             </div>
         </div>
 
