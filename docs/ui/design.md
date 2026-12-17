@@ -1,6 +1,6 @@
 # UI 界面设计文档
 
-**最后更新**: 2026-12-17（v2.11：灵兽面板重排（卡片 / 品质徽章 / 预览舞台）；v2.10：通用弹窗（alert / selection / equipment-obtain）+ 充值 + 仙玉商店重排；v2.9：副本面板重排（卡片 / 难度 / 通关界面）；v2.8：商店面板重排（商品从 metadata 渲染）；v2.7：任务面板重排（5 tab + 每日 / 附属弹窗）；v2.6：技能树面板重排 + FA 图标契约；v2.5：背包面板重排；v2.4：L3 面板内部词汇 + 角色面板重排；v2.3：关键事件纸贴 Toast；v2.2：敌人关注目标）
+**最后更新**: 2026-12-17（v2.12：图鉴面板重排 + 抽出 collectionPanel.js；修地图名漏 id / 奖励文案不一致两个线上 bug；v2.11：灵兽面板重排（卡片 / 品质徽章 / 预览舞台）；v2.10：通用弹窗（alert / selection / equipment-obtain）+ 充值 + 仙玉商店重排；v2.9：副本面板重排（卡片 / 难度 / 通关界面）；v2.8：商店面板重排（商品从 metadata 渲染）；v2.7：任务面板重排（5 tab + 每日 / 附属弹窗）；v2.6：技能树面板重排 + FA 图标契约；v2.5：背包面板重排；v2.4：L3 面板内部词汇 + 角色面板重排；v2.3：关键事件纸贴 Toast；v2.2：敌人关注目标）
 
 ## 概述
 
@@ -118,6 +118,9 @@
 | `.q-pet-card(-active/-selected)` / `.q-pet-name` | 灵兽卡片（`petSystem.renderPetManagementPanel` 生成） | 纸白卡；出战 = 淡绿底 + 绿描边 + 绿底阴影；预览选中 = 青色光环；名字墨字（出战绿） |
 | `.q-pet-q0..3` | 灵兽品质徽章 | 凡品灰蓝 / 灵品紫 / 仙品金褐 / 神品红——淡底 + 同色描边 + 深字（替代内联 `background:${color}22; color:${color}`） |
 | `.q-pet-stat` | 灵兽属性胶囊 | 纸黄淡底 + FA 图标 + 墨字数值 |
+| `.q-cg-group(-done)` / `.q-cg-title` / `.q-cg-grid(-4)` / `.q-cg-cell(.q-cg-on)` / `.q-cg-icon` / `.q-cg-sub(-name)` | 图鉴分组卡 / 格子 / 装备槽位子卡（`collectionPanel.js` 生成） | 纸白分组卡（全解锁 = 绿描边 + 绿底阴影）；格子纸黄淡墨（未解锁 = 灰图标 + 灰字）/ 淡绿 + 绿字（已解锁）；敌人种类用 FA user / star / crown 区分普通 / 精英 / Boss |
+| `.q-rarity-{white,blue,purple,gold,rainbow}` / `.q-tab.active.q-rarity-*` / `.q-progress > .q-rarity-fill` | 装备品质语义色（CSS 变量 `--qc` / `--qb`） | 品质子 tab 选中 = 品质淡底 + 品质描边 + 品质深字；进度条同色 |
+| `.q-collapse` / `.q-collapse-summary` / `.q-collapse-arrow` | 可折叠说明（原生 `<details>`，无 JS） | 纸黄卡一行标题 + 箭头，展开后箭头翻转 |
 
 **可读性 token**（`tailwind.config.theme.extend.colors`）：`gold` / `primary` / `accent` / `spirit` 改为对象形式 `{ DEFAULT, ink, … }`——`DEFAULT` 保持原值给底色 / 图标 / 描边（`bg-gold` `border-gold` `from-gold-dark to-gold` 全部不变），**文字一律用 `*-ink` 档**：`gold-ink #8A5A0B`（白 5.7 / 纸黄 5.2）、`primary-ink` / `accent-ink #15736E`（白 5.7 / 纸黄 5.1）、`spirit-ink #5B4BC4`（白 6.3 / 纸黄 5.7）。规则：面板 HTML 里不出现 `text-gold` / `text-accent` / `text-primary` / `text-spirit`（无 `-ink` 后缀，`<i>` 图标除外）和 `text-light/NN`（NN < 70）。
 
@@ -358,6 +361,31 @@
 - `_handleFeed` / `_handleRelease` 仍用原生 `confirm()`（Q 版化范围外，记 TODO）
 - 契约：`tests/regression/petPanelContract.test.js`（壳纸贴 / id 契约 / 卡片不拼样式不 inline onclick / 品质徽章语义 class / 按钮词汇 / 经验条 / 事件委托 / 预览标签和高亮只切 class）
 
+### 图鉴面板（`#collection-modal`，v2.12 重排 + 抽出 `collectionPanel.js`）
+
+```
+┌──────────────────────────────────────────────────────────┐
+│ 📖 图鉴  已解锁 28/1757 (1.6%)                         × │
+│ [敌人图鉴] [装备图鉴] [灵兽图鉴]        ← .q-tab(.active) │
+│ ▸ ℹ 图鉴玩法说明                            ˅           │  ← details.q-collapse（默认折叠）
+│ [武者境 (28/30)] [炼气境 (0/27)] … [副本 (0/30)]         │  ← 子 tab .q-tab + data-realm（委托）
+│ ┌ 仙侠山峰 (28/30)                    🎁经验+2500 ────┐  │  ← .q-cg-group + .q-tag-ink
+│ │ 👤雪原狼   ⭐雪原狼   👑雪原狼  …                     │  │  ← .q-cg-cell(.q-cg-on)
+│ └──────────────────────────────────────────────────────┘  │
+└──────────────────────────────────────────────────────────┘
+```
+
+- 壳 `bg-dark-card backdrop-blur` + `border-indigo-500/30` + `text-indigo-400` 标题 → 纸贴 + `.q-close`；整壳 `overflow-y-auto` 溢出 186px → flex-col，只 `#collection-content` 滚动，`overflow: 0`
+- **说明面板**：常量 HTML 却由 JS 每次 `renderCollection` 重写（`from-indigo-900/30` 渐变 + `text-yellow-300 / purple-300 / green-300` 浅字）→ 搬到 HTML 静态 `<details class="q-collapse">`，默认折叠（52px；展开 170px），不挤内容区；JS 不再写 `#collection-help`
+- **主 tab**：每次 render 整条重写 `className`（`bg-blue-600 / bg-green-600 text-white`）→ `.q-tab` + `classList.toggle('active')`
+- **子 tab**：inline `onclick="game.renderCollection('enemy', N)"` + `bg-indigo-600 / bg-orange-600 text-white`、品质子 tab `bg-blue-600 … text-ink` 实底 → `.q-tab` + `data-realm` / `data-rarity`，`#collection-subtabs` 上一次 click 委托；品质选中态 `.q-tab.active.q-rarity-{name}`（CSS 变量 `--qc / --qb`：淡底 + 品质描边 + 品质深字）
+- **格子**：`bg-green-900/30 border-green-500/30 text-green-400`（已解锁）/ `text-ink-faint`（未解锁）→ `.q-cg-cell`（纸黄淡墨 + 灰图标）/ `.q-cg-on`（淡绿 + 绿字 + 彩色图标）；敌人种类 emoji 👤/⭐/👑 → FA `fa-user / fa-star / fa-crown`；灵兽品质格内联 `style="color: …"` → `.q-pet-q{N}`
+- **奖励徽章**：三处各写一份 `text-green-400 ✅ / text-yellow-300 🎉 / text-ink-faint 🎁` → `_rewardBadge()` 一处：`.q-tag-green` 已领 / `.q-tag-yellow` 可领 / `.q-tag-ink` 未达成（完整奖励说明放 `title`）
+- **进度条**：内联 `width` + `bg-blue-500 / bg-green-500 / 品质实底` → `.q-progress` + `--w` + `.q-rarity-fill`
+- **渲染逻辑抽出 `collectionPanel.js`（235 行）**：`renderCollection / renderEnemyCollection / renderEquipmentCollection / renderPetCollection` ~400 行从 `game.js` 移到 `CollectionPanel`（UMD，和 `UIManager` 同款）；`game.js` 8453 → 8055 行，只留 `openCollectionModal / closeCollectionModal / renderCollection`（委托）+ 事件绑定
+- **顺带修两个线上 bug**（见 CHANGELOG）：地图名漏 id（`metadata.mapNames` → `questTemplateConfig.mapNames`）；奖励文案「灵木+100」与实际发放不一致（`CollectionSystem.ENEMY_REWARD` 单一来源 + `describeEnemyReward()`）
+- 契约：`tests/regression/collectionPanelContract.test.js`（壳纸贴 / id 契约 / 主 tab .q-tab / 静态折叠说明 / 子 tab data-* 无 inline onclick / 格子词汇 / 品质语义色 / 徽章 helper / 奖励文案单一来源 / FA 图标存在 / 事件委托 / 面板文件 ≤300 行 + UMD + 加载顺序）
+
 ### 战斗弹窗（`#battle-modal`，v2.0 全屏）
 
 - **无卡片外壳**：`#battle-modal` 是 `fixed inset-0`，`#battle-scene-container` `absolute inset-0` 铺满整个视口，PixiJS 画布 `resizeTo` 它；地图段底图 `cover` 铺满画布（`_b2dFitBg` ×1.06），压暗层 0.18（旧 0.42）
@@ -552,6 +580,7 @@
 | v2.9 | 2026-12-17 | **L3 ⑥ 副本面板重排**（卡片 / 难度 / 通关界面）：卡片 `from-slate-800 to-slate-900` 深底 + 墨字标题 → `.q-dungeon-card` 纸贴 + `.q-dungeon-icon-${type}` 语义圆盘，图标直接用 `dungeon.icon`（删 JS 里的 `iconMap` / `colorMap`）；难度按钮 `.q-diff-{easy,medium,hard}` 淡底深字，锁定 / 次数用完统一 `.q-diff-locked`；扫荡 `.q-sweep`；网格 3 列 → 2 列（4 张卡 2×2，overflow 130 → 0）；inline `onclick` 关闭改 `bindEvent`；点挑战先 `hideDungeonList()`；通关界面 `.q-card-pop` + `.q-tag-*` 奖励 |
 | v2.10 | 2026-12-17 | **L3 ⑦ 通用弹窗 + 充值 + 仙玉商店重排**：alert / selection / equipment-obtain 三个共用弹窗统一纸贴壳（`.q-alert-{type}` 语义圆盘、`.q-list-row-flex` + `.q-list-num` 选项行、`.q-card-pop`）；`showAlertModal` 不再重写 className；充值 `.q-inset` 状态条 + `.q-input` + `.q-btn-gold` + inline onclick → `bindEvent` + `_setRechargeMessage` 切 `.q-msg-ok/err`；仙玉商店商品复用 `.q-shop-*`（14 件，overflow 256 → 0）+ 买不起 disabled + 事件委托 |
 | v2.11 | 2026-12-17 | **L3 ⑧ 灵兽面板重排**：壳 `bg-dark-card` + `text-green-400` 标题 → 纸贴；卡片每张 inline `onclick` 拼 `find(p=>p.instanceId===…)` + 按钮各自 inline onclick → `data-pet-id` + `data-action` 事件委托；出战卡 `bg-green-900/40` → `.q-pet-card-active`；品质徽章内联 `background:${color}22`（凡品灰 2.5:1）→ `.q-pet-q{0..3}`；700 实底按钮 → `.q-btn-sm`；预览舞台深青绿 → `.q-pet-preview` 淡青绿 + 标签胶囊（顺带修 `relative` 缺失） |
+| v2.12 | 2026-12-17 | **L3 ⑨ 图鉴面板重排 + 抽出 `collectionPanel.js`**：壳纸贴；说明面板 JS 重写 → 静态 `<details class="q-collapse">`；主 tab `className` 整条重写 → `.q-tab` toggle；子 tab inline onclick + `bg-indigo-600 text-white` → `data-*` 委托 + 品质语义色 `.q-tab.active.q-rarity-*`；格子 `.q-cg-cell(.q-cg-on)`；徽章 `_rewardBadge()` 一处；~400 行渲染从 `game.js` 抽出。修两个线上 bug：地图名漏 id、奖励文案不一致 |
 
 ### v1.20 详细更新说明
 

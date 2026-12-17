@@ -78,9 +78,12 @@ export function createMockGame(overrides = {}) {
                 { name: '元婴' },
                 { name: '化神' }
             ],
-            mapNames: {
-                'map1': '测试地图1',
-                'map2': '测试地图2'
+            // 真实 game-metadata.js 里 mapNames 嵌在 questTemplateConfig 内（不是顶层）——mock 保持同结构
+            questTemplateConfig: {
+                mapNames: {
+                    'map1': '测试地图1',
+                    'map2': '测试地图2'
+                }
             },
             mapEnemyMapping: {
                 'map1': ['enemy1', 'enemy2'],

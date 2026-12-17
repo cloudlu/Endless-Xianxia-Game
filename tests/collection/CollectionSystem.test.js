@@ -103,6 +103,29 @@ describe('CollectionSystem', () => {
             });
         });
 
+        describe('getEnemyCategories() - 地图名（2026-12-17 线上 bug：地图 id 漏到图鉴 UI）', () => {
+            it('地图名从 metadata.questTemplateConfig.mapNames 取（真实 game-metadata.js 里 mapNames 嵌在 questTemplateConfig 内，不是顶层）', () => {
+                game.metadata.questTemplateConfig = { mapNames: { map1: '仙侠山峰', map2: '仙侠海滩' } };
+                delete game.metadata.mapNames;   // 真实 metadata 没有顶层 mapNames
+                const categories = collectionSystem.getEnemyCategories();
+                expect(categories.find(c => c.mapId === 'map1').name).toBe('仙侠山峰');
+                expect(categories.find(c => c.mapId === 'map2').name).toBe('仙侠海滩');
+            });
+
+            it('两处都没有时回落到 mapId（不崩）', () => {
+                delete game.metadata.mapNames;
+                game.metadata.questTemplateConfig = {};
+                const categories = collectionSystem.getEnemyCategories();
+                expect(categories.find(c => c.mapId === 'map1').name).toBe('map1');
+            });
+
+            it('顶层 mapNames（旧 mock 结构）仍兼容', () => {
+                game.metadata.mapNames = { map1: '顶层名' };
+                game.metadata.questTemplateConfig = {};
+                expect(collectionSystem.getEnemyCategories().find(c => c.mapId === 'map1').name).toBe('顶层名');
+            });
+        });
+
         describe('getEnemyProgress() - 获取敌人图鉴进度', () => {
             it('应该返回正确的进度统计', () => {
                 game.persistentState.collection.enemies = ['enemy1', 'enemy2', 'enemy3'];
@@ -271,6 +294,29 @@ describe('CollectionSystem', () => {
                 expect(game.persistentState.collection.rewardedCategories).toContain(rewardKey);
                 expect(game.addBattleLog).toHaveBeenCalled();
             });
+
+            describe('敌人图鉴奖励描述（2026-12-17 线上 bug：UI 写「灵木+100」，实际发「灵草+50，灵石+100」）', () => {
+            it('CollectionSystem.ENEMY_REWARD 是单一来源；checkAndGrantEnemyRewards 按它发放', () => {
+                const r = CollectionSystem.ENEMY_REWARD;
+                expect(r).toEqual({ exp: 2500, herbs: 50, spiritStones: 100 });
+                const categories = collectionSystem.getEnemyCategories();
+                categories[0].enemyKeys.forEach(key => game.persistentState.collection.enemies.push(key));
+                game.persistentState.resources = { herbs: 0, spiritStones: 0 };
+                game.persistentState.player = { ...(game.persistentState.player || {}), exp: 0 };
+                collectionSystem.checkAndGrantEnemyRewards();
+                expect(game.persistentState.player.exp).toBe(r.exp);
+                expect(game.persistentState.resources.herbs).toBe(r.herbs);
+                expect(game.persistentState.resources.spiritStones).toBe(r.spiritStones);
+            });
+
+            it('describeEnemyReward() 给 UI 用的文案和实际发放一致', () => {
+                const txt = CollectionSystem.describeEnemyReward();
+                expect(txt).toContain('经验+2500');
+                expect(txt).toContain('灵草+50');
+                expect(txt).toContain('灵石+100');
+                expect(txt).not.toContain('灵木');
+            });
+        });
 
             it('不应该重复发放奖励', () => {
                 const categories = collectionSystem.getEnemyCategories();

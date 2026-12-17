@@ -2,6 +2,14 @@
 // 敌人图鉴 + 装备图鉴，记录/查询/奖励检查
 
 class CollectionSystem {
+    /** 敌人图鉴单地图全解锁奖励（单一来源：发放逻辑和 UI 文案都读这里；UI 曾手写「灵木+100」和实际发放不一致） */
+    static ENEMY_REWARD = { exp: 2500, herbs: 50, spiritStones: 100 };
+
+    /** UI 文案：如「经验+2500，灵草+50，灵石+100」 */
+    static describeEnemyReward() {
+        return `经验+${this.ENEMY_REWARD.exp}，灵草+${this.ENEMY_REWARD.herbs}，灵石+${this.ENEMY_REWARD.spiritStones}`;
+    }
+
     constructor(game) {
         this.game = game;
     }
@@ -49,7 +57,8 @@ class CollectionSystem {
 
     // 获取所有地图及其敌人列表（从元数据构建）
     getEnemyCategories() {
-        const mapNames = this.game.metadata.mapNames || {};
+        // 地图名在 questTemplateConfig.mapNames（game-metadata.js 里它嵌在 questTemplateConfig 内）；兼容旧 mock 的顶层 mapNames
+        const mapNames = this.game.metadata.questTemplateConfig?.mapNames || this.game.metadata.mapNames || {};
         const mapEnemyMapping = this.game.metadata.mapEnemyMapping || {};
         const mapRealmReq = this.game.metadata.mapRealmRequirements || {};
         const categories = [];
@@ -237,18 +246,19 @@ class CollectionSystem {
             const allUnlocked = cat.enemyKeys.every(key => collection.enemies.includes(key));
             if (!allUnlocked) continue;
 
-            // 发放奖励：经验+2500，灵草+50，灵石+100
+            // 发放奖励（数值见 ENEMY_REWARD）
+            const reward = CollectionSystem.ENEMY_REWARD;
             collection.rewardedCategories.push(rewardKey);
-            this.game.addBattleLog(`[图鉴] ${cat.name} 全解锁奖励：经验+2500，灵草+50，灵石+100！`);
+            this.game.addBattleLog(`[图鉴] ${cat.name} 全解锁奖励：${CollectionSystem.describeEnemyReward()}！`);
 
             // 增加经验
             if (this.game.persistentState.player) {
-                this.game.persistentState.player.exp = (this.game.persistentState.player.exp || 0) + 2500;
+                this.game.persistentState.player.exp = (this.game.persistentState.player.exp || 0) + reward.exp;
             }
             // 增加资源（v2.0资源系统统一 - 删除wood，改为有用资源）
             if (this.game.persistentState.resources) {
-                this.game.persistentState.resources.herbs = (this.game.persistentState.resources.herbs || 0) + 50;
-                this.game.persistentState.resources.spiritStones = (this.game.persistentState.resources.spiritStones || 0) + 100;
+                this.game.persistentState.resources.herbs = (this.game.persistentState.resources.herbs || 0) + reward.herbs;
+                this.game.persistentState.resources.spiritStones = (this.game.persistentState.resources.spiritStones || 0) + reward.spiritStones;
             }
         }
     }

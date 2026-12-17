@@ -852,6 +852,40 @@
         .q-pet-q3 { color: #C5281D; background: #FDECEA; }
         .q-pet-stat { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; color: #7A6560; padding: 2px 8px; border-radius: 999px; background: #FDF1DC; font-variant-numeric: tabular-nums; }
         .q-pet-stat b { color: #3D2B2B; font-weight: 700; }
+        /* ===== 图鉴：分组卡 / 格子 / 奖励徽章 / 品质进度色 ===== */
+        .q-cg-group { padding: 10px 12px; border-radius: 14px; background: #FFFFFF; border: 2px solid rgba(61, 43, 43, 0.12); }
+        .q-cg-group-done { border-color: #177A52; box-shadow: 0 3px 0 0 #177A52; }
+        .q-cg-title { font-size: 13px; font-weight: 700; color: #3D2B2B; }
+        .q-cg-group-done .q-cg-title { color: #177A52; }
+        .q-cg-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; margin-top: 8px; }
+        .q-cg-grid-4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+        .q-cg-cell { padding: 6px 4px; border-radius: 10px; text-align: center; background: #F5E3C6; border: 2px solid rgba(61, 43, 43, 0.12); color: #6B5651; font-size: 12px; overflow: hidden; }
+        .q-cg-cell .q-cg-icon { font-size: 18px; line-height: 1.2; filter: grayscale(1); opacity: 0.55; }
+        .q-cg-cell > span { display: block; white-space: nowrap; text-overflow: ellipsis; overflow: hidden; }
+        .q-cg-on { background: #E7F6EE; border-color: rgba(23, 122, 82, 0.45); color: #177A52; font-weight: 700; }
+        .q-cg-on .q-cg-icon { filter: none; opacity: 1; }
+        .q-cg-sub { padding: 8px 10px; border-radius: 12px; background: #FDF1DC; border: 2px solid rgba(61, 43, 43, 0.08); }
+        .q-cg-sub-name { font-size: 12px; font-weight: 700; color: #3D2B2B; }
+        /* 装备图鉴进度条 / 品质子 tab 按品质语义色 */
+        .q-rarity-white   { --qc: #5F6B7A; --qb: #EEF1F4; }
+        .q-rarity-blue    { --qc: #1D4FB8; --qb: #EAF1FD; }
+        .q-rarity-purple  { --qc: #5B4BC4; --qb: #EFECFC; }
+        .q-rarity-gold    { --qc: #8A5A0B; --qb: #FDF3DC; }
+        .q-rarity-rainbow { --qc: #C5281D; --qb: #FDECEA; }
+        .q-tab.active.q-rarity-white   { color: var(--qc); background: var(--qb); border-color: var(--qc); box-shadow: 0 2px 0 0 var(--qc); }
+        .q-tab.active.q-rarity-blue    { color: var(--qc); background: var(--qb); border-color: var(--qc); box-shadow: 0 2px 0 0 var(--qc); }
+        .q-tab.active.q-rarity-purple  { color: var(--qc); background: var(--qb); border-color: var(--qc); box-shadow: 0 2px 0 0 var(--qc); }
+        .q-tab.active.q-rarity-gold    { color: var(--qc); background: var(--qb); border-color: var(--qc); box-shadow: 0 2px 0 0 var(--qc); }
+        .q-tab.active.q-rarity-rainbow { color: var(--qc); background: var(--qb); border-color: var(--qc); box-shadow: 0 2px 0 0 var(--qc); }
+        .q-progress > div.q-rarity-fill { background: var(--qc, #2FB5B0); }
+        /* 可折叠说明（图鉴等；原生 details，无 JS） */
+        .q-collapse { background: #FDF1DC; border: 2px solid rgba(61, 43, 43, 0.12); border-radius: 12px; padding: 0 12px; }
+        .q-collapse-summary { display: flex; align-items: center; gap: 8px; padding: 8px 0; font-size: 13px; font-weight: 700; color: #3D2B2B; cursor: pointer; list-style: none; }
+        .q-collapse-summary::-webkit-details-marker { display: none; }
+        .q-collapse-summary:hover { color: #15736E; }
+        .q-collapse-arrow { margin-left: auto; font-size: 11px; color: #7A6560; transition: transform 0.2s; }
+        .q-collapse[open] .q-collapse-arrow { transform: rotate(180deg); }
+        .q-collapse ul { padding-bottom: 10px; }
         .q-skill-icon-attack   { color: #D93025; }
         .q-skill-icon-defense  { color: #C98A1B; }
         .q-skill-icon-recovery { color: #1F9D6B; }
@@ -2052,29 +2086,40 @@
         </div>
     </div>
 
+    <!-- 图鉴弹窗（L3 Q 版重排：纸贴壳；主 tab .q-tab，子 tab / 格子由 collectionPanel.js 用 .q-* 词汇生成；说明面板是静态 HTML，JS 不再重写） -->
     <div id="collection-modal" class="fixed inset-0 bg-ink/40 flex items-center justify-center z-50 hidden">
-        <div class="bg-dark-card rounded-xl p-6 max-w-3xl w-full mx-4 max-h-[90vh] overflow-y-auto border border-indigo-500/30 backdrop-blur-sm shadow-2xl">
-            <div class="flex justify-between items-center mb-4">
-                <h2 class="text-xl font-bold text-indigo-400 flex items-center gap-2">
-                    <i class="fa fa-book"></i> 图鉴
-                    <span id="collection-total" class="text-xs text-ink-soft font-normal ml-2"></span>
+        <div class="bg-paper rounded-2xl w-11/12 max-w-3xl max-h-[90vh] flex flex-col overflow-hidden border-2 border-ink/80 shadow-[0_8px_0_0_#3D2B2B]">
+            <div class="flex justify-between items-center px-5 py-3.5 border-b-2 border-ink/10 shrink-0">
+                <h2 class="text-xl font-bold text-ink flex items-center gap-2">
+                    <i class="fa fa-book text-spirit"></i> 图鉴
+                    <span id="collection-total" class="text-xs text-ink-soft font-normal ml-1"></span>
                 </h2>
-                <button id="close-collection-modal" class="text-light/60 hover:text-ink transition-colors">
-                    <i class="fa fa-times text-xl"></i>
+                <button id="close-collection-modal" class="q-close" aria-label="关闭">
+                    <i class="fa fa-times"></i>
                 </button>
             </div>
             <!-- Tab切换 -->
-            <div class="flex gap-2 mb-4">
-                <button id="collection-enemy-tab" class="px-4 py-1.5 rounded-lg text-xs font-medium bg-blue-600 text-white">敌人图鉴</button>
-                <button id="collection-equip-tab" class="px-4 py-1.5 rounded-lg text-xs font-medium text-ink-soft hover:text-ink">装备图鉴</button>
-                <button id="collection-pet-tab" class="px-4 py-1.5 rounded-lg text-xs font-medium text-ink-soft hover:text-ink">灵兽图鉴</button>
+            <div class="flex gap-2 px-5 pt-4 shrink-0">
+                <button id="collection-enemy-tab" class="q-tab active">敌人图鉴</button>
+                <button id="collection-equip-tab" class="q-tab">装备图鉴</button>
+                <button id="collection-pet-tab" class="q-tab">灵兽图鉴</button>
             </div>
-            <!-- 帮助说明区域 -->
-            <div id="collection-help" class="mb-3"></div>
+            <!-- 帮助说明（静态；默认折叠，不挤内容区） -->
+            <div id="collection-help" class="px-5 pt-3 shrink-0">
+                <details class="q-collapse">
+                    <summary class="q-collapse-summary"><i class="fa fa-info-circle text-spirit"></i> 图鉴玩法说明 <i class="fa fa-chevron-down q-collapse-arrow"></i></summary>
+                    <ul class="text-xs text-ink-soft space-y-1 ml-4 pt-2">
+                        <li>• <span class="q-tag q-tag-blue">敌人</span> 收集各地图敌人，全解锁获得经验和资源奖励</li>
+                        <li>• <span class="q-tag q-tag-purple">装备</span> 收集各境界品质装备，全解锁获得保底装备箱</li>
+                        <li>• <span class="q-tag q-tag-green">灵兽</span> 收集各品质灵兽，全品质收集获得仙玉和突破石</li>
+                        <li>• 奖励自动发放，请注意查收</li>
+                    </ul>
+                </details>
+            </div>
             <!-- 子Tab区域（由JS动态渲染） -->
-            <div id="collection-subtabs" class="mb-3"></div>
+            <div id="collection-subtabs" class="px-5 pt-3 shrink-0"></div>
             <!-- 内容区域 -->
-            <div id="collection-content"></div>
+            <div id="collection-content" class="flex-1 overflow-y-auto px-5 py-3"></div>
         </div>
     </div>
 
@@ -2097,6 +2142,7 @@
     <script src="vipSystem.js"></script>
     <script src="jadeShop.js"></script>
     <script src="collectionSystem.js"></script>
+    <script src="collectionPanel.js"></script>
     <script src="petSystem.js"></script>
     <script src="dungeon.js"></script>
     <!-- 纯函数式战斗引擎（需在 game.js 之前加载） -->
