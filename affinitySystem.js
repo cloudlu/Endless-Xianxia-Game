@@ -38,12 +38,13 @@ class AffinitySystem {
     /**
      * 根据数值返回关系等级
      */
+    /** 关系等级（色值走 CSS .q-aff-N，不再拼 Tailwind class） */
     getTier(value) {
-        if (value >= 12) return { name: '生死之交', level: 5, color: 'text-red-400' };
-        if (value >= 8)  return { name: '挚友',     level: 4, color: 'text-orange-400' };
-        if (value >= 5)  return { name: '信任',     level: 3, color: 'text-yellow-400' };
-        if (value >= 2)  return { name: '相识',     level: 2, color: 'text-green-400' };
-        return { name: '陌生', level: 1, color: 'text-ink-faint' };
+        if (value >= 12) return { name: '生死之交', level: 5, color: 'q-aff-5' };
+        if (value >= 8)  return { name: '挚友',     level: 4, color: 'q-aff-4' };
+        if (value >= 5)  return { name: '信任',     level: 3, color: 'q-aff-3' };
+        if (value >= 2)  return { name: '相识',     level: 2, color: 'q-aff-2' };
+        return { name: '陌生', level: 1, color: 'q-aff-1' };
     }
 
     getCharacterTier(character) {
@@ -60,27 +61,25 @@ class AffinitySystem {
         const chars = (typeof window !== 'undefined' && window.StoryData?.characters) || {};
         const affinity = this.affinity;
 
-        let html = '<div class="space-y-2">';
+        let html = '<div class="space-y-2.5">';
         for (const [name, val] of Object.entries(affinity)) {
             const tier = this.getTier(val);
             const pct = Math.min(100, Math.max(0, (val / 15) * 100));
             const desc = chars[name]?.description || '';
 
             html += `
-                <div class="bg-paper-2 rounded-lg p-3 border border-line/20">
-                    <div class="flex items-center justify-between mb-1">
-                        <span class="text-ink text-sm font-medium">${name}</span>
-                        <span class="text-xs ${tier.color}">${tier.name} <span class="text-ink-faint">(${val})</span></span>
+                <div class="q-card p-3">
+                    <div class="flex items-center justify-between mb-2">
+                        <span class="text-ink text-sm font-bold">${name}</span>
+                        <span class="text-xs font-bold ${tier.color}">${tier.name} <span class="text-ink-soft font-normal">(${val})</span></span>
                     </div>
-                    <div class="h-1.5 bg-paper-2 rounded overflow-hidden">
-                        <div class="h-full bg-gradient-to-r from-gold/60 to-gold rounded transition-all" style="width:${pct}%"></div>
-                    </div>
-                    ${desc ? `<div class="text-ink-faint text-xs mt-1 leading-snug">${desc}</div>` : ''}
+                    <div class="q-progress"><div class="q-progress-fill" style="--w: ${pct}%"></div></div>
+                    ${desc ? `<div class="text-ink-soft text-xs mt-2 leading-snug">${desc}</div>` : ''}
                 </div>
             `;
         }
         html += '</div>';
-        html += '<div class="text-ink-faint text-xs mt-3 text-center">通过剧情选择与互动提升关系等级</div>';
+        html += '<div class="text-ink-soft text-xs mt-3 text-center">通过剧情选择与互动提升关系等级</div>';
 
         container.innerHTML = html;
     }

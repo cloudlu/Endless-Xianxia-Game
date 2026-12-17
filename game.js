@@ -1896,36 +1896,12 @@ class EndlessCultivationGame {
             this.mainQuestSystem.hideMainQuestPanel();
         });
 
-        // 主线任务标签页切换（5个tab统一管理）
-        const QUEST_TABS = [
-            { id: 'current',  content: 'quest-tab-current-content',  btn: 'quest-tab-current-btn',  onShow: () => this.mainQuestSystem.updateMainQuestUI?.() },
-            { id: 'story',    content: 'quest-tab-story-content',    btn: 'quest-tab-story-btn',    onShow: () => this.mainQuestSystem.showStoryReview() },
-            { id: 'side',     content: 'quest-tab-side-content',     btn: 'quest-tab-side-btn',     onShow: () => this.mainQuestSystem.showSideStories?.() },
-            { id: 'affinity', content: 'quest-tab-affinity-content', btn: 'quest-tab-affinity-btn', onShow: () => this.affinitySystem?.renderAffinityPanel() },
-            { id: 'daily',    content: 'quest-tab-daily-content',    btn: 'quest-tab-daily-btn',    onShow: () => this.dailyQuestSystem.updateDailyQuestUI() }
-        ];
-        const switchQuestTab = (activeId) => {
-            for (const tab of QUEST_TABS) {
-                const contentEl = document.getElementById(tab.content);
-                const btnEl = document.getElementById(tab.btn);
-                if (!contentEl || !btnEl) continue;
-                if (tab.id === activeId) {
-                    contentEl.classList.remove('hidden');
-                    btnEl.classList.add('text-gold', 'border-b-2', 'border-gold', 'font-medium');
-                    btnEl.classList.remove('text-ink-faint');
-                    try { tab.onShow?.(); } catch (e) { console.warn('tab onShow error', e); }
-                } else {
-                    contentEl.classList.add('hidden');
-                    btnEl.classList.remove('text-gold', 'border-b-2', 'border-gold', 'font-medium');
-                    btnEl.classList.add('text-ink-faint');
-                }
-            }
-        };
-        bindEvent('#quest-tab-current-btn', 'click', () => switchQuestTab('current'));
-        bindEvent('#quest-tab-story-btn', 'click', () => switchQuestTab('story'));
-        bindEvent('#quest-tab-side-btn', 'click', () => switchQuestTab('side'));
-        bindEvent('#quest-tab-affinity-btn', 'click', () => switchQuestTab('affinity'));
-        bindEvent('#quest-tab-daily-btn', 'click', () => switchQuestTab('daily'));
+        // 主线任务标签页切换（5 个 tab 统一由 this.switchQuestTab 管理；dailyQuest.showDailyQuestPanel 也走它）
+        bindEvent('#quest-tab-current-btn', 'click', () => this.switchQuestTab('current'));
+        bindEvent('#quest-tab-story-btn', 'click', () => this.switchQuestTab('story'));
+        bindEvent('#quest-tab-side-btn', 'click', () => this.switchQuestTab('side'));
+        bindEvent('#quest-tab-affinity-btn', 'click', () => this.switchQuestTab('affinity'));
+        bindEvent('#quest-tab-daily-btn', 'click', () => this.switchQuestTab('daily'));
 
         // 剧情覆盖层点击翻页
         bindEvent('#story-overlay', 'click', (e) => {
@@ -7252,6 +7228,31 @@ class EndlessCultivationGame {
 
         // 显示模态框
         modal.classList.remove('hidden');
+    }
+
+    /**
+     * 任务面板 tab 切换（当前 / 剧情回顾 / 外传 / 人物关系 / 每日）。
+     * 选中态只切 .active（CSS .q-tab.active 负责外观）；dailyQuest.showDailyQuestPanel 也走这里，
+     * 之前它自己 toggle 一串以资源名 spiritStones 拼的无效颜色 class，而且只处理 3 个 tab（漏 side / affinity）。
+     */
+    switchQuestTab(activeId) {
+        const QUEST_TABS = [
+            { id: 'current',  content: 'quest-tab-current-content',  btn: 'quest-tab-current-btn',  onShow: () => this.mainQuestSystem.updateMainQuestUI?.() },
+            { id: 'story',    content: 'quest-tab-story-content',    btn: 'quest-tab-story-btn',    onShow: () => this.mainQuestSystem.showStoryReview() },
+            { id: 'side',     content: 'quest-tab-side-content',     btn: 'quest-tab-side-btn',     onShow: () => this.mainQuestSystem.showSideStories?.() },
+            { id: 'affinity', content: 'quest-tab-affinity-content', btn: 'quest-tab-affinity-btn', onShow: () => this.affinitySystem?.renderAffinityPanel() },
+            { id: 'daily',    content: 'quest-tab-daily-content',    btn: 'quest-tab-daily-btn',    onShow: () => this.dailyQuestSystem.updateDailyQuestUI() }
+        ];
+        for (const tab of QUEST_TABS) {
+            const contentEl = document.getElementById(tab.content);
+            const btnEl = document.getElementById(tab.btn);
+            if (!contentEl || !btnEl) continue;
+            contentEl.classList.toggle('hidden', tab.id !== activeId);
+            btnEl.classList.toggle('active', tab.id === activeId);
+            if (tab.id === activeId) {
+                try { tab.onShow?.(); } catch (e) { console.warn('tab onShow error', e); }
+            }
+        }
     }
 
     // 显示背包

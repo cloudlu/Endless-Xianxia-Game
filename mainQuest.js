@@ -765,12 +765,15 @@ class MainQuestSystem {
 
             html += `
                 <div class="mb-4">
-                    <div class="text-spiritStones font-bold mb-2">${realmNames[i]}</div>
+                    <div class="text-sm font-bold text-gold-ink mb-2 flex items-center gap-2">
+                        <i class="fa fa-book text-gold"></i>${realmNames[i]}
+                        <span class="text-xs font-normal text-ink-soft">${scenes.length} 幕</span>
+                    </div>
                     <div class="space-y-2">
                         ${scenes.map(s => `
-                            <button class="w-full text-left px-3 py-2 bg-paper-2 hover:bg-paper-3 rounded-lg text-sm text-ink-soft transition-colors flex items-center justify-between" onclick="game.mainQuestSystem.replayStory('${s.id}')">
+                            <button class="q-list-row flex items-center justify-between text-sm text-ink" onclick="game.mainQuestSystem.replayStory('${s.id}')">
                                 <span>${s.title}</span>
-                                <i class="fa fa-play text-spiritStones/60"></i>
+                                <i class="fa fa-play text-primary text-xs"></i>
                             </button>
                         `).join('')}
                     </div>
@@ -779,7 +782,7 @@ class MainQuestSystem {
         }
 
         if (html === '') {
-            html = '<div class="text-ink-faint text-center py-8">暂无已解锁的剧情</div>';
+            html = '<div class="text-ink-soft text-center py-8">暂无已解锁的剧情</div>';
         }
 
         container.innerHTML = html;
@@ -817,11 +820,11 @@ class MainQuestSystem {
         const viewed = this.game.persistentState.mainStory.viewedScenes || [];
 
         if (sideStories.length === 0) {
-            container.innerHTML = '<div class="text-ink-faint text-center py-8">暂无外传故事</div>';
+            container.innerHTML = '<div class="text-ink-soft text-center py-8">暂无外传故事</div>';
             return;
         }
 
-        let html = '<div class="space-y-3">';
+        let html = '<div class="space-y-2.5">';
         for (const story of sideStories) {
             const unlocked = this._isSideStoryUnlocked(story, realm, affinitySys);
             const storyId = `side_${story.id}`;
@@ -829,26 +832,29 @@ class MainQuestSystem {
 
             if (unlocked) {
                 html += `
-                    <button class="w-full text-left px-4 py-3 bg-paper-2 hover:bg-paper-3 rounded-lg border border-gold/20 transition-colors" onclick="game.mainQuestSystem.playSideStory('${story.id}')">
+                    <button class="q-list-row" onclick="game.mainQuestSystem.playSideStory('${story.id}')">
                         <div class="flex items-center justify-between">
-                            <span class="text-gold font-bold text-sm">${story.title}${isViewed ? ' <span class="text-ink-faint text-xs">已观看</span>' : ''}</span>
-                            <i class="fa fa-play text-gold/60"></i>
+                            <span class="text-sm font-bold text-ink">${story.title}${isViewed ? ' <span class="text-ink-soft text-xs font-normal">已观看</span>' : ''}</span>
+                            <i class="fa fa-play text-primary text-xs"></i>
                         </div>
-                        <div class="text-xs text-ink-faint mt-1">${(story.chapters || []).length}章</div>
+                        <div class="text-xs text-ink-soft mt-0.5">${(story.chapters || []).length} 章</div>
                     </button>
                 `;
             } else {
                 const reqs = this._sideStoryRequirements(story, realm);
                 html += `
-                    <div class="w-full text-left px-4 py-3 bg-paper-2 rounded-lg border border-line/20 opacity-60">
-                        <div class="text-ink-faint font-bold text-sm">??? <span class="text-ink-faint">（未解锁）</span></div>
-                        <div class="text-xs text-ink-faint mt-1">解锁条件：${reqs.join('，')}</div>
+                    <div class="q-list-row q-list-row-locked">
+                        <div class="flex items-center justify-between">
+                            <span class="text-sm font-bold text-ink-soft"><i class="fa fa-lock text-xs mr-1"></i>???</span>
+                            <span class="text-xs text-ink-soft">未解锁</span>
+                        </div>
+                        <div class="text-xs text-ink-soft mt-0.5">解锁条件：${reqs.join('，')}</div>
                     </div>
                 `;
             }
         }
         html += '</div>';
-        html += '<div class="text-ink-faint text-xs mt-3 text-center">提升人物好感度与境界可解锁更多外传</div>';
+        html += '<div class="text-ink-soft text-xs mt-3 text-center">提升人物好感度与境界可解锁更多外传</div>';
         container.innerHTML = html;
     }
 
@@ -1029,7 +1035,7 @@ class MainQuestSystem {
         if (!contentEl) return;
 
         if (!questDef || !questState) {
-            contentEl.innerHTML = '<div class="text-ink-faint text-center py-8">暂无主线任务</div>';
+            contentEl.innerHTML = '<div class="text-ink-soft text-center py-8">暂无主线任务</div>';
             return;
         }
 
@@ -1110,23 +1116,23 @@ class MainQuestSystem {
 
             objectivesHtml += `
                 <div class="flex items-center gap-3 ${isComplete ? 'opacity-60' : ''}">
-                    <div class="w-5 h-5 rounded-full flex items-center justify-center ${isComplete ? 'bg-green-500' : 'bg-white/20'}">
-                        ${isComplete ? '<i class="fa fa-check text-ink text-xs"></i>' : ''}
-                    </div>
+                    <div class="q-check${isComplete ? ' q-check-done' : ''}"></div>
                     <div class="flex-1">
-                        <div class="text-sm ${isComplete ? 'line-through text-ink-faint' : 'text-ink'}">${progressText}</div>
-                        ${!isComplete && progressPercent > 0 ? `<div class="h-1 bg-paper-2 rounded-full mt-1 overflow-hidden"><div class="h-full bg-spiritStones rounded-full transition-all" style="width: ${progressPercent}%"></div></div>` : ''}
+                        <div class="text-sm ${isComplete ? 'line-through text-ink-soft' : 'text-ink'}">${progressText}</div>
+                        ${!isComplete && progressPercent > 0 ? `<div class="q-progress mt-1"><div class="q-progress-fill" style="--w: ${progressPercent}%"></div></div>` : ''}
                     </div>
                 </div>
             `;
         }
 
+        // 奖励标签（.q-tag-* 语义色：经验蓝 / 灵石黄 / 技能点紫）
         let rewardsHtml = '';
         const rewards = questDef.rewards || {};
-        if (rewards.exp) rewardsHtml += `<span class="px-2 py-1 bg-blue-500/20 text-blue-300 rounded text-xs">+${rewards.exp} 经验</span>`;
-        if (rewards.spiritStones) rewardsHtml += `<span class="px-2 py-1 bg-yellow-500/20 text-yellow-300 rounded text-xs">+${rewards.spiritStones} 灵石</span>`;
-        if (rewards.skillPoints) rewardsHtml += `<span class="px-2 py-1 bg-purple-500/20 text-purple-300 rounded text-xs">+${rewards.skillPoints} 技能点</span>`;
+        if (rewards.exp) rewardsHtml += `<span class="q-tag q-tag-blue">+${rewards.exp} 经验</span>`;
+        if (rewards.spiritStones) rewardsHtml += `<span class="q-tag q-tag-yellow">+${rewards.spiritStones} 灵石</span>`;
+        if (rewards.skillPoints) rewardsHtml += `<span class="q-tag q-tag-purple">+${rewards.skillPoints} 技能点</span>`;
 
+        // 同阶段多任务：分段进度条（已完成绿 / 当前青 / 未开始淡墨）
         let levelQuestProgressHtml = '';
         if (totalQuestsInLevel > 1) {
             levelQuestProgressHtml = `
@@ -1134,7 +1140,7 @@ class MainQuestSystem {
                     ${currentQuests.map((q, i) => {
                         const isDone = i < mq.currentLevelQuestIndex;
                         const isActive = i === mq.currentLevelQuestIndex;
-                        return `<div class="flex-1 h-1.5 rounded-full ${isDone ? 'bg-green-500' : isActive ? 'bg-spiritStones' : 'bg-white/20'}"></div>`;
+                        return `<div class="flex-1 h-1.5 rounded-full ${isDone ? 'bg-green-500' : isActive ? 'bg-primary' : 'bg-ink/10'}"></div>`;
                     }).join('')}
                 </div>
             `;
@@ -1142,17 +1148,17 @@ class MainQuestSystem {
 
         contentEl.innerHTML = `
             <!-- 进度概览 -->
-            <div class="text-sm text-spiritStones/80 mb-1">
+            <div class="text-sm font-bold text-primary-ink mb-1">
                 第${currentRealm + 1}卷 · ${realmName}之路
             </div>
-            <div class="text-xs text-ink-faint mb-3">
+            <div class="text-xs text-ink-soft mb-3">
                 ${stageDisplay} · 第${currentStage}阶 · Lv.${currentLevel}/${levelCap}
                 <span class="ml-2">任务 ${questInLevel}/${totalQuestsInLevel}</span>
             </div>
 
             <!-- 当前任务卡片 -->
-            <div class="bg-paper-2 rounded-xl p-4 border border-spiritStones/20">
-                <h3 class="text-lg font-bold text-spiritStones mb-2">${questDef.name}</h3>
+            <div class="q-card p-4 mb-3">
+                <h3 class="text-base font-bold text-ink mb-1">${questDef.name}</h3>
                 <p class="text-sm text-ink-soft mb-4">${questDef.description}</p>
 
                 <!-- 目标列表 -->
@@ -1163,12 +1169,12 @@ class MainQuestSystem {
                 ${levelQuestProgressHtml}
 
                 <!-- 奖励预览 -->
-                ${rewardsHtml ? `<div class="flex flex-wrap gap-2 pt-3 border-t border-line/20">${rewardsHtml}</div>` : ''}
+                ${rewardsHtml ? `<div class="flex flex-wrap gap-2 pt-3 border-t-2 border-ink/10">${rewardsHtml}</div>` : ''}
             </div>
 
             <!-- 已完成任务 -->
-            <div class="mt-4">
-                <button id="toggle-completed-quests" class="text-sm text-ink-faint hover:text-ink flex items-center gap-2">
+            <div class="mt-2">
+                <button id="toggle-completed-quests" class="text-sm text-ink-soft hover:text-ink flex items-center gap-2">
                     <i class="fa fa-chevron-right text-xs transition-transform"></i>
                     已完成任务 (${mq.completedQuests.length})
                 </button>
@@ -1207,7 +1213,7 @@ class MainQuestSystem {
                                 this._questNameMap[id] = name; // 缓存起来
                             }
                         }
-                        return `<div class="text-sm text-ink-faint flex items-center gap-2"><i class="fa fa-check text-green-500"></i>${name}</div>`;
+                        return `<div class="text-sm text-ink-soft flex items-center gap-2"><i class="fa fa-check-circle text-green-600"></i>${name}</div>`;
                     }).join('')}
                 </div>
             </div>
@@ -1231,7 +1237,8 @@ class MainQuestSystem {
         const modal = document.getElementById('main-quest-modal');
         if (modal) {
             modal.classList.remove('hidden');
-            this.updateMainQuestUI();
+            // 打开时回到「当前任务」tab（onShow 会刷新当前任务 + 剧情回顾）
+            this.game.switchQuestTab('current');
             this.showStoryReview();
         }
     }
@@ -1258,27 +1265,25 @@ class MainQuestSystem {
 
         titleEl.textContent = `✨ ${questDef.name} 完成！`;
 
+        // 奖励行用 .q-tag-*（旧的 -300 浅色字在纸底弹窗上看不清）
         const rewards = questDef.rewards || {};
-        let rewardsHtml = '';
-
-        if (rewards.exp) {
-            rewardsHtml += `<div class="flex items-center gap-2 text-blue-300"><i class="fa fa-star"></i> 经验 +${rewards.exp}</div>`;
-        }
-        if (rewards.spiritStones) {
-            rewardsHtml += `<div class="flex items-center gap-2 text-yellow-300"><i class="fa fa-coins"></i> 灵石 +${rewards.spiritStones}</div>`;
-        }
-        if (rewards.skillPoints) {
-            rewardsHtml += `<div class="flex items-center gap-2 text-purple-300"><i class="fa fa-bolt"></i> 技能点 +${rewards.skillPoints}</div>`;
-        }
+        const rewardTags = [];
+        if (rewards.exp) rewardTags.push(`<span class="q-tag q-tag-blue"><i class="fa fa-star mr-1"></i>经验 +${rewards.exp}</span>`);
+        if (rewards.spiritStones) rewardTags.push(`<span class="q-tag q-tag-yellow"><i class="fa fa-coins mr-1"></i>灵石 +${rewards.spiritStones}</span>`);
+        if (rewards.skillPoints) rewardTags.push(`<span class="q-tag q-tag-purple"><i class="fa fa-bolt mr-1"></i>技能点 +${rewards.skillPoints}</span>`);
         if (questDef.rewardItems) {
             for (const item of questDef.rewardItems) {
                 if (item.type === 'equipment') {
-                    rewardsHtml += `<div class="flex items-center gap-2 text-green-300"><i class="fa fa-shield"></i> ${item.rarity === 'white' ? '普通' : item.rarity === 'blue' ? '稀有' : '史诗'}${this.game.metadata.equipmentSlotConfig?.[item.slot]?.name || '装备'}</div>`;
+                    const slotName = this.game.metadata.equipmentSlotConfig?.[item.slot]?.name || '装备';
+                    const rarityName = item.rarity === 'white' ? '普通' : item.rarity === 'blue' ? '稀有' : '史诗';
+                    rewardTags.push(`<span class="q-tag q-tag-green"><i class="fa fa-shield-halved mr-1"></i>${rarityName}${slotName}</span>`);
                 }
             }
         }
 
-        rewardsEl.innerHTML = rewardsHtml || '<div class="text-ink-faint">无奖励</div>';
+        rewardsEl.innerHTML = rewardTags.length
+            ? `<div class="flex flex-wrap justify-center gap-2">${rewardTags.join('')}</div>`
+            : '<div class="text-ink-soft text-sm">无奖励</div>';
 
         popup.classList.remove('hidden');
 

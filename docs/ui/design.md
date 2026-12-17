@@ -1,6 +1,6 @@
 # UI 界面设计文档
 
-**最后更新**: 2026-12-17（v2.6：技能树面板重排 + FA 图标契约；v2.5：背包面板重排；v2.4：L3 面板内部词汇 + 角色面板重排；v2.3：关键事件纸贴 Toast；v2.2：敌人关注目标）
+**最后更新**: 2026-12-17（v2.7：任务面板重排（5 tab + 每日 / 附属弹窗）；v2.6：技能树面板重排 + FA 图标契约；v2.5：背包面板重排；v2.4：L3 面板内部词汇 + 角色面板重排；v2.3：关键事件纸贴 Toast；v2.2：敌人关注目标）
 
 ## 概述
 
@@ -102,7 +102,12 @@
 | `.q-menu-item` / `.q-menu-item-danger` | 右键 / 操作菜单项（`#context-menu`，纸贴 `.q-card`） | 13px 墨字 + 图标；hover 纸黄；危险项红字 hover 粉底 |
 | `.q-skill-node` / `-locked` / `-upgradeable` / `.q-skill-disc` / `.q-skill-lv` / `.q-skill-up` | 技能树节点 | 84px 纸贴圆盘（3px 墨描边 + 4px 硬阴影）+ 32px 类型图标 + 12px 名字 + 青底等级胶囊；锁定 = 纸黄底淡墨锁 + 白底等级；可升级 = 金色外环 + 右上角金角标（`q-bob` 浮动） |
 | `.q-skill-board` / `.q-skill-hub` / `.q-skill-link-*` | 技能树画板 | 淡墨点阵纸面 + 中心金色太极枢纽 + 四向 3px 虚线（位置与 `generateSkillNodes` 的百分比一致：上 16 / 下 84 / 左 22 / 右 78） |
-| `.q-tag` / `.q-tag-{red,blue,green,yellow,purple}` | 小属性标签（技能详情 / 通用） | 999px 胶囊，淡色底 + 语义深字（`#FDECEA`/`#C5281D` …） |
+| `.q-tag` / `.q-tag-{red,blue,green,yellow,purple,orange,ink}` | 小属性标签（技能详情 / 任务奖励 / 通用） | 999px 胶囊，淡色底 + 语义深字（`#FDECEA`/`#C5281D` …） |
+| `.q-progress` / `>-fill` / `>-done` / `>-streak` | 进度条（任务目标 / 每日 / 好感度 / 连续天数） | 10px 纸黄槽 + 2px 墨描边；填充青 / 绿 / 橙；**进度走 CSS 变量 `style="--w: 40%"`**，不再写内联 `width` |
+| `.q-check` / `.q-check-done` | 目标勾选圆点 | 20px 空心墨圈 → 完成绿底 + 勾 |
+| `.q-list-row` / `.q-list-row-locked` | 可点列表行（剧情回顾 / 外传） | 纸白圆角行，hover 纸黄 + 墨描边；锁定行 60% 不透明 + 不可点 |
+| `.q-card-pop` | 弹出小卡（奖励 / 任务完成 / 突破提示） | `.q-card` + `q-pop` 入场弹跳 |
+| `.q-aff-{1..5}` | 好感度等级色 | 陌生淡墨 → 相识绿 → 信任金褐 → 挚友橙 → 生死之交红（`affinitySystem.getTier` 返回 class 名） |
 
 **可读性 token**（`tailwind.config.theme.extend.colors`）：`gold` / `primary` / `accent` / `spirit` 改为对象形式 `{ DEFAULT, ink, … }`——`DEFAULT` 保持原值给底色 / 图标 / 描边（`bg-gold` `border-gold` `from-gold-dark to-gold` 全部不变），**文字一律用 `*-ink` 档**：`gold-ink #8A5A0B`（白 5.7 / 纸黄 5.2）、`primary-ink` / `accent-ink #15736E`（白 5.7 / 纸黄 5.1）、`spirit-ink #5B4BC4`（白 6.3 / 纸黄 5.7）。规则：面板 HTML 里不出现 `text-gold` / `text-accent` / `text-primary` / `text-spirit`（无 `-ink` 后缀，`<i>` 图标除外）和 `text-light/NN`（NN < 70）。
 
@@ -194,6 +199,35 @@
 - 详情面板：头部类型图标 `#skill-detail-icon`（`q-skill-icon-<type>` 语义色）、等级胶囊 `q-inset`、描述 `q-inset` 纸黄、属性 `.q-tag-*`（旧 `bg-red/20 text-red-200` 在纸底上是浅字）、升级按钮 `.q-btn`（旧 JS 每次 `showSkillDetail` 重写 className 为紫渐变 / `bg-dark/50` 两套，且 `textContent = '升级'` 把 `<i>` 图标抹掉——现在 `innerHTML` 文案 + 图标一起写）
 - 文字色：境界 `gold-ink`、灵力 / 消耗 `spirit-ink`（新增 `#5B4BC4`）、技能点 `accent-ink`
 - 契约：`tests/regression/skillTreePanelContract.test.js`（id 契约 / tab 只切 active / 节点不引用图片素材 / 升级按钮不重写样式字符串 / Q 版词汇）；`tests/regression/fontAwesomeIcons.test.js`（全源码 `fa-*` 必须在本地 FA Free 里存在）
+
+### 任务面板（`#main-quest-modal`，v2.7 重排）
+
+```
+┌──────────────────────────────────────────────────────────────┐
+│ 📖 任务  主线 · 剧情 · 每日                                ◎× │
+│ [当前任务(选中)] [剧情回顾] [外传故事] [人物关系] [每日任务]    │
+│ ┌──────────────────────────────────────────────────────────┐ │
+│ │ 第1卷 · 武者之路                              （primary-ink）│ │
+│ │ 武者初期 · 第1阶 · Lv.1/10  任务 2/2                        │ │
+│ │ ┌─ q-card ────────────────────────────────────────────┐   │ │
+│ │ │ 武者初期 · 妖兽讨伐                                  │   │ │
+│ │ │ ◯ 击败 0/5 个怪物                                   │   │ │
+│ │ │ ▓▓▓▓▓▓▓▓░░░░░░░  (q-progress · 分段：绿/青/淡墨)       │   │ │
+│ │ │ [+88 经验] [+44 灵石]        (q-tag-blue / -yellow)   │   │ │
+│ │ └──────────────────────────────────────────────────────┘   │ │
+│ │ › 已完成任务 (1)                                             │ │
+│ └──────────────────────────────────────────────────────────┘ │
+└──────────────────────────────────────────────────────────────┘
+```
+
+- **每日任务不是独立面板**：dock 的 `#daily-quest-btn` → `dailyQuest.showDailyQuestPanel()` → 打开 `#main-quest-modal` 并切到「每日任务」tab
+- 外壳 `max-w-2xl max-h-[80vh] flex-col`：头部 → 5 个 `.q-tab` → 可滚动内容区（旧壳 `bg-dark-card` + `text-gold` 标题 + `text-light/60` 关闭）
+- **tab 切换统一走 `game.switchQuestTab(id)`**（从 `bindEvents` 局部闭包提升为方法，只 `toggle('active')` / `toggle('hidden')`）。旧实现有两套：`game.js` toggle `text-gold border-gold`，`dailyQuest.showDailyQuestPanel` toggle `text-spiritStones border-spiritStones`——`spiritStones` 是**资源名不是颜色 token**，这些 class 静默无效，而且只处理 3 个 tab（漏 side / affinity，从每日切回外传时两个 tab 同时高亮）
+- 内容区 JS 不拼样式字符串：任务卡 `.q-card`、说明框 `.q-inset`、目标勾选 `.q-check(-done)`、进度 `.q-progress` + `--w` 变量、奖励 `.q-tag-*`、列表行 `.q-list-row(-locked)`、按钮 `.q-btn(-gold/-primary/-sm)`
+- 清除的无效 / 不可见 class：`bg-/text-/border-spiritStones`（无效）×15 处；`border-white/10` `bg-white/20`（纸底上不可见）；`text-blue-300` 等浅字（L1 翻转后虽然可读，但和 `.q-tag` 统一）；紫粉渐变按钮 `from-purple-600 to-pink-500 text-white`
+- 附属弹窗一并纸贴：`#daily-reward-popup`（奖励）、`#instant-complete-modal`（速通确认）、`#quest-complete-popup`（任务完成）、`#breakthrough-notification`（突破提示）——旧的是 `from-green-900 / from-purple-900 / from-amber-900 / from-indigo-900` 深色渐变底 + 墨字不可读；奖励行 JS 也改 `.q-tag-*`
+- 好感度等级色 `getTier()` 从返回 Tailwind class（`text-red-400`）改为 `.q-aff-N`
+- 契约：`tests/regression/questPanelContract.test.js`（id 契约 / 初始态 / switchQuestTab 只切 active / 无效 class 清零 / 进度条变量 / 按钮词汇 / 附属弹窗）
 
 ### 战斗弹窗（`#battle-modal`，v2.0 全屏）
 
@@ -384,6 +418,7 @@
 | v2.4 | 2026-12-17 | **L3 ① 面板内部共享件 + 角色面板重排**：`.q-card / .q-inset / .q-btn / .q-close / .q-stat / .q-slot` 一组纸贴词汇；`gold / primary / accent / spirit` 调色板改对象形式并加 `-ink` 可读档（DEFAULT 不变）；`initTooltips` 退化为清残留（消除 CSS + JS 双重 tooltip）；角色面板三列 → 左右两列，全部内容一屏可见，立绘不再被白雾渐变覆盖，总战力金底墨字 |
 | v2.5 | 2026-12-17 | **L3 ② 背包面板重排**：新增 `.q-tab / .q-item / .q-tip / .q-craft-slot / .q-menu-item / .q-btn-sm / .q-btn-danger`；tab 选中态从 JS toggle 渐变 class 改为只切 `.active`；物品格 / tooltip / 合成槽外观从 JS 字符串移到 CSS；删除从未被引用的死 UI `#item-details`；修操作菜单先量尺寸后显示导致靠边被裁的 bug |
 | v2.6 | 2026-12-17 | **L3 ③ 技能树面板重排 + FA 图标契约**：节点不再用 `Images/skill-*.jpg` 黑底 3D 图标（33 张 + 1.5MB 背景图全部弃用），改 `.q-skill-node` 纸贴圆盘 + 类型图标；三态（解锁 / 锁定 / 可升级）；境界 tab 只切 `.active`；升级按钮不再每次重写样式字符串、修图标被 `textContent` 抹掉；新增 `.q-tag-*` 属性标签、`spirit-ink` token；`primary-ink` / `accent-ink` 加深到 `#15736E`（原 `#1B8C87` 白底只有 4.1:1）；新增 `fontAwesomeIcons.test.js`——抓出 `fa-sword` / `fa-backpack` / `fa-bat` / `fa-wolf-pack` / `fa-tree-alt` 五个本地 FA Free 没有的 Pro 图标（静默空白） |
+| v2.7 | 2026-12-17 | **L3 ④ 任务面板重排**（5 tab + 每日任务 + 4 个附属弹窗）：`switchQuestTab` 提升为 `game` 方法、只切 `.active`——修 `dailyQuest.showDailyQuestPanel` 用资源名拼无效颜色 class 且漏两个 tab 的 bug；内容区 JS 不拼样式（`.q-card / .q-inset / .q-check / .q-progress(--w) / .q-tag-* / .q-list-row / .q-btn-*`）；清除 `spiritStones` 假 class ×15、`border-white/10` 等纸底不可见 class、紫粉渐变按钮；`#daily-reward-popup` / `#instant-complete-modal` / `#quest-complete-popup` / `#breakthrough-notification` 改纸贴；好感度等级色 `.q-aff-N`；新增 `.q-tag-orange/ink` |
 
 ### v1.20 详细更新说明
 

@@ -651,13 +651,16 @@ class DailyQuestSystem {
 
         if (titleEl) titleEl.textContent = `✅ ${quest.name} 完成！`;
         if (rewardsEl) {
-            let html = `<div class="flex items-center gap-2 text-blue-300"><i class="fa fa-star"></i> 经验 +${exp}</div>`;
-            html += `<div class="flex items-center gap-2 text-yellow-300"><i class="fa fa-coins"></i> 灵石 +${spiritStones}</div>`;
-            html += `<div class="flex items-center gap-2 text-green-300"><i class="fa fa-bolt"></i> 活跃度 +${activity}</div>`;
+            // 奖励用 .q-tag-*（旧的 -300 浅色字在纸底弹窗上看不清）
+            const tags = [
+                `<span class="q-tag q-tag-blue"><i class="fa fa-star mr-1"></i>经验 +${exp}</span>`,
+                `<span class="q-tag q-tag-yellow"><i class="fa fa-coins mr-1"></i>灵石 +${spiritStones}</span>`,
+                `<span class="q-tag q-tag-green"><i class="fa fa-bolt mr-1"></i>活跃度 +${activity}</span>`
+            ];
             if (bonusMult > 0) {
-                html += `<div class="flex items-center gap-2 text-orange-300"><i class="fa fa-fire"></i> 连续加成 +${Math.floor(bonusMult * 100)}%</div>`;
+                tags.push(`<span class="q-tag q-tag-orange"><i class="fa fa-fire mr-1"></i>连续加成 +${Math.floor(bonusMult * 100)}%</span>`);
             }
-            rewardsEl.innerHTML = html;
+            rewardsEl.innerHTML = tags.join('');
         }
 
         popup.classList.remove('hidden');
@@ -675,7 +678,7 @@ class DailyQuestSystem {
 
         const dq = this.game.persistentState.dailyQuests;
         if (!dq || !dq.quests || dq.quests.length === 0) {
-            contentEl.innerHTML = '<div class="text-ink-faint text-center py-8">暂无每日任务</div>';
+            contentEl.innerHTML = '<div class="text-ink-soft text-center py-8">暂无每日任务</div>';
             return;
         }
 
@@ -717,38 +720,36 @@ class DailyQuestSystem {
                 progressPercent = isComplete ? 100 : 0;
             }
 
-            const btnClass = isClaimed ? 'bg-white/10 text-ink-faint cursor-not-allowed' :
-                (isComplete ? 'bg-green-500 hover:bg-green-600' : 'bg-white/10 hover:bg-white/20');
-            const btnText = isClaimed ? '已领取' : '领取';
+            // 领取按钮三态：已领 = 禁用灰；可领 = 金底主按钮；未完成不显示按钮（只有速通）
+            const btnClass = isClaimed ? 'q-btn flex-1 cursor-not-allowed' : 'q-btn q-btn-gold flex-1';
+            const btnText = isClaimed ? '已领取' : '领取奖励';
 
             // 速通按钮（仅未完成任务显示）
             const instantBtn = (!isComplete && !isClaimed) ?
-                `<button class="px-2 py-1 rounded text-xs font-medium bg-purple-600/80 hover:bg-purple-500 text-white transition-colors flex items-center gap-1" onclick="game.dailyQuestSystem.confirmInstantComplete(${i})">
-                    <i class="fa fa-bolt"></i> 80仙玉
+                `<button class="q-btn q-btn-sm flex-1" onclick="game.dailyQuestSystem.confirmInstantComplete(${i})">
+                    <i class="fa fa-bolt"></i> 速通 80 仙玉
                 </button>` : '';
 
             questsHtml += `
-                <div class="bg-paper-2 rounded-xl p-3 mb-2 border ${isClaimed ? 'border-white/5 opacity-50' : isComplete ? 'border-green-500/30' : 'border-white/10'}">
-                    <div class="flex items-center justify-between mb-2">
-                        <span class="text-sm font-medium ${isClaimed ? 'text-ink-faint' : 'text-ink'}">${q.name}</span>
-                        <span class="text-xs ${isClaimed ? 'text-green-500/50' : isComplete ? 'text-green-400' : 'text-ink-faint'}">${q.completed ? '✓' : ''}</span>
+                <div class="q-card p-3 mb-2${isClaimed ? ' opacity-60' : ''}">
+                    <div class="flex items-center justify-between mb-1.5">
+                        <span class="text-sm font-bold text-ink">${q.name}</span>
+                        ${isClaimed ? '<span class="q-tag q-tag-ink"><i class="fa fa-check mr-1"></i>已领取</span>' : isComplete ? '<span class="q-tag q-tag-green"><i class="fa fa-check mr-1"></i>已完成</span>' : '<span class="text-xs text-ink-soft">进行中</span>'}
                     </div>
-                    <p class="text-xs text-ink-faint mb-2">${q.description}</p>
+                    <p class="text-xs text-ink-soft mb-2">${q.description}</p>
                     <div class="flex items-center gap-3 mb-2">
-                        <div class="flex-1 h-1.5 bg-paper-2 rounded-full overflow-hidden">
-                            <div class="h-full ${isClaimed ? 'bg-green-500' : isComplete ? 'bg-green-500' : 'bg-spiritStones'} rounded-full transition-all" style="width: ${progressPercent}%"></div>
-                        </div>
-                        <span class="text-xs text-ink-faint">${progressText}</span>
+                        <div class="flex-1 q-progress"><div class="${isComplete ? 'q-progress-done' : 'q-progress-fill'}" style="--w: ${progressPercent}%"></div></div>
+                        <span class="text-xs text-ink-soft whitespace-nowrap">${progressText}</span>
                     </div>
                     <!-- 奖励预览 -->
-                    <div class="flex items-center gap-3 mb-2 text-xs text-ink-faint">
-                        <span><i class="fa fa-star text-yellow-400"></i> ${q.rewards.exp}经验</span>
-                        <span><i class="fa fa-coins text-spiritStones"></i> ${q.rewards.spiritStones}灵石</span>
-                        <span><i class="fa fa-fire text-orange-400"></i> ${q.rewards.activityPoints}活跃度</span>
-                        ${currentStreakConfig ? `<span class="text-green-400">(+${Math.floor(currentStreakConfig.bonusPercent * 100)}%加成)</span>` : ''}
+                    <div class="flex flex-wrap items-center gap-1.5 mb-2">
+                        <span class="q-tag q-tag-blue"><i class="fa fa-star mr-1"></i>${q.rewards.exp}经验</span>
+                        <span class="q-tag q-tag-yellow"><i class="fa fa-coins mr-1"></i>${q.rewards.spiritStones}灵石</span>
+                        <span class="q-tag q-tag-orange"><i class="fa fa-fire mr-1"></i>${q.rewards.activityPoints}活跃度</span>
+                        ${currentStreakConfig ? `<span class="text-xs font-bold text-green-700">(+${Math.floor(currentStreakConfig.bonusPercent * 100)}%加成)</span>` : ''}
                     </div>
                     <div class="flex gap-2">
-                        ${!isClaimed && isComplete ? `<button class="flex-1 py-1.5 rounded-lg text-sm font-medium ${btnClass} text-ink transition-colors" onclick="game.dailyQuestSystem.claimDailyQuestReward(${i})">${btnText}</button>` : ''}
+                        ${!isClaimed && isComplete ? `<button class="${btnClass}" onclick="game.dailyQuestSystem.claimDailyQuestReward(${i})">${btnText}</button>` : ''}
                         ${instantBtn}
                     </div>
                 </div>
@@ -756,41 +757,39 @@ class DailyQuestSystem {
         }
 
         let headerHtml = `
-            <div class="flex items-center justify-between mb-3">
-                <div class="text-xs text-spiritStones/70">${stageDisplay} · 今日任务</div>
-                <div class="text-xs text-ink-faint">${dq.lastRefreshDate || '未刷新'}</div>
+            <div class="flex items-center justify-between mb-2">
+                <div class="text-sm font-bold text-primary-ink">${stageDisplay} · 今日任务</div>
+                <div class="text-xs text-ink-soft">${dq.lastRefreshDate || '未刷新'}</div>
             </div>
 
             <!-- 系统说明 -->
-            <div class="bg-gradient-to-r from-indigo-900/30 to-purple-900/30 rounded-lg p-2 mb-3 border border-indigo-500/20">
-                <div class="text-xs text-ink-soft mb-1">
-                    <i class="fa fa-info-circle text-indigo-400 mr-1"></i>
-                    <strong>每日任务系统</strong>
+            <div class="q-inset rounded-xl p-3 mb-3">
+                <div class="text-xs font-bold text-ink mb-1">
+                    <i class="fa fa-info-circle text-primary mr-1"></i>
+                    每日任务系统
                 </div>
-                <ul class="text-xs text-ink-faint space-y-0.5 ml-4">
+                <ul class="text-xs text-ink-soft space-y-0.5 ml-4">
                     <li>• 完成任务获得经验、灵石、活跃度奖励</li>
                     <li>• 连续完成天数获得奖励加成</li>
                     <li>• 可用仙玉速通任务（忙时功能）</li>
                 </ul>
             </div>
 
-            <div class="bg-paper-2 rounded-lg p-3 mb-3 border border-line/20">
+            <div class="q-card p-3 mb-3">
                 <div class="flex items-center justify-between mb-2">
                     <div class="flex items-center gap-2">
-                        <span class="text-xs text-ink-faint">累计活跃度</span>
-                        <span class="text-sm font-bold text-green-400">${dq.activityPoints || 0}</span>
+                        <span class="text-xs text-ink-soft">累计活跃度</span>
+                        <span class="text-base font-bold text-green-700 tabular-nums">${dq.activityPoints || 0}</span>
                     </div>
-                    <div class="flex items-center gap-1">
-                        <i class="fa fa-fire text-orange-400 text-xs"></i>
-                        <span class="text-xs text-orange-300">连续 ${streakDays} 天${currentStreakConfig ? ` (${currentStreakConfig.title})` : ''}</span>
+                    <div class="flex items-center gap-1.5">
+                        <i class="fa fa-fire text-orange-500 text-sm"></i>
+                        <span class="text-xs font-bold text-orange-700">连续 ${streakDays} 天${currentStreakConfig ? ` (${currentStreakConfig.title})` : ''}</span>
                     </div>
                 </div>
                 ${nextStreakConfig ? `
-                    <div class="mt-1 pt-2 border-t border-line/20">
-                        <div class="text-xs text-spiritStones/70">下一个里程碑: ${nextStreakConfig.title} (${nextStreakConfig.days}天) - 奖励+${Math.floor(nextStreakConfig.bonusPercent * 100)}%</div>
-                        <div class="h-1.5 bg-paper-2 rounded-full mt-1 overflow-hidden">
-                            <div class="h-full bg-orange-400 rounded-full transition-all" style="width: ${Math.min(100, (streakDays / nextStreakConfig.days) * 100)}%"></div>
-                        </div>
+                    <div class="mt-1 pt-2 border-t-2 border-ink/10">
+                        <div class="text-xs text-ink-soft mb-1">下一个里程碑：<strong class="text-ink">${nextStreakConfig.title}</strong>（${nextStreakConfig.days} 天）- 奖励 +${Math.floor(nextStreakConfig.bonusPercent * 100)}%</div>
+                        <div class="q-progress"><div class="q-progress-streak" style="--w: ${Math.min(100, (streakDays / nextStreakConfig.days) * 100)}%"></div></div>
                     </div>
                 ` : ''}
             </div>
@@ -803,19 +802,19 @@ class DailyQuestSystem {
             const canAfford = jadeBalance >= costInfo.all;
             headerHtml += `
                 <button
-                    class="w-full py-2 rounded-lg text-sm font-medium ${canAfford ? 'bg-gradient-to-r from-purple-600 to-pink-500 hover:from-purple-500 hover:to-pink-400' : 'bg-white/10 text-ink-faint cursor-not-allowed'} text-white transition-all mb-2 flex items-center justify-center gap-2"
+                    class="w-full mb-2 q-btn ${canAfford ? 'q-btn-primary' : 'cursor-not-allowed'}"
                     onclick="${canAfford ? 'game.dailyQuestSystem.confirmInstantCompleteAll()' : ''}"
                     ${!canAfford ? 'disabled' : ''}>
                     <i class="fa fa-bolt"></i>
                     一键速通全部
-                    <span class="px-1.5 py-0.5 bg-paper-3 rounded text-xs">${costInfo.all}仙玉</span>
-                    ${costInfo.incompleteCount > 1 ? '<span class="text-xs text-ink-faint">(优惠价)</span>' : ''}
+                    <span class="ml-1 px-2 py-0.5 rounded-full bg-white/80 text-ink text-xs font-bold">${costInfo.all}仙玉</span>
+                    ${costInfo.incompleteCount > 1 ? '<span class="text-xs text-ink">(优惠价)</span>' : ''}
                 </button>
             `;
         }
 
         if (allClaimed) {
-            headerHtml += `<div class="text-center text-xs text-green-400 mb-2 py-1">今日任务已全部完成</div>`;
+            headerHtml += `<div class="text-center text-xs font-bold text-green-700 mb-2 py-1">今日任务已全部完成 🎉</div>`;
         }
 
         contentEl.innerHTML = headerHtml + questsHtml;
@@ -845,42 +844,16 @@ class DailyQuestSystem {
     }
 
     /**
-     * 显示每日任务面板（切换到每日任务 tab）
+     * 显示每日任务面板（打开任务弹窗并切到「每日任务」tab）。
+     * tab 切换统一走 game.switchQuestTab（只切 .active）；旧实现自己 toggle 一串以资源名拼的无效颜色 class，
+     * 而且只处理 3 个 tab（漏了 side / affinity）。
      */
     showDailyQuestPanel() {
         const modal = document.getElementById('main-quest-modal');
         if (!modal) return;
 
         modal.classList.remove('hidden');
-
-        const currentBtn = document.getElementById('quest-tab-current-btn');
-        const storyBtn = document.getElementById('quest-tab-story-btn');
-        const dailyBtn = document.getElementById('quest-tab-daily-btn');
-        const currentContent = document.getElementById('quest-tab-current-content');
-        const storyContent = document.getElementById('quest-tab-story-content');
-        const dailyContent = document.getElementById('quest-tab-daily-content');
-
-        if (currentContent) currentContent.classList.add('hidden');
-        if (storyContent) storyContent.classList.add('hidden');
-        if (dailyContent) dailyContent.classList.remove('hidden');
-
-        const deactivate = (btn) => {
-            if (btn) {
-                btn.classList.remove('text-spiritStones', 'border-b-2', 'border-spiritStones', 'font-medium');
-                btn.classList.add('text-ink-faint');
-            }
-        };
-        const activate = (btn) => {
-            if (btn) {
-                btn.classList.add('text-spiritStones', 'border-b-2', 'border-spiritStones', 'font-medium');
-                btn.classList.remove('text-ink-faint');
-            }
-        };
-        deactivate(currentBtn);
-        deactivate(storyBtn);
-        activate(dailyBtn);
-
-        this.updateDailyQuestUI();
+        this.game.switchQuestTab('daily');
     }
 }
 
