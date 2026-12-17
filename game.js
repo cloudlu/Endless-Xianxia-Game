@@ -1846,6 +1846,23 @@ class EndlessCultivationGame {
                 if (e.target === petModal) this.closePetManagementModal();
             });
         }
+        // 灵兽卡片：一次 click 事件委托（旧版每张卡 / 每个按钮 inline onclick 拼实例 ID）
+        // 按钮 data-action 分发；点卡片其它区域 = 预览
+        bindEvent('#pet-management-content', 'click', (e) => {
+            const btn = e.target.closest('[data-action]');
+            if (btn) {
+                const { action, petId } = btn.dataset;
+                if (action === 'active') this.petSystem.setActivePet(petId);
+                else if (action === 'rest') this.petSystem.setActivePet(null);
+                else if (action === 'feed') { this.petSystem._handleFeed(petId); return; }
+                else if (action === 'release') { this.petSystem._handleRelease(petId); return; }
+                this.petSystem.renderPetManagementPanel();
+                return;
+            }
+            const card = e.target.closest('.pet-card');
+            const pet = card && this.persistentState.player.pets.owned.find(p => p.instanceId === card.dataset.petId);
+            if (pet) this.petSystem.showPetPreview(pet);
+        });
 
         // 退出登录：从头像菜单进入（绑定见上方「头像下拉菜单」）
 

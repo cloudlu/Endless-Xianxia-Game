@@ -1,6 +1,6 @@
 # UI 界面设计文档
 
-**最后更新**: 2026-12-17（v2.10：通用弹窗（alert / selection / equipment-obtain）+ 充值 + 仙玉商店重排；v2.9：副本面板重排（卡片 / 难度 / 通关界面）；v2.8：商店面板重排（商品从 metadata 渲染）；v2.7：任务面板重排（5 tab + 每日 / 附属弹窗）；v2.6：技能树面板重排 + FA 图标契约；v2.5：背包面板重排；v2.4：L3 面板内部词汇 + 角色面板重排；v2.3：关键事件纸贴 Toast；v2.2：敌人关注目标）
+**最后更新**: 2026-12-17（v2.11：灵兽面板重排（卡片 / 品质徽章 / 预览舞台）；v2.10：通用弹窗（alert / selection / equipment-obtain）+ 充值 + 仙玉商店重排；v2.9：副本面板重排（卡片 / 难度 / 通关界面）；v2.8：商店面板重排（商品从 metadata 渲染）；v2.7：任务面板重排（5 tab + 每日 / 附属弹窗）；v2.6：技能树面板重排 + FA 图标契约；v2.5：背包面板重排；v2.4：L3 面板内部词汇 + 角色面板重排；v2.3：关键事件纸贴 Toast；v2.2：敌人关注目标）
 
 ## 概述
 
@@ -114,6 +114,10 @@
 | `.q-list-row-flex` / `.q-list-num` | 通用选择框选项行 | `.q-list-row` 的横排修饰 + 28px 序号圆盘 |
 | `.q-input` / `.q-msg-ok` / `.q-msg-err` | 输入框（卡密）/ 结果消息 | 纸白凹陷输入框，聚焦青环；消息绿 / 红深字 |
 | `.q-shop-icon-(box/purple/gold/rainbow/breakthrough/exp/reforge/fusion/pet)` | 仙玉商店图标语义色 | 复用 `.q-shop-icon`，按商品 `type` / 宝箱品质 |
+| `.q-pet-preview` / `.q-pet-preview-label` | 灵兽面板预览舞台 + 标签胶囊 | 淡青绿渐变舞台（托粗描边平涂立绘）+ 墨描边；标签白底胶囊（position 在 CSS 里） |
+| `.q-pet-card(-active/-selected)` / `.q-pet-name` | 灵兽卡片（`petSystem.renderPetManagementPanel` 生成） | 纸白卡；出战 = 淡绿底 + 绿描边 + 绿底阴影；预览选中 = 青色光环；名字墨字（出战绿） |
+| `.q-pet-q0..3` | 灵兽品质徽章 | 凡品灰蓝 / 灵品紫 / 仙品金褐 / 神品红——淡底 + 同色描边 + 深字（替代内联 `background:${color}22; color:${color}`） |
+| `.q-pet-stat` | 灵兽属性胶囊 | 纸黄淡底 + FA 图标 + 墨字数值 |
 
 **可读性 token**（`tailwind.config.theme.extend.colors`）：`gold` / `primary` / `accent` / `spirit` 改为对象形式 `{ DEFAULT, ink, … }`——`DEFAULT` 保持原值给底色 / 图标 / 描边（`bg-gold` `border-gold` `from-gold-dark to-gold` 全部不变），**文字一律用 `*-ink` 档**：`gold-ink #8A5A0B`（白 5.7 / 纸黄 5.2）、`primary-ink` / `accent-ink #15736E`（白 5.7 / 纸黄 5.1）、`spirit-ink #5B4BC4`（白 6.3 / 纸黄 5.7）。规则：面板 HTML 里不出现 `text-gold` / `text-accent` / `text-primary` / `text-spirit`（无 `-ink` 后缀，`<i>` 图标除外）和 `text-light/NN`（NN < 70）。
 
@@ -324,6 +328,36 @@
 - 仙玉商店：壳 `border-purple-500/30` + `text-purple-400` 标题 → 纸贴；**商品复用 `.q-shop-item` 同款**（图标圆盘按 `type` / 宝箱品质：紫 / 金 / 彩宝箱、突破石蓝、修为丹绿星、重铸橙、合成青、灵兽蛋蛋）+ `.q-shop-price` 金底价签 + `.q-buy`；**买不起 disabled + 「仙玉不足」**（旧版紫渐变 `text-white` 按钮点了才报错）；**inline `onclick="game.buyVIPItem(...)"` → `#vip-shop-items` 事件委托**；14 件商品整壳 `overflow-y-auto` 溢出 256px → flex-col 只商品区滚动，`overflow: 0`；`buyVIPItem` 成功后 `renderVIPShopItems()` 刷新余额和按钮态
 - 契约：`tests/regression/rechargePanelContract.test.js`（两壳纸贴 / 无 -300/400 浅字 / 输入框和按钮词汇 / 无 inline onclick / 价目卡 / 消息语义 class / 商品复用 .q-shop-* / 事件委托 / FA 图标存在）
 
+### 灵兽面板（`#pet-management-modal`，v2.11 重排）
+
+```
+┌──────────────────────────────────────────┐
+│ 🐾 灵兽管理                           × │
+│ ┌──────────────────────────────────────┐ │
+│ │        （Q 版灵兽立绘 · 浮动）        │ │  ← .q-pet-preview 淡青绿舞台
+│ │ [仙品 小狐 Lv.12]                    │ │  ← .q-pet-preview-label 胶囊
+│ └──────────────────────────────────────┘ │
+│ ┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓ │  ← .q-pet-card-active 绿描边
+│ ┃ 小狐 [仙品] Lv.12 [出战中]     [休息] ┃ │
+│ ┃ ♥428 ⚡68 🛡32 🌬44 暴击22.6%         ┃ │  ← .q-pet-stat 胶囊
+│ ┃ ██████░░░░░░░░░ EXP 300/1000         ┃ │  ← .q-progress
+│ ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛ │
+│ ┌──────────────────────────────────────┐ │
+│ │ 灰灰 [凡品] Lv.3   [出战][喂食][放生] │ │  ← .q-btn-sm(-primary/-danger)
+│ └──────────────────────────────────────┘ │
+└──────────────────────────────────────────┘
+```
+
+- 壳 `bg-dark-card backdrop-blur` + `border-green-500/30` + `text-green-400` 标题 → 纸贴 + `.q-close`
+- **每张卡 inline `onclick="game.petSystem.showPetPreview(game.persistentState.player.pets.owned.find(p=>p.instanceId==='…'))"` + 三个按钮各自 inline `onclick`** → `data-pet-id` + `data-action`，`#pet-management-content` 上一次 click 委托（按钮分发 active / rest / feed / release；点卡片其它区域 = 预览）
+- 出战卡 `bg-green-900/40 border-green-500/50` + `text-green-400` 名字 → `.q-pet-card-active`（淡绿底 + 绿描边 + 绿底阴影）+ `.q-tag-green` 出战中；预览选中 `ring-2 ring-green-400/60` → `.q-pet-card-selected`（`classList.toggle`）
+- 品质徽章内联 `background:${color}22; color:${color}`（凡品 `#9ca3af` 灰在纸底上 2.5:1）→ `.q-pet-q{0..3}` 淡底 + 同色描边 + 深字；预览标签同款
+- 三色 700 实底按钮（绿出战 / 蓝喂食 / 红放生，无文字色 class）→ `.q-btn-sm`（出战 `.q-btn-primary`、放生 `.q-btn-danger`）
+- 经验条内联 `width` + `bg-blue-500` → `.q-progress` + `--w` 变量
+- 预览舞台：旧版深青绿渐变（为深色 UI 设计）→ `.q-pet-preview` 淡青绿渐变 + 墨描边（`position: relative` 顺带修了标签相对 `#pet-management-content` 定位的旧 bug——JS 生成的容器原本没有 `relative`）
+- `_handleFeed` / `_handleRelease` 仍用原生 `confirm()`（Q 版化范围外，记 TODO）
+- 契约：`tests/regression/petPanelContract.test.js`（壳纸贴 / id 契约 / 卡片不拼样式不 inline onclick / 品质徽章语义 class / 按钮词汇 / 经验条 / 事件委托 / 预览标签和高亮只切 class）
+
 ### 战斗弹窗（`#battle-modal`，v2.0 全屏）
 
 - **无卡片外壳**：`#battle-modal` 是 `fixed inset-0`，`#battle-scene-container` `absolute inset-0` 铺满整个视口，PixiJS 画布 `resizeTo` 它；地图段底图 `cover` 铺满画布（`_b2dFitBg` ×1.06），压暗层 0.18（旧 0.42）
@@ -517,6 +551,7 @@
 | v2.8 | 2026-12-17 | **L3 ⑤ 商店面板重排**：商品从 `metadata.shop.items` 渲染（旧 HTML 手抄 7 张卡，描述已漂移）；图标弃用 `Images/*-potion.jpg` 黑底写实图，改 `.q-shop-icon` 纸黄圆盘 + FA 语义色；购买改事件委托（`data-item-id`）；买不起时按钮 disabled + 「灵石不足」（旧版点了才报错）；新增 `.q-shop-item / .q-shop-price / .q-buy(-disabled) / .q-shop-broke` |
 | v2.9 | 2026-12-17 | **L3 ⑥ 副本面板重排**（卡片 / 难度 / 通关界面）：卡片 `from-slate-800 to-slate-900` 深底 + 墨字标题 → `.q-dungeon-card` 纸贴 + `.q-dungeon-icon-${type}` 语义圆盘，图标直接用 `dungeon.icon`（删 JS 里的 `iconMap` / `colorMap`）；难度按钮 `.q-diff-{easy,medium,hard}` 淡底深字，锁定 / 次数用完统一 `.q-diff-locked`；扫荡 `.q-sweep`；网格 3 列 → 2 列（4 张卡 2×2，overflow 130 → 0）；inline `onclick` 关闭改 `bindEvent`；点挑战先 `hideDungeonList()`；通关界面 `.q-card-pop` + `.q-tag-*` 奖励 |
 | v2.10 | 2026-12-17 | **L3 ⑦ 通用弹窗 + 充值 + 仙玉商店重排**：alert / selection / equipment-obtain 三个共用弹窗统一纸贴壳（`.q-alert-{type}` 语义圆盘、`.q-list-row-flex` + `.q-list-num` 选项行、`.q-card-pop`）；`showAlertModal` 不再重写 className；充值 `.q-inset` 状态条 + `.q-input` + `.q-btn-gold` + inline onclick → `bindEvent` + `_setRechargeMessage` 切 `.q-msg-ok/err`；仙玉商店商品复用 `.q-shop-*`（14 件，overflow 256 → 0）+ 买不起 disabled + 事件委托 |
+| v2.11 | 2026-12-17 | **L3 ⑧ 灵兽面板重排**：壳 `bg-dark-card` + `text-green-400` 标题 → 纸贴；卡片每张 inline `onclick` 拼 `find(p=>p.instanceId===…)` + 按钮各自 inline onclick → `data-pet-id` + `data-action` 事件委托；出战卡 `bg-green-900/40` → `.q-pet-card-active`；品质徽章内联 `background:${color}22`（凡品灰 2.5:1）→ `.q-pet-q{0..3}`；700 实底按钮 → `.q-btn-sm`；预览舞台深青绿 → `.q-pet-preview` 淡青绿 + 标签胶囊（顺带修 `relative` 缺失） |
 
 ### v1.20 详细更新说明
 
