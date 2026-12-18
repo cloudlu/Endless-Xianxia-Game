@@ -615,6 +615,21 @@
         return best ? best.info : null;
     };
 
+    // 怪的详情卡锚点（屏幕坐标）：名字牌顶部中点再往上 6px。不在地图上的 info → null。
+    // 和 _qmapPickEnemy 互为逆变换：layer → canvas 像素 → client（canvas 可能被 CSS 缩放）
+    P._qmapEnemyCardAnchor = function (info) {
+        const e = info && state.enemies.get(info);
+        if (!e || !mapLayer || !state.mapper || e.cardAX === undefined) return null;
+        const rect = pixiApp.canvas.getBoundingClientRect ? pixiApp.canvas.getBoundingClientRect() : { left: 0, top: 0 };
+        // canvas 可能被 CSS 缩放（client 尺寸 ≠ 渲染尺寸）：层 → canvas 像素 → client；没布局时（0）按 1:1
+        const kx = (rect.width || pixiApp.screen.width) / pixiApp.screen.width;
+        const ky = (rect.height || pixiApp.screen.height) / pixiApp.screen.height;
+        return {
+            x: rect.left + (e.cardAX * mapLayer.scale.x + mapLayer.position.x) * kx,
+            y: rect.top + (e.cardAY * mapLayer.scale.y + mapLayer.position.y) * ky,
+        };
+    };
+
     // ==================== 每帧更新 ====================
 
     P.animateMapScene = function (ticker) {
@@ -743,6 +758,9 @@
             // 没立绘时 esw 按身高一半估的（见上），够用——命中盒只是「鼠标是不是指着这只怪」
             e.hitW = esw * 1.1;
             e.hitH = eh + 14;
+            // 详情卡锚点（_qmapEnemyCardAnchor 用）：名字牌顶部中点再往上 6px，卡的尖角对着这里。屏幕坐标，随 mapLayer 变换
+            e.cardAX = e.container.position.x;
+            e.cardAY = e.container.position.y + e.nameTag.y - e.nameTag.height * tagScale - 6;
         }
 
         // ---- 跨段检测：玩家进入新段时，由逻辑层决定刷不刷（map.js::onPlayerZoneChanged）；
@@ -769,6 +787,8 @@
 
         // ---- 地图敌人血条（不是 battle2d 的 updateHealthBars：那个刷的是战斗壳） ----
         this._qmapUpdateEnemyBars();
+        // 敌人详情卡贴在怪的头顶：卡显示期间每帧跟一次（摄像机滚动 / 怪呼吸浮动都要跟）
+        if (this._enemyCardShown && typeof this._positionEnemyCard === 'function') this._positionEnemyCard();
     };
 
     // ==================== 敌人 ====================

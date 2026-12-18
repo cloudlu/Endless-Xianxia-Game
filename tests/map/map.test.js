@@ -862,45 +862,46 @@ describe('卷轴地图 · 碰撞按屏幕距离（z 方向被压缩 14×，欧�
     });
 });
 
-// ==================== 敌人关注目标：悬停卡 + 地图高亮 + dock 攻击按钮（L2 ② 删除常驻敌人面板之后）====================
+// ==================== 敌人关注目标：头顶详情卡 + 地图高亮 + dock 攻击按钮（L2 ② 删除常驻敌人面板之后）====================
 /** 单独加载 map.js，沙箱带记录式 DOM（enemy-hover-card / dock-attack-btn 等都是带 classList 的假元素） */
 function loadMapWithDom() {
     const src = readFileSync(new URL('../../map.js', import.meta.url), 'utf8');
     const sizes = loadRealSizes();
     const els = {};
     const el = (id, extra) => (els[id] = Object.assign({
-        id, textContent: '', onclick: null, attrs: {}, children: [],
+        id, textContent: '', onclick: null, attrs: {}, children: [], style: { setProperty(k, v) { this[k] = v; } },
+        offsetWidth: 160, offsetHeight: 48,
         // innerHTML 写入：假 DOM 只需要支持 ''（清空）→ 丢掉子元素；读返回空串
         set innerHTML(v) { if (v === '') this.children.length = 0; else this._html = v; },
         get innerHTML() { return this._html || ''; },
         className: '',
-        classList: { _s: new Set(), add(...c) { c.forEach(x => this._s.add(x)); }, remove(...c) { c.forEach(x => this._s.delete(x)); }, contains(c) { return this._s.has(c); } },
+        classList: { _s: new Set(), add(...c) { c.forEach(x => this._s.add(x)); }, remove(...c) { c.forEach(x => this._s.delete(x)); }, contains(c) { return this._s.has(c); }, toggle(c, f) { if (f === undefined) f = !this._s.has(c); f ? this._s.add(c) : this._s.delete(c); return f; } },
         setAttribute(k, v) { this.attrs[k] = v; },
         appendChild(c) { this.children.push(c); },
     }, extra || {}));
-    ['enemy-hover-card', 'dock-attack-btn', 'enemy-name', 'enemy-level', 'enemy-hp', 'enemy-max-hp', 'enemy-attack', 'enemy-defense', 'enemy-speed', 'enemy-luck', 'enemy-combat-power', 'enemy-elite-badge', 'enemy-drop-rates'].forEach(id => el(id));
-    const icon = el('enemy-icon-i');
+    ['enemy-hover-card', 'dock-attack-btn', 'enemy-threat', 'enemy-combat-power', 'enemy-drop-rates'].forEach(id => el(id));
     const ctx = {
         console, Math, JSON, Date, performance,
         setTimeout: () => 0,
-        document: { getElementById: id => els[id] || null, querySelector: sel => (sel === '#enemy-icon i' ? icon : null), createElement: () => el('span' + Math.random()) },
+        window: { innerWidth: 1280, innerHeight: 800 },
+        document: { getElementById: id => els[id] || null, querySelector: () => null, createElement: () => el('span' + Math.random()) },
         EndlessCultivationGame: function EndlessCultivationGame() {},
         SIZES: sizes,
     };
     vm.createContext(ctx);
     vm.runInContext(src, ctx, { filename: 'map.js' });
-    return { P: ctx.EndlessCultivationGame.prototype, els, icon };
+    return { P: ctx.EndlessCultivationGame.prototype, els };
 }
 
-describe('卷轴地图 · 敌人关注目标（悬停卡 + 地图高亮 + dock 攻击按钮）', () => {
-    const { P, els, icon } = loadMapWithDom();
-    const card = els['enemy-hover-card'], attackBtn = els['dock-attack-btn'];
+describe('卷轴地图 · 敌人关注目标（头顶详情卡 + 地图高亮 + dock 攻击按钮）', () => {
+    const { P, els } = loadMapWithDom();
+    const card = els['enemy-hover-card'], attackBtn = els['dock-attack-btn'], threat = els['enemy-threat'], power = els['enemy-combat-power'], drops = els['enemy-drop-rates'];
     let game, focusCalls;
     beforeEach(() => {
         focusCalls = [];
         game = createMockGame();
         for (const n of ['showEnemyInfo', 'clearEnemyInfo', 'showAttackConfirmation', '_enemyDropRates',
-                         '_enemyCardSubject', '_fillEnemyCard', '_focusEnemyOnMap', '_applyEnemyCardVisibility',
+                         '_enemyCardSubject', '_fillEnemyCard', '_enemyThreat', '_focusEnemyOnMap', '_applyEnemyCardVisibility', '_positionEnemyCard',
                          'hoverEnemy', 'unhoverEnemy', 'selectEnemy', 'deselectEnemy']) game[n] = P[n];
         game.calculateEnemyCombatPower = () => 120;
         game.calculatePlayerCombatPower = () => 200;
@@ -910,58 +911,138 @@ describe('卷轴地图 · 敌人关注目标（悬停卡 + 地图高亮 + dock �
         game.metadata.dropRates = { normal: { white: 60, blue: 30, purple: 8, gold: 2, rainbow: 0 }, elite: { white: 30, blue: 40, purple: 20, gold: 9, rainbow: 1 }, boss: { white: 10, blue: 30, purple: 35, gold: 20, rainbow: 5 } };
     });
 
-    it('showAttackConfirmation：设置 transientState.enemy、填卡 + 关注目标设到地图 + 攻击按钮亮起——但【不显示悬停卡】（接近 ≠ 弹卡，玩家 report）', () => {
+    it('showAttackConfirmation：设置 transientState.enemy、关注目标设到地图 + 攻击按钮亮起——但【不显示详情卡】（接近 ≠ 弹卡，玩家 report）', () => {
         const wolf = { name: '雪原狼', level: 3, hp: 30, maxHp: 30, attack: 8, defense: 2, speed: 5, luck: 1 };
         P.showAttackConfirmation.call(game, wolf);
         expect(game.transientState.enemy).toBe(wolf);
         expect(card.classList.contains('hidden')).toBe(true);          // 接近：只亮地图关注环 + 攻击按钮
-        expect(els['enemy-name'].textContent).toBe('雪原狼');           // 卡内容已填好（悬停时直接显示，不用再填）
         expect(attackBtn.classList.contains('attack-ready-off')).toBe(false);
         expect(focusCalls).toEqual([wolf]);
     });
 
-    it('showEnemyInfo：填满属性 / 战力 / 掉率；关注目标设到地图；dock 攻击按钮亮起并直接绑 encounterEnemy；卡只在悬停 / 点选时显示', () => {
+    it('卡上只有「打不打得过」和「掉了什么」：名字 / 等级 / HP / 攻防速运 / 精英徽章 / 图标都不填（地图名字牌 + 血条 + 光环已经有了）', () => {
         const elite = { name: '冰原熊', level: 5, hp: 80, maxHp: 80, attack: 14, defense: 4, speed: 3, luck: 0, isElite: true, icon: 'fa-paw' };
-        P.showEnemyInfo.call(game, elite);
-        expect(card.classList.contains('hidden')).toBe(true);           // 没悬停 / 没点选 → 不显示
         P.hoverEnemy.call(game, elite);
         expect(card.classList.contains('hidden')).toBe(false);
-        expect(card.classList.contains('hover-elite')).toBe(true);
-        expect(els['enemy-level'].textContent).toBe(5);
-        expect(els['enemy-hp'].textContent).toBe(80);
-        expect(els['enemy-defense'].textContent).toBe(4);
-        expect(els['enemy-speed'].textContent).toBe(3);
-        expect(els['enemy-luck'].textContent).toBe(0);
-        expect(els['enemy-combat-power'].textContent).toBe('120');
-        expect(els['enemy-elite-badge'].textContent).toBe('精英');
-        expect(els['enemy-elite-badge'].classList.contains('hidden')).toBe(false);
-        // 精英：图标黄色（不看战力比）
-        expect(icon.className).toContain('fa-paw');
-        expect(icon.className).toContain('text-yellow-600');
-        // 掉率：精英表 + 0 幸运 → 四舍五入后和为 100
-        const drops = els['enemy-drop-rates'].children.map(c => c.textContent);
-        expect(drops).toEqual(['白色 30%', '蓝色 40%', '紫色 20%', '金色 9%', '彩虹 1%']);
-        expect(focusCalls).toEqual([elite]);
-        // 攻击按钮：亮起 + 直接绑进入战斗
-        expect(attackBtn.classList.contains('attack-ready-off')).toBe(false);
-        expect(attackBtn.attrs['aria-disabled']).toBe('false');
-        attackBtn.onclick();
-        expect(game.encounterEnemy).toHaveBeenCalledWith(elite);
+        expect(game._enemyCardShown).toBe(true);
+        // 精英：不看战力比，直接「慎重」
+        expect(threat.textContent).toBe('慎重');
+        expect(threat.className).toBe('q-threat-elite');
+        expect(power.textContent).toBe('战力 120');
+        // 掉落：只列蓝及以上，只写品质名不写百分比；精英表 → 蓝 / 紫 / 金 / 彩虹（彩虹 1% 四舍五入后 > 0）
+        expect(drops.children.map(c => c.textContent)).toEqual(['蓝色', '紫色', '金色', '彩虹']);
+        expect(drops.children.map(c => c.className)).toEqual(['q-tag q-rarity-blue', 'q-tag q-rarity-purple', 'q-tag q-rarity-gold', 'q-tag q-rarity-rainbow']);
+        expect(drops.classList.contains('hidden')).toBe(false);
+        // 卡上没有任何别的元素被写过（旧版的名字 / 等级 / HP / 攻防速运 / 徽章 / 图标元素都不存在了）
+        for (const id of ['enemy-name', 'enemy-level', 'enemy-hp', 'enemy-max-hp', 'enemy-attack', 'enemy-defense', 'enemy-speed', 'enemy-luck', 'enemy-elite-badge']) {
+            expect(P._fillEnemyCard.toString()).not.toContain(`'${id}'`);
+        }
     });
 
-    it('hoverEnemy / unhoverEnemy：鼠标移到怪身上弹卡、移开消失；可以悬停非关注目标（地图远处的怪）；悬停不改关注目标 / 不动攻击按钮', () => {
+    it('强弱判定 _enemyThreat：普通怪按战力比 速杀（< 0.7）/ 势均（< 1.3）/ 危险；精英 慎重；BOSS 永远 BOSS；玩家战力 0 时按势均不除零', () => {
+        const mk = (over) => Object.assign({ name: 'x', level: 1, hp: 1, maxHp: 1 }, over);
+        expect(P._enemyThreat.call(game, mk({}), 100, 200).key).toBe('easy');
+        expect(P._enemyThreat.call(game, mk({}), 129, 100).key).toBe('even');
+        expect(P._enemyThreat.call(game, mk({}), 131, 100).key).toBe('hard');
+        expect(P._enemyThreat.call(game, mk({}), 100, 0).key).toBe('even');
+        expect(P._enemyThreat.call(game, mk({ isElite: true }), 10, 9999).key).toBe('elite');
+        expect(P._enemyThreat.call(game, mk({ isBoss: true }), 10, 9999).key).toBe('boss');
+        // class 名和 CSS 词汇一致
+        expect(P._enemyThreat.call(game, mk({}), 400, 100).cls).toBe('q-threat-hard');
+        expect(P._enemyThreat.call(game, mk({ isBoss: true }), 1, 1).cls).toBe('q-threat-boss');
+    });
+
+    it('普通怪按敌我战力比显示 速杀 / 势均 / 危险，文字和 class 一起切', () => {
+        const mk = (name) => ({ name, level: 1, hp: 1, maxHp: 1, attack: 1, defense: 0, speed: 1, luck: 0 });
+        game.calculateEnemyCombatPower = () => 100; P.hoverEnemy.call(game, mk('弱'));
+        expect(threat.textContent).toBe('速杀'); expect(threat.className).toBe('q-threat-easy');
+        game.calculateEnemyCombatPower = () => 200; P.hoverEnemy.call(game, mk('当'));
+        expect(threat.textContent).toBe('势均'); expect(threat.className).toBe('q-threat-even');
+        game.calculateEnemyCombatPower = () => 400; P.hoverEnemy.call(game, mk('强'));
+        expect(threat.textContent).toBe('危险'); expect(threat.className).toBe('q-threat-hard');
+    });
+
+    it('纯白掉落的怪：掉落行整行 hidden（白装是保底不是信息）；有蓝及以上才显示', () => {
+        const white = { white: 100, blue: 0, purple: 0, gold: 0, rainbow: 0 };
+        game.metadata.dropRates = { normal: white, elite: white, boss: white };
+        P.hoverEnemy.call(game, { name: '白狼', level: 1, hp: 1, maxHp: 1 });
+        expect(drops.classList.contains('hidden')).toBe(true);
+        expect(drops.children).toHaveLength(0);
+        game.metadata.dropRates.normal = { white: 90, blue: 10, purple: 0, gold: 0, rainbow: 0 };
+        P.hoverEnemy.call(game, { name: '蓝狼', level: 1, hp: 1, maxHp: 1 });
+        expect(drops.classList.contains('hidden')).toBe(false);
+        expect(drops.children.map(c => c.textContent)).toEqual(['蓝色']);
+    });
+
+    it('BOSS：判定 BOSS（紫）、掉落用 boss 表（蓝 / 紫 / 金 / 彩虹），不写徽章', () => {
+        const boss = { name: '麒麟', level: 10, hp: 500, maxHp: 500, attack: 30, defense: 10, speed: 2, luck: 5, isBoss: true };
+        P.hoverEnemy.call(game, boss);
+        expect(threat.textContent).toBe('BOSS'); expect(threat.className).toBe('q-threat-boss');
+        expect(drops.children.map(c => c.textContent)).toEqual(['蓝色', '紫色', '金色', '彩虹']);
+    });
+
+    it('hoverEnemy / unhoverEnemy：鼠标移到怪身上弹卡、移开消失；可以悬停非关注目标（地图远处的怪）；悬停不改关注目标 / 不动攻击按钮；同一只已显示时不重填', () => {
         const far = { name: '远处的狼', level: 9, hp: 90, maxHp: 90, attack: 20 };
         const focusBefore = focusCalls.length, btnBefore = attackBtn.className + attackBtn.classList.contains('attack-ready-off') + attackBtn.onclick;
         P.hoverEnemy.call(game, far);
         expect(card.classList.contains('hidden')).toBe(false);
-        expect(els['enemy-name'].textContent).toBe('远处的狼');
+        expect(power.textContent).toBe('战力 120');
         expect(focusCalls.length).toBe(focusBefore);                    // 悬停不改关注目标
         expect(attackBtn.className + attackBtn.classList.contains('attack-ready-off') + attackBtn.onclick).toBe(btnBefore);   // 也不动攻击按钮（按钮只认关注目标）
+        game.calculateEnemyCombatPower = () => 999;                      // 同一只再 hover：已显示 → 不重填
+        P.hoverEnemy.call(game, far);
+        expect(power.textContent).toBe('战力 120');
         P.unhoverEnemy.call(game);
         expect(card.classList.contains('hidden')).toBe(true);
+        expect(game._enemyCardShown).toBe(false);
         P.unhoverEnemy.call(game);                                        // 重复 unhover 不抛
         P.hoverEnemy.call(game, null);                                    // null = 没悬停任何怪
         expect(card.classList.contains('hidden')).toBe(true);
+    });
+
+    it('showEnemyInfo 仍然关注目标 + 亮按钮 + 预填卡（下次悬停直接出现），但卡上显示的怪 = 悬停 > 点选，不是关注目标', () => {
+        const a = { name: 'A', level: 1, hp: 1, maxHp: 1 }, b = { name: 'B', level: 1, hp: 1, maxHp: 1 };
+        P.showEnemyInfo.call(game, a);
+        expect(card.classList.contains('hidden')).toBe(true);
+        expect(focusCalls).toEqual([a]);
+        expect(attackBtn.classList.contains('attack-ready-off')).toBe(false);
+        expect(attackBtn.attrs['aria-disabled']).toBe('false');
+        attackBtn.onclick();
+        expect(game.encounterEnemy).toHaveBeenCalledWith(a);
+        // 悬停 b 时关注目标换成 a → 卡仍然显示 b 的内容（玩家移动不能把鼠标下那只怪的卡换掉）
+        P.hoverEnemy.call(game, b);
+        game.calculateEnemyCombatPower = () => 555; P.showEnemyInfo.call(game, a);
+        expect(card.classList.contains('hidden')).toBe(false);
+        expect(power.textContent).toBe('战力 555');
+        expect(game._enemyCardSubject()).toBe(b);
+    });
+
+    it('_positionEnemyCard：卡贴在锚点上方居中、尖角对准锚点；左右出界钳进视口；太靠上翻到下方（.below）；没锚点 / 卡隐藏时不动', () => {
+        const wolf = { name: '雪原狼', level: 3, hp: 30, maxHp: 30 };
+        let anchor = { x: 640, y: 300 };
+        game._qmapEnemyCardAnchor = () => anchor;
+        P.hoverEnemy.call(game, wolf);
+        expect(card.style.left).toBe('560px');                           // 640 - 160 / 2
+        expect(card.style.top).toBe('246px');                            // 300 - 48 - 6
+        expect(card.classList.contains('below')).toBe(false);
+        expect(card.style['--q-tip-x']).toBe('80px');                    // 尖角在卡中点
+        anchor = { x: 10, y: 300 }; P._positionEnemyCard.call(game);    // 左出界 → 钳到 8px，尖角跟到 14px（不出卡）
+        expect(card.style.left).toBe('8px');
+        expect(card.style['--q-tip-x']).toBe('14px');
+        anchor = { x: 1275, y: 300 }; P._positionEnemyCard.call(game);  // 右出界
+        expect(card.style.left).toBe('1112px');                          // 1280 - 160 - 8
+        expect(card.style['--q-tip-x']).toBe('146px');                   // 钳到 w - 14，尖角不出卡
+        anchor = { x: 640, y: 40 }; P._positionEnemyCard.call(game);    // 太靠上：上方放不下 → 翻到锚点下方
+        expect(card.classList.contains('below')).toBe(true);
+        expect(card.style.top).toBe('46px');                             // 40 + 6
+        P.unhoverEnemy.call(game);
+        anchor = { x: 640, y: 300 }; card.style.left = 'unchanged';
+        P._positionEnemyCard.call(game);                                 // 卡隐藏 → 不动
+        expect(card.style.left).toBe('unchanged');
+        P.hoverEnemy.call(game, wolf);
+        game._qmapEnemyCardAnchor = () => null; card.style.left = 'keep';
+        P._positionEnemyCard.call(game);                                 // 没锚点（怪不在地图上）→ 不动
+        expect(card.style.left).toBe('keep');
     });
 
     it('selectEnemy / deselectEnemy：点一下怪 = 选中钉住（移开鼠标也不消失）；点空白处取消；离开感知范围 clearEnemyInfo 一并清掉', () => {
@@ -996,24 +1077,6 @@ describe('卷轴地图 · 敌人关注目标（悬停卡 + 地图高亮 + dock �
         expect(card.classList.contains('hidden')).toBe(true);
     });
 
-    it('普通怪按敌我战力比着色：弱 → 绿、相当 → 黄、强 → 红', () => {
-        const mk = (name) => ({ name, level: 1, hp: 1, maxHp: 1, attack: 1, defense: 0, speed: 1, luck: 0 });
-        game.calculateEnemyCombatPower = () => 100;
-        game.calculatePlayerCombatPower = () => 200; P.showEnemyInfo.call(game, mk('弱')); expect(icon.className).toContain('text-green-600');
-        game.calculateEnemyCombatPower = () => 200; P.showEnemyInfo.call(game, mk('当')); expect(icon.className).toContain('text-yellow-600');
-        game.calculateEnemyCombatPower = () => 400; P.showEnemyInfo.call(game, mk('强')); expect(icon.className).toContain('text-red-600');
-    });
-
-    it('BOSS：徽章文字 BOSS + 紫色、卡片 hover-boss、图标紫（不看战力比）；掉率用 boss 表', () => {
-        const boss = { name: '麒麟', level: 10, hp: 500, maxHp: 500, attack: 30, defense: 10, speed: 2, luck: 5, isBoss: true };
-        P.showEnemyInfo.call(game, boss);
-        expect(els['enemy-elite-badge'].textContent).toBe('BOSS');
-        expect(els['enemy-elite-badge'].className).toContain('q-tag-purple');
-        expect(card.classList.contains('hover-boss')).toBe(true);
-        expect(icon.className).toContain('text-purple-500');
-        expect(els['enemy-drop-rates'].children.map(c => c.textContent)).toEqual(['白色 10%', '蓝色 30%', '紫色 35%', '金色 20%', '彩虹 5%']);
-    });
-
     it('幸运值把掉率往高品质挪（每点 0.5%）；百分比 < 1 的品质不显示', () => {
         game.persistentState.player.luck = 20;   // luckBonus = 0.1：white 59.7 / blue 29.85 / purple 8.1 / gold 2.15 / rainbow 0.2
         const r = P._enemyDropRates.call(game, { hp: 1 });
@@ -1023,29 +1086,35 @@ describe('卷轴地图 · 敌人关注目标（悬停卡 + 地图高亮 + dock �
         expect(r.every(x => x.colorClass === undefined)).toBe(true);
     });
 
-    it('clearEnemyInfo：悬停卡隐藏、取消地图关注、攻击按钮禁用并解绑 onclick', () => {
+    it('clearEnemyInfo：详情卡隐藏 + _enemyCardShown 复位、取消地图关注、攻击按钮禁用并解绑 onclick', () => {
         P.showEnemyInfo.call(game, { name: '雪原狼', level: 3, hp: 30, maxHp: 30, attack: 8 });
         P.hoverEnemy.call(game, { name: '雪原狼', level: 3, hp: 30, maxHp: 30, attack: 8 });
+        expect(game._enemyCardShown).toBe(true);
         P.clearEnemyInfo.call(game);
         expect(card.classList.contains('hidden')).toBe(true);
-        expect(card.classList.contains('hover-elite')).toBe(false);
+        expect(game._enemyCardShown).toBe(false);
+        expect(game._enemyHover).toBeNull();
+        expect(game._enemyPin).toBeNull();
         expect(focusCalls.at(-1)).toBeNull();
         expect(attackBtn.classList.contains('attack-ready-off')).toBe(true);
         expect(attackBtn.attrs['aria-disabled']).toBe('true');
         expect(attackBtn.onclick).toBeNull();
     });
 
-    it('showEnemyInfo 没有敌人 / 没有 DOM 元素时不抛错（旧实现对 #enemy-elite-badge / #enemy-info-panel 未判空）', () => {
+    it('showEnemyInfo / hoverEnemy 没有敌人 / 没有 DOM 元素时不抛错（旧实现对 #enemy-elite-badge / #enemy-info-panel 未判空）', () => {
         game._qmapSetFocusEnemy = undefined;
         expect(() => P.showEnemyInfo.call(game, null)).not.toThrow();
         expect(() => P.showEnemyInfo.call(game, { name: 'x' })).not.toThrow();
+        expect(() => P.hoverEnemy.call(game, { name: 'x' })).not.toThrow();
+        expect(() => P._positionEnemyCard.call(game)).not.toThrow();   // 没锚点函数
         expect(() => P.clearEnemyInfo.call(game)).not.toThrow();
     });
 
     it('没有 _qmapSetFocusEnemy（沙箱 / 3D 时代壳）时 showEnemyInfo 仍然填卡 + 亮按钮', () => {
         game._qmapSetFocusEnemy = undefined;
         P.showEnemyInfo.call(game, { name: '雪原狼', level: 3, hp: 30, maxHp: 30 });
-        expect(els['enemy-name'].textContent).toBe('雪原狼');
+        P.hoverEnemy.call(game, { name: '雪原狼', level: 3, hp: 30, maxHp: 30 });
+        expect(power.textContent).toBe('战力 120');
         expect(attackBtn.classList.contains('attack-ready-off')).toBe(false);
     });
 });

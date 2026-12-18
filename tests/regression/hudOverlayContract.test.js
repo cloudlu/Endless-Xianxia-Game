@@ -9,7 +9,10 @@
  *   2) 「左下角属性窗口接近敌人就出现」——L2 ② 把常驻敌人面板改成「关注目标 → 显示卡」，触发是点击移动后的距离判定，
  *      不是鼠标悬停。新契约：接近只亮地图关注环 + 攻击按钮（map.js::showEnemyInfo 不显示卡）；
  *      鼠标移到怪身上（qmap pointermove → hoverEnemy）/ 点一下怪（pointerdown → selectEnemy）才显示，
- *      移开 / 点空白消失。卡的壳走 .q-card-pop，徽章走 .q-tag-*，JS 不持有颜色 class 串。
+ *      移开 / 点空白消失。
+ *   2b) 卡的位置和内容（2026-12-18 用户定）：贴在怪头顶（名字牌上方），每帧跟着怪走；只回答地图上看不出来的两件事——
+ *      「打不打得过」（强弱判定 + 战力小字）、「掉了什么」（只列蓝及以上品质名）。名字 / 等级 / HP / 攻防速运 /
+ *      精英 BOSS 徽章 / 图标 / 操作提示 全部删除：地图名字牌 + 血条 + 脚底光环已经说明，tooltip 不复述。
  */
 import { describe, test, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
@@ -101,23 +104,37 @@ describe('战斗日志 · 行为（game.js）', () => {
 });
 
 describe('敌人详情卡 · 壳（index.html）', () => {
-    test('默认 hidden；壳是 .q-card-pop；精英 / BOSS 描边色仍由 hover-elite / hover-boss 决定', () => {
+    test('默认 hidden；是贴在怪头顶的小 tooltip（.q-tip-card，fixed，pointer-events-none），不再是左下角的 .q-card-pop 面板', () => {
         const cls = classOf(CARD, 'enemy-hover-card');
         expect(cls).toMatch(/\bhidden\b/);
-        expect(cls).toMatch(/\bq-card-pop\b/);
-        expect(cls).not.toMatch(/\bbg-paper\b|\bshadow-q\b|\bborder-ink\b/);
-        expect(cssRule('#enemy-hover-card.hover-elite')).toContain('border-color');
-        expect(cssRule('#enemy-hover-card.hover-boss')).toContain('border-color');
+        expect(cls).toMatch(/\bq-tip-card\b/);
+        expect(cls).toMatch(/\bfixed\b/);
+        expect(cls).not.toMatch(/q-card|left-3|bg-paper|shadow-q/);
+        const rule = cssRule('.q-tip-card');
+        expect(rule).toContain('pointer-events: none');          // 卡不能截胡鼠标：否则移到卡上就「离开怪」把它自己关了
+        expect(rule).toContain('position: fixed');
+        expect(CARD).not.toMatch(/style="bottom:|style="left:/); // 位置由 map.js::_positionEnemyCard 写，不写死
     });
-    test('徽章走 .q-tag（旧 bg-yellow-500 text-black 深色主题遗留清零）；卡里没有裸 text-accent / text-danger 做文字色、没有 emoji', () => {
-        expect(classOf(CARD, 'enemy-elite-badge')).toMatch(/\bq-tag\b/);
-        expect(classOf(CARD, 'enemy-elite-badge')).not.toMatch(/bg-yellow-500|text-black/);
-        expect(CARD).not.toMatch(/\btext-accent\b|\btext-danger\b|\btext-gold-dark\b/);
-        expect(CARD).not.toMatch(/⚔/);
-        expect(CARD).toMatch(/fa-fist-raised/);
+    test('卡里只有两块：强弱判定 #enemy-threat + 战力小字 + 掉落行 #enemy-drop-rates；没有名字 / 等级 / HP / 属性 / 徽章 / 图标 / 操作提示', () => {
+        expect(CARD).toMatch(/<span id="enemy-threat" class="q-threat q-threat-even">/);
+        expect(CARD).toMatch(/<span id="enemy-combat-power" class="[^"]*text-ink-soft/);
+        expect(CARD).toMatch(/<div id="enemy-drop-rates" class="q-tip-drops">/);
+        for (const id of ['enemy-name', 'enemy-level', 'enemy-hp', 'enemy-max-hp', 'enemy-attack', 'enemy-defense', 'enemy-speed', 'enemy-luck', 'enemy-elite-badge', 'enemy-icon']) {
+            expect(CARD, id).not.toContain(`id="${id}"`);
+        }
+        expect(CARD).not.toMatch(/<i class="fa /);                 // 没有图标
+        expect(CARD).not.toMatch(/攻击按钮|点击|移到/);             // 没有操作提示
+        expect(CARD).not.toMatch(/hover-elite|hover-boss/);
     });
-    test('操作提示写清了「鼠标移上去 / 点一下」的触发方式', () => {
-        expect(CARD).toMatch(/移到怪身上|点一下怪/);
+    test('CSS：尖角 ::before 用 --q-tip-x 定位；.below 翻到下方尖角朝上；强弱五档配色齐全', () => {
+        const before = cssRule('.q-tip-card::before');
+        expect(before).toContain('var(--q-tip-x)');
+        expect(cssRule('.q-tip-card.below::before')).toContain('bottom: -9px');
+        for (const k of ['easy', 'even', 'hard', 'elite', 'boss']) {
+            const r = cssRule(`.q-threat-${k}`);
+            expect(r, k).toMatch(/background:\s*#[0-9A-F]{6};\s*color:\s*#[0-9A-F]{6}/);
+        }
+        expect(CSS).not.toMatch(/#enemy-hover-card\.hover-(elite|boss)/);
     });
 });
 
@@ -132,9 +149,24 @@ describe('敌人详情卡 · 行为（map.js / qmap.js）', () => {
         expect(MAP).toContain('prototype.selectEnemy = function');
         expect(MAP).toContain('prototype.deselectEnemy = function');
     });
-    test('徽章 / 掉率标签的 class 串里没有颜色工具类（外观由 .q-tag-* 决定）', () => {
-        expect(MAP).not.toMatch(/eliteBadge\.className = [^;]*(bg-|text-white|text-black)/);
+    test('_fillEnemyCard 只写 强弱判定 / 战力 / 掉落品质名；掉落过滤掉白装；标签 class 串里没有颜色工具类', () => {
+        const i = MAP.indexOf('prototype._fillEnemyCard = function');
+        const body = MAP.slice(i, MAP.indexOf('\n};', i));
+        expect(body).toContain("_enemyThreat(");
+        expect(body).toContain(".filter(r => r.rarity !== 'white')");
+        expect(body).toContain("span.textContent = r.name;");
+        expect(body).not.toMatch(/percent|enemy-name|enemy-level|enemy-hp|enemy-attack|eliteBadge|enemy-icon/);
         expect(MAP).toMatch(/span\.className = `q-tag q-rarity-\$\{r\.rarity\}`/);
+    });
+    test('_positionEnemyCard：钳进视口留边距、太靠上翻 .below、尖角 --q-tip-x 不出卡；qmap 每帧调它（卡跟着怪走）', () => {
+        expect(MAP).toContain('prototype._positionEnemyCard = function');
+        const i = MAP.indexOf('prototype._positionEnemyCard = function');
+        const body = MAP.slice(i, MAP.indexOf('\n};', i));
+        expect(body).toContain("classList.toggle('below', below)");
+        expect(body).toContain("'--q-tip-x'");
+        expect(QMAP).toMatch(/this\._enemyCardShown && typeof this\._positionEnemyCard === 'function'\) this\._positionEnemyCard\(\)/);
+        expect(QMAP).toMatch(/P\._qmapEnemyCardAnchor = function/);
+        expect(QMAP).toContain('e.cardAY = e.container.position.y + e.nameTag.y - e.nameTag.height * tagScale - 6;');
     });
     test('qmap：canvas 绑 pointermove / pointerleave（悬停）+ pointerdown 点怪选中；命中走 _qmapPickEnemy', () => {
         expect(QMAP).toContain("canvas.addEventListener('pointermove'");

@@ -340,9 +340,7 @@
         /* 攻击按钮未就绪（感知范围内没有怪）：半透明 + 灰化 + 不响应 hover */
         .dock-btn.attack-ready-off { opacity: 0.45; filter: saturate(0.35); cursor: not-allowed; transform: none !important; }
         .dock-btn.attack-ready-off:hover { background: #EF5F6B; box-shadow: 0 4px 0 0 #B83C48; }
-        /* 敌人悬停卡：精英 / BOSS 的描边 + 硬阴影换色（普通怪走 .shadow-q 默认墨色） */
-        #enemy-hover-card.hover-elite { border-color: #F2B705; box-shadow: 4px 4px 0 0 #F2B705; }
-        #enemy-hover-card.hover-boss { border-color: #8B5CF6; box-shadow: 4px 4px 0 0 #8B5CF6; }
+        /* 敌人详情卡的精英 / BOSS 描边色已删（v2.18）：卡上不再标精英 / BOSS，地图脚底光环 + 名字牌颜色已经说明 */
         /* 关键事件纸贴（src/ui/Toast.js）：顶部居中、最多 3 条堆叠。
            位移用 translate 属性（不占 transform，和 Tailwind 的 -translate-x-1/2 / 贴纸硬阴影都不冲突） */
         .toast {
@@ -517,6 +515,31 @@
         .q-tip-desc { color: #3D2B2B; margin-top: 2px; }
         /* 属性明细 tooltip（bindCustomTooltip 用 fixed + style.left/top 定位） */
         .q-tip-fixed { position: fixed; z-index: 9999; max-width: 280px; pointer-events: none; }
+        /* 敌人详情卡：贴在怪头顶的纸贴小 tooltip。纸白 + 墨描边 + 硬阴影（和 .q-tip 同一套），::before 是朝下的尖角，
+           --q-tip-x 由 map.js::_positionEnemyCard 写（跟着锚点水平位置）；.below = 怪太靠上时翻到脚底下方，尖角改朝上 */
+        .q-tip-card {
+            --q-tip-x: 24px;
+            position: fixed; left: 0; top: 0; z-index: 40; pointer-events: none;
+            padding: 8px 12px; min-width: 120px;
+            background: #FFFFFF; border: 2px solid #3D2B2B; border-radius: 12px;
+            box-shadow: 0 3px 0 0 #3D2B2B;
+            font-size: 12px; line-height: 1.2; color: #3D2B2B; white-space: nowrap;
+        }
+        .q-tip-card::before {
+            content: ''; position: absolute; left: var(--q-tip-x); top: -9px; width: 12px; height: 12px;
+            background: #FFFFFF; border-left: 2px solid #3D2B2B; border-top: 2px solid #3D2B2B;
+            transform: translateX(-50%) rotate(45deg);
+        }
+        .q-tip-card.below::before { top: auto; bottom: -9px; transform: translateX(-50%) rotate(225deg); }
+        /* 强弱判定：文字 + 同色底胶囊（map.js::_enemyThreat 只切 class） */
+        .q-threat { display: inline-flex; align-items: center; padding: 2px 8px; border-radius: 999px; font-weight: 700; }
+        .q-threat-easy   { background: #E3F4EA; color: #177A52; }
+        .q-threat-even   { background: #FFF3D6; color: #8A5A0B; }
+        .q-threat-hard   { background: #FDECEA; color: #C5281D; }
+        .q-threat-elite  { background: #FFF3D6; color: #8A5A0B; box-shadow: inset 0 0 0 1px #F2B705; }
+        .q-threat-boss   { background: #F1E9FB; color: #6D28D9; }
+        .q-tip-drops { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px; }
+        .q-tip-drops .q-tag { padding: 1px 7px; font-size: 11px; }
         /* 合成槽：圆形纸卡（JS 只写内容和 drag-over） */
         .q-craft-slot {
             display: flex; align-items: center; justify-content: center; width: 64px; height: 64px; border-radius: 50%;
@@ -1097,33 +1120,19 @@
 
         <!-- ===== 敌人悬停卡：玩家靠近（感知范围内最近的一只）时显示该怪的详情；默认 hidden。
              头顶名字 / 等级 / 血条由 qmap.js 画在地图上（L2 ② 删除了常驻的敌人信息面板）。 ===== -->
-        <!-- 敌人详情卡：默认 hidden。接近怪（关注目标）只亮地图关注环 + 攻击按钮，不弹卡；
-             鼠标移到怪身上（qmap pointermove → map.js::hoverEnemy）或点一下怪（selectEnemy）才显示，移开 / 点空白消失 -->
-        <div id="enemy-hover-card" class="fixed left-3 z-40 q-card q-card-pop p-3 transition-all overflow-hidden hidden" style="bottom: calc(var(--hud-dock) + 8px); width: 300px; max-width: calc(100vw - 2rem);">
-            <div class="flex items-center gap-3">
-                <div id="enemy-icon" class="w-10 h-10 rounded-full bg-danger/15 flex items-center justify-center border-2 border-ink/60 shrink-0">
-                    <i class="fa fa-question text-base text-ink-soft"></i>
-                </div>
-                <div class="min-w-0 flex-1">
-                    <div class="flex items-center gap-2">
-                        <h3 id="enemy-name" class="font-bold text-ink text-base truncate">等待敌人...</h3>
-                        <span id="enemy-elite-badge" class="q-tag q-tag-yellow shrink-0 hidden">精英</span>
-                    </div>
-                    <p class="text-sm text-ink-soft">Lv.<span id="enemy-level" class="text-primary-ink font-bold">?</span> HP:<span id="enemy-hp" class="text-rose-400 font-bold">?</span>/<span id="enemy-max-hp">?</span></p>
-                    <div class="text-xs text-ink-soft flex gap-2 mt-0.5">
-                        <span>攻:<span id="enemy-attack" class="text-ink font-medium">?</span></span>
-                        <span>防:<span id="enemy-defense" class="text-ink font-medium">?</span></span>
-                        <span>速:<span id="enemy-speed" class="text-ink font-medium">?</span></span>
-                        <span>运:<span id="enemy-luck" class="text-ink font-medium">?</span></span>
-                        <span class="text-gold-ink inline-flex items-center gap-0.5"><i class="fa fa-fist-raised"></i><span id="enemy-combat-power" class="font-medium">?</span></span>
-                    </div>
-                </div>
+        <!-- 敌人详情卡：贴在怪头顶的小 tooltip（默认 hidden）。名字 / 等级 / 血条 / 精英 BOSS 标识地图上已经有，这里不复述——
+             只回答两件地图上看不出来的事：打不打得过（强弱判定 + 战力小字）、掉了什么（只列蓝及以上）。
+             接近怪（关注目标）只亮地图关注环 + 攻击按钮，不弹卡；鼠标移到怪身上（qmap pointermove → map.js::hoverEnemy）
+             或点一下怪（selectEnemy）才显示，移开 / 点空白消失。位置由 map.js::_positionEnemyCard 每帧贴到名字牌上方；
+             pointer-events-none：卡不能截胡鼠标（否则移到卡上就「离开怪」把它自己关了） -->
+        <div id="enemy-hover-card" class="fixed z-40 q-tip-card hidden" role="tooltip">
+            <div class="flex items-center gap-2">
+                <span id="enemy-threat" class="q-threat q-threat-even">势均</span>
+                <span id="enemy-combat-power" class="text-xs text-ink-soft font-medium">战力 0</span>
             </div>
-            <!-- 装备掉率信息（标签由 map.js 生成，外观 .q-tag.q-rarity-*） -->
-            <div id="enemy-drop-rates" class="flex flex-wrap gap-1 mt-2 pt-2 border-t border-line/20 text-xs">
-                <!-- 掉率信息将由JavaScript动态生成 -->
+            <div id="enemy-drop-rates" class="q-tip-drops">
+                <!-- 掉落品质标签由 map.js 生成（只列蓝及以上），外观 .q-tag.q-rarity-* -->
             </div>
-            <p class="mt-2 text-xs text-ink-faint flex items-center gap-1"><i class="fa fa-hand-pointer text-primary-ink"></i>鼠标移到怪身上 / 点一下怪查看；点右下角攻击按钮进入战斗</p>
         </div>
 
         <!-- ===== 战斗日志：默认完全隐藏；右下 hud-icon-btn 入口点开面板，再点 / 点面板外部关闭；展开态记 localStorage。

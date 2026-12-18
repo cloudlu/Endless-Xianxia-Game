@@ -60,7 +60,8 @@ class FakeSprite extends FakeContainer {
 /** 假 PIXI.Text / TextStyle：只记 text 和 style（头顶名字牌用例断言字体 / 填充色 / 描边） */
 class FakeTextStyle { constructor(style) { Object.assign(this, style || {}); } }
 class FakeText extends FakeContainer {
-    constructor(text, style) { super(); this.text = text; this.style = style instanceof FakeTextStyle ? style : new FakeTextStyle(style); this.resolution = 1; this.anchor = { set() {} }; }
+    // height：真机 PIXI.Text 量出来的文字高（15px 字体 + 描边 ≈ 20）；名字牌位置 / 详情卡锚点都靠它
+    constructor(text, style) { super(); this.text = text; this.style = style instanceof FakeTextStyle ? style : new FakeTextStyle(style); this.resolution = 1; this.anchor = { set() {} }; this.height = 20; this.width = Math.max(0, String(text).length * 15); }
 }
 
 /** 假 canvas：2D context 全部 no-op 记录；作为 Pixi 画布时带 addEventListener / parentElement */
@@ -376,6 +377,25 @@ describe('qmap.js · _qmapSpawnEnemy / _qmapSetFocusEnemy：头顶名字牌 + �
         const saved = g.mapScene; g.mapScene = null;
         expect(g._qmapPickEnemy(feet.x, feet.y)).toBeNull();                    // 没场景
         g.mapScene = saved;
+    });
+
+    it('_qmapEnemyCardAnchor：返回怪的「名字牌顶部中点再往上 6px」的屏幕坐标；和 _qmapPickEnemy 互逆（锚点正下方一个名字牌高 + 6 落在命中盒边缘）；不在地图上的 info → null', async () => {
+        const { g, pixi } = await spawn([WOLF, ELITE]);
+        g.animateMapScene({ deltaMS: 16, lastTime: 1000 });
+        const layer = pixi.apps[0].stage.children.at(-1);
+        const toScreen = (lx, ly) => ({ x: lx * layer.scale.x + layer.position.x, y: ly * layer.scale.y + layer.position.y });
+        const wolfC = layer.children.find(c => c.children.some(k => k._kind === 'nameTag' && k.text.startsWith(WOLF.name)));
+        const tag = wolfC.children.find(k => k._kind === 'nameTag');
+        const a = g._qmapEnemyCardAnchor(WOLF);
+        const expected = toScreen(wolfC.position.x, wolfC.position.y + tag.y - tag.height * tag.scale.y - 6);
+        expect(a.x).toBeCloseTo(expected.x, 5);
+        expect(a.y).toBeCloseTo(expected.y, 5);
+        // 锚点在名字牌上方：比脚底高一个身高 + 名字牌
+        const feet = toScreen(wolfC.position.x, wolfC.position.y);
+        expect(a.y).toBeLessThan(feet.y - 20);
+        expect(g._qmapEnemyCardAnchor(ELITE)).toBeTruthy();
+        expect(g._qmapEnemyCardAnchor({ name: 'not on map' })).toBeNull();
+        expect(g._qmapEnemyCardAnchor(null)).toBeNull();
     });
 
     it('输入：canvas 绑 pointermove / pointerleave；鼠标移到怪身上 → game.hoverEnemy(info)，移开 → unhoverEnemy()；点怪 = selectEnemy 且不移动玩家，点空白 = deselectEnemy', async () => {

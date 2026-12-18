@@ -52,9 +52,9 @@ EndlessCultivationGame.prototype.refreshSceneEnemies = function() {
 // L2 ②：常驻的左下「敌人信息面板」已删除。现在：
 //   地图上   —— qmap.js 给每只怪画头顶名字牌「名字 Lv.N」+ 血条；感知范围内最近的一只 = 关注目标（名字放大 + 脚底金环）
 //   攻击按钮 —— 底部 dock 的 #dock-attack-btn（map.js 直接绑 onclick；没有关注目标时禁用）
-//   悬停卡   —— #enemy-hover-card（左下，默认 hidden）。2026-12-17 玩家 report「接近敌人就弹一大块」：
-//               接近（关注目标变化）只填内容、不显示；鼠标移到怪身上（hoverEnemy）/ 点一下怪（selectEnemy）才显示，
-//               移开（unhoverEnemy）/ 点空白（deselectEnemy）消失。触屏没有 hover，点选是唯一入口。
+//   详情卡   —— #enemy-hover-card：贴在怪头顶的小 tooltip，只回答地图上看不出来的两件事——「打不打得过」「掉了什么」。
+//               名字 / 等级 / 血量 / 精英 BOSS 标识地图上已经有，卡上不再复述。鼠标移到怪身上（hoverEnemy）/
+//               点一下怪（selectEnemy）才显示，移开 / 点空白消失。触屏没有 hover，点选是唯一入口。
 // 三个方法的名字 / 调用点不变（checkSceneMonsterCollision / restoreMapScene / 测试都靠它们）。
 
 /** 把掉率表按幸运值调整并归一化，返回 [{ rarity, name, percent }]（percent > 0 的才返回）。
@@ -103,65 +103,67 @@ EndlessCultivationGame.prototype._enemyCardSubject = function () {
     return this._enemyHover || this._enemyPin || null;
 };
 
-// 把怪的属性 / 战力 / 掉率填进 #enemy-hover-card（不显示）
+// 敌我强弱判定：按战力比三档（BOSS 永远「危险」，精英不看比直接「慎重」——它有隐藏倍率，战力数字低估它）
+EndlessCultivationGame.prototype._enemyThreat = function (enemy, enemyPower, playerPower) {
+    if (enemy.isBoss) return { key: 'boss', label: 'BOSS', cls: 'q-threat-boss' };
+    if (enemy.isElite) return { key: 'elite', label: '慎重', cls: 'q-threat-elite' };
+    const ratio = playerPower > 0 ? enemyPower / playerPower : 1;
+    if (ratio < 0.7) return { key: 'easy', label: '速杀', cls: 'q-threat-easy' };
+    if (ratio < 1.3) return { key: 'even', label: '势均', cls: 'q-threat-even' };
+    return { key: 'hard', label: '危险', cls: 'q-threat-hard' };
+};
+
+// 把「打不打得过」+「掉了什么」填进 #enemy-hover-card（不显示）。
+// 名字 / 等级 / HP / 攻防速运 / 精英徽章 / 图标 都不填——地图名字牌 + 血条 + 光环已经有了（2026-12-17 用户定：tooltip 不复述）。
 EndlessCultivationGame.prototype._fillEnemyCard = function (enemy) {
     if (!enemy) return;
-    const set = (id, v) => { const el = document.getElementById(id); if (el) el.textContent = v; };
-    set('enemy-name', enemy.name);
-    set('enemy-level', enemy.level);
-    set('enemy-hp', enemy.hp);
-    set('enemy-max-hp', enemy.maxHp);
-    set('enemy-attack', enemy.attack);
-    set('enemy-defense', enemy.defense || 0);
-    set('enemy-speed', enemy.speed || 0);
-    set('enemy-luck', enemy.luck || 0);
 
-    // 精英 / BOSS 用不同描边色（hover-elite / hover-boss；卡片的显示 / 隐藏由 _applyEnemyCardVisibility 管）
-    const card = document.getElementById('enemy-hover-card');
-    if (card) {
-        card.classList.remove('hover-elite', 'hover-boss');
-        if (enemy.isBoss) card.classList.add('hover-boss');
-        else if (enemy.isElite) card.classList.add('hover-elite');
-    }
-
-    // 图标 + 战力 + 颜色（按敌我战力比：弱绿 / 相当黄 / 强红；BOSS 紫、精英黄）
-    const enemyIconElement = document.querySelector('#enemy-icon i');
+    // 强弱判定：文字 + 颜色只切 class，战力数字留小字给想算的人
+    const threatEl = document.getElementById('enemy-threat');
+    const powerEl = document.getElementById('enemy-combat-power');
     const enemyPower = this.calculateEnemyCombatPower(enemy);
-    if (enemyIconElement) {
-        const playerPower = this.calculatePlayerCombatPower();
-        let colorClass = 'text-danger';
-        if (enemy.isBoss) colorClass = 'text-purple-500';
-        else if (enemy.isElite) colorClass = 'text-yellow-600';
-        else {
-            const ratio = playerPower > 0 ? enemyPower / playerPower : 1;
-            colorClass = ratio < 0.7 ? 'text-green-600' : ratio < 1.3 ? 'text-yellow-600' : 'text-red-600';
-        }
-        enemyIconElement.className = `fa ${enemy.icon || 'fa-skull'} text-xl ${colorClass}`;
+    if (threatEl) {
+        const t = this._enemyThreat(enemy, enemyPower, this.calculatePlayerCombatPower());
+        threatEl.textContent = t.label;
+        threatEl.className = t.cls;
     }
-    set('enemy-combat-power', Number(enemyPower).toLocaleString());
+    if (powerEl) powerEl.textContent = `战力 ${Number(enemyPower).toLocaleString()}`;
 
-    // 精英 / BOSS 徽章（外观由 CSS .q-tag-purple / .q-tag-yellow 决定，JS 只切 class）
-    const eliteBadge = document.getElementById('enemy-elite-badge');
-    if (eliteBadge) {
-        if (enemy.isElite || enemy.isBoss) {
-            eliteBadge.textContent = enemy.isBoss ? 'BOSS' : '精英';
-            eliteBadge.className = enemy.isBoss ? 'q-tag q-tag-purple shrink-0' : 'q-tag q-tag-yellow shrink-0';
-        } else {
-            eliteBadge.className = 'q-tag q-tag-yellow shrink-0 hidden';
-        }
-    }
-
-    // 掉率
+    // 掉落：只列蓝及以上（白装是保底不是信息）；纯白掉的怪整行不显示。标签只写品质名，不写百分比
     const dropEl = document.getElementById('enemy-drop-rates');
     if (dropEl) {
         dropEl.innerHTML = '';
-        for (const r of this._enemyDropRates(enemy)) {
+        const good = this._enemyDropRates(enemy).filter(r => r.rarity !== 'white');
+        for (const r of good) {
             const span = document.createElement('span');
             span.className = `q-tag q-rarity-${r.rarity}`;
-            span.textContent = `${r.name} ${r.percent}%`;
+            span.textContent = r.name;
             dropEl.appendChild(span);
         }
+        dropEl.classList.toggle('hidden', good.length === 0);
     }
+};
+
+// 详情卡贴到怪头顶（qmap 每帧调，卡显示期间）：锚点 = 名字牌顶部中点再往上 6px；
+// 怪太靠上放不下 → 翻到脚底下方；左右出界 → 钳进视口留 8px 边距
+EndlessCultivationGame.prototype._positionEnemyCard = function () {
+    const card = document.getElementById('enemy-hover-card');
+    const subject = this._enemyCardSubject();
+    if (!card || !subject || card.classList.contains('hidden')) return;
+    const a = typeof this._qmapEnemyCardAnchor === 'function' ? this._qmapEnemyCardAnchor(subject) : null;
+    if (!a) return;
+    const w = card.offsetWidth, h = card.offsetHeight;
+    const M = 8, vw = window.innerWidth, vh = window.innerHeight;
+    let top = a.y - h - 6;
+    const below = top < M;
+    if (below) top = a.y + 6;
+    const left = Math.max(M, Math.min(vw - w - M, a.x - w / 2));
+    card.style.left = `${Math.round(left)}px`;
+    card.style.top = `${Math.round(top)}px`;
+    card.classList.toggle('below', below);
+    // 尖角水平位置：跟着锚点，不让它跑到卡外面
+    const ax = Math.max(14, Math.min(w - 14, a.x - left));
+    card.style.setProperty('--q-tip-x', `${Math.round(ax)}px`);
 };
 
 // 关注目标 → 地图高亮（名字放大 + 脚底金环）+ 攻击按钮亮起并直接绑进入战斗
@@ -175,17 +177,20 @@ EndlessCultivationGame.prototype._focusEnemyOnMap = function (enemy) {
     }
 };
 
-// 悬停卡显示 / 隐藏：鼠标指着或已点选才显示。qmap.js 在 pointermove / pointerleave / pointerdown 时调下面四个方法。
+// 详情卡显示 / 隐藏：鼠标指着或已点选才显示。qmap.js 在 pointermove / pointerleave / pointerdown 时调下面四个方法。
+// 显示时立刻定位一次（不等下一帧——下一帧之前卡可能先在旧位置闪一下）
 EndlessCultivationGame.prototype._applyEnemyCardVisibility = function () {
     const card = document.getElementById('enemy-hover-card');
     if (!card) return;
-    if (this._enemyCardSubject()) card.classList.remove('hidden');
-    else card.classList.add('hidden');
+    const show = !!this._enemyCardSubject();
+    card.classList.toggle('hidden', !show);
+    this._enemyCardShown = show;
+    if (show) this._positionEnemyCard();
 };
 
 EndlessCultivationGame.prototype.hoverEnemy = function (info) {
     if (!info) { this.unhoverEnemy(); return; }
-    if (this._enemyHover === info && !document.getElementById('enemy-hover-card')?.classList.contains('hidden')) return;   // 同一只、已显示：不重填
+    if (this._enemyHover === info && this._enemyCardShown) return;   // 同一只、已显示：不重填
     this._enemyHover = info;
     this._fillEnemyCard(info);
     this._applyEnemyCardVisibility();
@@ -230,11 +235,9 @@ EndlessCultivationGame.prototype.ENEMY_INFO_DEFAULTS = {
 EndlessCultivationGame.prototype.clearEnemyInfo = function () {
     this._enemyHover = null;
     this._enemyPin = null;
+    this._enemyCardShown = false;
     const card = document.getElementById('enemy-hover-card');
-    if (card) {
-        card.classList.add('hidden');
-        card.classList.remove('hover-elite', 'hover-boss');
-    }
+    if (card) card.classList.add('hidden');
     const attackBtn = document.getElementById('dock-attack-btn');
     if (attackBtn) {
         attackBtn.classList.add('attack-ready-off');

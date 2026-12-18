@@ -1,6 +1,6 @@
 # UI 界面设计文档
 
-**最后更新**: 2026-12-17（v2.17：HUD 两块浮层按玩家 report 重做——战斗日志默认隐藏 + 入口按钮 + 记忆展开态；敌人详情卡「接近不弹、悬停 / 点选才显示」+ Q 版化；v2.16：剧情覆盖层 galgame 纸贴（场景底 / 无框立绘 / 纸白文本框 / 选项词汇），全站最后一处旧壳清零；v2.15：品质色单一来源——白装冷灰白系（字 `#5F6B7A` / 描边 `#C9BAB2` / 底 `#EEF1F4`），掉率标签 `.q-tag.q-rarity-*`；v2.14：装备替换 / 潜力装备确认弹窗重排 + 抽出 `equipmentPrompts.js`；属性明细 tooltip 纸贴；全站裸 `text-gold` 做文字色清零；v2.13：Q 版确认框 `showConfirmModal` 替代全站原生 `confirm()`；v2.12：图鉴面板重排 + 抽出 collectionPanel.js；修地图名漏 id / 奖励文案不一致两个线上 bug；v2.11：灵兽面板重排（卡片 / 品质徽章 / 预览舞台）；v2.10：通用弹窗（alert / selection / equipment-obtain）+ 充值 + 仙玉商店重排；v2.9：副本面板重排（卡片 / 难度 / 通关界面）；v2.8：商店面板重排（商品从 metadata 渲染）；v2.7：任务面板重排（5 tab + 每日 / 附属弹窗）；v2.6：技能树面板重排 + FA 图标契约；v2.5：背包面板重排；v2.4：L3 面板内部词汇 + 角色面板重排；v2.3：关键事件纸贴 Toast；v2.2：敌人关注目标）
+**最后更新**: 2026-12-18（v2.18：敌人详情卡贴到怪头顶——从左下角 300px 信息面板改成两行 tooltip：强弱判定 + 战力小字 + 蓝及以上掉落品质名；名字 / 等级 / HP / 攻防速运 / 徽章 / 图标 / 操作提示全删（地图名字牌 + 血条 + 光环已有）；每帧跟怪走、钳视口、太靠上翻到下方；v2.17：HUD 两块浮层按玩家 report 重做——战斗日志默认隐藏 + 入口按钮 + 记忆展开态；敌人详情卡「接近不弹、悬停 / 点选才显示」+ Q 版化；v2.16：剧情覆盖层 galgame 纸贴（场景底 / 无框立绘 / 纸白文本框 / 选项词汇），全站最后一处旧壳清零；v2.15：品质色单一来源——白装冷灰白系（字 `#5F6B7A` / 描边 `#C9BAB2` / 底 `#EEF1F4`），掉率标签 `.q-tag.q-rarity-*`；v2.14：装备替换 / 潜力装备确认弹窗重排 + 抽出 `equipmentPrompts.js`；属性明细 tooltip 纸贴；全站裸 `text-gold` 做文字色清零；v2.13：Q 版确认框 `showConfirmModal` 替代全站原生 `confirm()`；v2.12：图鉴面板重排 + 抽出 collectionPanel.js；修地图名漏 id / 奖励文案不一致两个线上 bug；v2.11：灵兽面板重排（卡片 / 品质徽章 / 预览舞台）；v2.10：通用弹窗（alert / selection / equipment-obtain）+ 充值 + 仙玉商店重排；v2.9：副本面板重排（卡片 / 难度 / 通关界面）；v2.8：商店面板重排（商品从 metadata 渲染）；v2.7：任务面板重排（5 tab + 每日 / 附属弹窗）；v2.6：技能树面板重排 + FA 图标契约；v2.5：背包面板重排；v2.4：L3 面板内部词汇 + 角色面板重排；v2.3：关键事件纸贴 Toast；v2.2：敌人关注目标）
 
 ## 概述
 
@@ -18,7 +18,9 @@
 │                                                                          │
 │                     探索地图（2D 卷轴，PixiJS，铺满中间）                   │
 │                                                                          │
-│ [敌人详情卡（鼠标移到怪身上 / 点一下怪）]                  [📜] │ ← 日志入口，点开才显示面板
+│                 ╭──────────────╮                                           │
+│                 │ 势均 · 战力 51 │ ← 敌人详情卡贴在怪头顶（鼠标移到怪身上 / 点一下怪）    │
+│                 ╰──────▽───────╯                          [📜] │ ← 日志入口，点开才显示面板
 ├──────────────────────────────────────────────────────────────────────────┤
 │ [背包][技能][商店][主线!][每日!][副本][灵兽][图鉴][仙玉][充值] │ [自动] (⚔) │ ← 72px dock
 └──────────────────────────────────────────────────────────────────────────┘
@@ -34,33 +36,41 @@
 
 - `position: fixed; top: var(--hud-top); bottom: var(--hud-dock)` —— 地图铺满状态条和 dock 之间的全部空间；PixiJS 以 `resizeTo: #battle-area` 自动跟随，**nav 高度只在这一个 CSS 变量里编码**（旧值 `top: 80px` 硬编码已删）
 - 左上：当前地图名胶囊；右上：4 个 `.hud-icon-btn`（刷新敌人 / 召唤任务 Boss / 世界地图 / 小地图）+ 小地图弹窗
-- 左下：敌人详情卡 `#enemy-hover-card`（默认 `hidden`，**鼠标移到怪身上 / 点一下怪才显示**，见下方「敌人关注目标」；靠近不弹卡）
+- 不固定在角落：敌人详情卡 `#enemy-hover-card` 贴在**怪的头顶**（默认 `hidden`，**鼠标移到怪身上 / 点一下怪才显示**，见下方「敌人关注目标」；靠近不弹卡）
 - 右下：战斗日志入口 `#battle-log-fab`（`.hud-icon-btn`，📜）；面板 `#battle-log-window` 默认**完全隐藏**，点入口展开为可滚动列表，再点 / 点面板外部关闭；展开态记 `localStorage.battleLogOpen`（v2.17 之前是常驻窗口 + 「收起只剩最后一行」，从来不消失——玩家 report）
 
-### 敌人关注目标（v2.2，L2 ②：头顶名字牌 + 悬停卡 + dock 攻击按钮；v2.17 拆开「选中」和「显示」）
+### 敌人关注目标（v2.2，L2 ②：头顶名字牌 + 悬停卡 + dock 攻击按钮；v2.17 拆开「选中」和「显示」；v2.18 卡贴到怪头顶 + 内容砍到两行）
 
 常驻的「敌人信息面板」已删除。玩家的**关注目标** = 感知范围（`DETECTION_RANGE`，2.5 个角色高）内最近的一只怪，由 `map.js::checkSceneMonsterCollision` 在每次点击地图后判定。
 
 **v2.17 的关键改动：接近 ≠ 弹卡。** 旧版关注目标一变就把左下角的卡弹出来（300px 宽、带掉率列表），玩家一靠近就被挡住一大块，而且 `checkSceneMonsterCollision` 只在点击移动时跑，站着不动怪走开卡也不收——玩家 report 的「接近敌人属性窗口就出现」就是这个。现在**关注目标只管地图高亮 + 攻击按钮**，卡由鼠标驱动：
 
+**v2.18 的关键改动：卡贴到怪头顶 + 内容砍到两行。** 玩家：「弹窗是不是出现在怪物头顶比较好？」「内容应该简化，小图标有的不用再显示，文字提示不需要」「名字 等级是不是也不需要，地图上怪物本来就有」。定位从「角落里的信息面板」变成 **tooltip**——tooltip 只回答地图上看不出来的问题，不复述地图上已有的：
+
+| 地图上已有（卡上**不再**显示） | 卡上只留的（地图上看不出来） |
+|---|---|
+| 名字 + 等级（名字牌「冰原熊 Lv.1」）、HP（头顶血条）、精英 / BOSS（名字牌颜色 + 脚底光环 + 体型） | **强弱判定** `_enemyThreat`：普通怪按敌我战力比 `速杀`（< 0.7，绿）/ `势均`（< 1.3，黄）/ `危险`（红）；精英固定「慎重」（黄 + 内描边——它有隐藏倍率，战力数字低估它）；BOSS 固定「BOSS」（紫）。战力数字留小字给想算的人 |
+| 攻 / 防 / 速 / 运 四个数（非线性公式下拿到也做不了决策）、头像圈 + FA 图标（鼠标正指着怪本体）、徽章、操作提示文案 | **掉落**：只列蓝及以上品质名（`.q-tag.q-rarity-*`，无百分比——玩家关心「掉不掉好东西」不关心 28% 还是 26%）；纯白掉的怪这一行整行 `hidden` |
+
 | 触发 | 调用 | 效果 |
 |---|---|---|
-| 靠近怪（点击移动后判定） | `showAttackConfirmation(enemy)` → `showEnemyInfo` | 名字牌放大 + 脚底金环、攻击按钮亮；**卡不显示**，但内容已预填（下次悬停直接出现、不闪空白） |
+| 靠近怪（点击移动后判定） | `showAttackConfirmation(enemy)` → `showEnemyInfo` | 名字牌放大 + 脚底金环、攻击按钮亮；**卡不显示**（内容也不再预填——卡只在悬停 / 点选时填，见 v2.18） |
 | 鼠标移到怪身上 | `qmap` canvas `pointermove` → `_qmapPickEnemy` → `hoverEnemy(info)` | 卡显示；可以悬停**非关注目标**（地图远处的怪）；不改关注环 / 攻击按钮 |
 | 鼠标移开 / 离开画布 | `unhoverEnemy()` | 卡隐藏（有点选的怪 → 换成它的内容） |
 | 点一下怪 | canvas `pointerdown` 命中 → `hoverEnemy` + `selectEnemy(info)` | 卡钉住（移开鼠标也不消失）；**玩家不移动**。触屏没有 hover，这是唯一入口 |
 | 点空白 | `deselectEnemy()` + 正常移动 | 取消钉住（鼠标还在怪身上则保持显示） |
 | 离开感知范围 / 进战斗 | `clearEnemyInfo()`（`encounterEnemy` 开头也调） | 悬停 / 点选 / 关注全清，卡隐藏，按钮禁用 |
 
-- 两个正交状态 `game._enemyHover` / `game._enemyPin`；卡上显示的怪 = `_enemyCardSubject()`（悬停 > 点选），`showEnemyInfo` 填卡时优先用它——玩家移动导致关注目标换了，不会把鼠标下那只怪的卡换掉
+- 两个正交状态 `game._enemyHover` / `game._enemyPin`；卡上显示的怪 = `_enemyCardSubject()`（悬停 > 点选），`showEnemyInfo` 填卡时优先用它——玩家移动导致关注目标换了，不会把鼠标下那只怪的卡换掉。`game._enemyCardShown` 给 qmap 帧循环用：卡显示期间才每帧重定位（隐藏时零开销）
 - `_qmapPickEnemy(clientX, clientY)`：不走 PIXI 交互系统（输入一直是原生 canvas 事件），把 client 坐标换到 `mapLayer` 本地坐标，和每帧记在 entry 上的命中盒（脚底锚、向上 `hitH`、宽 `hitW` = 立绘宽 × 1.1）比对；重叠时取 y 更大（屏幕上更靠前）的那只。`pointermove` 内部去重（同一只 / 空白上移动不重复调逻辑层）
 - 三个联动：
 
 - **地图上（`qmap.js`）**：每只怪头顶有名字牌「名字 Lv.N」（`PIXI.Text`，资源圆体 15px 700，墨色 4px 描边；BOSS 金 `#FFD54F` / 精英浅黄 `#FFF59D` / 普通白），在血条上方，随 `mapLayer` 一起缩放；关注目标的名字牌放大 1.18× + 不透明，其余 0.78 透明度；脚下金色关注环（双环 + 墨色垫底，半径脉动 ±5%，`scale.y = 0.3` 压成透视椭圆）。`_qmapSetFocusEnemy(info)` 设置 / 取消（`null` 或不在地图上的 info = 取消），怪的容器销毁（`scene.remove` / `createPreGeneratedEnemies` / `dispose`）时同步清空
-- **详情卡 `#enemy-hover-card`**（左下，300px，`.q-card.q-card-pop` 纸白贴纸；精英 / BOSS 分别加 `hover-elite` / `hover-boss` 描边色）：头像圈（图标按敌我战力比着色：弱绿 / 相当黄 / 强红；精英黄、BOSS 紫）+ 名字 + 徽章（`.q-tag-yellow` / `.q-tag-purple`，精英 / BOSS）+ 等级 / HP（`text-primary-ink` / `text-rose-400`）+ 攻防速运 + 战力（FA `fa-fist-raised` + `text-gold-ink`，不再用 ⚔ emoji）+ 掉率胶囊（`_enemyDropRates`：按幸运值把权重往高品质挪、归一化、< 1% 不显示）+ 「鼠标移到怪身上 / 点一下怪查看」提示。旧版的 `bg-yellow-500 text-black` 徽章、裸 `text-accent` / `text-danger` / `text-gold-dark` 是 Q 版化时漏掉的（它是 L2 做的，不在 L3 面板清单里）
+- **详情卡 `#enemy-hover-card`**（v2.18：贴在怪头顶的小 tooltip，`.q-tip-card`——`fixed` + `pointer-events: none` + 纸白 / 墨描边 2px / 12px 圆角 / 硬阴影，`::before` 尖角朝下对着名字牌；两行：强弱胶囊 `#enemy-threat`（`.q-threat-easy / even / hard / elite / boss`，JS 只切 class）+ 战力小字 `#enemy-combat-power` / 掉落行 `#enemy-drop-rates`（`.q-tip-drops`））。v2.17 的 300px `.q-card-pop` 面板（头像 / 名字 / 徽章 / 等级 HP / 攻防速运 / 百分比掉率 / 操作提示）整块删除；精英 / BOSS 描边色 `hover-elite` / `hover-boss` 也删——光环已经说明一切
+  - **位置**：`qmap.js` 每帧把锚点记在 entry 上（`cardAX / cardAY` = 名字牌顶部中点再往上 6px，`mapLayer` 本地坐标）；`game._qmapEnemyCardAnchor(info)` 把它换到屏幕坐标（和 `_qmapPickEnemy` 互逆：layer → canvas 像素 → client）；`map.js::_positionEnemyCard()` 把卡**底边**贴在锚点上方 6px、水平居中，左右出界钳进视口留 8px，尖角 `--q-tip-x` 跟锚点但不出卡；怪太靠上（上方放不下）→ 翻到锚点下方并加 `.below`（尖角朝上）。卡显示期间 `animateMapScene` 每帧调它——摄像机滚动 / 怪呼吸浮动都跟得上；`_applyEnemyCardVisibility` 显示时立刻定位一次（不等下一帧，避免先在旧位置闪一下）。`pointer-events: none` 是必须的：卡盖着名字牌，若它能接鼠标，移到卡上就触发「离开怪」把卡自己关了
 - **dock 攻击按钮 `#dock-attack-btn`**：有关注目标 → 去掉 `.attack-ready-off`（半透明 + 去饱和 + `cursor: not-allowed`）、`aria-disabled="false"`，`onclick` **直接**绑 `encounterEnemy(enemy)`（不再经 `#confirm-attack-btn` + MutationObserver 镜像）；离开感知范围 → `clearEnemyInfo()` 隐藏卡、取消关注、按钮禁用并解绑 `onclick`
 - 攻击按钮在**感知范围内**就亮，不用走到碰撞距离（和旧 `showEnemyInfo` 语义一致；旧碰撞分支是冗余的二次 `remove('hidden')`，已删）
-- 契约：`tests/regression/hudOverlayContract.test.js`（日志壳 / 日志行为 / 卡壳 / 卡行为 + qmap 输入）、`tests/map/map.test.js`「敌人关注目标」（`hoverEnemy` / `selectEnemy` / `unhoverEnemy` / `deselectEnemy` 状态机）、`tests/map/qmap.test.js`（`_qmapPickEnemy` 命中盒 + 三个 pointer 事件）
+- 契约：`tests/regression/hudOverlayContract.test.js`（日志壳 / 日志行为 / 卡壳 `.q-tip-card` / 卡内容只有两块 / 卡行为 + 定位 + qmap 输入）、`tests/map/map.test.js`「敌人关注目标」（`_enemyThreat` 分档 / 掉落过滤白装 / `_positionEnemyCard` 钳位与翻转 / `hoverEnemy` / `selectEnemy` / `unhoverEnemy` / `deselectEnemy` 状态机）、`tests/map/qmap.test.js`（`_qmapPickEnemy` 命中盒 + `_qmapEnemyCardAnchor` 锚点 + 三个 pointer 事件）；实机 `hud-check.mjs`（锚点贴合 gap ≤ 8px / 居中 ±2px、摄像机滚动后仍贴合、内容格式）
 
 ### 关键事件纸贴（v2.3，L2 ④：`src/ui/Toast.js`）
 
@@ -114,6 +124,9 @@
 | `.q-btn-sm` / `.q-btn-danger` | 小按钮 / 危险按钮 | 小号 13px 2px 硬阴影；危险 = 红字红描边红硬阴影（hover 粉底） |
 | `.q-item` / `.q-item-icon` / `.q-item-name` / `.q-item-img` | 背包物品格 | 方形纸白卡 + 18px 图标 + 10px 墨字名；品质描边由 JS 加 `border-*-400` class（Tailwind 工具类优先级高于 `.q-item`） |
 | `.q-tip` / `.q-tip-name` / `.q-tip-row` / `.q-tip-desc` | 物品悬停卡（JS 建节点、定位置） | 纸白 + 墨描边 + 硬阴影，`max-width 240px`；名字 13px 品质色 |
+| `.q-tip-card` / `.q-tip-card.below` | 敌人详情卡 `#enemy-hover-card`（v2.18，贴怪头顶） | 同一套纸贴外观（纸白 / 墨描边 2px / 12px 圆角 / 硬阴影 3px）；`fixed` + `pointer-events: none`；`::before` 尖角朝下，水平位置 `--q-tip-x`（JS 写）；`.below` 尖角翻到下沿朝上 |
+| `.q-threat` / `.q-threat-{easy,even,hard,elite,boss}` | 敌人详情卡的强弱判定胶囊 | 同色淡底 + 深字：速杀绿 `#E3F4EA / #177A52`、势均黄 `#FFF3D6 / #8A5A0B`、危险红 `#FDECEA / #C5281D`、慎重黄 + 金内描边、BOSS 紫 `#F1E9FB / #6D28D9` |
+| `.q-tip-drops` | 敌人详情卡的掉落行 | `flex-wrap` 间距 4px；内部 `.q-tag.q-rarity-*` 缩小到 11px / `padding 1px 7px` |
 | `.q-craft-slot` / `.q-craft-slot.drag-over` / `.q-craft-result` / `.q-craft-item` | 合成槽 | 64px 圆 + 虚线描边；拖入 = 青实线 + 浅青底 + 放大；结果槽实线墨描边；失败 `q-shake` 抖动 |
 | `.q-menu-item` / `.q-menu-item-danger` | 右键 / 操作菜单项（`#context-menu`，纸贴 `.q-card`） | 13px 墨字 + 图标；hover 纸黄；危险项红字 hover 粉底 |
 | `.q-skill-node` / `-locked` / `-upgradeable` / `.q-skill-disc` / `.q-skill-lv` / `.q-skill-up` | 技能树节点 | 84px 纸贴圆盘（3px 墨描边 + 4px 硬阴影）+ 32px 类型图标 + 12px 名字 + 青底等级胶囊；锁定 = 纸黄底淡墨锁 + 白底等级；可升级 = 金色外环 + 右上角金角标（`q-bob` 浮动） |
@@ -655,6 +668,7 @@
 | v2.15 | 2026-12-17 | **L3 ⑫ 品质色单一来源**：白装三处不一致（`text-ink-soft` / `border-line/40`、`.quality-white #9C8C85`、`.q-rarity-white #5F6B7A`）→ 统一冷灰白系（字 `#5F6B7A` / 描边 `#C9BAB2` / 底 `#EEF1F4`），只经 `getEquipmentColor()`；`map.js` 掉率标签五套内联 `bg-*/text-*` → `.q-tag.q-rarity-{name}`（JS 不持有颜色 class） |
 | v2.16 | 2026-12-17 | **L3 ⑬ 剧情覆盖层 galgame 纸贴（全站最后一处旧壳）**：`bg-paper` 整页 → `.q-story-stage` 场景底（渐变 + 地面带）；立绘去框去光晕、64vh、底部渐隐；文本框 `bg-dark-card/95 backdrop-blur border-gold/30` → `.q-story-box`（顶对齐，选项紧跟正文）；章节标题裸 `text-gold opacity-80` → `.q-story-title` 金褐胶囊（裸 `text-gold` 豁免取消）；选项按钮 JS 拼样式串 → `.q-story-choice` + `createElement`/`textContent`；卡片规则 `:not(#story-chapter-title)` |
 | v2.17 | 2026-12-17 | **HUD 浮层按玩家 report 重做**：「右下角战斗日志窗口没有消失」——它是常驻窗口只有展开 / 收起两态，收起也占一块 → 默认完全 `hidden`，入口 `#battle-log-fab`（`.hud-icon-btn`），面板 `.q-card.q-card-pop`，点外部关闭，`localStorage.battleLogOpen` 记忆；「最小化显示最后一条」整块删除（Toast 是唯一出口）；「左下角属性窗口接近敌人就出现」——旧版关注目标一变就弹卡 → 接近只亮关注环 + 攻击按钮，卡由 `hoverEnemy`（qmap `pointermove` + `_qmapPickEnemy` 命中）/ `selectEnemy`（`pointerdown` 点怪，不移动玩家）驱动，`_enemyHover` / `_enemyPin` 两个正交状态；进战斗 `clearEnemyInfo` 收卡。卡壳 Q 版化：`.q-card.q-card-pop`、徽章 `.q-tag-*`、裸 `text-accent` / `text-danger` / `text-gold-dark` → `-ink` 档、⚔ emoji → FA |
+| v2.18 | 2026-12-18 | **敌人详情卡贴到怪头顶 + 内容砍到两行**（玩家：「弹窗出现在怪物头顶比较好」「内容简化、图标和文字提示不要」「名字等级地图上本来就有」）：定位从「角落信息面板」变 tooltip——只回答地图上看不出来的「打不打得过」「掉了什么」。壳 `.q-tip-card`（`fixed` + `pointer-events: none` + `::before` 尖角 `--q-tip-x`）；内容 = 强弱胶囊 `_enemyThreat`（速杀 / 势均 / 危险 按敌我战力比 0.7 / 1.3 分档，精英「慎重」，BOSS「BOSS」）+ 战力小字 + 蓝及以上掉落品质名（纯白掉整行隐藏）；删 头像图标 / 名字 / 等级 / HP / 攻防速运 / 精英 BOSS 徽章 / 百分比 / 操作提示 / `hover-elite` `hover-boss` 描边。定位：qmap 每帧记锚点 `cardAX / cardAY`（名字牌顶部中点上 6px）→ `_qmapEnemyCardAnchor` 换屏幕坐标 → `map.js::_positionEnemyCard` 底边贴锚点上 6px、水平居中、左右钳 8px、太靠上翻 `.below`；卡显示期间帧循环每帧调，`_enemyCardShown` 为 false 时零开销 |
 
 ### v1.20 详细更新说明
 
