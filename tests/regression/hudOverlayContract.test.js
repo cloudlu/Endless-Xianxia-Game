@@ -190,7 +190,7 @@ describe('敌人详情卡 · 行为（map.js / qmap.js）', () => {
         const approach = MAP.slice(MAP.indexOf('prototype._approachEnemy = function'), MAP.indexOf('\n};', MAP.indexOf('prototype._approachEnemy = function')));
         expect(approach).toContain('this.movePlayerTo(target, () => {');          // 走到怪旁边
         expect(approach).toContain('this.checkSceneMonsterCollision();');          // 到了重判
-        expect(approach).toMatch(/if \(this\._dist\(pp\.x, pp\.z, ep\.x, ep\.z\) < range \* 0\.6\) return;/);   // 已经够近不走
+        expect(approach).toMatch(/if \(this\._dist\(pp\.x, pp\.z, ep\.x, ep\.z\) < range \* 0\.6\) \{ if \(onArrive\) onArrive\(\); return false; \}/);   // 已经够近不走
         const col = MAP.slice(MAP.indexOf('prototype.checkSceneMonsterCollision = function'), MAP.indexOf('\n};', MAP.indexOf('prototype.checkSceneMonsterCollision = function')));
         expect(col).toContain('const target = this._enemyTarget;');
         expect(col).toContain('let nearestEnemy = this._enemyTarget;');
@@ -200,6 +200,23 @@ describe('敌人详情卡 · 行为（map.js / qmap.js）', () => {
             expect(body, name).toContain('this._enemyTarget = null;');
         }
         expect(MAP).not.toMatch(/prototype\.APPROACH_DISTANCE/);   // 常量在模块级，不挂 prototype（mock game 上会是 undefined）
+    });
+    test('攻击按钮按下去（方案 a+）：够近（≤ 感知范围 × 0.6）直接打，不够近先走过去、到了直接进战斗；别的移动 / 点空白复位 _attackWalking；encounterEnemy 本身不判距离', () => {
+        const focus = MAP.slice(MAP.indexOf('prototype._focusEnemyOnMap = function'), MAP.indexOf('\n};', MAP.indexOf('prototype._focusEnemyOnMap = function')));
+        expect(focus).toContain('attackBtn.onclick = () => this._attackTarget(enemy);');   // 按钮不再直接绑 encounterEnemy
+        expect(focus).not.toContain('this.encounterEnemy(enemy)');
+        const atk = MAP.slice(MAP.indexOf('prototype._attackTarget = function'), MAP.indexOf('\n};', MAP.indexOf('prototype._attackTarget = function')));
+        expect(atk).toContain('* 0.6');                                        // 阈值和 _approachEnemy 的「已近不走」一致
+        expect(atk).toContain('this.encounterEnemy(enemy); return;');          // 够近直接打
+        expect(atk).toContain('if (this._attackWalking) return;');             // 走路途中再按不重复发起
+        expect(atk).toContain('if (!this._attackWalking) return;');            // 到了但中途被打断 → 不打
+        expect(atk).toContain('this._attackWalking = walking === true;');
+        const enc = MAP.slice(MAP.indexOf('prototype.encounterEnemy = function'), MAP.indexOf('this.saveMapState()', MAP.indexOf('prototype.encounterEnemy = function')));
+        expect(enc).not.toMatch(/_dist|ATTACK_RANGE|DETECTION_RANGE/);        // encounterEnemy 不判距离（副本 / 任务 Boss / 自动战斗也调它）
+        const move = MAP.slice(MAP.indexOf('prototype.movePlayerTo = function'), MAP.indexOf('if (this.moveAnimationId)', MAP.indexOf('prototype.movePlayerTo = function')));
+        expect(move).toContain('this._attackWalking = false;');               // 任何来源的移动都取消「走过去攻击」
+        const desel = MAP.slice(MAP.indexOf('prototype.deselectEnemy = function'), MAP.indexOf('\n};', MAP.indexOf('prototype.deselectEnemy = function')));
+        expect(desel).toContain('this._attackWalking = false;');
     });
     test('进战斗时卡收起（encounterEnemy 调 clearEnemyInfo）', () => {
         const i = MAP.indexOf('prototype.encounterEnemy = function');

@@ -943,9 +943,10 @@ describe('卷轴地图 · 敌人关注目标（头顶详情卡 + 地图高亮 + 
         focusCalls = [];
         game = createMockGame();
         for (const n of ['showEnemyInfo', 'clearEnemyInfo', 'showAttackConfirmation', '_enemyDropRates',
-                         '_enemyCardSubject', '_fillEnemyCard', '_enemyThreat', '_focusEnemyOnMap', '_applyEnemyCardVisibility', '_positionEnemyCard', '_approachEnemy', '_dist',
+                         '_enemyCardSubject', '_fillEnemyCard', '_enemyThreat', '_focusEnemyOnMap', '_applyEnemyCardVisibility', '_positionEnemyCard', '_approachEnemy', '_attackTarget', '_dist',
                          'hoverEnemy', 'unhoverEnemy', 'selectEnemy', 'deselectEnemy']) game[n] = P[n];
         game._enemyTarget = null;
+        game._attackWalking = false;
         game.calculateEnemyCombatPower = () => 120;
         game.calculatePlayerCombatPower = () => 200;
         game._qmapSetFocusEnemy = (info) => { focusCalls.push(info); return true; };
@@ -1081,6 +1082,7 @@ describe('卷轴地图 · 敌人关注目标（头顶详情卡 + 地图高亮 + 
             expect(game.transientState.enemy).toBe(wolf);
             expect(focusCalls).toEqual([wolf]);                               // 关注环换到它
             expect(typeof attackBtn.onclick).toBe('function');
+            game.mapScene.player.position = { x: 26, y: 0, z: 12 };          // 按钮按下去：够近才打（走路段按 = 继续走，见 _attackTarget 组）
             attackBtn.onclick();
             expect(game.encounterEnemy).toHaveBeenCalledWith(wolf);          // 攻击按钮打的是点的那只
             // 走过去：目标点在怪旁边、感知范围内
@@ -1128,6 +1130,80 @@ describe('卷轴地图 · 敌人关注目标（头顶详情卡 + 地图高亮 + 
             P.selectEnemy.call(game, wolf);
             P.clearEnemyInfo.call(game);
             expect(game._enemyTarget).toBeNull();
+        });
+
+        // ---- 按钮按下去：够近直接打，不够近先走过去、到了直接进战斗（2026-12-18 用户定：方案 a+） ----
+        describe('_attackTarget（攻击按钮的 onclick）', () => {
+            let arrive;
+            beforeEach(() => {
+                game.mapScene.player.position = { x: 0, y: 0, z: 0 };
+                game.checkSceneMonsterCollision = vi.fn();                   // 到达后的重判（上面碰撞组已测）
+                game.movePlayerTo = vi.fn((t, cb) => { arrive = cb; });
+                P.selectEnemy.call(game, wolf);                               // 走路（movePlayerTo 被 mock，不会真到）
+                expect(game.movePlayerTo).toHaveBeenCalledTimes(1);
+                const walk = game.movePlayerTo.mock.calls[0][1];
+                walk();                                                       // 模拟到达：onArrival → checkSceneMonsterCollision（mock）
+                arrive = null;
+            });
+
+            it('按钮亮着但玩家还远（60 单位）→ 按下去不进战斗，而是走过去；到了 onArrival 直接 encounterEnemy', () => {
+                game.mapScene.player.position = { x: -30, y: 0, z: 12 };     // 离怪 60
+                attackBtn.onclick();
+                expect(game.encounterEnemy).not.toHaveBeenCalled();
+                expect(game.movePlayerTo).toHaveBeenCalledTimes(2);           // 第二次 = 按钮触发的走路
+                const [target, cb] = game.movePlayerTo.mock.calls[1];
+                expect(Math.hypot(target.x - wolf.position.x, target.z - wolf.position.z)).toBeLessThan(16);   // 停在「够近」范围内
+                expect(typeof cb).toBe('function');
+                cb();                                                       // 到了 → 直接打
+                expect(game.encounterEnemy).toHaveBeenCalledTimes(1);
+                expect(game.encounterEnemy).toHaveBeenCalledWith(wolf);
+            });
+
+            it('已经够近（≤ ATTACK_RANGE）→ 按下去直接进战斗，不走', () => {
+                game.mapScene.player.position = { x: 30 - 15, y: 0, z: 12 };   // 离怪 15（阈值 15.78）
+                attackBtn.onclick();
+                expect(game.encounterEnemy).toHaveBeenCalledWith(wolf);
+                expect(game.movePlayerTo).toHaveBeenCalledTimes(1);           // 只有 selectEnemy 那一次
+            });
+
+            it('走路途中再按一次：不重复发起走路（取消上一次再走 = 闪一下），直接忽略', () => {
+                game.mapScene.player.position = { x: -30, y: 0, z: 12 };
+                attackBtn.onclick();
+                attackBtn.onclick();
+                expect(game.movePlayerTo).toHaveBeenCalledTimes(2);           // 第二次按不新增
+            });
+
+            it('走到一半点空白（deselectEnemy）→ _attackWalking 复位，onArrive 不进战斗', () => {
+                game.mapScene.player.position = { x: -30, y: 0, z: 12 };
+                attackBtn.onclick();
+                expect(game._attackWalking).toBe(true);
+                const cb = game.movePlayerTo.mock.calls[1][1];
+                P.deselectEnemy.call(game);
+                expect(game._attackWalking).toBe(false);
+                cb();                                                       // 即使 onArrive 被调到（真实环境 movePlayerTo 会取消旧动画）
+                expect(game.encounterEnemy).not.toHaveBeenCalled();
+            });
+
+            it('走近时亮的按钮（showEnemyInfo 绑的，在感知范围 26 内但 > ATTACK_RANGE）也走同一条路：不够近就走', () => {
+                const near = { name: '走近的怪', level: 1, hp: 1, maxHp: 1, position: { x: 20, z: 0 } };   // 离玩家 20：在感知范围内、超出攻击范围
+                game.transientState.sceneMonsters = [near];
+                P.showEnemyInfo.call(game, near);
+                attackBtn.onclick();
+                expect(game.encounterEnemy).not.toHaveBeenCalled();
+                expect(game.movePlayerTo).toHaveBeenCalledTimes(2);
+                game.mapScene.player.position = { x: 8, y: 0, z: 0 };        // 离怪 12：够近
+                attackBtn.onclick();
+                expect(game.encounterEnemy).toHaveBeenCalledWith(near);
+                expect(game.movePlayerTo).toHaveBeenCalledTimes(2);
+            });
+
+            it('怪没有坐标（任务 / 副本里的虚拟怪）→ 不判距离，直接进战斗', () => {
+                const ghost = { name: '虚拟怪', level: 1, hp: 1, maxHp: 1 };
+                P.showEnemyInfo.call(game, ghost);
+                attackBtn.onclick();
+                expect(game.encounterEnemy).toHaveBeenCalledWith(ghost);
+                expect(game.movePlayerTo).toHaveBeenCalledTimes(1);
+            });
         });
     });
 

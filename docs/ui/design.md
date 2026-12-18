@@ -1,6 +1,6 @@
 # UI 界面设计文档
 
-**最后更新**: 2026-12-18（v2.19：点怪 = 走到它旁边 + 成为攻击目标（`_enemyTarget` 优先于最近怪，点空白取消）；v2.18：敌人详情卡贴到怪头顶——从左下角 300px 信息面板改成两行 tooltip：强弱判定 + 战力小字 + 蓝及以上掉落品质名；名字 / 等级 / HP / 攻防速运 / 徽章 / 图标 / 操作提示全删（地图名字牌 + 血条 + 光环已有）；每帧跟怪走、钳视口、太靠上翻到下方；v2.17：HUD 两块浮层按玩家 report 重做——战斗日志默认隐藏 + 入口按钮 + 记忆展开态；敌人详情卡「接近不弹、悬停 / 点选才显示」+ Q 版化；v2.16：剧情覆盖层 galgame 纸贴（场景底 / 无框立绘 / 纸白文本框 / 选项词汇），全站最后一处旧壳清零；v2.15：品质色单一来源——白装冷灰白系（字 `#5F6B7A` / 描边 `#C9BAB2` / 底 `#EEF1F4`），掉率标签 `.q-tag.q-rarity-*`；v2.14：装备替换 / 潜力装备确认弹窗重排 + 抽出 `equipmentPrompts.js`；属性明细 tooltip 纸贴；全站裸 `text-gold` 做文字色清零；v2.13：Q 版确认框 `showConfirmModal` 替代全站原生 `confirm()`；v2.12：图鉴面板重排 + 抽出 collectionPanel.js；修地图名漏 id / 奖励文案不一致两个线上 bug；v2.11：灵兽面板重排（卡片 / 品质徽章 / 预览舞台）；v2.10：通用弹窗（alert / selection / equipment-obtain）+ 充值 + 仙玉商店重排；v2.9：副本面板重排（卡片 / 难度 / 通关界面）；v2.8：商店面板重排（商品从 metadata 渲染）；v2.7：任务面板重排（5 tab + 每日 / 附属弹窗）；v2.6：技能树面板重排 + FA 图标契约；v2.5：背包面板重排；v2.4：L3 面板内部词汇 + 角色面板重排；v2.3：关键事件纸贴 Toast；v2.2：敌人关注目标）
+**最后更新**: 2026-12-18（v2.20：攻击按钮「亮 = 目标锁定、按 = 打它」——不够近先走过去、到了自动进战斗；`encounterEnemy` 本身不判距离；敌人朝向表逐张复核（37 张 F 里 29 张其实是侧面，登记错就永远不转向）；v2.19：点怪 = 走到它旁边 + 成为攻击目标（`_enemyTarget` 优先于最近怪，点空白取消）；v2.18：敌人详情卡贴到怪头顶——从左下角 300px 信息面板改成两行 tooltip：强弱判定 + 战力小字 + 蓝及以上掉落品质名；名字 / 等级 / HP / 攻防速运 / 徽章 / 图标 / 操作提示全删（地图名字牌 + 血条 + 光环已有）；每帧跟怪走、钳视口、太靠上翻到下方；v2.17：HUD 两块浮层按玩家 report 重做——战斗日志默认隐藏 + 入口按钮 + 记忆展开态；敌人详情卡「接近不弹、悬停 / 点选才显示」+ Q 版化；v2.16：剧情覆盖层 galgame 纸贴（场景底 / 无框立绘 / 纸白文本框 / 选项词汇），全站最后一处旧壳清零；v2.15：品质色单一来源——白装冷灰白系（字 `#5F6B7A` / 描边 `#C9BAB2` / 底 `#EEF1F4`），掉率标签 `.q-tag.q-rarity-*`；v2.14：装备替换 / 潜力装备确认弹窗重排 + 抽出 `equipmentPrompts.js`；属性明细 tooltip 纸贴；全站裸 `text-gold` 做文字色清零；v2.13：Q 版确认框 `showConfirmModal` 替代全站原生 `confirm()`；v2.12：图鉴面板重排 + 抽出 collectionPanel.js；修地图名漏 id / 奖励文案不一致两个线上 bug；v2.11：灵兽面板重排（卡片 / 品质徽章 / 预览舞台）；v2.10：通用弹窗（alert / selection / equipment-obtain）+ 充值 + 仙玉商店重排；v2.9：副本面板重排（卡片 / 难度 / 通关界面）；v2.8：商店面板重排（商品从 metadata 渲染）；v2.7：任务面板重排（5 tab + 每日 / 附属弹窗）；v2.6：技能树面板重排 + FA 图标契约；v2.5：背包面板重排；v2.4：L3 面板内部词汇 + 角色面板重排；v2.3：关键事件纸贴 Toast；v2.2：敌人关注目标）
 
 ## 概述
 
@@ -39,11 +39,13 @@
 - 不固定在角落：敌人详情卡 `#enemy-hover-card` 贴在**怪的头顶**（默认 `hidden`，**鼠标移到怪身上 / 点一下怪才显示**，见下方「敌人关注目标」；靠近不弹卡）
 - 右下：战斗日志入口 `#battle-log-fab`（`.hud-icon-btn`，📜）；面板 `#battle-log-window` 默认**完全隐藏**，点入口展开为可滚动列表，再点 / 点面板外部关闭；展开态记 `localStorage.battleLogOpen`（v2.17 之前是常驻窗口 + 「收起只剩最后一行」，从来不消失——玩家 report）
 
-### 敌人关注目标（v2.2，L2 ②：头顶名字牌 + 悬停卡 + dock 攻击按钮；v2.17 拆开「选中」和「显示」；v2.18 卡贴到怪头顶 + 内容砍到两行；v2.19 点怪 = 走过去 + 成为攻击目标）
+### 敌人关注目标（v2.2，L2 ②：头顶名字牌 + 悬停卡 + dock 攻击按钮；v2.17 拆开「选中」和「显示」；v2.18 卡贴到怪头顶 + 内容砍到两行；v2.19 点怪 = 走过去 + 成为攻击目标；v2.20 按钮按下去不够近先走、到了自动打）
 
 常驻的「敌人信息面板」已删除。玩家的**关注目标** = 感知范围（`DETECTION_RANGE`，2.5 个角色高）内最近的一只怪，由 `map.js::checkSceneMonsterCollision` 在每次点击地图后判定；**点选的怪优先**（v2.19，见下）。
 
 **v2.19 的关键改动：点怪 = 走过去 + 攻击按钮打它。** v2.17 时点怪只钉卡不动，攻击按钮仍打感知范围内**最近**的一只——玩家点了 A 走过去按攻击却打了 B。现在 `selectEnemy(info)`（没坐标的怪除外）：设 `_enemyTarget` → 立刻 `showAttackConfirmation(info)`（关注环 + 按钮直接绑它）→ `_approachEnemy`：从玩家这一侧走到离怪 `APPROACH_DISTANCE`（4 x 单位，在感知范围内、又没踩到脚底）处，已经在感知范围 60% 内就不走；到达后重判一次。`checkSceneMonsterCollision` 开头先校验 `_enemyTarget`（还在 `sceneMonsters` 里 / 飞行高度够得着 / 在感知范围内），任一条不满足就清掉；有效时它就是关注目标，**最近怪不参与竞争**。`deselectEnemy`（点空白）/ `clearEnemyInfo`（离开范围 / 进战斗）清 `_enemyTarget`，前者清完立刻重判 → 回落到最近怪。
+
+**v2.20 的关键改动：按钮「亮 = 目标已锁定、按 = 打它」。** 玩家：「为什么点击怪物直接显示攻击而不是走近敌人，到了敌人附近才显示攻击？」——v2.19 点完怪按钮**立刻**亮（走路的 3 秒里要有「点中了」的反馈，而且和「接近就在感知范围内亮」一致），但亮着的按钮按下去 `encounterEnemy` **不管多远都开打**：60 单位外点一下再按攻击，怪在屏幕另一头也进战斗。两个改法里选了 (a+)：**亮的意思是「这是你的目标」，按的意思是「打它」；不够近就先走过去，到了直接进战斗**，不做「到了才亮」（那会和「接近就亮」成两套规则）。`_focusEnemyOnMap` 把按钮 `onclick` 绑到 `_attackTarget(enemy)`：离怪 ≤ 感知范围 × 0.6（≈ 15.7 x 单位，和 `_approachEnemy` 的「已近不走」同一个阈值——按「走到怪旁边」和按「打它」停下的位置一致）→ 直接 `encounterEnemy`；否则 `_approachEnemy(enemy, onArrive)` 走过去，到了 `onArrive` 直接进战斗，**不用再按一次**。走路期间 `_attackWalking = true`：再按不重复发起（`movePlayerTo` 会取消上一次重走，玩家会「闪」一下）；**任何别的移动**（点空白 → `deselectEnemy`、小地图点击、任务寻路）都经 `movePlayerTo` 开头复位它，到达时据此决定还打不打——中途改主意不会被打断后莫名其妙进战斗。距离只在按钮 onclick 里判：`encounterEnemy` 还有副本 / 任务 Boss / 自动战斗等调用方，不能动；没坐标的虚拟怪也不判。
 
 **v2.17 的关键改动：接近 ≠ 弹卡。** 旧版关注目标一变就把左下角的卡弹出来（300px 宽、带掉率列表），玩家一靠近就被挡住一大块，而且 `checkSceneMonsterCollision` 只在点击移动时跑，站着不动怪走开卡也不收——玩家 report 的「接近敌人属性窗口就出现」就是这个。现在**关注目标只管地图高亮 + 攻击按钮**，卡由鼠标驱动：
 
@@ -60,7 +62,8 @@
 | 鼠标移到怪身上 | `qmap` canvas `pointermove` → `_qmapPickEnemy` → `hoverEnemy(info)` | 卡显示；可以悬停**非关注目标**（地图远处的怪）；不改关注环 / 攻击按钮 |
 | 鼠标移开 / 离开画布 | `unhoverEnemy()` | 卡隐藏（有点选的怪 → 换成它的内容） |
 | 点一下怪 | canvas `pointerdown` 命中 → `hoverEnemy` + `selectEnemy(info)` | 卡钉住（移开鼠标也不消失）+ **立刻成为关注目标 + 攻击按钮打它** + **玩家走到它旁边**（v2.19；停在离怪 4 单位处，已经在感知范围内就不走）。触屏没有 hover，这是唯一入口 |
-| 点空白 | `deselectEnemy()` + 正常移动 | 取消钉住（鼠标还在怪身上则保持显示）+ 取消攻击目标 → 关注回落到最近怪（v2.19） |
+| **按攻击按钮** | `onclick` → `_attackTarget(enemy)`（v2.20） | 离怪 ≤ 感知范围 × 0.6 → 直接进战斗；不够近 → 走到它旁边、**到了自动进战斗**（不用再按）。走路中再按不重复发起；中途点空白 / 别的移动 → 到了也不打 |
+| 点空白 | `deselectEnemy()` + 正常移动 | 取消钉住（鼠标还在怪身上则保持显示）+ 取消攻击目标 → 关注回落到最近怪（v2.19）+ 取消「走过去打」（v2.20） |
 | 离开感知范围 / 进战斗 | `clearEnemyInfo()`（`encounterEnemy` 开头也调） | 悬停 / 点选 / 攻击目标 / 关注全清，卡隐藏，按钮禁用 |
 | 点选目标自己失效（被打死 / 走出感知范围） | `checkSceneMonsterCollision` 开头校验 | 清 `_enemyTarget`，退回最近怪 |
 
@@ -71,8 +74,8 @@
 - **地图上（`qmap.js`）**：每只怪头顶有名字牌「名字 Lv.N」（`PIXI.Text`，资源圆体 15px 700，墨色 4px 描边；BOSS 金 `#FFD54F` / 精英浅黄 `#FFF59D` / 普通白），在血条上方，随 `mapLayer` 一起缩放；关注目标的名字牌放大 1.18× + 不透明，其余 0.78 透明度；脚下金色关注环（双环 + 墨色垫底，半径脉动 ±5%，`scale.y = 0.3` 压成透视椭圆）。`_qmapSetFocusEnemy(info)` 设置 / 取消（`null` 或不在地图上的 info = 取消），怪的容器销毁（`scene.remove` / `createPreGeneratedEnemies` / `dispose`）时同步清空
 - **详情卡 `#enemy-hover-card`**（v2.18：贴在怪头顶的小 tooltip，`.q-tip-card`——`fixed` + `pointer-events: none` + 纸白 / 墨描边 2px / 12px 圆角 / 硬阴影，`::before` 尖角朝下对着名字牌；两行：强弱胶囊 `#enemy-threat`（`.q-threat-easy / even / hard / elite / boss`，JS 只切 class）+ 战力小字 `#enemy-combat-power` / 掉落行 `#enemy-drop-rates`（`.q-tip-drops`））。v2.17 的 300px `.q-card-pop` 面板（头像 / 名字 / 徽章 / 等级 HP / 攻防速运 / 百分比掉率 / 操作提示）整块删除；精英 / BOSS 描边色 `hover-elite` / `hover-boss` 也删——光环已经说明一切
   - **位置**：`qmap.js` 每帧把锚点记在 entry 上（`cardAX / cardAY` = 名字牌顶部中点再往上 6px，`mapLayer` 本地坐标）；`game._qmapEnemyCardAnchor(info)` 把它换到屏幕坐标（和 `_qmapPickEnemy` 互逆：layer → canvas 像素 → client）；`map.js::_positionEnemyCard()` 把卡**底边**贴在锚点上方 6px、水平居中，左右出界钳进视口留 8px，尖角 `--q-tip-x` 跟锚点但不出卡；怪太靠上（上方放不下）→ 翻到锚点下方并加 `.below`（尖角朝上）。卡显示期间 `animateMapScene` 每帧调它——摄像机滚动 / 怪呼吸浮动都跟得上；`_applyEnemyCardVisibility` 显示时立刻定位一次（不等下一帧，避免先在旧位置闪一下）。`pointer-events: none` 是必须的：卡盖着名字牌，若它能接鼠标，移到卡上就触发「离开怪」把卡自己关了
-- **dock 攻击按钮 `#dock-attack-btn`**：有关注目标 → 去掉 `.attack-ready-off`（半透明 + 去饱和 + `cursor: not-allowed`）、`aria-disabled="false"`，`onclick` **直接**绑 `encounterEnemy(enemy)`（不再经 `#confirm-attack-btn` + MutationObserver 镜像）；离开感知范围 → `clearEnemyInfo()` 隐藏卡、取消关注、按钮禁用并解绑 `onclick`。关注目标 = 点选的怪（`_enemyTarget`，有效时）> 感知范围内最近的一只（v2.19）
-- 攻击按钮在**感知范围内**就亮，不用走到碰撞距离（和旧 `showEnemyInfo` 语义一致；旧碰撞分支是冗余的二次 `remove('hidden')`，已删）
+- **dock 攻击按钮 `#dock-attack-btn`**：有关注目标 → 去掉 `.attack-ready-off`（半透明 + 去饱和 + `cursor: not-allowed`）、`aria-disabled="false"`，`onclick` 绑 `_attackTarget(enemy)`（v2.20：够近直接 `encounterEnemy`，不够近先走到怪旁边、到了自动进战斗；不再经 `#confirm-attack-btn` + MutationObserver 镜像）；离开感知范围 → `clearEnemyInfo()` 隐藏卡、取消关注、按钮禁用并解绑 `onclick`。关注目标 = 点选的怪（`_enemyTarget`，有效时）> 感知范围内最近的一只（v2.19）
+- 攻击按钮在**感知范围内**就亮，不用走到碰撞距离（和旧 `showEnemyInfo` 语义一致；旧碰撞分支是冗余的二次 `remove('hidden')`，已删）。**亮 = 目标已锁定，按 = 打它**：亮着的时候离怪还有 16～26 单位也没关系，按下去会先走那几步（v2.20）
 - 契约：`tests/regression/hudOverlayContract.test.js`（日志壳 / 日志行为 / 卡壳 `.q-tip-card` / 卡内容只有两块 / 卡行为 + 定位 + qmap 输入）、`tests/map/map.test.js`「敌人关注目标」（`_enemyThreat` 分档 / 掉落过滤白装 / `_positionEnemyCard` 钳位与翻转 / `hoverEnemy` / `selectEnemy` / `unhoverEnemy` / `deselectEnemy` 状态机）、`tests/map/qmap.test.js`（`_qmapPickEnemy` 命中盒 + `_qmapEnemyCardAnchor` 锚点 + 三个 pointer 事件）；实机 `hud-check.mjs`（锚点贴合 gap ≤ 8px / 居中 ±2px、摄像机滚动后仍贴合、内容格式）
 
 ### 关键事件纸贴（v2.3，L2 ④：`src/ui/Toast.js`）
@@ -100,7 +103,7 @@
 
 - 纸白贴纸条（`#FDF1DC` + 2px 墨描边顶线），按钮 `.dock-btn`：纸白 + 墨描边 + 3px 硬阴影，hover 上浮 2px、按下沉 2px 阴影变短；图标 18px 语义色 + 11px 文字
 - 10 个功能入口（背包 `fa-box-open` / 技能 / 商店 / 主线 / 每日 / 副本 / 灵兽 / 图鉴 / 仙玉 / 充值），主线 / 每日带 `.dock-badge` 红点角标（`#main-quest-badge` `#daily-quest-badge`，`!`）
-- 分隔后：「自动」`#auto-battle-btn`（打开自动战斗设置弹窗；开启时 `auto-on` 绿底 + ⏸ 自动中）+ **圆形攻击按钮 `#dock-attack-btn`**（`danger` 红 + 白拳图标；默认 `.attack-ready-off` 禁用，感知范围内有怪时由 `map.js::showEnemyInfo` 亮起并直接绑 `onclick`，见「敌人关注目标」）
+- 分隔后：「自动」`#auto-battle-btn`（打开自动战斗设置弹窗；开启时 `auto-on` 绿底 + ⏸ 自动中）+ **圆形攻击按钮 `#dock-attack-btn`**（`danger` 红 + 白拳图标；默认 `.attack-ready-off` 禁用，感知范围内有怪时由 `map.js::showEnemyInfo` 亮起并绑 `onclick = _attackTarget(enemy)`（够近直接打，不够近走过去到了自动打，见「敌人关注目标」））
 - 所有 id 与旧顶栏一致，JS 事件绑定零改动（`bindEvent` 用 `querySelector`，与位置无关）
 - dock 内 `data-tooltip` 向上弹（`.dock-btn[data-tooltip]::after { bottom: calc(100% + 10px) }`）
 
@@ -673,6 +676,7 @@
 | v2.17 | 2026-12-17 | **HUD 浮层按玩家 report 重做**：「右下角战斗日志窗口没有消失」——它是常驻窗口只有展开 / 收起两态，收起也占一块 → 默认完全 `hidden`，入口 `#battle-log-fab`（`.hud-icon-btn`），面板 `.q-card.q-card-pop`，点外部关闭，`localStorage.battleLogOpen` 记忆；「最小化显示最后一条」整块删除（Toast 是唯一出口）；「左下角属性窗口接近敌人就出现」——旧版关注目标一变就弹卡 → 接近只亮关注环 + 攻击按钮，卡由 `hoverEnemy`（qmap `pointermove` + `_qmapPickEnemy` 命中）/ `selectEnemy`（`pointerdown` 点怪，不移动玩家）驱动，`_enemyHover` / `_enemyPin` 两个正交状态；进战斗 `clearEnemyInfo` 收卡。卡壳 Q 版化：`.q-card.q-card-pop`、徽章 `.q-tag-*`、裸 `text-accent` / `text-danger` / `text-gold-dark` → `-ink` 档、⚔ emoji → FA |
 | v2.18 | 2026-12-18 | **敌人详情卡贴到怪头顶 + 内容砍到两行**（玩家：「弹窗出现在怪物头顶比较好」「内容简化、图标和文字提示不要」「名字等级地图上本来就有」）：定位从「角落信息面板」变 tooltip——只回答地图上看不出来的「打不打得过」「掉了什么」。壳 `.q-tip-card`（`fixed` + `pointer-events: none` + `::before` 尖角 `--q-tip-x`）；内容 = 强弱胶囊 `_enemyThreat`（速杀 / 势均 / 危险 按敌我战力比 0.7 / 1.3 分档，精英「慎重」，BOSS「BOSS」）+ 战力小字 + 蓝及以上掉落品质名（纯白掉整行隐藏）；删 头像图标 / 名字 / 等级 / HP / 攻防速运 / 精英 BOSS 徽章 / 百分比 / 操作提示 / `hover-elite` `hover-boss` 描边。定位：qmap 每帧记锚点 `cardAX / cardAY`（名字牌顶部中点上 6px）→ `_qmapEnemyCardAnchor` 换屏幕坐标 → `map.js::_positionEnemyCard` 底边贴锚点上 6px、水平居中、左右钳 8px、太靠上翻 `.below`；卡显示期间帧循环每帧调，`_enemyCardShown` 为 false 时零开销 |
 | v2.19 | 2026-12-18 | **点怪 = 走过去 + 攻击按钮打它**（玩家：「点击敌人应该走到敌人附近，然后攻击按钮就可以攻击」）：v2.17 的 `selectEnemy` 只钉卡不动，按钮仍打最近的一只——点了 A 走过去却打了 B。现在 `selectEnemy`（有坐标的怪）设 `_enemyTarget` + 立刻 `showAttackConfirmation`（关注环 + 按钮直接绑它）+ `_approachEnemy`（从玩家这一侧走到离怪 `APPROACH_DISTANCE = 4` 处，已在感知范围 60% 内不走，到达后重判）；`checkSceneMonsterCollision` 先校验 `_enemyTarget`（在场景里 / 飞行高度 / 感知范围内），有效则最近怪不参与竞争，失效则清掉退回最近怪；`deselectEnemy`（点空白）/ `clearEnemyInfo` 清它。常量放模块级（挂 prototype 在 mock game 上是 undefined → NaN）。`map.test.js` +9（目标优先 / 失效回退 / 走路 / 已近不走 / 无坐标 / 无壳不抛 / 取消）、`hudOverlayContract` +1 |
+| v2.20 | 2026-12-18 | **攻击按钮「亮 = 目标锁定、按 = 打它」+ 敌人朝向表复核**（玩家：「为什么点击怪物直接显示攻击而不是走近敌人，到了敌人附近才显示」「有些怪物不会跟着玩家移动方向」）。① 按钮：v2.19 点完怪按钮立刻亮（走路期间要有「点中了」的反馈，且和「接近就在感知范围内亮」一致），但按下去 `encounterEnemy` 不管多远都开打。两个改法（a 够近才打 / b 到了才亮）选 (a+)：`onclick` 绑 `_attackTarget(enemy)`——离怪 ≤ 感知范围 × 0.6（≈ 15.7，和 `_approachEnemy` 的「已近不走」同阈值）直接打；否则 `_approachEnemy(enemy, onArrive)` 走过去，到了 `onArrive` 直接进战斗。`_attackWalking` 标志：走路中再按不重复发起；**任何别的移动都经 `movePlayerTo` 开头复位**（点空白 `deselectEnemy` / 小地图 / 任务寻路），到达时据此决定还打不打。距离只在按钮 onclick 里判——`encounterEnemy` 还有副本 / 任务 Boss / 自动战斗等调用方。② 朝向：`qfacing.js::ART_FACING` 之前 37 张敌人登记 `F`（正面 = 永不镜像），逐张复核后只有 8 张真正左右对称（beikejing / shijing / shuiguai / yanguai / shanjing / shujing / zhongruguai / rongyanshilaimu），其余 29 张是侧面或 3/4 侧面（两只眼睛都看得见就被当成了正面）→ 改 L / R，`qmap.js` 的 `faceLeft = p.x < info.position.x` 现在对它们生效。`qartQbar.test.js` 钉死 F 名单（新增怪登记 F 必须改测试 = 强迫人工确认）。`map.test.js` +6、`hudOverlayContract` +1、`qartQbar` +1 |
 
 ### v1.20 详细更新说明
 

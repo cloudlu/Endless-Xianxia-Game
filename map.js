@@ -166,15 +166,38 @@ EndlessCultivationGame.prototype._positionEnemyCard = function () {
     card.style.setProperty('--q-tip-x', `${Math.round(ax)}px`);
 };
 
-// 关注目标 → 地图高亮（名字放大 + 脚底金环）+ 攻击按钮亮起并直接绑进入战斗
+// 关注目标 → 地图高亮（名字放大 + 脚底金环）+ 攻击按钮亮起并绑 _attackTarget（够近直接打，不够近先走）
 EndlessCultivationGame.prototype._focusEnemyOnMap = function (enemy) {
     if (typeof this._qmapSetFocusEnemy === 'function') this._qmapSetFocusEnemy(enemy);
     const attackBtn = document.getElementById('dock-attack-btn');
     if (attackBtn) {
         attackBtn.classList.remove('attack-ready-off');
         attackBtn.setAttribute('aria-disabled', 'false');
-        attackBtn.onclick = () => this.encounterEnemy(enemy);
+        attackBtn.onclick = () => this._attackTarget(enemy);
     }
+};
+
+// 攻击按钮按下去（2026-12-18 用户定，方案 a+）：按钮亮 = 目标已锁定；按 = 打它。
+// 离怪 ≤ ATTACK_RANGE → 直接进战斗；否则先走到怪旁边，到了直接进战斗（不用再按一次）。
+// 走路期间再按不重复发起（movePlayerTo 会取消上一次重走，玩家会「闪」一下）。
+// 只在按钮 onclick 里判距离——encounterEnemy 还有别的调用方（副本 / 任务 Boss / 自动战斗），不能动。
+// ATTACK_RANGE = 感知范围 × 0.6（真实 ≈ 15.7 x 单位），和 _approachEnemy 的「已近不走」同一个阈值：
+// 按「走到怪旁边」和按「打它」停下来的位置一致，不会出现「明明刚走到还让我再走」
+EndlessCultivationGame.prototype._attackTarget = function (enemy) {
+    if (!enemy) return;
+    if (!enemy.position || !this.mapScene || !this.mapScene.player) { this.encounterEnemy(enemy); return; }   // 虚拟怪 / 没地图壳：不判距离
+    const pp = this.mapScene.player.position;
+    const range = (this.mapScene.DETECTION_RANGE || SIZES.DETECTION_RANGE) * 0.6;
+    if (this._dist(pp.x, pp.z, enemy.position.x, enemy.position.z) <= range) { this.encounterEnemy(enemy); return; }
+    if (this._attackWalking) return;                                        // 已经在走过去了
+    // 走路期间 _attackWalking = true：中途点空白 / 别的移动都会经 movePlayerTo 复位它，到达时据此决定还打不打。
+    // movePlayerTo 开头也会复位，所以要等 _approachEnemy 返回（true = 真的在走）后再置
+    const walking = this._approachEnemy(enemy, () => {
+        if (!this._attackWalking) return;                                   // 中途被打断（点空白 / 别的移动 / 进战斗）
+        this._attackWalking = false;
+        this.encounterEnemy(enemy);
+    });
+    this._attackWalking = walking === true;
 };
 
 // 详情卡显示 / 隐藏：鼠标指着或已点选才显示。qmap.js 在 pointermove / pointerleave / pointerdown 时调下面四个方法。
@@ -220,26 +243,30 @@ EndlessCultivationGame.prototype.selectEnemy = function (info) {
 };
 
 // 走到怪旁边：停在离怪 APPROACH_DISTANCE（x 单位）处——在感知范围内（到了按钮就亮）、又没踩到脚底；
-// 方向 = 怪 → 玩家（从玩家这一侧过去，不穿怪）。已经在感知范围内就不走。
+// 方向 = 怪 → 玩家（从玩家这一侧过去，不穿怪）。已经在感知范围 60% 内就不走（这个阈值 = _attackTarget 的「够近」）。
+// onArrive：到了之后要做的事（_attackTarget 用它到了直接进战斗）；默认只重判一次关注目标
 // 常量：真实 DETECTION_RANGE ≈ 26（x 单位），怪脚底障碍半径 2.2；4 站得下、也在范围内。
 const APPROACH_DISTANCE = 4;
 
-EndlessCultivationGame.prototype._approachEnemy = function (info) {
+EndlessCultivationGame.prototype._approachEnemy = function (info, onArrive) {
     const ms = this.mapScene;
     const pp = ms.player.position, ep = info.position;
     const range = ms.DETECTION_RANGE || SIZES.DETECTION_RANGE;
-    if (this._dist(pp.x, pp.z, ep.x, ep.z) < range * 0.6) return;        // 已经够近（留余量，不然每帧判定都在边缘抖）
+    if (this._dist(pp.x, pp.z, ep.x, ep.z) < range * 0.6) { if (onArrive) onArrive(); return false; }   // 已经够近（留余量，不然每帧判定都在边缘抖）
     const dx = pp.x - ep.x, dz = pp.z - ep.z;
     const len = Math.hypot(dx, dz) || 1;
     const target = { x: ep.x + dx / len * APPROACH_DISTANCE, y: ms.GROUND_Y, z: ep.z + dz / len * APPROACH_DISTANCE };
     this.movePlayerTo(target, () => {
         // 到了再判定一次：路上可能触发别的（走近时关注目标不会变——_enemyTarget 优先）
         this.checkSceneMonsterCollision();
+        if (onArrive) onArrive();
     });
+    return true;
 };
 
 EndlessCultivationGame.prototype.deselectEnemy = function () {
     this._enemyPin = null;
+    this._attackWalking = false;                                            // 正在「走过去攻击」→ 点空白 = 不打了
     // 取消攻击目标 → 关注目标回落到感知范围内最近的一只（按钮重新绑它，或离开范围则禁用）
     if (this._enemyTarget) {
         this._enemyTarget = null;
@@ -1002,6 +1029,9 @@ EndlessCultivationGame.prototype.restoreMapScene = function() {
 // 移动玩家到指定位置（通用移动函数）
 EndlessCultivationGame.prototype.movePlayerTo = function(targetPos, onArrival, forceSpeed) {
     if (!this.mapScene || !this.mapScene.player) return;
+
+    // 任何来源的移动都取消「正在走过去攻击」（_attackTarget 用它防重复发起；_approachEnemy 调完再置回 true）
+    this._attackWalking = false;
 
     // 取消之前的点击移动
     if (this.moveAnimationId) {
