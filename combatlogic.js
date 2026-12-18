@@ -779,42 +779,9 @@ EndlessCultivationGame.prototype.showEnemyDefeatedAnimation = function() {
     defeatAnimation();
 };
 
-// ==================== 自动战斗 ====================
-
-// 切换自动战斗
-EndlessCultivationGame.prototype.toggleAutoBattle = function() {
-    this.persistentState.settings.autoBattle = !this.persistentState.settings.autoBattle;
-
-    if (this.persistentState.settings.autoBattle) {
-        this.startAutoBattle();
-        this.addBattleLog('已开启自动战斗');
-    } else {
-        this.stopAutoBattle();
-        this.addBattleLog('已关闭自动战斗');
-    }
-};
-
-// 开始自动战斗
-EndlessCultivationGame.prototype.startAutoBattle = function() {
-    if (!this.transientState.battle.inBattle) return;
-
-    this.persistentState.settings.autoBattle = true;
-    this.transientState.battle.autoBattleLoop = setInterval(() => {
-        // 简单的自动攻击逻辑
-        if (this.combatEngine.rand() < 0.3) {
-            this.attackEnemy();
-        }
-    }, 1000);
-};
-
-// 停止自动战斗
-EndlessCultivationGame.prototype.stopAutoBattle = function() {
-    this.persistentState.settings.autoBattle = false;
-    if (this.transientState.battle.autoBattleLoop) {
-        clearInterval(this.transientState.battle.autoBattleLoop);
-        this.transientState.battle.autoBattleLoop = null;
-    }
-};
+// 自动战斗已移交 src/combat/AutoBattlePolicy.js（纯决策）+ AutoBattleController.js（定时调度）；
+// game.js 的 toggleAutoBattle / startAutoBattle / stopAutoBattle 是唯一入口。
+// 这里不再定义同名 prototype 方法，避免加载顺序覆盖 class 方法。
 
 // ==================== 技能效果处理 ====================
 

@@ -144,7 +144,7 @@
         male: [1, 2, 3, 4, 5].map(i => `Images/qstyle/male-${i}-cut.webp`),
         female: [1, 2, 3, 4, 5].map(i => `Images/qstyle/female-${i}-cut.webp`)
     };
-    // 按 enemyTypes[].id 索引；缺失则显示几何占位。文件名 = docs/ai-art-prompts.md 里的 enemy-{拼音}（由 scripts/art/gen_enemy_art.py 生成，勿手改）
+    // 按 enemyTypes[].id 索引；缺失则显示几何占位。文件名 = docs/art.md 里的 enemy-{拼音}（由 scripts/art/gen_enemy_art.py 生成，勿手改）
     const ENEMY_ART = {
         snow_wolf: 'Images/qstyle/enemy-xuelang-cut.webp',
         ice_bear: 'Images/qstyle/enemy-bingxiong-cut.webp',

@@ -60,9 +60,11 @@ export function loadRealGame({ frameMs = 250, files = [] } = {}) {
         // 默认给一个"什么元素都没有"的 DOM（getElementById → null，走源码里的 if (element) 守卫）；
         // 要断言写到了哪个元素，就覆盖 sandbox.document.getElementById（见 tests/ui、tests/dungeon）。
         document: makeNullDom(),
-        // 透传宿主 setTimeout：vi.useFakeTimers() 才能接管沙箱里的定时器
+        // 透传宿主定时器：vi.useFakeTimers() 才能接管沙箱里的定时器
         setTimeout: (...a) => setTimeout(...a),
         clearTimeout: (...a) => clearTimeout(...a),
+        setInterval: (...a) => setInterval(...a),
+        clearInterval: (...a) => clearInterval(...a),
     };
     sandbox.__rafQueue = [];
     sandbox.__clock = clock;

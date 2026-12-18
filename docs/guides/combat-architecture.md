@@ -21,11 +21,14 @@
 │   combatlogic.js::executePetAttack 灵宠回合                       │
 │   combatlogic.js::enemyDefeated / playerDefeated                 │
 │                                   ⚠️ 仍为 inline 旧路径           │
+│   game.js::toggle/start/stopAutoBattle   自动战斗门面（薄转发）    │
+│   src/combat/AutoBattleController.js     自动战斗定时调度          │
 ├──────────────────────────────────────────────────────────────────┤
 │ 上下文构建（纯数据）                                               │
 │   src/combat/CombatContextBuilder.js   buildMultiEnemy(game)（在用）│
 │                                        build(game)（单体版，无调用方）│
 │   game.js::buildCombatContext            单体内联构建器（attackEnemy 在用）│
+│   src/combat/AutoBattlePolicy.js         自动战斗纯决策（颜色 / 灵力 / 开关）│
 ├──────────────────────────────────────────────────────────────────┤
 │ 计算层（纯函数、无 this、无 DOM/Pixi）                             │
 │   src/combat/CombatEngine.js  static 方法，输入 context → 输出      │
@@ -84,6 +87,15 @@
 伤害技能 / 非伤害技能 / 效果应用 / Boss 技能 / 护盾吸收 / 灵力扣减全在一个函数；两处 `skill.effects / buffs / debuffs / shield / energyRecover` 应用块完全重复。
 
 ---
+
+### 🟢 自动战斗已拆出（2026-12-18）
+以前 `combatlogic.js` 末尾用 `EndlessCultivationGame.prototype.toggle/start/stopAutoBattle` 覆盖了 `game.js` 的 class 方法，且旧版读写已废弃的 `settings.autoBattle`、非战斗时 `startAutoBattle` 直接 return、不看 `enabled` / 目标颜色 / 灵力门槛。现在：
+- `src/combat/AutoBattlePolicy.js`：纯决策（不持有状态、不碰计时器 / DOM），`decide({ inBattle, enemy, playerStats, energy, settings })` 返回 `{ shouldAttack, enemyColor, reason }`；敌人颜色规则与原逻辑一致（Boss `purple` 不在弹窗三色内，默认不自动打）
+- `src/combat/AutoBattleController.js`：只持有定时器，`start/stop/isRunning` + `tick()`（调 Policy → `game.attackEnemy()`）
+- `game.js` 的 `toggle/start/stopAutoBattle` 保留为唯一门面：同步 `autoBattleSettings.enabled` 与 UI，转发给 controller；`initAfterLogin` 从存档恢复开关与调度器
+- `combatlogic.js` 不再定义这三个同名 prototype 方法
+- **Escape 不是停自动战斗的入口**：战斗中 Escape 由 `game.js` keydown 接管 = `closeBattleModal`（退出战斗）；自动战斗开关是跨战斗的，退出一场不关（下一场自动打）。`qmap.js::handleKeyPress` 里战斗分支先 `return`，原来写在后面 `switch` 里的 `case 'Escape': stopAutoBattle()` 是死代码，已删
+- 契约：`tests/combat/AutoBattlePolicy.test.js`、`tests/combat/AutoBattleController.test.js`、`tests/map/qmap.test.js`（战斗中只认技能键）
 
 ## 四、写新的战斗逻辑时
 

@@ -454,6 +454,20 @@ describe('qmap.js · _qmapSpawnEnemy / _qmapSetFocusEnemy：头顶名字牌 + �
         g.transientState.battle.inBattle = false;
     });
 
+    it('键盘：战斗中只认技能键（Escape 由 game.js 的 keydown 接管 = 关闭战斗弹窗，不是停自动战斗的入口——那是跨战斗的开关，退出一场不该关）；原来 switch 里战斗中 Escape → stopAutoBattle 的死分支（被前面的 return 挡住）已删', async () => {
+        const { g } = await spawn([WOLF]);
+        const stopAB = vi.fn(), stopAP = vi.fn();
+        Object.assign(g, { stopAutoBattle: stopAB, stopAutoPlay: stopAP, movePlayerTo: vi.fn() });
+        const mk = (key) => ({ key, preventDefault: vi.fn() });
+        g.transientState.battle.inBattle = true;
+        g.handleKeyPress(mk('Escape'));
+        g.handleKeyPress(mk('d'));
+        expect(stopAB).not.toHaveBeenCalled();
+        expect(g.movePlayerTo).not.toHaveBeenCalled();                        // 战斗中 WASD 不动
+        const src = readFileSync(new URL('../../qmap.js', import.meta.url), 'utf8');
+        expect(src).not.toMatch(/case 'Escape': if \(this\.transientState\.battle\.inBattle\)/);   // 死分支别再回来
+    });
+
     it('被关注的怪从地图移除（scene.remove）后 focus 清空，animateMapScene 不碰已销毁的环', async () => {
         const { g, pixi } = await spawn([WOLF]);
         const layer = pixi.apps[0].stage.children.at(-1);

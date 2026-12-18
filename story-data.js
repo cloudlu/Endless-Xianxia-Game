@@ -749,7 +749,7 @@ window.StoryData = {
         '长老': { name: '长老', image: 'assets/characters/character_07_elder.jpg', description: '门派智者，表面慈祥实则深不可测。真实目的是解除封印。' },
         '故友': { name: '故友', image: 'assets/characters/character_08_old_friend.jpg', description: '元婴期重逢的顾长青。真实身份是前代化神"青云真人"的转世。' },
         '天道之音': { name: '天道之音', image: 'assets/characters/character_09_heavenly_dao.jpg', description: '化神境听到的天道之声。实为封印意志，苍玄子残留的执念。' },
-        '神秘旅者': { name: '神秘旅者', image: 'assets/characters/character_11_mysterious_traveler.jpg', description: '妖兽之夜出现的神秘人。真实身份是苍玄子的弟子，已流浪数千年。' },
+        '神秘旅者': { name: '神秘旅者', image: 'assets/characters/character_03_mysterious_traveler.jpg', description: '妖兽之夜出现的神秘人。真实身份是苍玄子的弟子，已流浪数千年。' },
         '小霜': { name: '小霜', image: 'assets/characters/character_01_narrator.jpg', description: '守护者后裔，追杀携带封印碎片的妖兽，肩负世代使命。' }
     },
 
@@ -814,10 +814,10 @@ window.StoryData = {
                 {
                     title: '苍玄子的弟子',
                     pages: [
-                        { text: '你还记得第一次见到我的那晚吗？', speaker: '神秘旅者', speakerImage: 'assets/characters/character_11_mysterious_traveler.jpg', mood: 'calm' },
-                        { text: '不是巧合。我是在你出生那天，就注意到了你身上与众不同的气息。', speaker: '神秘旅者', speakerImage: 'assets/characters/character_11_mysterious_traveler.jpg' },
-                        { text: '我的师父，就是苍玄子。当年他封印世界时，让我活下去，等待第六位化神的出现。', speaker: '神秘旅者', speakerImage: 'assets/characters/character_11_mysterious_traveler.jpg', mood: 'solemn' },
-                        { text: '所以我流浪了数千年。如今这份守望，终于有了终点。', speaker: '神秘旅者', speakerImage: 'assets/characters/character_11_mysterious_traveler.jpg', mood: 'warm' }
+                        { text: '你还记得第一次见到我的那晚吗？', speaker: '神秘旅者', speakerImage: 'assets/characters/character_03_mysterious_traveler.jpg', mood: 'calm' },
+                        { text: '不是巧合。我是在你出生那天，就注意到了你身上与众不同的气息。', speaker: '神秘旅者', speakerImage: 'assets/characters/character_03_mysterious_traveler.jpg' },
+                        { text: '我的师父，就是苍玄子。当年他封印世界时，让我活下去，等待第六位化神的出现。', speaker: '神秘旅者', speakerImage: 'assets/characters/character_03_mysterious_traveler.jpg', mood: 'solemn' },
+                        { text: '所以我流浪了数千年。如今这份守望，终于有了终点。', speaker: '神秘旅者', speakerImage: 'assets/characters/character_03_mysterious_traveler.jpg', mood: 'warm' }
                     ]
                 }
             ]

@@ -985,7 +985,6 @@
             case 'q': case 'Q': if (this.isFlying) { this.flyKeys.q = true; e.preventDefault(); } break;
             case 'e': case 'E': if (this.isFlying) { this.flyKeys.e = true; e.preventDefault(); } break;
             case ' ': this.toggleFlight(); e.preventDefault(); break;
-            case 'Escape': if (this.transientState.battle.inBattle) { this.stopAutoBattle(); this.stopAutoPlay(); } break;
             case 'r': case 'R': this.refreshEnemies(); e.preventDefault(); break;
         }
         if (!dx && !dz) return;

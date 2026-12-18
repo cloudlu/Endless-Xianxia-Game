@@ -1,12 +1,14 @@
 # Q 版美术资源一键处理：发现 Images/qstyle 里的原图 → 抠图 → 缩放 → WebP
 #
 # 用法（在项目根目录）：
-#   python scripts/art/build_assets.py            # 处理全部原图（角色 + 怪物）
+#   python scripts/art/build_assets.py            # 处理全部原图（角色/怪物/灵宠/装备/药水）
 #   python scripts/art/build_assets.py male-5     # 只处理指定的（可不带扩展名）
 #   python scripts/art/build_assets.py --maps snow forest   # 处理地图三段
+#   python scripts/art/build_assets.py --dungeons            # 处理秘境场景 4 张
+#   python scripts/art/build_assets.py --dungeons iron_mine  # 只处理指定秘境
 #
 # 依赖：Pillow、numpy   （pip install -r scripts/art/requirements.txt）
-# 原图命名：male-{1..5} / female-{1..5} / enemy-{拼音} / pet-{typeId}-{1..3}，jpg 或 png 均可
+# 原图命名：male-{1..5} / female-{1..5} / enemy-{拼音} / pet-{typeId}-{1..3} / equip-{槽位} / potion-{药水}，jpg 或 png 均可
 # 输出：同名 -cut.png（中间产物）和 -cut.webp（游戏加载）
 # 不带参数 = 增量模式：只处理"原图比 -cut.webp 新"的，旧图不重复跑
 import glob
@@ -16,7 +18,8 @@ import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 SRC = "Images/qstyle"
-PREFIXES = ("male-", "female-", "enemy-", "pet-")
+PREFIXES = ("male-", "female-", "enemy-", "pet-", "equip-", "potion-")
+DUNGEONS = ("spirit_stone_mine", "herb_garden", "iron_mine", "exp_dungeon")
 
 
 def discover(names=None):
@@ -58,6 +61,10 @@ def main(argv):
     if "--maps" in argv:
         themes = argv[argv.index("--maps") + 1:]
         return run("process_maps.py", *themes)
+    if "--dungeons" in argv:
+        idx = argv.index("--dungeons")
+        ids = [a for a in argv[idx + 1:] if not a.startswith("--")] or list(DUNGEONS)
+        return run("process_maps.py", *[f"dungeon-{i}" for i in ids])
     names = [a for a in argv if not a.startswith("--")]
     files = discover(names)
     if not files:

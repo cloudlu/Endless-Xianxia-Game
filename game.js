@@ -113,7 +113,6 @@ class EndlessCultivationGame {
         // 游戏计时器
         this.timers = {
             resourceTimer: null,
-            autoBattleTimer: null,
             afkTimer: null
         };
 
@@ -198,6 +197,10 @@ class EndlessCultivationGame {
         } else {
             console.warn('CombatEngine或CombatContextBuilder类未加载，纯函数式战斗不可用');
         }
+
+        // 初始化自动战斗调度器（纯决策在 AutoBattlePolicy；未加载时包装方法会懒初始化 / 安全跳过）
+        const AutoBattleControllerClass = typeof window !== 'undefined' ? window.AutoBattleController : null;
+        this.autoBattleController = AutoBattleControllerClass ? new AutoBattleControllerClass(this) : null;
 
         // 初始化游戏
         this.initGame();
@@ -328,6 +331,11 @@ class EndlessCultivationGame {
             this.updateUI();
             this.updateAdminControls(); // 根据用户角色更新管理控制按钮
             this.bindEvents();
+            // 从存档恢复自动战斗：同步 dock 按钮状态，已开启则启动调度器（进战斗后由 Policy 判定是否出手）
+            this.syncAutoBattleDockButton();
+            if (this.persistentState.settings?.autoBattleSettings?.enabled) {
+                this.startAutoBattle();
+            }
             // 渲染VIP充值和仙玉商店UI（价目表异步加载后渲染）
             this.vipSystem.loadRechargeCodes().then(() => {
                 this.renderRechargePackages();
@@ -2440,20 +2448,20 @@ class EndlessCultivationGame {
         }
     }
     
+    // 当前角色 Q 版立绘（qart.js 资源表，与地图 / 战斗共用一套；旧 male/female-character-N.png 只有 1..5，化神境会拼出不存在的第 6 张）
+    getCharacterArtUrl() {
+        const QArt = typeof window !== 'undefined' ? window.QArt : null;
+        if (this._user && this._user.loggedIn && this._user.gender && QArt && typeof QArt.heroUrl === 'function') {
+            return QArt.heroUrl(this);
+        }
+        return 'Images/default-character.png';
+    }
+
     // 根据性别更新人物形象
     updateCharacterBodyImage() {
         const characterBodyElement = document.getElementById('character-body');
         const characterAvatarElement = document.getElementById('character-avatar');
-        const timestamp = new Date().getTime();
-
-        let imageSrc = 'Images/default-character.png';
-        if (this._user.loggedIn && this._user.gender) {
-            if (this._user.gender === '男') {
-                imageSrc = `Images/male-character-${this.persistentState.player.realm.currentRealm + 1}.png?${timestamp}`;
-            } else if (this._user.gender === '女') {
-                imageSrc = `Images/female-character-${this.persistentState.player.realm.currentRealm + 1}.png?${timestamp}`;
-            }
-        }
+        const imageSrc = this.getCharacterArtUrl();
 
         // 更新人物立绘
         if (characterBodyElement) {
@@ -3573,16 +3581,7 @@ class EndlessCultivationGame {
     updateCharacterBodyImageModal() {
         const characterBodyModal = document.getElementById('character-body-modal');
         if (characterBodyModal) {
-            const timestamp = new Date().getTime();
-            let imageSrc = 'Images/default-character.png';
-            if (this._user.loggedIn && this._user.gender) {
-                if (this._user.gender === '男') {
-                    imageSrc = `Images/male-character-${this.persistentState.player.realm.currentRealm + 1}.png?${timestamp}`;
-                } else if (this._user.gender === '女') {
-                    imageSrc = `Images/female-character-${this.persistentState.player.realm.currentRealm + 1}.png?${timestamp}`;
-                }
-            }
-            characterBodyModal.src = imageSrc;
+            characterBodyModal.src = this.getCharacterArtUrl();
         }
     }
 
@@ -4325,68 +4324,45 @@ class EndlessCultivationGame {
 
     // ❌ 已移除自动采集相关功能（v2.0资源系统重构）
   
-    // 更新自动战斗目标颜色
+    // 更新自动战斗目标颜色（兼容旧导航栏复选框；元素已移除，逐项判空）
     updateAutoBattleTargetColors() {
         const targetColors = [];
-        if (document.getElementById('auto-battle-green').checked) {
-            targetColors.push('green');
-        }
-        if (document.getElementById('auto-battle-yellow').checked) {
-            targetColors.push('yellow');
-        }
-        if (document.getElementById('auto-battle-red').checked) {
-            targetColors.push('red');
-        }
+        const green = document.getElementById('auto-battle-green');
+        const yellow = document.getElementById('auto-battle-yellow');
+        const red = document.getElementById('auto-battle-red');
+        if (green && green.checked) targetColors.push('green');
+        if (yellow && yellow.checked) targetColors.push('yellow');
+        if (red && red.checked) targetColors.push('red');
         this.persistentState.settings.autoBattleSettings.targetColors = targetColors;
     }
 
     // ❌ 已移除自动采集资源类型更新（v2.0资源系统重构）
     // updateAutoCollectResourceTypes() 已不再使用
 
-    // 开始自动战斗
-    startAutoBattle() {
-        // dock 按钮只反映 enabled 开关（startAutoBattle 也会在战斗结束时被调用，此时开关未必是开的）
-        this.syncAutoBattleDockButton();
-        if (!this.timers.autoBattleTimer) {
-            this.timers.autoBattleTimer = setInterval(() => {
-                // 检查自动战斗是否启用
-                if (this.persistentState.settings.autoBattleSettings.enabled && this.persistentState.player.energy >= 10) {
-                    // 检查当前敌人是否符合目标颜色
-                    const enemyPower = this.transientState.enemy.attack * 2 + this.transientState.enemy.defense * 1.5 + this.transientState.enemy.maxHp * 0.1;
-                    const playerStats = this.getActualStats();
-                    const playerPower = playerStats.attack * 2 + playerStats.defense * 1.5 + playerStats.maxHp * 0.1;
-                    
-                    let enemyColor = 'red'; // 默认红色
-                    if (this.transientState.enemy.isBoss) {
-                        enemyColor = 'purple';
-                    } else if (this.transientState.enemy.isElite) {
-                        enemyColor = 'yellow';
-                    } else {
-                        const powerRatio = enemyPower / playerPower;
-                        if (powerRatio < 0.7) {
-                            enemyColor = 'green';
-                        } else if (powerRatio < 1.3) {
-                            enemyColor = 'yellow';
-                        } else {
-                            enemyColor = 'red';
-                        }
-                    }
-                    
-                    // 检查当前敌人颜色是否在目标颜色列表中
-                    if (this.persistentState.settings.autoBattleSettings.targetColors.includes(enemyColor)) {
-                        this.attackEnemy();
-                    }
-                }
-            }, 1000);
-        }
+    // 懒初始化自动战斗调度器（测试用 createGameInstance 绕过构造函数时也能拿到）
+    _getAutoBattleController() {
+        if (this.autoBattleController) return this.autoBattleController;
+        const AutoBattleControllerClass = typeof window !== 'undefined' ? window.AutoBattleController : null;
+        if (!AutoBattleControllerClass) return null;
+        this.autoBattleController = new AutoBattleControllerClass(this);
+        return this.autoBattleController;
     }
-    
+
+    // 开始自动战斗（门面：只负责 UI 同步 + 启动调度器；是否出手由 AutoBattlePolicy 判定）
+    startAutoBattle() {
+        this.syncAutoBattleDockButton();
+        const controller = this._getAutoBattleController();
+        if (controller) controller.start();
+    }
+
     // 停止自动战斗
     stopAutoBattle() {
-        if (this.timers.autoBattleTimer) {
-            clearInterval(this.timers.autoBattleTimer);
-            this.timers.autoBattleTimer = null;
+        if (this.persistentState?.settings?.autoBattleSettings) {
+            this.persistentState.settings.autoBattleSettings.enabled = false;
         }
+        const controller = this._getAutoBattleController();
+        if (controller) controller.stop();
+        this.syncAutoBattleDockButton();
     }
     
     // ❌ 已移除自动挂机系统（v2.0 - 使用autoBattleSettings替代）
@@ -7165,11 +7141,19 @@ class EndlessCultivationGame {
                 'speed_potion': 'Images/speed-potion.jpg',
                 'luck_potion': 'Images/lucky-potion.jpg'
             };
-            const imagePath = potionImages[item.id] || 'Images/potion-default.jpg';
+            const imagePath = potionImages[item.id];
 
-            itemElement.innerHTML = `
-                <img src="${imagePath}" alt="${item.name}" class="q-item-img">
-            `;
+            if (imagePath) {
+                itemElement.innerHTML = `
+                    <img src="${imagePath}" alt="${item.name}" class="q-item-img">
+                `;
+            } else {
+                // 未配置图片的消耗品不再拼不存在的默认图路径，退回纸片圆底 + FA 图标
+                itemElement.innerHTML = `
+                    <i class="fa fa-flask q-item-icon"></i>
+                    <div class="q-item-name">${item.name}</div>
+                `;
+            }
         } else {
             // 装备显示图标（从统一配置获取）
             const itemIcon = this.equipmentSystem.getEquipmentIcon(item.type);

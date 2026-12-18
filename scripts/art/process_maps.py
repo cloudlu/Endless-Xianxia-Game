@@ -2,6 +2,8 @@
 # 用法：python process_maps.py <主题> [<主题> ...]
 #   例如 python process_maps.py snow forest
 #   输入 Images/qstyle/map-<主题>-{1,2,3}.{png|jpg}，输出同名 .webp
+# 秘境单张场景（2.8）：python process_maps.py dungeon-<秘境id>
+#   输入 Images/qstyle/dungeon-<秘境id>.{png|jpg}，输出同名 .webp
 import os
 import sys
 try:
@@ -49,9 +51,33 @@ def process(theme):
     return sizes
 
 
+def find_single(name):
+    for ext in (".png", ".jpg", ".jpeg"):
+        p = os.path.join(SRC, f"{name}{ext}")
+        if os.path.exists(p):
+            return p
+    return None
+
+
+def process_dungeon(name):
+    """秘境场景：单张 16:9，不需要三段 / -cut；修补右下角水印后转 WebP"""
+    src = find_single(name)
+    if not src:
+        print(f"!! 缺少 {name}.png|jpg")
+        return
+    im = Image.open(src).convert("RGB")
+    im = patch_watermark(im)
+    out = os.path.splitext(src)[0] + ".webp"
+    im.save(out, "WEBP", quality=88, method=6)
+    print(f"{os.path.basename(src)} {im.size} -> {os.path.basename(out)} {os.path.getsize(out) // 1024} KB")
+
+
 if __name__ == "__main__":
     if len(sys.argv) < 2:
         print(__doc__)
         sys.exit(1)
     for t in sys.argv[1:]:
-        process(t)
+        if t.startswith("dungeon-"):
+            process_dungeon(t)
+        else:
+            process(t)

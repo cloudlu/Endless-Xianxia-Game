@@ -1,6 +1,6 @@
 # 美术资源总览
 
-**最后更新**: 2026-12-16
+**最后更新**: 2026-12-18
 **资源目录**: `Images/qstyle/`（Q 版 webp，进 git）、`assets/characters/`（剧情角色立绘 jpg）
 **处理脚本**: `scripts/art/`（抠图 / 缩放 / 转 WebP）
 **相关文档**: [地图系统](./systems/map-system.md) | [主线剧情](./systems/main-story.md) | [角色清单见下](#一剧情角色立绘)
@@ -28,6 +28,15 @@
 
 规格：仙侠古风 + 唯美写实，2:3 竖版，半身或四分之三身像，JPG；显示时 `max-h-[40vh] max-w-[280px]`、金色发光 `drop-shadow`、底部渐变透明。好感度角色表（`affinitySystem.js`）在这 10 个之外多一个「小霜」，她目前没有立绘。
 
+### 待补：小霜（`assets/characters/character_12_xiaoshuang.jpg`）
+
+> 世界观 / 好感度角色表里的「小霜」，目前 `story-data.js` 借用旁白立绘占位。规格同上方剧情角色立绘（仙侠古风 + 唯美写实，2:3 竖版 JPG，半身或四分之三身像）。生成后把 `story-data.js` 角色表 `小霜.image` 改为 `assets/characters/character_12_xiaoshuang.jpg`。
+
+**提示词：**
+> 仙侠古风唯美写实角色立绘，2:3竖版，四分之三身像，年轻女子，清冷英气，银白色长发高马尾配冰蓝色发带，几缕碎发垂在脸侧，身穿月白色与冰蓝色相间的劲装长裙，外披半透明霜纱披帛，腰间悬一枚冰晶玉佩和短剑，手持一柄缠着白绫的长剑，眼神坚定而略带忧伤，衣摆与发梢有细碎霜花，背景是淡青灰色的雪夜微光，光影柔和，无水印无文字。
+
+> 「神秘旅者」已经有立绘 `character_03_mysterious_traveler.jpg`（此前 `story-data.js` 误写成不存在的 `character_11`，已修正指向 03），不需要新图。
+
 ---
 
 ## 二、Q 版资源提示词库
@@ -40,27 +49,17 @@
 - 通用规则（含怪物种族分区、精英/BOSS 区分方式）
 - 2.1 地图（10 张 × 3 段）—— ✅ 30 段全部完成并接入
 - 2.2 角色立绘（男女各 5 组，按境界进阶）—— ✅ 10 张全部完成（已转 webp）
-- 2.3 怪物立绘（按地图分类）—— 89 只中 80 只 ✅ 已完成；**待重新生成 9 只**（见下方"待生成"表）
-- 2.4 灵宠立绘（5 种 × 3 个进化形态 = 15 张）—— ⏳ 待生成（2D 战斗 & 灵兽面板用）
-- 2.5 处理流程（脚本用法）
+- 2.3 怪物立绘（按地图分类）—— ✅ 89/89 全部完成（含此前补齐的 9 只新名字怪物）
+- 2.4 灵宠立绘（5 种 × 3 个进化形态 = 15 张）—— ✅ 15/15 全部完成
+- 2.5 副本怪物立绘（13 张待生成 + 1 张复用）—— ⏳ 待生成
+- 2.6 装备槽位图标（8 张）—— ⏳ 待生成（替换旧黑底 jpg）
+- 2.7 药水图标（6 张）—— ⏳ 可选（背包消耗品改用 Q 版图时生成）
+- 2.8 秘境场景图（4 张）—— ⏳ 待生成（副本卡片封面 + 战斗背景）
+- 2.9 处理流程（脚本用法）
 
-**进度：角色 10/10 · 地图 30/30 段 · 怪物 80/89 · 灵宠 0/15**
+**进度：角色 10/10 · 地图 30/30 段 · 怪物 89/89 · 灵宠 15/15 · 副本怪 0/13 · 装备槽 0/8 · 药水 0/6 · 秘境 0/4**
 
-> **待生成（9 只，都是新名字新文件，直接按下表提示词生成后放进 `Images/qstyle/`，跑 `python scripts/art/build_assets.py` 抠图即可）：**
->
-> | 怪物 | 文件名 | 所在地图 | 原因 |
-> |---|---|---|---|
-> | 钟乳怪 | `enemy-zhongruguai` | 洞穴 | 原来复用山峰的岩怪 |
-> | 萤石精 | `enemy-yingshijing` | 洞穴 | 原来复用山峰的石精 |
-> | 泥浆怪 | `enemy-nijiangguai` | 洞穴 | 原来复用沙漠的土妖 |
-> | 裂石兽 | `enemy-lieshishou` | 峡谷 | 原来复用山峰的岩怪 |
-> | 影魔仔 | `enemy-yingmozai` | 洞穴 | 原"暗影蝙蝠"与洞穴蝙蝠雷同 |
-> | 钻地怪 | `enemy-zuandiguai` | 洞穴 | 原"地下蠕虫"与蚯蚓怪雷同 |
-> | 彩羽凰 | `enemy-caiyuhuang` | 火山 | 原"凤凰"与火凤凰雷同 |
-> | 碧湖龙王 | `enemy-bihulongwang` | 湖泊 | 原"湖龙王"与龙王提示词相同、图雷同 |
-> | 风灵 | `enemy-fengling` | 峡谷 | 原"峡谷之风"与沙暴魔雷同 |
->
-> 旧的 `enemy-yanguai`（岩怪）、`enemy-shijing`（石精）、`enemy-tuyao`（土妖）保留给山峰/沙漠用；旧的 `enemy-anyingbianfu`、`enemy-dixiaruchong`、`enemy-fenghuang`、`enemy-hulongwang`、`enemy-xiaguzhifeng` 可以删掉。
+> **已补齐（历史记录）**：此前「待重新生成」的 9 只怪物（钟乳怪 `enemy-zhongruguai`、萤石精 `enemy-yingshijing`、泥浆怪 `enemy-nijiangguai`、裂石兽 `enemy-lieshishou`、影魔仔 `enemy-yingmozai`、钻地怪 `enemy-zuandiguai`、彩羽凰 `enemy-caiyuhuang`、碧湖龙王 `enemy-bihulongwang`、风灵 `enemy-fengling`）均已生成并登记到 `qfacing.js`，提示词仍保留在下文 2.3 各表。旧的 `enemy-yanguai`（岩怪）、`enemy-shijing`（石精）、`enemy-tuyao`（土妖）保留给山峰/沙漠用。
 
 ---
 
@@ -494,7 +493,7 @@
 
 ---
 
-### 2.4 灵宠立绘（5 种 × 3 个进化形态 = 15 张）
+### 2.4 灵宠立绘（5 种 × 3 个进化形态 = 15 张）✅ 已完成
 
 > 灵宠跟着玩家上阵（战斗里站在玩家身前），也在灵兽面板里预览。每种灵宠按等级进化（`game-metadata.js` 的 `petTypes.evolveLevels = [1, 10, 30]`），**每个形态一张图**，形态之间的差异要一眼可辨：体型从小到大、装饰从少到多、灵气从无到有。
 >
@@ -543,7 +542,113 @@
 
 ---
 
-### 2.5 处理流程
+### 2.5 副本怪物立绘（13 张待生成 + 1 张复用）
+
+> 副本敌人由 `game-metadata.js` 的 `resourceDungeons` 配置，和地图怪共用 **2.3 的怪物通用前缀**（Q 版国风、2.5 头身、朝左下、纯绿背景 `#00FF00`）。
+> 文件名规则同 2.3：原图 `enemy-{拼音}.png|jpg`，抠图后 `enemy-{拼音}-cut.webp`，放 `Images/qstyle/`。
+>
+> - **不用生成**：`石巨人`（`stone_giant`）、`藤蔓怪`（`vine_monster`）、`树精`（`tree_spirit`）复用已有地图图；BOSS `精英石巨人`（`elite_stone_giant`）直接复用 `enemy-shijuren`（BOSS 体型 / 光环由程序区分）。
+> - **不补图**：`风魔`（`wind_demon`）不在任何地图 / 副本 / 图鉴中，属于死数据，建议删除而不是补图。
+> - **先建档**：悟道秘境的 5 个敌人（`心魔 / 幻影 / 道障 / 迷惘之灵 / 心魔化身`）目前不在 `enemyTypes` 里，接入前需先补 `enemyTypes` 定义，再登记 `qart.js::ENEMY_ART`。
+
+#### 灵石矿脉
+
+| 怪物 | 文件名 | 提示词 |
+|---|---|---|
+| 矿石怪 | `enemy-kuangshiguai` | 通用前缀 + 灰扑扑的胖矿石怪，身体由几块灰色岩石和蓝色矿石结晶拼成，背上长着发光的蓝色矿脉和棱柱水晶，双手抱着一块大矿石，眼睛是两点暖黄光，表情憨傻。**不要画成纯石头人**（山峰岩怪已经是了）。 |
+| 矿工幽灵 | `enemy-kuanggongyouling` | 通用前缀 + 淡青色半透明的矿工幽灵，头戴破旧草编斗笠，身穿短褂，手里提着一盏发着暖黄光的矿灯，下半身是飘忽的烟雾尾巴，眼睛空洞，表情忧郁。**不要画成完整双腿**（洞穴幽灵已经是飘浮幽灵了，用斗笠+矿灯+提灯手势区分）。 |
+
+#### 灵草园
+
+| 怪物 | 文件名 | 提示词 |
+|---|---|---|
+| 花仙子 | `enemy-huaxianzi` | 通用前缀 + 娇小的山茶花仙子，红白相间的山茶花瓣裙子，背后是两片厚实的翠绿叶子当翅膀，头发是藤蔓和含苞的花骨朵，手持一根开花的枝条，脚边飘着几片红花瓣，表情娇俏。**不要画成蝉翼/花环**（森林百花仙子已经是了），主色山茶红白、体型更小更圆。 |
+| 千年树妖 | `enemy-qiannianshuyao` | 通用前缀 + 巨大的千年古树妖 BOSS，粗壮的树干盘根错节，树皮上布满发光的绿色符文，树冠一半翠绿一半枯黄，树洞大嘴里长着藤蔓獠牙，两条粗树根像手臂一样垂在身侧，眼睛是幽绿色光团，表情阴沉威严。**不要拿木杖**（森林守护者已经是持杖树人了）。 |
+
+#### 玄铁矿
+
+| 怪物 | 文件名 | 提示词 |
+|---|---|---|
+| 铁甲兽 | `enemy-tiejiashou` | 通用前缀 + 披着厚重玄铁甲壳的犀牛形四足兽，甲壳上有铆钉与赤铜纹路，鼻端一根螺旋铁角，眼睛发红光，四蹄踏着火星，表情凶悍。**不要画成双足站立**。 |
+| 矿石魔 | `enemy-kuangshimo` | 通用前缀 + 由黑色矿石和暗红晶石拼成的双足人形怪，胸口裂口透出熔岩般的橙红核心，双臂是巨大的矿晶锤，头顶悬浮着一块菱形红水晶，表情凶恶。 |
+| 熔岩怪 | `enemy-rongyanguai` | 通用前缀 + 圆滚滚的熔岩怪，身体是半流动的橙红岩浆，头顶长着两块黑色冷却岩角，肚皮透出亮黄色岩浆，双臂是两团熔岩球，脚下滴落火星，两只黄色圆眼睛，表情凶巴巴。**不要画成史莱姆或火焰人**（火山图的熔岩史莱姆/火灵已经是了）。 |
+| 熔岩巨人 | `enemy-rongyanjuren` | 通用前缀 + 巨大的熔岩巨人 BOSS，身体由数块巨型黑曜石拼成，石缝里流淌着橙红岩浆，胸口有一个燃烧的熔炉口，双臂是粗壮的岩柱拳头，头顶冒着火焰，眼睛是炽白色光点，表情暴怒威严。**不要拿武器**（火山图的火山领主已经拿巨锤了）。 |
+
+#### 悟道秘境（需先补 `enemyTypes` 定义）
+
+| 怪物 | 文件名 | 提示词 |
+|---|---|---|
+| 心魔 | `enemy-xinmo` | 通用前缀 + 黑紫色雾气凝成的双足心魔，没有脸，面部只有一只巨大的紫红色竖瞳，胸口裂开露出一颗跳动的暗红心脏，细长双臂末端是利爪，周身缠绕黑色符咒雾气，表情邪异。 |
+| 幻影 | `enemy-huanying` | 通用前缀 + 半透明的青白色人形幻影，身形修长，面部模糊只看得出一双发光的眼睛，衣摆像水波一样消散，身边跟着两三个错位的残影，表情冷漠诡秘。 |
+| 道障 | `enemy-daozhang` | 通用前缀 + 由巨大古书页、断裂石碑和金色锁链缠成的怪物，中间悬浮着一只闭着的石眼，书页上没有任何文字，周身缠绕发光的金色符文锁链，表情僵硬威严。 |
+| 迷惘之灵 | `enemy-miwangzhiling` | 通用前缀 + 淡紫色的小幽灵，身体像一团蜷缩的雾，没有手脚，两只大大的迷茫眼睛，头顶顶着一团旋转的灰色问号状雾气，表情委屈迷茫。 |
+| 心魔化身 | `enemy-xinmohuashen` | 通用前缀 + 巨大的心魔化身 BOSS，黑紫色火焰构成的高大魔影，头生一对弯曲魔角，胸口嵌着一只巨大的紫红竖瞳心脏，背后展开一对破败的黑色羽翼，双手握着一柄黑雾凝成的长戟，表情威严阴森。 |
+
+---
+
+### 2.6 装备槽位图标（8 张）
+
+> 替换 `Images/{weapon-sword,helmet,armor-chestplate,spirit-treasure,pants,boots,magic-artifact,amulet}.jpg` 这 8 张黑底写实旧图。品质差异继续用现有品质色描边 / 底光，**不要**按 5 品质 × 6 境界拆 1440 张。
+> 文件名：原图 `equip-{槽位type}.png|jpg`，抠图后 `equip-{槽位type}-cut.webp`，放 `Images/qstyle/`（`build_assets.py` 已把 `equip-` 加入可发现前缀）。
+> 接入：生成后把 `game-metadata.js` 的 `equipmentSlotConfig[type].image` 改为 `Images/qstyle/equip-{槽位type}-cut.webp`。
+
+**通用前缀（装备 / 药水道具图标）：**
+
+> Q版国风修仙游戏道具图标，粗描边平涂上色，卡通游戏风格，单个物品居中完整入画，占画布约70%，四周留5%空白，画面干净无杂物，纯绿色背景 #00FF00，边缘清晰不与背景融合，无水印无文字，正方形构图。
+
+| 槽位 | 文件名 | 提示词 |
+|---|---|---|
+| 武器 weapon | `equip-weapon` | 通用前缀 + 一柄斜放的青锋长剑，剑身泛着淡蓝寒光，金色剑格，深青色剑柄缠着白色剑穗，剑柄末端挂一枚青色玉佩。 |
+| 头盔 helmet | `equip-helmet` | 通用前缀 + 一顶银白色飞檐道冠头盔，额前嵌蓝色宝石，两侧有金色云纹护翼，盔顶插一簇白色羽翎。 |
+| 护甲 armor | `equip-armor` | 通用前缀 + 一件青蓝色交领护甲长袍，胸口有金色云纹护心镜，肩部有兽首吞肩，腰间系深棕宽腰带配玉扣。 |
+| 灵宝 spiritTreasure | `equip-spirit-treasure` | 通用前缀 + 一枚悬浮的翠绿色灵珠，外绕一圈金色符文光环，下方托着青色莲座，周围飘着淡金色灵气光点。 |
+| 下裳 pants | `equip-pants` | 通用前缀 + 一条深青色武修长裤下裳，裤脚束起，膝部有金边护膝，腰间挂一只青色小葫芦，布料有云纹暗花。 |
+| 靴子 boots | `equip-boots` | 通用前缀 + 一双玄黑色短靴，靴口有白色毛边，靴面带金色云纹，鞋底踏着一缕淡青色风纹。 |
+| 法器 magicArtifact | `equip-magic-artifact` | 通用前缀 + 一面悬浮的八卦铜镜，镜面泛着金色灵光，周围环绕三枚小铜钱和两簇蓝紫色符火。 |
+| 护符 amulet | `equip-amulet` | 通用前缀 + 一枚红绳系着的八卦玉佩护符，玉佩呈阴阳鱼造型，边缘镶金，下方垂着红色流苏。 |
+
+---
+
+### 2.7 药水图标（6 张，可选）
+
+> 现状：商店已改为 FA 纸片圆底图标（`renderShop`），**只有背包消耗品格**仍用 `Images/*-potion.jpg` 旧黑底图。推荐补 6 张 Q 版透明底药水图统一观感；如果决定背包也改 FA 图标，则这 6 张可以不做。
+> 文件名：原图 `potion-{id 后缀}.png|jpg`，抠图后 `potion-{id 后缀}-cut.webp`，放 `Images/qstyle/`（`build_assets.py` 已把 `potion-` 加入可发现前缀）。
+> 不需要 `potion-default`：未命中图片的消耗品在 `game.js::createItemElement` 已退回 FA 图标。
+> 接入：生成后把 `game.js::createItemElement` 里的 `potionImages` 映射改为 `Images/qstyle/potion-*-cut.webp`。
+
+| 药水 | 文件名 | 提示词 |
+|---|---|---|
+| 生命药水 health_potion | `potion-health` | 通用前缀 + 圆肚玻璃瓶，装着鲜红色药水，软木塞封口，瓶颈系红绳，瓶底泛着淡淡红色光晕，瓶身贴一张空白小标签。 |
+| 灵力药水 energy_potion | `potion-energy` | 通用前缀 + 细长玻璃瓶，装着蓝紫色药水，瓶口飘出淡蓝色灵气，瓶身有银色云纹，瓶底有细碎星光。 |
+| 攻击药水 attack_potion | `potion-attack` | 通用前缀 + 矮胖玻璃瓶，装着橙红色药水，瓶口冒着火星，瓶身有火焰纹，瓶底透出炽热橙光。 |
+| 防御药水 defense_potion | `potion-defense` | 通用前缀 + 方形玻璃瓶，装着琥珀金色药水，瓶身刻着盾牌纹，瓶底有沉稳的金色微光。 |
+| 速度药水 speed_potion | `potion-speed` | 通用前缀 + 圆锥细瓶，装着青绿色药水，瓶口环绕绿色风纹，瓶身有羽毛图案，瓶底有淡青色气流。 |
+| 幸运药水 luck_potion | `potion-luck` | 通用前缀 + 小巧圆瓶，装着金黄色药水，瓶内飘着四叶草和星光，瓶口系着金色丝带。 |
+
+---
+
+### 2.8 秘境场景图（4 张）
+
+> 每个秘境 1 张 16:9 场景图，同时用于**副本卡片封面 + 进入副本后的战斗背景**（当前战斗背景还是按玩家所在地图取，`resourceDungeons[*].scene` 尚未接入）。
+> **不同难度不单独出图**：简单 / 普通 / 困难共用同一张秘境图，靠难度标签颜色 + 场景轻微 tint / 暗角 + BOSS 光环区分；如后续确实想强化困难模式，最多再加 1 张 `-hard` 变体或纯程序叠层。
+> 文件名：原图 `dungeon-{秘境id}.png|jpg`，处理成同名 `.webp`（**不需要** `-cut` 后缀，也不需要绿幕），放 `Images/qstyle/`。秘境 id 同 `game-metadata.js::resourceDungeons` 的 key：`spirit_stone_mine` / `herb_garden` / `iron_mine` / `exp_dungeon`。
+
+**通用前缀（秘境场景）：**
+
+> Q版国风卡通游戏场景，横版16:9，略俯视视角，粗描边平涂上色，色彩饱和明亮，画面干净无杂物，无水印无文字，作为副本卡片封面和战斗背景使用，画面下方40%是相对开阔平坦的地面，主体景物集中在中上部，四周边缘自然收束。
+
+| 秘境 | 文件名 | 提示词 |
+|---|---|---|
+| 灵石矿脉 `spirit_stone_mine` | `dungeon-spirit_stone_mine` | 通用前缀 + 幽深蓝紫色矿洞，洞壁和地面嵌着发出青蓝色光芒的灵石矿脉与水晶簇，一条弯曲的矿车轨道从画面左侧延伸到深处，轨道旁停着一辆装满发光灵石的小矿车，木质支架上挂着几盏暖黄矿灯，远处矿洞深处透出淡蓝色光雾，气氛神秘幽静。 |
+| 灵草园 `herb_garden` | `dungeon-herb_garden` | 通用前缀 + 云雾缭绕的山间灵草园，层层叠叠的翠绿色药田沿着石阶铺开，木质花架上爬满发光灵草和白色小花，田边立着几只竹编药篓和一把小药锄，中央有一条青石板小路蜿蜒向前，远处是竹林与淡青色山雾，阳光柔和，气氛清新宁静。 |
+| 玄铁矿 `iron_mine` | `dungeon-iron_mine` | 通用前缀 + 赤红色的地下玄铁矿洞，岩壁上裸露出暗红色玄铁矿脉与金属光泽，中央架着粗大的木质矿道支架，旁边有一座冒着橙红火光的石砌熔炉和铁砧，地面铺着矿渣与碎石，几盏矿灯映出暖红光影，远处矿道透出炽热红光，气氛粗犷灼热。 |
+| 悟道秘境 `exp_dungeon` | `dungeon-exp_dungeon` | 通用前缀 + 云海之上的悟道仙台，宽阔的白玉广场中央立着一座古老的太极石台，四周飘着淡紫色与金色交织的灵气云雾，广场边沿是断裂的石阶和悬浮的残破石碑，远处云海间隐约可见巨大的心魔裂隙与紫色雷光，天空一半圣洁金霞一半幽暗紫云，气氛庄严而危险。 |
+
+> 接入（待做）：在 `battle2d.js::createBattleScene` / `_b2dLoadBg` 按当前副本 id 取 `dungeon-*.webp`；在 `game.js::createDungeonCard` 顶部加封面横幅（或把 FA 圆盘换成场景缩略图）。
+
+---
+
+### 2.9 处理流程
 
 #### 文件命名与放置
 
@@ -553,15 +658,21 @@
 | 角色 | `Images/qstyle/` | `male-{1..5}.png` / `female-{1..5}.png` |
 | 怪物 | `Images/qstyle/` | `enemy-{拼音}.png`（jpg 也可以） |
 | 灵宠 | `Images/qstyle/` | `pet-{id}-{1/2/3}.png`（id 同 `petTypes[].id`，如 `pet-spirit_fox-2`） |
+| 副本怪物 | `Images/qstyle/` | `enemy-{拼音}.png`（同怪物规则，2.5 表） |
+| 装备槽图标 | `Images/qstyle/` | `equip-{槽位type}.png`（如 `equip-weapon`、`equip-spirit-treasure`） |
+| 药水图标 | `Images/qstyle/` | `potion-{药水id后缀}.png`（如 `potion-health`、`potion-luck`） |
+| 秘境场景 | `Images/qstyle/` | `dungeon-{秘境id}.png`（如 `dungeon-iron_mine`，输出同名 `.webp`，无 `-cut`） |
 
 #### 处理流程
 
 原图放进 `Images/qstyle/` 后，在项目根目录运行（依赖 `pip install pillow numpy`）：
 
 ```bash
-python scripts/art/build_assets.py              # 自动发现全部角色/怪物原图，抠图 → 缩放 → WebP
+python scripts/art/build_assets.py              # 自动发现全部角色/怪物/灵宠/装备/药水原图，抠图 → 缩放 → WebP
 python scripts/art/build_assets.py male-5       # 只处理指定的
+python scripts/art/build_assets.py equip-weapon potion-health   # 只处理指定装备/药水
 python scripts/art/build_assets.py --maps snow forest   # 地图三段：修水印 → WebP
+python scripts/art/build_assets.py --dungeons          # 秘境场景 4 张：修水印 → WebP
 ```
 
 | 脚本 | 作用 |
@@ -569,7 +680,7 @@ python scripts/art/build_assets.py --maps snow forest   # 地图三段：修水�
 | `chroma_green.py` | 绿幕抠图：颜色键 + 解混合去绿（半透明光环/飘带可还原）+ 清除右下角元宝暗绿水印 |
 | `shrink_png.py` | 缩放到最大高度 900px（游戏里最高显示约 260px，留 retina 余量） |
 | `to_webp.py` | 转 WebP（quality 90） |
-| `process_maps.py` | 地图三段：镜像修补右下角水印 → WebP，并检查三段尺寸一致 |
+| `process_maps.py` | 地图三段：镜像修补右下角水印 → WebP，并检查三段尺寸一致；也处理 `dungeon-{秘境id}` 单张场景 |
 
 原图（png/jpg）一律不进 git，只提交压缩后的 `*.webp`；`Images/qstyle/*.png|jpg` 已在 `.gitignore`。
 
