@@ -838,6 +838,48 @@ describe('卷轴地图 · 碰撞按屏幕距离（z 方向被压缩 14×，欧�
         expect(game.clearEnemyInfo).toHaveBeenCalled();
     });
 
+    // ---- 点选目标优先（2026-12-18 用户定：点怪 = 走过去 + 攻击按钮打它，不被最近怪顶掉） ----
+    it('点选目标 _enemyTarget 在感知范围内 → 它是关注目标，哪怕旁边有更近的怪（玩家点了哪只就打哪只）', () => {
+        const clicked = { name: '冰原熊', position: { x: 10, z: 0 }, hp: 10, maxHp: 10 };
+        const nearer = { name: '雪原狼', position: { x: 1, z: 0 }, hp: 10, maxHp: 10 };
+        game.transientState.sceneMonsters = [clicked, nearer];
+        game.mapScene.player.position = { x: 0, y: 0, z: 0 };
+        game._enemyTarget = clicked;
+        P.checkSceneMonsterCollision.call(game);
+        expect(game.showAttackConfirmation).toHaveBeenCalledTimes(1);
+        expect(game.showAttackConfirmation).toHaveBeenCalledWith(clicked);
+        expect(game._enemyTarget).toBe(clicked);                          // 保留，不丢
+        expect(game.clearEnemyInfo).not.toHaveBeenCalled();
+    });
+
+    it('点选目标已不在场景里 / 飞太高 → 退回最近怪并清掉 _enemyTarget', () => {
+        const other = { name: '雪原狼', position: { x: 1, z: 0 }, hp: 10, maxHp: 10 };
+        game.transientState.sceneMonsters = [other];
+        game.mapScene.player.position = { x: 0, y: 0, z: 0 };
+        game._enemyTarget = { name: '已打死的', position: { x: 0, z: 0 } };   // 不在 sceneMonsters 里
+        P.checkSceneMonsterCollision.call(game);
+        expect(game.showAttackConfirmation).toHaveBeenCalledWith(other);
+        expect(game._enemyTarget).toBeNull();
+        // 飞行怪太高：checkSceneMonsterCollision 本来就跳过它，点选目标也不能强行保留
+        game.showAttackConfirmation.mockClear();
+        game._enemyTarget = { name: '飞怪', position: { x: 0, z: 0, y: 50 }, isFlying: true };
+        game.transientState.sceneMonsters = [game._enemyTarget, other];
+        P.checkSceneMonsterCollision.call(game);
+        expect(game.showAttackConfirmation).toHaveBeenCalledWith(other);
+        expect(game._enemyTarget).toBeNull();
+    });
+
+    it('点选目标走出感知范围（玩家走远了）→ 和没点选一样清掉', () => {
+        const far = { name: '远怪', position: { x: 100, z: 0 }, hp: 10, maxHp: 10 };
+        game.transientState.sceneMonsters = [far];
+        game.mapScene.player.position = { x: 0, y: 0, z: 0 };
+        game._enemyTarget = far;
+        P.checkSceneMonsterCollision.call(game);
+        expect(game.showAttackConfirmation).not.toHaveBeenCalled();
+        expect(game.clearEnemyInfo).toHaveBeenCalled();
+        expect(game._enemyTarget).toBeNull();
+    });
+
     it('障碍推挤 = 脚底椭圆：走进怪立绘（x 差 1 单位）被挡住；走到怪身后（z 差 30 单位 ≈ 56px，屏幕上还在立绘里，但已是"脚底之外"）能走——立绘是竖长的，身后要能站人', () => {
         game.mapScene.obstacles = [{ x: 0, z: 0, radius: 2.2, type: 'enemy', height: 0 }];   // 普通怪：10.5 × 0.6 × 0.35
         game.mapScene.player.position = { x: -10, y: 0, z: 0 };
@@ -901,8 +943,9 @@ describe('卷轴地图 · 敌人关注目标（头顶详情卡 + 地图高亮 + 
         focusCalls = [];
         game = createMockGame();
         for (const n of ['showEnemyInfo', 'clearEnemyInfo', 'showAttackConfirmation', '_enemyDropRates',
-                         '_enemyCardSubject', '_fillEnemyCard', '_enemyThreat', '_focusEnemyOnMap', '_applyEnemyCardVisibility', '_positionEnemyCard',
+                         '_enemyCardSubject', '_fillEnemyCard', '_enemyThreat', '_focusEnemyOnMap', '_applyEnemyCardVisibility', '_positionEnemyCard', '_approachEnemy', '_dist',
                          'hoverEnemy', 'unhoverEnemy', 'selectEnemy', 'deselectEnemy']) game[n] = P[n];
+        game._enemyTarget = null;
         game.calculateEnemyCombatPower = () => 120;
         game.calculatePlayerCombatPower = () => 200;
         game._qmapSetFocusEnemy = (info) => { focusCalls.push(info); return true; };
@@ -1015,6 +1058,77 @@ describe('卷轴地图 · 敌人关注目标（头顶详情卡 + 地图高亮 + 
         expect(card.classList.contains('hidden')).toBe(false);
         expect(power.textContent).toBe('战力 555');
         expect(game._enemyCardSubject()).toBe(b);
+    });
+
+    // ---- 点怪 = 走过去 + 成为攻击目标（2026-12-18 用户定；之前只钉卡不动） ----
+    describe('selectEnemy = 钉卡 + 走到怪旁边 + 攻击按钮打它', () => {
+        const wolf = { name: '雪原狼', level: 3, hp: 30, maxHp: 30, position: { x: 30, z: 12 } };
+        beforeEach(() => {
+            game.mapScene = { player: { position: { x: 0, y: 0, z: 0 } }, GROUND_Y: 0, PLAYER_BOUNDARY: 117, DETECTION_RANGE: 26.3 };
+            game.movePlayerTo = vi.fn();
+            game.transientState.sceneMonsters = [wolf];
+        });
+
+        it('selectEnemy：钉卡 + 立刻成为关注目标（关注环 + 攻击按钮直接绑它）+ 走到怪旁边（停在感知范围内，不是踩到脚上）', () => {
+            const other = { name: '别的怪', level: 1, hp: 1, maxHp: 1 };
+            game.transientState.sceneMonsters = [wolf, other];
+            P.showEnemyInfo.call(game, other);                               // 之前关注的是别的怪
+            focusCalls.length = 0;
+            P.selectEnemy.call(game, wolf);
+            expect(game._enemyPin).toBe(wolf);
+            expect(card.classList.contains('hidden')).toBe(false);
+            expect(game._enemyTarget).toBe(wolf);                            // 攻击目标
+            expect(game.transientState.enemy).toBe(wolf);
+            expect(focusCalls).toEqual([wolf]);                               // 关注环换到它
+            expect(typeof attackBtn.onclick).toBe('function');
+            attackBtn.onclick();
+            expect(game.encounterEnemy).toHaveBeenCalledWith(wolf);          // 攻击按钮打的是点的那只
+            // 走过去：目标点在怪旁边、感知范围内
+            expect(game.movePlayerTo).toHaveBeenCalledTimes(1);
+            const [target, onArrival] = game.movePlayerTo.mock.calls[0];
+            const d = Math.hypot(target.x - wolf.position.x, target.z - wolf.position.z);
+            expect(d).toBeGreaterThan(0);                                    // 不和怪重叠
+            expect(d).toBeLessThan(26.3);                                    // 在感知范围内（到了按钮就亮）
+            expect(typeof onArrival).toBe('function');
+        });
+
+        it('已经站在怪旁边（感知范围内）→ 不走路，直接锁定', () => {
+            game.mapScene.player.position = { x: 28, y: 0, z: 12 };           // 离怪 2 单位
+            P.selectEnemy.call(game, wolf);
+            expect(game.movePlayerTo).not.toHaveBeenCalled();
+            expect(game._enemyTarget).toBe(wolf);
+            expect(typeof attackBtn.onclick).toBe('function');
+        });
+
+        it('怪没有坐标（不在地图上）→ 只钉卡，不设攻击目标、不走', () => {
+            const ghost = { name: '幽灵', level: 1, hp: 1, maxHp: 1 };
+            P.selectEnemy.call(game, ghost);
+            expect(game._enemyPin).toBe(ghost);
+            expect(game._enemyTarget).toBeNull();
+            expect(game.movePlayerTo).not.toHaveBeenCalled();
+        });
+
+        it('没有地图壳（沙箱 / 战斗中）→ 不抛、不走', () => {
+            game.mapScene = null;
+            expect(() => P.selectEnemy.call(game, wolf)).not.toThrow();
+            expect(game.movePlayerTo).not.toHaveBeenCalled();
+        });
+
+        it('deselectEnemy（点空白）：取消钉卡 + 取消攻击目标 + 回落到最近怪', () => {
+            P.selectEnemy.call(game, wolf);
+            expect(game._enemyTarget).toBe(wolf);
+            game.checkSceneMonsterCollision = vi.fn();
+            P.deselectEnemy.call(game);
+            expect(game._enemyPin).toBeNull();
+            expect(game._enemyTarget).toBeNull();
+            expect(game.checkSceneMonsterCollision).toHaveBeenCalledTimes(1);   // 重新按距离算关注目标
+        });
+
+        it('clearEnemyInfo 清 _enemyTarget', () => {
+            P.selectEnemy.call(game, wolf);
+            P.clearEnemyInfo.call(game);
+            expect(game._enemyTarget).toBeNull();
+        });
     });
 
     it('_positionEnemyCard：卡贴在锚点上方居中、尖角对准锚点；左右出界钳进视口；太靠上翻到下方（.below）；没锚点 / 卡隐藏时不动', () => {

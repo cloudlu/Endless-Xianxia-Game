@@ -245,6 +245,27 @@ describe('UIManager', () => {
             vi.unstubAllGlobals();
         });
 
+        test('突破按钮：升级 / 战斗胜负 / 突破后都要重算 game.updateBreakthroughState（否则按钮停在 HTML 初始的 disabled）', () => {
+            mockGame.updateBreakthroughState = vi.fn();
+            vi.stubGlobal('document', { getElementById: vi.fn(() => null) });
+            uiManager.init(mockEventManager);
+
+            // 逐个事件触发：每个都要把 'breakthrough' 排进待更新集合，flush 后调到 game.updateBreakthroughState
+            for (const name of ['player:levelup', 'player:breakthrough', 'battle:victory', 'battle:defeat']) {
+                mockGame.updateBreakthroughState.mockClear();
+                uiManager.pendingUpdates.clear();
+                const call = mockEventManager.on.mock.calls.find(c => c[0] === name);
+                expect(call, name).toBeDefined();
+                call[1]({ data: {} });
+                expect(uiManager.pendingUpdates.has('breakthrough'), name).toBe(true);
+
+                uiManager.flushUpdates();
+                expect(mockGame.updateBreakthroughState, name).toHaveBeenCalledTimes(1);
+            }
+
+            vi.unstubAllGlobals();
+        });
+
         test('细粒度更新方法应该优雅地处理缺失数据', () => {
             // Mock document 以避免 ReferenceError
             vi.stubGlobal('document', {

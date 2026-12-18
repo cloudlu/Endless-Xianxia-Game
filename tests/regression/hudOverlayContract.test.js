@@ -168,7 +168,7 @@ describe('敌人详情卡 · 行为（map.js / qmap.js）', () => {
         expect(QMAP).toMatch(/P\._qmapEnemyCardAnchor = function/);
         expect(QMAP).toContain('e.cardAY = e.container.position.y + e.nameTag.y - e.nameTag.height * tagScale - 6;');
     });
-    test('qmap：canvas 绑 pointermove / pointerleave（悬停）+ pointerdown 点怪选中；命中走 _qmapPickEnemy', () => {
+    test('qmap：canvas 绑 pointermove / pointerleave（悬停）+ pointerdown 点怪选中；命中走 _qmapPickEnemy；点怪不走 handleMouseClick（走路由 selectEnemy 自己做）', () => {
         expect(QMAP).toContain("canvas.addEventListener('pointermove'");
         expect(QMAP).toContain("canvas.addEventListener('pointerleave'");
         expect(QMAP).toMatch(/P\._qmapPickEnemy = function/);
@@ -176,6 +176,30 @@ describe('敌人详情卡 · 行为（map.js / qmap.js）', () => {
         expect(QMAP).toContain('game.selectEnemy(hit)');
         expect(QMAP).toContain('game.unhoverEnemy()');
         expect(QMAP).toContain('game.deselectEnemy()');
+        const i = QMAP.indexOf("canvas.addEventListener('pointerdown'");
+        const hitBlock = QMAP.slice(i, QMAP.indexOf('// 点空白', i));
+        expect(hitBlock).toMatch(/game\.selectEnemy\(hit\);\s*return;/);     // 命中怪：不走 handleMouseClick
+    });
+    test('点怪 = 走过去 + 攻击按钮打它（2026-12-18 用户定）：selectEnemy 设 _enemyTarget + showAttackConfirmation + _approachEnemy；checkSceneMonsterCollision 里 _enemyTarget 优先于最近怪；deselectEnemy / clearEnemyInfo 清它', () => {
+        const sel = MAP.slice(MAP.indexOf('prototype.selectEnemy = function'), MAP.indexOf('\n};', MAP.indexOf('prototype.selectEnemy = function')));
+        expect(sel).toContain('this._enemyTarget = info;');
+        expect(sel).toContain('this.showAttackConfirmation(info);');
+        expect(sel).toContain('this._approachEnemy(info);');
+        expect(sel).toMatch(/if \(!info\.position \|\| !this\.mapScene \|\| !this\.mapScene\.player\) return;/);   // 没坐标只钉卡
+        expect(MAP).toContain('prototype._approachEnemy = function');
+        const approach = MAP.slice(MAP.indexOf('prototype._approachEnemy = function'), MAP.indexOf('\n};', MAP.indexOf('prototype._approachEnemy = function')));
+        expect(approach).toContain('this.movePlayerTo(target, () => {');          // 走到怪旁边
+        expect(approach).toContain('this.checkSceneMonsterCollision();');          // 到了重判
+        expect(approach).toMatch(/if \(this\._dist\(pp\.x, pp\.z, ep\.x, ep\.z\) < range \* 0\.6\) return;/);   // 已经够近不走
+        const col = MAP.slice(MAP.indexOf('prototype.checkSceneMonsterCollision = function'), MAP.indexOf('\n};', MAP.indexOf('prototype.checkSceneMonsterCollision = function')));
+        expect(col).toContain('const target = this._enemyTarget;');
+        expect(col).toContain('let nearestEnemy = this._enemyTarget;');
+        expect(col).toContain('this.transientState.sceneMonsters.includes(target)');   // 不在场景里 → 退回最近怪
+        for (const name of ['deselectEnemy', 'clearEnemyInfo']) {
+            const body = MAP.slice(MAP.indexOf(`prototype.${name} = function`), MAP.indexOf('\n};', MAP.indexOf(`prototype.${name} = function`)));
+            expect(body, name).toContain('this._enemyTarget = null;');
+        }
+        expect(MAP).not.toMatch(/prototype\.APPROACH_DISTANCE/);   // 常量在模块级，不挂 prototype（mock game 上会是 undefined）
     });
     test('进战斗时卡收起（encounterEnemy 调 clearEnemyInfo）', () => {
         const i = MAP.indexOf('prototype.encounterEnemy = function');

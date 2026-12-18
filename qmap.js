@@ -560,7 +560,8 @@
         canvas.addEventListener('pointerdown', (e) => {
             const game = window.game;
             if (!hasMapScene(game) || game.transientState.battle.inBattle) return;
-            // 点在怪身上 = 选中（弹详情卡；触屏没有 hover，这是唯一入口），同时当悬停处理，并且不移动玩家
+            // 点在怪身上 = 选中：弹详情卡 + 走到它旁边 + 成为攻击目标（触屏没有 hover，点选是唯一入口）。
+            // 走路由 map.js::selectEnemy 自己做（逻辑层拥有决策），这里不走 handleMouseClick
             const hit = game._qmapPickEnemy(e.clientX, e.clientY);
             if (hit) {
                 game.hoverEnemy(hit);

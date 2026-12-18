@@ -3203,14 +3203,21 @@ class EndlessCultivationGame {
         
         // 检查等级是否达到上限
         if (realm.currentLevel < currentStageConfig.levelCap) {
-            this.addBattleLog('等级未达到当前阶段上限，无法突破！');
+            this.showNotification(`等级未达到当前阶段上限（Lv.${currentStageConfig.levelCap}），无法突破！`, 'warning');
             return false;
         }
         
         // 检查突破石是否足够
         const requiredStones = this.getRequiredBreakthroughStones(realm.currentRealm, realm.currentStage);
         if (this.persistentState.resources.breakthroughStones < requiredStones) {
-            this.addBattleLog('突破石不足，无法突破！');
+            this.showNotification(`突破石不足（需要 ${requiredStones}，当前 ${Math.floor(this.persistentState.resources.breakthroughStones || 0)}），无法突破！`, 'warning');
+            return false;
+        }
+
+        // 已达到最高境界：先判断再扣石头（旧版先扣后判，会把突破石吞掉）
+        const isMaxRealm = realm.currentStage >= 10 && realm.currentRealm >= this.metadata.realmConfig.length - 1;
+        if (isMaxRealm) {
+            this.showNotification('已达到最高境界，无法继续突破！', 'info');
             return false;
         }
         
@@ -3224,20 +3231,23 @@ class EndlessCultivationGame {
             realm.currentLevel = 1;
         } else {
             // 突破到下一个大境界
-            if (realm.currentRealm < this.metadata.realmConfig.length - 1) {
-                realm.currentRealm++;
-                realm.currentStage = 1;
-                realm.currentLevel = 1;
-            } else {
-                // 已达到最高境界
-                this.addBattleLog('已达到最高境界，无法继续突破！');
-                return false;
-            }
+            realm.currentRealm++;
+            realm.currentStage = 1;
+            realm.currentLevel = 1;
         }
-        
+
+        // 突破后等级回到 1，经验条按新等级的曲线重置（maxExp 仍是上一级封顶时的旧值，经验条会显示错）
+        const player = this.persistentState.player;
+        player.exp = 0;
+        player.maxExp = this.getExpRequiredForLevel(1);
+
         // 发放突破奖励
         this.addBattleLog('突破成功！');
         this.updateCharacterBodyImage();
+        // 角色面板开着时立即刷新（按钮 / 需求提示 / 境界 / 等级 / 立绘 / 经验条）；面板关着也只多一次 DOM 查找
+        if (typeof this.updateCharacterModal === 'function') {
+            this.updateCharacterModal();
+        }
 
         // ✅ 触发突破成功事件
         if (typeof window !== 'undefined' && window.eventManager) {
@@ -3248,6 +3258,12 @@ class EndlessCultivationGame {
                 timestamp: Date.now()
             });
         }
+
+        // 成功弹窗（阻断式）：面板本身变化很小（1 阶 → 2 阶只是两个数字），
+        // 战斗日志又默认收起，没有这个弹窗玩家会以为点击没生效
+        const realmName = this.metadata.realmConfig[realm.currentRealm].name;
+        const stageName = this.metadata.realmConfig[realm.currentRealm].stages[realm.currentStage - 1].name;
+        this.showAlertModal('突破成功', `你突破到了【${realmName}${stageName}】！\n等级重置为 1，继续修炼解锁新的主线任务。`, 'success');
 
         // 主线任务 - 境界提升时启动下一境任务
         if (realm.currentStage === 1 && this.mainQuestSystem) {
@@ -3360,6 +3376,8 @@ class EndlessCultivationGame {
             modal.classList.remove('hidden');
             // 更新弹框内的数据
             this.updateCharacterModal();
+            // 面板关闭期间可能已升级 / 获得突破石，重新计算突破按钮状态
+            this.updateBreakthroughState();
         }
     }
 

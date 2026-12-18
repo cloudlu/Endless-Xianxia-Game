@@ -203,16 +203,48 @@ EndlessCultivationGame.prototype.unhoverEnemy = function () {
     this._applyEnemyCardVisibility();
 };
 
-// 点一下怪 = 选中钉住（触屏没有 hover，这是唯一入口）；点空白处 deselectEnemy
+// 点一下怪 = 钉卡 + 走到它旁边 + 成为攻击目标（触屏没有 hover，点选是唯一入口）。
+// 2026-12-18 用户定：之前点怪只钉卡不动，攻击按钮仍打感知范围内最近的一只——点了 A 走过去按攻击却打了 B。
+// 现在 selectEnemy 把它设为 _enemyTarget + 立刻 showAttackConfirmation（关注环 + 按钮直接绑它）+ 走过去；
+// checkSceneMonsterCollision 看到 _enemyTarget 在感知范围内就保持它，不被最近怪顶掉。点空白 deselectEnemy 取消。
 EndlessCultivationGame.prototype.selectEnemy = function (info) {
     if (!info) { this.deselectEnemy(); return; }
     this._enemyPin = info;
     this._fillEnemyCard(info);
     this._applyEnemyCardVisibility();
+    // 没坐标（不在地图上，例如任务 / 副本里的虚拟怪）→ 只钉卡
+    if (!info.position || !this.mapScene || !this.mapScene.player) return;
+    this._enemyTarget = info;
+    this.showAttackConfirmation(info);
+    this._approachEnemy(info);
+};
+
+// 走到怪旁边：停在离怪 APPROACH_DISTANCE（x 单位）处——在感知范围内（到了按钮就亮）、又没踩到脚底；
+// 方向 = 怪 → 玩家（从玩家这一侧过去，不穿怪）。已经在感知范围内就不走。
+// 常量：真实 DETECTION_RANGE ≈ 26（x 单位），怪脚底障碍半径 2.2；4 站得下、也在范围内。
+const APPROACH_DISTANCE = 4;
+
+EndlessCultivationGame.prototype._approachEnemy = function (info) {
+    const ms = this.mapScene;
+    const pp = ms.player.position, ep = info.position;
+    const range = ms.DETECTION_RANGE || SIZES.DETECTION_RANGE;
+    if (this._dist(pp.x, pp.z, ep.x, ep.z) < range * 0.6) return;        // 已经够近（留余量，不然每帧判定都在边缘抖）
+    const dx = pp.x - ep.x, dz = pp.z - ep.z;
+    const len = Math.hypot(dx, dz) || 1;
+    const target = { x: ep.x + dx / len * APPROACH_DISTANCE, y: ms.GROUND_Y, z: ep.z + dz / len * APPROACH_DISTANCE };
+    this.movePlayerTo(target, () => {
+        // 到了再判定一次：路上可能触发别的（走近时关注目标不会变——_enemyTarget 优先）
+        this.checkSceneMonsterCollision();
+    });
 };
 
 EndlessCultivationGame.prototype.deselectEnemy = function () {
     this._enemyPin = null;
+    // 取消攻击目标 → 关注目标回落到感知范围内最近的一只（按钮重新绑它，或离开范围则禁用）
+    if (this._enemyTarget) {
+        this._enemyTarget = null;
+        if (typeof this.checkSceneMonsterCollision === 'function') this.checkSceneMonsterCollision();
+    }
     if (this._enemyHover) this._fillEnemyCard(this._enemyHover);
     this._applyEnemyCardVisibility();
 };
@@ -231,10 +263,11 @@ EndlessCultivationGame.prototype.ENEMY_INFO_DEFAULTS = {
     icon: 'fa fa-question text-base text-ink-soft'
 };
 
-// 清空敌人信息并禁用攻击按钮（恢复到默认状态）。关注目标 / 悬停 / 点选一起清。
+// 清空敌人信息并禁用攻击按钮（恢复到默认状态）。关注目标 / 悬停 / 点选 / 攻击目标一起清。
 EndlessCultivationGame.prototype.clearEnemyInfo = function () {
     this._enemyHover = null;
     this._enemyPin = null;
+    this._enemyTarget = null;
     this._enemyCardShown = false;
     const card = document.getElementById('enemy-hover-card');
     if (card) card.classList.add('hidden');
@@ -842,12 +875,21 @@ EndlessCultivationGame.prototype.checkSceneMonsterCollision = function() {
 
     const playerPos = this.mapScene.player.position;
     // 感知距离：优先用 mapScene 上的值（qmap 2D 卷轴按角色高度换算），否则用 3D 的 SIZES
-    const DETECTION_RANGE = this.mapScene.DETECTION_RANGE || SIZES.DETECTION_RANGE;      // 敌人感知范围（关注目标 = 悬停卡 + 攻击按钮）
+    const DETECTION_RANGE = this.mapScene.DETECTION_RANGE || SIZES.DETECTION_RANGE;      // 敌人感知范围（关注目标 = 地图高亮 + 攻击按钮）
     const FLY_COLLISION_THRESHOLD = this.mapScene.FLY_COLLISION_THRESHOLD || SIZES.FLY_COLLISION_THRESHOLD;
     const playerHeightAboveGround = playerPos.y - this.mapScene.GROUND_Y;
 
-    let nearestEnemy = null;
-    let nearestDistance = Infinity;
+    // 点选目标（selectEnemy 设的）优先：玩家点了哪只就走过去打哪只，不被路过的最近怪顶掉。
+    // 条件和下面普通怪一样——必须在场景里、飞行高度够得着、在感知范围内；任何一条不满足就退回最近怪
+    const target = this._enemyTarget;
+    if (target && (!this.transientState.sceneMonsters.includes(target)
+        || (target.isFlying && Math.abs(playerHeightAboveGround - (target.position.y || 0)) > FLY_COLLISION_THRESHOLD)
+        || this._dist(playerPos.x, playerPos.z, target.position.x, target.position.z) >= DETECTION_RANGE)) {
+        this._enemyTarget = null;
+    }
+
+    let nearestEnemy = this._enemyTarget;
+    let nearestDistance = this._enemyTarget ? 0 : Infinity;
 
     // 遍历所有场景怪物，找到最近的敌人
     // （碰撞距离 COLLISION_THRESHOLD 只用于障碍推挤；攻击按钮在感知范围内就亮，不用走到位）
@@ -869,7 +911,7 @@ EndlessCultivationGame.prototype.checkSceneMonsterCollision = function() {
         }
     }
 
-    // 如果最近的敌人在感知范围内，它就是关注目标（悬停卡 + 地图高亮 + 攻击按钮亮起）
+    // 如果最近的敌人在感知范围内，它就是关注目标（地图高亮 + 攻击按钮亮起）
     if (nearestDistance < DETECTION_RANGE && nearestEnemy) {
         this.showAttackConfirmation(nearestEnemy);
     } else {

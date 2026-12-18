@@ -47,12 +47,13 @@ class UIManager {
         }
 
         // ========== 战斗系统UI更新（细粒度）==========
+        // battle:victory / battle:defeat 顺带刷突破按钮：精英掉突破石、副本结算发突破石都在这两个事件前后
         this.addListener('battle:damage', () => this.scheduleUpdate('healthBars'));
         this.addListener('battle:energy', () => this.scheduleUpdate('energy'));
         this.addListener('battle:attack', () => this.scheduleUpdate('playerStats'));
         this.addListener('battle:skill', () => this.scheduleUpdate('playerStats'));
-        this.addListener('battle:victory', () => this.scheduleUpdate('expAndLevel', 'resource', 'playerStats'));
-        this.addListener('battle:defeat', () => this.scheduleUpdate('playerStats'));
+        this.addListener('battle:victory', () => this.scheduleUpdate('expAndLevel', 'resource', 'playerStats', 'breakthrough'));
+        this.addListener('battle:defeat', () => this.scheduleUpdate('playerStats', 'breakthrough'));
         this.addListener('battle:dodge', () => this.scheduleUpdate('healthBars'));
         this.addListener('battle:log', () => this.scheduleUpdate('battleLog'));
         this.addListener('battle:multiEnemyUpdate', () => this.scheduleUpdate('multiEnemyPanel'));
@@ -63,10 +64,10 @@ class UIManager {
         this.addListener('equipment:check', () => this.scheduleUpdate('playerStats'));
 
         // ========== 玩家升级UI更新 ==========
-        this.addListener('player:levelup', () => this.scheduleUpdate('playerStats', 'expAndLevel', 'realm'));
+        this.addListener('player:levelup', () => this.scheduleUpdate('playerStats', 'expAndLevel', 'realm', 'breakthrough'));
 
         // ========== 玩家突破UI更新 ==========
-        this.addListener('player:breakthrough', () => this.scheduleUpdate('playerStats', 'expAndLevel', 'realm', 'resource'));
+        this.addListener('player:breakthrough', () => this.scheduleUpdate('playerStats', 'expAndLevel', 'realm', 'resource', 'breakthrough'));
 
         // ========== 地图切换UI更新 ==========
         this.addListener('map:change', () => this.scheduleUpdate('energy', 'resource'));
@@ -125,6 +126,7 @@ class UIManager {
             'resource',
             'realm',
             'vip',
+            'breakthrough',
             'battleLog'
         ];
 
@@ -167,6 +169,9 @@ class UIManager {
                 break;
             case 'vip':
                 this.updateVIPInfo();
+                break;
+            case 'breakthrough':
+                this.updateBreakthroughState();
                 break;
             case 'battleLog':
                 this.updateBattleLog();
@@ -365,6 +370,16 @@ class UIManager {
     }
 
     /**
+     * 更新突破按钮 / 需求提示（低频调用）
+     * 计算在 game.updateBreakthroughState（唯一真相源）；这里只负责在对应事件后把它调起来。
+     */
+    updateBreakthroughState() {
+        if (typeof this.game.updateBreakthroughState === 'function') {
+            this.game.updateBreakthroughState();
+        }
+    }
+
+    /**
      * 更新VIP信息（低频调用）
      */
     updateVIPInfo() {
@@ -445,6 +460,9 @@ class UIManager {
         this.updateExpAndLevel();
         this.updateRealmInfo();
         this.updateVIPInfo();
+        // 突破按钮 / 需求提示：旧版 updateUI 里的逻辑迁移时漏掉了，
+        // 导致按钮永远停留在 HTML 初始的 disabled（满级 + 突破石够也点不了）
+        this.updateBreakthroughState();
     }
 
     /**
