@@ -97,7 +97,16 @@ describe('宗门 · game-metadata.js 配置', () => {
         expect(xs[0]).toBe(-xs[xs.length - 1]);                       // 一屏居中时左右留白一致
         const minGap = Math.min(...xs.slice(1).map((x, i) => x - xs[i]));
         expect(gameMetadata.sect.nearRange).toBeLessThan(minGap / 2);
-        // 掌门在正中：出生点（getSpawnX = -4）离掌门 4 ≤ nearRange、离左边修炼室 8 > nearRange
+        // 走近半径 ≥ 建筑在屏幕上的半宽 + 玩家半身（换算成逻辑单位）：玩家头已经被建筑盖到就算「走近」，
+        // 否则会出现「建筑没高亮但半透明了」（2026-12-19 实机 x=−8 离掌门 126px：不 near 但 behind）。
+        // 建筑 = 角色屏幕高 × 1.1（qmap.js），1:1 → 半宽 = 半高；玩家半身 ≈ 0.15 × 身高；pxPerUnit = totalW / 234
+        const env = loadRealGame({ files: ['qmap.js'] });
+        const art = env.sandbox.QArt.MAP_ART.sect;
+        const pxPerUnit = (2048 * 3 - 240 * 2) / (117 * 2);
+        const heroPx = 1152 * art.heroH.near;
+        const halfWUnits = (heroPx * 1.1 / 2 + heroPx * 0.15) / pxPerUnit;
+        expect(gameMetadata.sect.nearRange, `半宽+半身 = ${halfWUnits.toFixed(2)} 单位`).toBeGreaterThanOrEqual(halfWUnits);
+        // 掌门在正中：出生点（getSpawnX = -4）离掌门 4 ≤ nearRange；离最近的建筑（修炼室，x = -18）14 > nearRange 不双亮
         expect(gameMetadata.sect.features.find(f => f.kind === 'npc').x).toBe(0);
     });
 });
@@ -247,7 +256,7 @@ describe('宗门 · map.js：不刷怪', () => {
         const body = MAP_SRC.slice(MAP_SRC.indexOf('\nEndlessCultivationGame.prototype.refreshZoneIfEmpty = function'));
         expect(body.slice(0, 600)).toMatch(/if \(!types\.length\) return false/);
     });
-    it('getSpawnX：宗门出生在掌门前（-4）——离掌门 ≤ nearRange（出生就高亮掌门）、离修炼室 > nearRange（不双亮）；野外仍是村口 -108', () => {
+    it('getSpawnX：宗门出生在掌门前（-4）——离掌门 ≤ nearRange（出生就高亮掌门）、离掌门以外最近建筑 > nearRange（不双亮）；野外仍是村口 -108', () => {
         const env = loadRealGame({ files: ['map.js'] });
         const g = createGameInstance(env.Game);
         g.metadata = gameMetadata;
@@ -256,7 +265,10 @@ describe('宗门 · map.js：不刷怪', () => {
         const spawnX = g.getSpawnX(117, 0);
         expect(spawnX).toBe(-4);
         expect(Math.abs(spawnX - 0)).toBeLessThanOrEqual(near);
-        expect(Math.abs(spawnX - (-12))).toBeGreaterThan(near);
+        // 不双亮：出生点到「掌门以外最近建筑」的距离要 > nearRange（修炼室现在在 -18，别写死坐标）
+        const others = gameMetadata.sect.features.filter(f => f.id !== 'master');
+        const nearest = Math.min(...others.map(f => Math.abs(spawnX - f.x)));
+        expect(nearest).toBeGreaterThan(near);
         g.persistentState.currentBackgroundIndex = 1;
         expect(g.getSpawnX(117, 0)).toBe(-108);
     });

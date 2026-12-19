@@ -872,6 +872,11 @@
         .q-sect-node-has-img .q-sect-node-icon::after { content: ''; position: absolute; left: 12%; right: 12%; bottom: -3px; height: 9px; border-radius: 50%;
                                                         background: rgba(61, 43, 43, 0.28); filter: blur(1px); z-index: -1; }
         .q-sect-node-has-img.q-sect-node-near .q-sect-node-icon { box-shadow: 0 0 0 4px rgba(21, 115, 110, 0.35); }
+        /* 玩家走到建筑后面（qmap.js::_qmapSyncSectLayer 判 x / y 盒重叠）：悬浮层在 canvas 之上，不透明会把角色整个盖掉。
+           建筑半透明 + 名字贴淡出，青环 / 放大照旧——「进屋时屋顶变透明」的常规做法 */
+        .q-sect-node-behind .q-sect-node-icon { opacity: 0.38; transition: opacity 0.15s ease-out; }
+        .q-sect-node-behind .q-sect-node-label { opacity: 0.55; }
+        .q-sect-node .q-sect-node-icon, .q-sect-node .q-sect-node-label { transition: opacity 0.15s ease-out; }
         /* 建筑大起来后名字贴和投影跟着放大（12px 贴在 56px 图标下刚好，贴在 266px 建筑下太小） */
         .q-sect-node-has-img .q-sect-node-label { font-size: 13px; padding: 2px 10px; margin-top: -2px; }
         .q-sect-node-has-img .q-sect-node-icon::after { height: calc(var(--sect-node-h, 56px) * 0.07 + 4px); bottom: calc(var(--sect-node-h, 56px) * -0.02); filter: blur(2px); }

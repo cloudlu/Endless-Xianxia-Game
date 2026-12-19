@@ -1903,9 +1903,9 @@ const gameMetadata = {
     //   宗门大殿 = 宗门建设入口（功能未做，点了提示「建设中」）；放最右是为了 11 个建筑以掌门为中心左右对称
     sect: {
         type: 'sect',
-        nearRange: 7,     // 走近高亮半径（逻辑单位）< 间距 18 的一半，任何时刻最多亮一个
+        nearRange: 8,     // 走近高亮半径（逻辑单位）≈ 127px：≥ 建筑半宽 100 + 玩家半身 27（头被盖到就算走近），< 间距 18 的一半
         features: [
-            { id: 'jade-pavilion', kind: 'panel',    action: 'jade',        x: -90, label: '仙玉阁',  icon: 'fa-gem',           image: 'Images/qstyle/sect-jade-pavilion-cut.webp' },   // 图待出
+            { id: 'jade-pavilion', kind: 'panel',    action: 'jade',        x: -90, label: '仙玉阁',  icon: 'fa-gem',           image: 'Images/qstyle/sect-jade-pavilion-cut.webp' },
             { id: 'shop',           kind: 'panel',    action: 'shop',        x: -72, label: '坊市',    icon: 'fa-store',         image: 'Images/qstyle/sect-shop-cut.webp' },
             { id: 'daily-board',    kind: 'panel',    action: 'dailyQuest',  x: -54, label: '日常',    icon: 'fa-calendar-check', image: 'Images/qstyle/sect-daily-board-cut.webp' },
             { id: 'task-board',     kind: 'panel',    action: 'mainQuest',   x: -36, label: '任务榜',  icon: 'fa-book-open',     image: 'Images/qstyle/sect-task-board-cut.webp' },
@@ -1915,7 +1915,7 @@ const gameMetadata = {
             { id: 'dungeon-gate',   kind: 'panel',    action: 'dungeon',     x:  36, label: '秘境',    icon: 'fa-dungeon',       image: 'Images/qstyle/sect-dungeon-gate-cut.webp' },
             { id: 'pets',           kind: 'panel',    action: 'pets',        x:  54, label: '灵兽园',  icon: 'fa-paw',           image: 'Images/qstyle/sect-pets-cut.webp' },
             { id: 'codex',          kind: 'panel',    action: 'collection',  x:  72, label: '图鉴阁',  icon: 'fa-book',          image: 'Images/qstyle/sect-codex-cut.webp' },
-            { id: 'sect-hall',      kind: 'panel',    action: 'sectHall',    x:  90, label: '宗门大殿', icon: 'fa-torii-gate',   image: 'Images/qstyle/sect-sect-hall-cut.webp' }      // 图待出
+            { id: 'sect-hall',      kind: 'panel',    action: 'sectHall',    x:  90, label: '宗门大殿', icon: 'fa-torii-gate',   image: 'Images/qstyle/sect-sect-hall-cut.webp' }
         ]
     },
     

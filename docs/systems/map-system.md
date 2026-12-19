@@ -24,7 +24,7 @@
 
 | 项 | 规则 |
 |---|---|
-| 数据 | `{ type: 'sect', name: '青云宗' }`；`metadata.sect = { type, nearRange: 7, features: [11 条] }`，每条 `{ id, kind: 'panel' \| 'teleport' \| 'npc', action / npc, x, label, icon, image }`——`kind: 'panel'` 带 `action`（功能名，2026-12-19 起替代 dock 按钮 id `panel`，`game.js::_sectOpen` 按表直接调系统方法）；11 个建筑 x 等距 18、以掌门（0）左右对称（±90），`nearRange` 7 < 间距一半；建筑标高度 = 角色屏幕高 × 1.1（`qmap.js::_qmapSyncSectLayer` 每帧写 `--sect-node-h`，2026-12-19 晚从 CSS 写死 56px 改过来） |
+| 数据 | `{ type: 'sect', name: '青云宗' }`；`metadata.sect = { type, nearRange: 8, features: [11 条] }`，每条 `{ id, kind: 'panel' \| 'teleport' \| 'npc', action / npc, x, label, icon, image }`——`kind: 'panel'` 带 `action`（功能名，2026-12-19 起替代 dock 按钮 id `panel`，`game.js::_sectOpen` 按表直接调系统方法）；11 个建筑 x 等距 18、以掌门（0）左右对称（±90），`nearRange` 8（≥ 建筑半宽 + 玩家半身 ≈ 127px，< 间距一半，任何时刻最多亮一个）；建筑标高度 = 角色屏幕高 × 1.1（`qmap.js::_qmapSyncSectLayer` 每帧写 `--sect-node-h`，2026-12-19 晚从 CSS 写死 56px 改过来），11 张图全出；玩家走到建筑同一列（x 盒重叠 + 头顶在建筑脚线之上）该建筑半透明（`.q-sect-node-behind`，层在 canvas 之上不透明会盖掉角色） |
 | 不参与 | 不在 `mapRealmRequirements` / `mapEnemyMapping` / `mapEnemyZones` / `mapConnections` / `mapRewardMultipliers` 里；`getAvailableMaps()` 过滤它（世界地图只有 10 张野外图）；`dailyQuest visit_map` 不选它；`onMapVisit` 首访奖励不给它（出生地没有「首访」） |
 | 进出 | `travelToMap('sect')` 永远 `true`（0 灵力、不看境界、不看相邻）；`travelToMap(type, { fromSect: true })` 从宗门出发：跳相邻 + 0 灵力，**境界门槛照旧**；野外 → 野外老规则不变 |
 | 刷怪 | `createEnemyDistribution()` 在宗门短路返回 `{ boss: 0, elite: 0, zones: [[], [], []] }`——`generateMiniMap` / `refreshZoneIfEmpty` 都从这个分布拿怪，自然什么都不放；`forceSpawnQuestBoss` 在宗门提示「请先前往野外地图」 |

@@ -227,11 +227,11 @@ describe('B2 · 宗门建筑标用建筑图（qmap.js::_qmapBuildSectLayer ← m
         expect(later.map(n => n.dataset.feature)).toEqual(gameMetadata.sect.features.map(f => f.id));
     });
 
-    test('资源表：11 个 feature 都登记了 image，其中 9 张绿幕版在磁盘上（仙玉阁 / 宗门大殿 2026-12-19 新增，图待出）', () => {
+    test('资源表：11 个 feature 都登记了 image，11 张绿幕版全在磁盘上（仙玉阁 / 宗门大殿 2026-12-19 出图后不再是「图待出」）', () => {
         expect(gameMetadata.sect.features).toHaveLength(11);
         for (const f of gameMetadata.sect.features) {
             expect(f.image, f.id).toBe(`Images/qstyle/sect-${f.id}-cut.webp`);
-            if (!/^(jade-pavilion|sect-hall)$/.test(f.id)) expect(existsSync(new URL(f.image, ROOT)), f.image).toBe(true);
+            expect(existsSync(new URL(f.image, ROOT)), f.image).toBe(true);
         }
     });
 
@@ -307,27 +307,32 @@ describe('B10 · HUD 资源 pill 用图标（index.html ← res-{id}-cut.webp）
         expect(css).toMatch(/\.hud-pill-img \+ i\.fa\s*\{\s*display:\s*none/);
     });
 
-    test('真实方法（HUD_ART 现在为空 → 不动 DOM；登记一张 → 只换那一个 pill 的 <i>，其余 FA 原样）', () => {
+    test('真实方法（HUD_ART 登记 6 张 → 6 个 pill 全换 <img class="hud-pill-img">、FA 留着；没登记的 key / hudUrl 为 null → FA 原样；幂等）', () => {
         const env = loadRealGame();
         const g = createGameInstance(env.Game);
+        const KEYS = ['res-spirit-stone', 'res-herb', 'res-iron', 'res-breakthrough', 'res-jade', 'res-power'];
         const pill = (art, icon) => { const p = fakeEl('div'); p.dataset.art = art; const i = fakeEl('i'); i.className = 'fa ' + icon; p.appendChild(i); const span = fakeEl('span'); p.appendChild(span); return p; };
-        const pills = ['res-spirit-stone', 'res-herb', 'res-iron', 'res-breakthrough', 'res-jade', 'res-power'].map(k => pill(k, 'fa-x'));
+        const pills = [...KEYS.map(k => pill(k, 'fa-x')), pill('res-unknown', 'fa-y')];
         const document = { createElement: (t) => fakeEl(t), querySelectorAll: (sel) => (sel === '.hud-pill[data-art]' ? pills : []) };
         env.sandbox.document = document;
-        // 沙箱里已跑了真实 qart.js（HUD_ART 现在全空 → hudUrl 全 null）→ 什么都不换
+        // 沙箱里跑的是真实 qart.js：HUD_ART 6 张全登记 → 6 个 pill 全换，src = key 对应的 -cut.webp；FA 留在后面（CSS 遮）
         expect(typeof env.sandbox.QArt.hudUrl).toBe('function');
         g._applyHudArt();
-        expect(pills.every(p => p.children.length === 2 && p.children[0].className.startsWith('fa'))).toBe(true);
-        // 登记一张（图到之后的形态）
-        env.sandbox.window.QArt = { hudUrl: (k) => (k === 'res-iron' ? 'Images/qstyle/res-iron-cut.webp' : null) };
-        g._applyHudArt();
-        const iron = pills[2];
-        expect(iron.children[0].className).toBe('hud-pill-img');
-        expect(iron.children[0].src).toBe('Images/qstyle/res-iron-cut.webp');
-        expect(iron.children[1].className).toBe('fa fa-x');                           // FA 留着（CSS 遮）
-        expect(pills.filter(p => p.children.length === 3)).toHaveLength(1);
+        KEYS.forEach((k, n) => {
+            expect(pills[n].children[0].className).toBe('hud-pill-img');
+            expect(pills[n].children[0].src).toBe(`Images/qstyle/${k}-cut.webp`);
+            expect(pills[n].children[1].className).toBe('fa fa-x');
+            expect(pills[n].children).toHaveLength(3);
+        });
+        expect(pills[6].children).toHaveLength(2);                                     // 没登记的 key → 不动
         g._applyHudArt();                                                               // 幂等
-        expect(pills.filter(p => p.children.length === 3)).toHaveLength(1);
+        expect(pills.filter(p => p.children.length === 3)).toHaveLength(6);
+        // hudUrl 为 null（图表撤回 / QArt 没挂）→ 不动 DOM
+        env.sandbox.window.QArt = { hudUrl: () => null };
+        const p2 = pill('res-iron', 'fa-x'); p2.dataset.art = 'res-iron';
+        env.sandbox.document = { createElement: (t) => fakeEl(t), querySelectorAll: () => [p2] };
+        g._applyHudArt();
+        expect(p2.children).toHaveLength(2);
     });
 });
 
@@ -432,9 +437,9 @@ describe('B4 · 灵石商店白装宝箱（game.js::renderShop ← metadata.shop
     el.remove = () => { if (el.parent) el.parent.children = el.parent.children.filter(x => x !== el); };
     el.addEventListener = () => {};
     el.querySelector = (sel) => el.querySelectorAll(sel)[0] || null;
-    el.querySelectorAll = (sel) => {                       // 只支持 "img.xxx" / "i.fa" 这种 tag.class
-        const m = sel.match(/^(\w+)\.([\w-]+)$/); if (!m) return [];
-        return el.children.filter(c => c.tag === m[1] && el._clsOf(c).has(m[2]));
+    el.querySelectorAll = (sel) => {                       // 只支持 "img.xxx" / "i.fa"（tag.class）和 "span"（纯 tag）
+        const m = sel.match(/^(\w+)(?:\.([\w-]+))?$/); if (!m) return [];
+        return el.children.filter(c => c.tag === m[1] && (!m[2] || el._clsOf(c).has(m[2])));
     };
     el._clsOf = (c) => c._cls || new Set();
     return el;
@@ -471,16 +476,40 @@ describe('B9 · dock 图标（game.js::_applyDockArt ← qart.js::DOCK_ART）', 
         const dom = { createElement: (t) => fakeEl(t), querySelectorAll: (sel) => (sel === '#hud-dock .dock-btn' ? btns : []) };
         run(() => null, dom);
         expect(btns.every(b => b.children.filter(c => c.tag === 'img').length === 0)).toBe(true);
-        run((id) => (id === 'open-inventory-btn' ? 'Images/qstyle/dock-open-inventory-cut.webp' : null), dom);
+        run((id) => (id === 'open-inventory-btn' ? 'Images/qstyle/dock-inventory-cut.webp' : null), dom);
         const imgs = btns[0].children.filter(c => c.tag === 'img');
         expect(imgs).toHaveLength(1);
         expect(imgs[0].className).toBe('dock-icon-img');
-        expect(imgs[0].src).toBe('Images/qstyle/dock-open-inventory-cut.webp');
+        expect(imgs[0].src).toBe('Images/qstyle/dock-inventory-cut.webp');
         expect(btns[1].children.filter(c => c.tag === 'img')).toHaveLength(0);
-        run((id) => (id === 'open-inventory-btn' ? 'Images/qstyle/dock-open-inventory-cut.webp' : null), dom);
+        run((id) => (id === 'open-inventory-btn' ? 'Images/qstyle/dock-inventory-cut.webp' : null), dom);
         expect(btns[0].children.filter(c => c.tag === 'img')).toHaveLength(1);          // 幂等
         imgs[0].onerror();                                                                // 404 → img 移除 → FA 回来
         expect(btns[0].children.filter(c => c.tag === 'img')).toHaveLength(0);
+    });
+
+    test('自动按钮：updateAutoBattleDockButton 切换状态后 img 还在（2026-12-19 实机：图接上后唯独「自动」还是 FA——它每次 innerHTML 整体重写，把 _applyDockArt 注入的 <img> 抹掉了）', () => {
+        const env = loadRealGame();
+        const g = createGameInstance(env.Game);
+        const btn = fakeEl('button'); btn.id = 'auto-battle-btn';
+        const i = fakeEl('i'); i.className = 'fa fa-bolt text-gold-dark'; btn.appendChild(i);
+        const span = fakeEl('span'); span.textContent = '自动'; btn.appendChild(span);
+        const byId = { 'auto-battle-btn': btn };
+        env.sandbox.document = {
+            createElement: (t) => fakeEl(t),
+            getElementById: (id) => byId[id] || null,
+            querySelectorAll: (sel) => (sel === '#hud-dock .dock-btn' ? [btn] : []),
+        };
+        g._applyDockArt();
+        expect(btn.children.filter(c => c.tag === 'img')).toHaveLength(1);          // 真实 DOCK_ART 登记了 auto-battle-btn
+        g.updateAutoBattleDockButton(true);                                           // 开
+        expect(btn.children.filter(c => c.tag === 'img')).toHaveLength(1);          // img 不能被抹
+        expect(btn.querySelector('i.fa').className).toContain('fa-pause');
+        expect(btn.querySelector('span').textContent).toBe('自动中');
+        g.updateAutoBattleDockButton(false);                                          // 关
+        expect(btn.children.filter(c => c.tag === 'img')).toHaveLength(1);
+        expect(btn.querySelector('i.fa').className).toContain('fa-bolt');
+        expect(btn.querySelector('span').textContent).toBe('自动');
     });
 
     test('qart.js::DOCK_ART + dockUrl 导出；index.html CSS：有 img 时 FA 隐掉、文字挪到底边', () => {
@@ -491,6 +520,15 @@ describe('B9 · dock 图标（game.js::_applyDockArt ← qart.js::DOCK_ART）', 
         const style = HTML.slice(HTML.lastIndexOf('\n    <style>'), HTML.indexOf('</style>', HTML.lastIndexOf('\n    <style>')));
         expect(style).toMatch(/\.dock-btn \.dock-icon-img\s*\{[^}]*object-fit:\s*contain/);
         expect(style).toMatch(/\.dock-btn:has\(\.dock-icon-img\) i\.fa\s*\{\s*visibility:\s*hidden/);
+    });
+
+    test('qart.js::HUD_ART 登记的 6 张图必须在磁盘上，key 和 index.html 里 .hud-pill[data-art] 一一对应', () => {
+        const live = [...QART_SRC.matchAll(/^\s+'([a-z-]+)':\s*'(Images\/qstyle\/res-[\w-]+-cut\.webp)',/gm)];
+        expect(live).toHaveLength(6);
+        for (const [, key, p] of live) expect(existsSync(new URL(p, ROOT)), p).toBe(true);
+        const domKeys = [...HTML.matchAll(/class="hud-pill[^"]*"[^>]*data-art="([a-z-]+)"/g)].map(m => m[1]);
+        expect(domKeys).toHaveLength(6);
+        expect(domKeys.sort()).toEqual(live.map(m => m[1]).sort());
     });
 
     test('qart.js::DOCK_ART 登记的图必须在磁盘上（出一张登记一张；没出图的留注释行）', () => {

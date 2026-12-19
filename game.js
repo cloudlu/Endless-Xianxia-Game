@@ -4136,15 +4136,19 @@ class EndlessCultivationGame {
         }
     }
 
-    // dock 上的「自动」按钮：只反映开关状态（图标 + 文字 + 高亮），点击仍是打开自动战斗设置弹窗
+    // dock 上的「自动」按钮：只反映开关状态（图标 + 文字 + 高亮），点击仍是打开自动战斗设置弹窗。
+    // 只改 <i>/<span>，不要 innerHTML 整体重写——会把 _applyDockArt 注入的 <img class="dock-icon-img"> 抹掉
+    // （2026-12-19 实机：图接上后唯独「自动」还是 FA）。末尾再调一次 _applyDockArt（幂等）：img 被 404 自删后也能回来
     updateAutoBattleDockButton(enabled) {
         const btn = document.getElementById('auto-battle-btn');
         if (!btn) return;
         btn.classList.toggle('auto-on', !!enabled);
-        btn.innerHTML = enabled
-            ? '<i class="fa fa-pause text-white"></i><span class="text-white">自动中</span>'
-            : '<i class="fa fa-bolt text-gold-dark"></i><span>自动</span>';
+        const i = btn.querySelector('i.fa');
+        if (i) i.className = enabled ? 'fa fa-pause text-white' : 'fa fa-bolt text-gold-dark';
+        const label = btn.querySelector('span');
+        if (label) { label.textContent = enabled ? '自动中' : '自动'; label.className = enabled ? 'text-white' : ''; }
         btn.setAttribute('data-tooltip', enabled ? '自动战斗进行中（点击设置）' : '自动进行战斗，消耗灵力');
+        this._applyDockArt();
     }
 
     // 从存档恢复 dock 按钮状态（toggleAutoBattle 只在点击时刷新，读档后不会同步）

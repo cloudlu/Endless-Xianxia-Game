@@ -303,12 +303,12 @@
 
     // HUD 资源胶囊（B10）：key = index.html 里 `.hud-pill[data-art]` 的值；没登记的 FA 原样顶着
     const HUD_ART = {
-        // 'res-spirit-stone': 'Images/qstyle/res-spirit-stone-cut.webp',
-        // 'res-herb': 'Images/qstyle/res-herb-cut.webp',
-        // 'res-iron': 'Images/qstyle/res-iron-cut.webp',
-        // 'res-breakthrough': 'Images/qstyle/res-breakthrough-cut.webp',
-        // 'res-jade': 'Images/qstyle/res-jade-cut.webp',
-        // 'res-power': 'Images/qstyle/res-power-cut.webp',
+        'res-spirit-stone': 'Images/qstyle/res-spirit-stone-cut.webp',
+        'res-herb': 'Images/qstyle/res-herb-cut.webp',
+        'res-iron': 'Images/qstyle/res-iron-cut.webp',
+        'res-breakthrough': 'Images/qstyle/res-breakthrough-cut.webp',
+        'res-jade': 'Images/qstyle/res-jade-cut.webp',
+        'res-power': 'Images/qstyle/res-power-cut.webp',
     };
     function hudUrl(key) {
         return (key && HUD_ART[key]) || null;
@@ -316,11 +316,11 @@
 
     // dock 图标（B9）：key = index.html 里 `.dock-btn` 的 id。出一张登记一行；没登记 → FA 原样顶着（_applyDockArt 不注入 img）
     const DOCK_ART = {
-        // 'open-inventory-btn': 'Images/qstyle/dock-open-inventory-cut.webp',
-        // 'skill-tree-btn':     'Images/qstyle/dock-skill-tree-cut.webp',
-        // 'pet-manage-btn':     'Images/qstyle/dock-pet-manage-cut.webp',
-        // 'auto-battle-btn':    'Images/qstyle/dock-auto-battle-cut.webp',
-        // 'dock-attack-btn':    'Images/qstyle/dock-attack-cut.webp',
+        'open-inventory-btn': 'Images/qstyle/dock-inventory-cut.webp',
+        'skill-tree-btn':     'Images/qstyle/dock-skill-tree-cut.webp',
+        'pet-manage-btn':     'Images/qstyle/dock-pet-manage-cut.webp',
+        'auto-battle-btn':    'Images/qstyle/dock-auto-battle-cut.webp',
+        'dock-attack-btn':    'Images/qstyle/dock-attack-cut.webp',
     };
     function dockUrl(btnId) {
         return (btnId && DOCK_ART[btnId]) || null;

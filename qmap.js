@@ -108,7 +108,7 @@
         const pxPerUnit = totalW / (boundary * 2);
         const walkMin = segH * art.walk.yMin, walkMax = segH * art.walk.yMax;
         return {
-            totalW, segW, segH, pxPerUnit, walkMin, walkMax,
+            totalW, segW, segH, pxPerUnit, boundary, walkMin, walkMax,
             toPx(x, z) {
                 return { x: (x + boundary) * pxPerUnit, y: walkMin + (z + boundary) / (boundary * 2) * (walkMax - walkMin) };
             },
@@ -643,19 +643,26 @@
         return typeof game.isSectMap === 'function' && game.isSectMap() ? 0.5 : 0.42;
     }
 
-    /** 世界 x（逻辑单位）→ #sect-feature-layer 内的像素坐标。layer 和 canvas 同一原点（都 absolute inset-0 在 game-area-container 里） */
-    function sectWorldToLayer(x) {
+    /** 世界 x（逻辑单位）→ #sect-feature-layer 内的像素坐标。layer 和 canvas 同一原点（都 absolute inset-0 在 game-area-container 里）。
+     *  SECT_NODE_Z = 0：脚踩可行走带正中（y 0.77 = 广场法阵）。2026-12-19 试过踩上沿之上（走不到后面）——建筑 200px 高会压到
+     *  背景主殿、玩家上沿离建筑脚只剩 11px 等于没解决；改用「挡住玩家时半透明」（_qmapSyncSectLayer），广场照常能走 */
+    const SECT_NODE_Z = 0;
+
+    /** 世界坐标（逻辑单位）→ #sect-feature-layer 内的像素坐标（已含 canvas client 缩放）。layer 和 canvas 同一原点
+     *  （都 absolute inset-0 在 game-area-container 里）。z 省略 = SECT_NODE_Z（建筑脚） */
+    function sectWorldToLayer(x, z = SECT_NODE_Z) {
         const m = state.mapper;
         if (!m || !mapLayer) return null;
         // canvas 可能被 CSS 缩放（client 尺寸 ≠ 渲染尺寸）：层 → canvas 像素 → client；没布局时（0）按 1:1
         const canvasRect = pixiApp.canvas.getBoundingClientRect ? pixiApp.canvas.getBoundingClientRect() : { width: 0, height: 0 };
         const kx = (canvasRect.width || pixiApp.screen.width) / pixiApp.screen.width;
         const ky = (canvasRect.height || pixiApp.screen.height) / pixiApp.screen.height;
-        // 脚踩在可行走带中线；标从脚底往上长（transform-origin 50% 100%）
-        const px = m.toPx(x, 0);
+        // 标从脚底往上长（transform-origin 50% 100%）
+        const px = m.toPx(x, z);
         return {
             x: (px.x * mapLayer.scale.x + mapLayer.position.x) * kx,
             y: (px.y * mapLayer.scale.y + mapLayer.position.y) * ky,
+            ky,
         };
     }
 
@@ -711,6 +718,13 @@
         const heroPx = state.mapper.segH * state.art.heroH.near * mapLayer.scale.y;
         const nodeH = Math.round(heroPx * 1.1);
         if (layer._nodeH !== nodeH) { layer._nodeH = nodeH; layer.style.setProperty('--sect-node-h', nodeH + 'px'); }
+        // 挡住玩家判定（2026-12-19 玩家 report「人在宗门走动会被建筑遮住」）：悬浮层在 canvas 之上，玩家是 canvas 里的
+        // sprite，走到建筑正后方就会被整个盖掉。建筑 200px + 玩家 181px 比 438px 的可行走带还高，「建筑在后缘、人在前面」
+        // 排不开（试过把建筑脚抬到带子上沿之上——压到背景主殿、玩家上沿离建筑脚只剩 11px 等于没解决）。改成标准做法：
+        // 玩家 x 上和这个建筑重叠、且屏幕上和建筑按钮盒有重叠 → 该建筑半透明（.q-sect-node-behind），走近高亮照旧叠加
+        const pl = this.mapScene && this.mapScene.player ? this.mapScene.player.position : null;
+        const pHero = pl ? sectWorldToLayer(pl.x, pl.z) : null;                // 玩家脚在层里的 y
+        const halfW = (nodeH / 2) * (pHero ? pHero.ky : 1);                    // 建筑 1:1 → 半宽 = 半高（client 像素）
         for (const btn of layer.querySelectorAll('.q-sect-node')) {
             const f = this.metadata.sect.features.find(x => x.id === btn.dataset.feature);
             if (!f) continue;
@@ -718,7 +732,16 @@
             if (!p) continue;
             btn.style.left = p.x + 'px';
             btn.style.top = p.y + 'px';
+            const dxPx = Math.abs(p.x - (pHero ? pHero.x : p.x));
             btn.classList.toggle('q-sect-node-near', Math.abs(f.x - px) <= nearR);
+            // 判定：x 上和建筑盒重叠（建筑 1:1 → 半宽 = 半高）+ 玩家头顶在建筑脚线之上（= 建筑盖得到玩家的头）。
+            // 不用「玩家 z < 0」：玩家 181 比建筑 200 矮，站建筑前面一点头也在建筑脚线之上，一样会被盖
+            let behind = false;
+            if (pl && pHero) {
+                const k = pHero.ky;
+                behind = dxPx < halfW + heroPx * 0.15 * k && (pHero.y - heroPx * k) < p.y + 10 * k;
+            }
+            btn.classList.toggle('q-sect-node-behind', behind);
         }
     };
 

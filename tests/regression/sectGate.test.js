@@ -36,8 +36,6 @@ function loadStoryScenes() {
 }
 
 const SECT_ONLY = ['shop', 'mainQuest', 'dailyQuest', 'dungeon', 'collection', 'jade'];
-/** 建筑图待出（2026-12-19 新增的两个建筑）：有 image 登记、磁盘可缺 → <img> 404 回退 FA */
-const ART_PENDING = ['jade-pavilion', 'sect-hall'];
 const DOCK_IDS = ['open-inventory-btn', 'skill-tree-btn', 'pet-manage-btn', 'auto-battle-btn', 'dock-attack-btn'];
 /** 这些 dock 按钮 id 在 2026-12-19 之前存在，现在删了；index.html 里不应再出现 */
 const REMOVED_DOCK_IDS = ['shop-btn', 'main-quest-btn', 'daily-quest-btn', 'dungeon-btn', 'collection-btn', 'vip-shop-btn', 'recharge-btn'];
@@ -75,7 +73,7 @@ describe('宗门功能归属 · game-metadata.js', () => {
         expect(features).toHaveLength(11);
     });
 
-    it('仙玉阁 jade-pavilion：在坊市外侧、x 等距、icon fa-gem、image 已登记（图待出，磁盘可缺）', () => {
+    it('仙玉阁 jade-pavilion：在坊市外侧、x 等距、icon fa-gem、image 已登记（2026-12-19 出图，-cut.webp 在磁盘上）', () => {
         const jade = features.find(f => f.action === 'jade');
         expect(jade.id).toBe('jade-pavilion');
         expect(jade.label).toBe('仙玉阁');
@@ -122,6 +120,47 @@ describe('宗门功能归属 · game-metadata.js', () => {
         const css = INDEX_SRC.slice(INDEX_SRC.lastIndexOf('\n    <style>'), INDEX_SRC.indexOf('</style>', INDEX_SRC.lastIndexOf('\n    <style>')));
         expect(css).toMatch(/\.q-sect-node-has-img \.q-sect-node-icon\s*\{[^}]*width:\s*var\(--sect-node-h, 56px\)/);
         expect(css).not.toMatch(/\.q-sect-node-has-img \.q-sect-node-icon\s*\{[^}]*width:\s*56px/);
+    });
+
+    // 2026-12-19 玩家 report：「为什么人在宗门走动会被建筑遮住」。根因：悬浮层 z-10 在 canvas 之上，玩家是 canvas 里的
+    // sprite；建筑标脚踩可行走带正中（toPx(x, 0)），玩家 z ∈ [−117, 117] 能走到带子上半部 → 站到建筑后面被整个盖掉。
+    // 56px 时不明显，放大到 200px 后暴露。「建筑脚抬到带子上沿之上」试过不行：压到背景主殿、玩家上沿离建筑脚只剩 11px；
+    // 限制玩家 z 又让广场少一半。改成标准做法：玩家和建筑盒在屏幕上有重叠 → 该建筑半透明（.q-sect-node-behind）。
+    it('玩家走到建筑后面 → 该建筑半透明（x / y 盒重叠判定，走近高亮照旧）', () => {
+        const qmap = norm(read('qmap.js'));
+        const i = qmap.indexOf('P._qmapSyncSectLayer = function () {');
+        expect(i).toBeGreaterThan(0);
+        const sync = qmap.slice(i, qmap.indexOf('\n    };', i));
+        expect(sync).toMatch(/classList\.toggle\('q-sect-node-behind', behind\)/);
+        expect(sync).toMatch(/dxPx < halfW \+ heroPx \* 0\.15 \* k && \(pHero\.y - heroPx \* k\) < p\.y \+ 10 \* k/);   // x 盒重叠 + 头顶在建筑脚线之上
+        expect(sync).toMatch(/sectWorldToLayer\(pl\.x, pl\.z\)/);                // 玩家脚 y 按真实 z 算（不是固定中线）
+        // 建筑脚仍在带子正中（不抬）：抬到上沿会压主殿、余量只有 11px
+        const fn = qmap.slice(qmap.indexOf('function sectWorldToLayer(x, z = SECT_NODE_Z) {'), qmap.indexOf('function sectWorldToLayer(x, z = SECT_NODE_Z) {') + 900);
+        expect(fn).toMatch(/toPx\(x, z\)/);
+        expect(qmap).toMatch(/const SECT_NODE_Z = 0;/);
+        // CSS：半透明在 icon 和名字贴上，有过渡
+        const css = INDEX_SRC.slice(INDEX_SRC.lastIndexOf('\n    <style>'), INDEX_SRC.indexOf('</style>', INDEX_SRC.lastIndexOf('\n    <style>')));
+        expect(css).toMatch(/\.q-sect-node-behind \.q-sect-node-icon\s*\{[^}]*opacity:\s*0\.\d+/);
+        expect(css).toMatch(/\.q-sect-node-behind \.q-sect-node-label\s*\{[^}]*opacity:\s*0\.\d+/);
+        // 用真实 MAP_ART 复算（段像素，camScale 两边同乘消掉）：玩家盒 y ∈ [footY(z) − heroPx, footY(z)]，
+        // 建筑脚线 footY(0)；判定 = 玩家头顶 < 建筑脚线 + 10。玩家 276 比建筑 304 矮——站建筑正前方头也在脚线之上，一样被盖
+        const env = loadRealGame({ files: ['qmap.js'] });
+        const art = env.sandbox.QArt.MAP_ART.sect;
+        const segH = 1152, boundary = 117;
+        const walkMin = segH * art.walk.yMin, walkMax = segH * art.walk.yMax;
+        const zPx = (walkMax - walkMin) / (boundary * 2);                      // 1 逻辑 z 单位 = 多少段像素
+        const heroPx = segH * art.heroH.near, nodeH = heroPx * 1.1;
+        const footY = (z) => walkMin + (z + boundary) * zPx;
+        const behindY = (z) => (footY(z) - heroPx) < footY(0) + 10;
+        expect(behindY(-117), '正后方').toBe(true);
+        expect(behindY(0), '同线').toBe(true);
+        expect(behindY(60), '前方一点').toBe(true);
+        expect(behindY(117), '最前方', String(footY(117) - heroPx)).toBe(true);   // 头仍比建筑脚线高 → 建筑盖头，要半透明
+        // x 判定用盒宽：相邻建筑（18 单位）不半透明，走近半径（7）内半透明
+        const pxPerUnit = (2048 * 3 - 240 * 2) / (boundary * 2);
+        const halfW = nodeH / 2 + heroPx * 0.15;
+        expect(18 * pxPerUnit, '相邻建筑中心距 px').toBeGreaterThan(halfW);
+        expect(7 * pxPerUnit, '走近半径内').toBeLessThan(halfW);
     });
 });
 
