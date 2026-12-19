@@ -36,7 +36,9 @@ const TOAST_RULES = {
         icon: 'fa-star',
         render: (p, game) => {
             const realm = realmName(game, p.realm), stage = stageName(game, p.realm, p.stage);
-            return { title: '升级', sub: `Lv.${p.newLevel ?? '?'}${realm ? ' · ' + realm + stage : ''}`, tone: 'gold' };
+            // 等级 = 总等级（payload.totalLevel，见 game.getLevelDisplay）；老事件没带时退回阶段内 newLevel
+            const lv = p.totalLevel ?? p.newLevel ?? '?';
+            return { title: '升级', sub: `Lv.${lv}${realm ? ' · ' + realm + stage : ''}`, tone: 'gold' };
         }
     },
     'player:breakthrough': {

@@ -43,7 +43,7 @@ tests/
 │   ├── battle2d.test.js         # battle2d.js（场景生命周期 / 动画时序 / 血条 / 多敌人 / 氛围层；也锁定 index.html 脚本顺序）
 │   ├── battle2d-fx.test.js      # battle2d-fx.js（特效 / 抖屏 / 闪光）
 │   └── battle2d-ui.test.js      # battle2d-ui.js（飘字 / tooltip / 技能按钮 / PetPreview2D）；fixture 见 utils/loadBattle2d.js
-├── core/                        # EventManager、Progression、SaveMigration、ConfigValidator、AuthPolicy（同名）
+├── core/                        # EventManager、Progression、SaveMigration、PlayerStats（存档统计字段）、ConfigValidator、AuthPolicy（同名）
 ├── equipment/equipment.test.js  # equipment.js（生成 / 穿脱 / 属性公式）+ game.js 里经 equipmentSystem 的 equipItem
 ├── dungeon/dungeon.test.js      # dungeon.js（次数 / VIP / 完成奖励 / 难度）
 ├── shop/jadeShop.test.js        # jadeShop.js（购买、重铸、装备箱、守卫不吞仙玉）

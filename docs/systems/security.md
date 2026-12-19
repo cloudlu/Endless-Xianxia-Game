@@ -1,6 +1,6 @@
 # 安全设计
 
-**最后更新**: 2026-12-16
+**最后更新**: 2026-12-19
 **实现文件**: `server.js`（Express：认证 / token / 限流 / 静态白名单 / 存档合并）、`src/core/AuthPolicy.js`（用户名规则、密码策略）、`src/core/SaveMigration.js`（存档结构迁移）、`src/server/RechargeCodes.js`（卡密）、`scripts/reset-password.js`
 **相关文档**: [VIP / 充值](./vip-system.md) | [REST API](../api/rest-api.md) | [开发指南](../guides/development.md)
 
@@ -88,9 +88,23 @@
 | 项 | 规则 |
 |----|------|
 | 原子写 | 所有 JSON 写入走 `writeJsonAtomic()`：先写 `.tmp` 再 `fs.renameSync`（`server.js:102`），断电 / 崩溃不会留下半个文件 |
-| 结构迁移 | 加载时 `SaveMigration.ensure*()` 统一补齐字段；`inventory` 对象 → `inventory[] + consumables + waypoints` 数组形式；`mapZone` 非法值回退村口；缺字段一律视为旧档补默认值，不报错 |
+| 结构迁移 | 加载时 `SaveMigration.ensure*()` 统一补齐字段；`inventory` 对象 → `inventory[] + consumables + waypoints` 数组形式；`mapZone` 非法值回退村口；缺字段一律视为旧档补默认值，不报错。统计字段由 `PlayerStats.ensure()` 补 0（见下） |
 | 损坏文件 | `RechargeCodes` 读到损坏的卡密文件时**拒绝写入**（`_parseError`，`RechargeCodes.js:57–65`），防止一次 generate / redeem 把损坏内容覆盖掉、所有未用卡密丢失 |
-| 运维脚本 | `scripts/reset-password.js`（唯一一个；重置密码 + 清 token）。存档 / 卡密的备份靠部署侧定期拷贝 `users/` `saves/` `data/`，项目内没有专门工具 |
+| 运维脚本 | `scripts/reset-password.js`（唯一一个；重置密码 + 清 token）。存档 / 卡密的备份靠部署侧定期拷贝 `users/` `saves/` `data/`，项目内没有专门工具。**只读分析**：`scripts/analysis/funnel.mjs`（存档漏斗，见下） |
+
+### 存档统计字段 `playerStats`（2026-12-19）
+
+**目的**：「第二张图解锁太慢」这类进度问题以前只能靠估算或跑整晚模拟——存档里没有任何时间戳和击杀数。现在每个存档带三个字段，离线脚本聚合出「境界 × 阶段 × 在线时长」分布。
+
+| 字段 | 含义 | 写入点 |
+|------|------|--------|
+| `created` | 账号创建时刻（毫秒，`getServerNow()` 服务器对齐） | `initializeNewPlayer` → `PlayerStats.initialize` |
+| `playSeconds` | 累计在线秒数 | `_flushPlayTime()`：每次 `saveGameState`（定时 / 事件触发）和 `beforeunload` 把上一段累加进来 |
+| `kills` | 累计击杀数 | `battle:victory` 事件 → `PlayerStats.addKill`（单敌 / 多敌全灭 / 副本三个来源的汇合点） |
+
+- **老存档**：三个字段都是 `0` = 未知。`PlayerStats.ensure` 幂等补齐，不做任何猜测（不会用文件 mtime 冒充创建时间）。`funnel.mjs` 把它们单列「无统计数据」，不混进时长桶。
+- **客户端写、客户端存**：`/api/save` 原样接收。这是**统计不是反作弊**——可以改，不用于排行榜 / 校验 / 任何影响玩法的判定。
+- **`scripts/analysis/funnel.mjs`**（只读、离线）：`node scripts/analysis/funnel.mjs [--bucket 30] [--realm 1] [--json]`。只输出聚合数字，不打印账号名 / 路径；总等级按 `calculateTotalLevel` 同一公式离线复算。`DATA_ROOT` 同 `server.js`。
 
 ---
 
@@ -126,6 +140,7 @@
 
 | 日期 | 内容 |
 |------|------|
+| 2026-12-19 | 存档统计字段 `playerStats`（created / playSeconds / kills）+ 只读漏斗脚本 `scripts/analysis/funnel.mjs`；明确「统计不是反作弊」 |
 | 2026-12-16 | 文档压成现状版；删除 2026-03 方案对比与已修复问题 |
 | 2026-12-13 | 安全加固落地：静态白名单、原子写、限流、`wx` 注册、token 清理、权威字段合并 |
 | 2026-03 | 方案 1 设计稿 |

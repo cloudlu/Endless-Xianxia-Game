@@ -12,7 +12,7 @@ const SRC = readFileSync(new URL('../../game.js', import.meta.url), 'utf8').repl
 const MQ = readFileSync(new URL('../../mainQuest.js', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
 const UI = readFileSync(new URL('../../src/ui/UIManager.js', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
 const fnBody = (name) => {
-    const i = SRC.indexOf(`\n    ${name}(`);
+    const i = SRC.search(new RegExp(`\\n    (?:async )?${name}\\(`));
     if (i < 0) return '';
     // 到下一个 4 空格缩进的方法 / 类结束
     const rest = SRC.slice(i + 1);
@@ -205,5 +205,44 @@ describe('源码契约：可见出口不再把 realm.currentLevel 当显示值',
 
     test('UIManager.updateRealmInfo 顶栏徽章带总等级', () => {
         expect(UI).toMatch(/nav-realm-level', `（\$\{realm\.currentStage\}阶 · Lv\.\$\{this\.game\.getLevelDisplay\(\)\.total\}）`/);
+    });
+});
+
+// ---------- 存档统计字段（创建时间 / 在线秒 / 击杀）——「跑存档漏斗」代替整晚模拟的数据来源 ----------
+// 存档里原来没有任何时间戳和击杀数，「第二张图解锁太慢」只能靠估算。
+// 客户端写、客户端存，只做统计不做反作弊（可被改，不用于排行榜 / 校验）。
+describe('存档统计字段（真实 game.js 行为 + 源码契约）', () => {
+    const PS = readFileSync(new URL('../../src/core/PlayerStats.js', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
+
+    test('src/core/PlayerStats.js 是纯函数模块、不碰 DOM', () => {
+        expect(PS).not.toMatch(/document\./);
+        expect(PS).not.toMatch(/window\.eventManager/);
+        expect(PS).toMatch(/^class PlayerStats \{/m);
+        expect(PS).toMatch(/module\.exports = \{ PlayerStats \}/);
+        expect(PS).toMatch(/window\.PlayerStats = PlayerStats/);
+    });
+
+    test('新号：initializeNewPlayer 写 playerStats.created = getServerNow()', () => {
+        const body = fnBody('initializeNewPlayer');
+        expect(body).toMatch(/PlayerStats\.initialize\(this\.persistentState,\s*this\.getServerNow\(\)\)/);
+    });
+
+    test('老存档：loadGame 的迁移段调 PlayerStats.ensure（幂等补 0）', () => {
+        const body = fnBody('loadGame');
+        expect(body).toMatch(/window\.SaveMigration\.ensureMapState/);
+        expect(body).toMatch(/PlayerStats\.ensure\(this\.persistentState\)/);
+    });
+
+    test('击杀：battle:victory → PlayerStats.addKill（单敌 / 多敌全灭 / 副本三个来源都发这个事件）', () => {
+        const body = fnBody('bindEvents');
+        expect(body).toMatch(/eventManager\.on\('battle:victory',\s*\(\)\s*=>\s*\{\s*(?:window\.)?PlayerStats\.addKill\(this\.persistentState\)/);
+    });
+
+    test('在线秒：saveGameState / beforeunload 把本段在线时长累加进 playSeconds（页面关掉前的最后一段不丢）', () => {
+        const body = fnBody('saveGameState');
+        expect(body).toMatch(/this\._flushPlayTime\(\);[\s\S]*?JSON\.stringify\(\{\s*gameState:\s*this\.persistentState\s*\}\)/);
+        const flush = fnBody('_flushPlayTime');
+        expect(flush).toMatch(/PlayerStats\.addPlaySeconds\(this\.persistentState,\s*\(now\s*-\s*this\._playSince\)\s*\/\s*1000\)/);
+        expect(fnBody('bindEvents')).toMatch(/beforeunload[\s\S]*?this\._flushPlayTime\(\)[\s\S]*?saveGameState\(\{ keepalive: true \}\)/);
     });
 });

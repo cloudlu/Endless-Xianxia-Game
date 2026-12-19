@@ -93,7 +93,9 @@ describe('Toast · 规则表', () => {
         }
     });
 
-    test('升级：{ title: 升级, sub: Lv.N · 境界阶段, tone: gold }；阶段名从 game.metadata.realmConfig 取，取不到只显示等级', () => {
+    test('升级：{ title: 升级, sub: Lv.N · 境界阶段, tone: gold }；N 是总等级（payload.totalLevel），没有 totalLevel 时退回 newLevel；阶段名从 game.metadata.realmConfig 取', () => {
+        // 2026-12-19 起玩家可见等级统一总等级：三阶 6/10 → newLevel 6 是阶段内等级，纸贴要显示 Lv.26
+        expect(TOAST_RULES['player:levelup'].render({ newLevel: 6, totalLevel: 26, realm: 0, stage: 3 }, GAME)).toEqual({ title: '升级', sub: 'Lv.26 · 武者初期', tone: 'gold' });
         expect(TOAST_RULES['player:levelup'].render({ newLevel: 12, realm: 0, stage: 4 }, GAME)).toEqual({ title: '升级', sub: 'Lv.12 · 武者中期', tone: 'gold' });
         expect(TOAST_RULES['player:levelup'].render({ newLevel: 3, realm: 9, stage: 1 }, GAME).sub).toBe('Lv.3');     // 境界越界
         expect(TOAST_RULES['player:levelup'].render({ newLevel: 3, realm: 0, stage: 1 }, {}).sub).toBe('Lv.3');       // 没有 metadata

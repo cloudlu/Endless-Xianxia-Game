@@ -119,6 +119,8 @@ class EndlessCultivationGame {
 
         // 服务器时间偏移（毫秒）：/api/load、/api/save 成功响应时更新，用于每日刷新对齐
         this._serverTimeOffset = 0;
+        // 在线时长计时起点（毫秒）；null = 未登录。_flushPlayTime 把段时长累加进存档统计
+        this._playSince = null;
 
         // 游戏计时器
         this.timers = {
@@ -2431,8 +2433,16 @@ class EndlessCultivationGame {
         
         // 添加页面卸载时保存数据的事件监听器
         window.addEventListener('beforeunload', () => {
+            this._flushPlayTime();
             this.saveGameState({ keepalive: true });
         });
+
+        // 存档统计：击杀数（battle:victory 是单敌 / 多敌全灭 / 副本三个来源的汇合点）
+        if (typeof window !== 'undefined' && window.eventManager && window.PlayerStats) {
+            window.eventManager.on('battle:victory', () => {
+                window.PlayerStats.addKill(this.persistentState);
+            });
+        }
 
         // 添加定期保存机制
         setInterval(() => {
@@ -2581,10 +2591,11 @@ class EndlessCultivationGame {
 
             this.addBattleLog(`恭喜你升级到${this.getLevelDisplay().total}级！灵力上限提升了${bonus.energy}点！`);
 
-            // ✅ 触发升级事件
+            // ✅ 触发升级事件（totalLevel = 玩家可见的总等级，Toast / 面板用；newLevel 是阶段内等级）
             if (typeof window !== 'undefined' && window.eventManager) {
                 window.eventManager.emit('player:levelup', {
                     newLevel: realm.currentLevel,
+                    totalLevel: this.getLevelDisplay().total,
                     oldLevel,
                     realm: realm.currentRealm,
                     stage: realm.currentStage,
@@ -5040,6 +5051,12 @@ class EndlessCultivationGame {
                         } else if (this.persistentState.currentBackgroundIndex === undefined) {
                             this.persistentState.currentBackgroundIndex = 0;
                         }
+                        // 存档统计字段（created / playSeconds / kills）：老存档幂等补 0
+                        if (typeof window !== 'undefined' && window.PlayerStats) {
+                            window.PlayerStats.ensure(this.persistentState);
+                        }
+                        // 从这一刻起计在线时长（下一次保存时累加进去）
+                        this._playSince = Date.now();
 
                         // 检查是否是新玩家，需要初始化
                         if (this.persistentState.player?.isNewPlayer) {
@@ -5196,6 +5213,8 @@ class EndlessCultivationGame {
 
                 // 把玩家当前所在的地图段写进存档（地图场景里才写；战斗中不动旧值），重新登录回到该段开头
                 if (typeof this._recordMapZone === 'function') this._recordMapZone();
+                // 累计在线时长：把上一段累加进 playSeconds 并重新计时（必须在 JSON.stringify 之前）
+                this._flushPlayTime();
 
                 // 直接保存 persistentState，无需过滤
                 const response = await fetch('/api/save', {
@@ -5234,6 +5253,20 @@ class EndlessCultivationGame {
     getServerNow() {
         const offset = Number(this._serverTimeOffset);
         return Date.now() + (Number.isFinite(offset) ? offset : 0);
+    }
+
+    /**
+     * 把「上次计时点 → 现在」这段在线时长累加进 persistentState.playerStats.playSeconds，并重新计时。
+     * 调用点：saveGameState（每次保存）、beforeunload（关页前的最后一段）。
+     * _playSince 为 null（未登录 / 刚加载完）时只记起点不加时长。
+     */
+    _flushPlayTime() {
+        if (typeof window === 'undefined' || !window.PlayerStats || !this.persistentState) return;
+        const now = Date.now();
+        if (this._playSince !== null && this._playSince !== undefined) {
+            window.PlayerStats.addPlaySeconds(this.persistentState, (now - this._playSince) / 1000);
+        }
+        this._playSince = now;
     }
 
     /** 服务器对齐后的日期字符串 YYYY-MM-DD（按本地时区切日，保持与旧存档 lastRefreshDate 一致） */
@@ -5364,6 +5397,11 @@ class EndlessCultivationGame {
 
         // 11. 初始化VIP系统
         this.persistentState.vip = { level: 0, totalRecharged: 0 };
+
+        // 11b. 存档统计：创建时刻（服务器对齐后的 now），漏斗分析的时间轴起点
+        if (typeof window !== 'undefined' && window.PlayerStats) {
+            window.PlayerStats.initialize(this.persistentState, this.getServerNow());
+        }
 
         // 12. 初始化图鉴系统
         this.persistentState.collection = {

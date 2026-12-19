@@ -33,7 +33,7 @@
 ### 顶部状态条（`nav`，高 `--hud-top` = 44px）
 
 - 单行不换行（`nav > .hud-row` 为 `flex-nowrap`），元素从左到右：头像▾ / 名字 / 境界徽章 / VIP 徽章 ｜ 血条 + 灵力条（两行，各 `w-24`，`#hp-bar` `#energy-bar` `#hp-display` `#energy-display`）｜ 资源胶囊 `.hud-pill`（灵石 / 灵草 / 玄铁 / 突破石 / 仙玉，窄屏逐个 `hidden`）｜ 右端战力胶囊
-- **境界徽章显示总等级（v2.29）**：`#nav-realm-level`「（3阶 · Lv.26）」——`Lv.N` 是 `game.getLevelDisplay().total`（= 怪物名字牌的 `Lv.N`），不是阶段内等级。旧版只有「（3阶）」，等级只在人物面板出现、而且是阶段内的「Lv.6」——同一屏和「雪原狼 Lv.26」对不上。所有可见等级出口（顶栏 / 人物面板 `#level-modal` / 升级日志 / 突破提示 / 突破成功弹窗 / 主线目标 / 主线面板头）统一从 `getLevelDisplay()` / `getTotalLevelAt()` 取，阶段内进度以后缀「（初期 6/10）」保留；见 `docs/systems/balance.md`「境界 · 阶段 · 等级」
+- **境界徽章显示总等级（v2.29）**：`#nav-realm-level`「（3阶 · Lv.26）」——`Lv.N` 是 `game.getLevelDisplay().total`（= 怪物名字牌的 `Lv.N`），不是阶段内等级。旧版只有「（3阶）」，等级只在人物面板出现、而且是阶段内的「Lv.6」——同一屏和「雪原狼 Lv.26」对不上。所有可见等级出口（顶栏 / 人物面板 `#level-modal` / 升级日志 / 升级纸贴 / 突破提示 / 突破成功弹窗 / 主线目标 / 主线面板头）统一从 `getLevelDisplay()` / `getTotalLevelAt()` 取，阶段内进度以后缀「（初期 6/10）」保留；见 `docs/systems/balance.md`「境界 · 阶段 · 等级」
 - **点头像弹下拉菜单 `#avatar-menu`**（纸白 + 墨描边 + 硬阴影）：人物详情 / 退出登录 / 注销账号。旧顶栏的 `logout-btn` / `delete-account-nav-btn` 已移除，`character-info-trigger` 的点击改为切换菜单
 - 战斗中蓝条即时刷新（`battle2d.js` 在 `useSkill` 返回时刷一次 `updateHealthBars`，不等敌方回合结束）
 
