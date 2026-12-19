@@ -260,7 +260,14 @@ class UIManager {
         if (!player) return;
 
         const energyCurrent = player.energy || 0;
-        const energyMax = player.maxEnergy || 100;
+        let energyMax = player.maxEnergy || 100;
+        // 实际最大灵力含装备加成（getActualStats）；否则能量高于基础上限时顶栏蓝条一直像满的
+        if (typeof this.game.getActualStats === 'function') {
+            try {
+                const actual = this.game.getActualStats() || {};
+                if (Number(actual.maxEnergy) > 0) energyMax = Number(actual.maxEnergy);
+            } catch (_) { /* 属性未就绪 → 回退基础上限 */ }
+        }
 
         // 更新进度条（主页和人物面板）
         this.updateProgressBar('energy', energyCurrent, energyMax);

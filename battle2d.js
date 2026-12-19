@@ -277,9 +277,10 @@
         a.width = (a.texWidth || 900) * k;
         a.home = a.home || st.playerHome;
         a.baseY = a.home.y;
-        // 飞行怪：立绘抬高 0.4 身高，阴影留在地面。壳的 position.y 用 3D 单位（1 单位 = 半个身高），与 tick 的换算一致
+        // 飞行怪：整体抬高按基准身高（0.34H）算，不随 sizeMul 等比放大（否则 BOSS / 精英会飞到屏幕顶），阴影留在地面。
+        // 壳的 position.y 用 3D 单位（1 单位 = 半个身高），与 tick 的换算一致
         a.unitY = h * 0.5;
-        a.homeY_units = a.flying ? (h * 0.4) / a.unitY : 0;
+        a.homeY_units = a.flying ? (G.H * 0.34 * 0.4) / a.unitY : 0;
         if (a.homeX === undefined) { a.homeX = a.home.x; a.homeY = a.homeY_units; }
         if (a.shell && !a.placed) { a.shell.position.set(a.homeX, a.homeY_units, 0); a.placed = true; }
         const sw = Math.max(18, a.width * 0.5 * (a.flying ? 0.6 : 1));
@@ -440,8 +441,9 @@
         a.shell.metadata.info = info;
         if (!tex) {
             // 没有立绘的敌人：画一只"妖兽剪影"兜底（身体 + 头 + 耳 + 眼 + 獠牙），按 BOSS / 精英 / 普通配色
-            // 剪影自己就是画成朝左的 → 不镜像（artUrl 置空，scaleXFor 直接返回 facing，再在这里把 facing 定为 +1）
+            // 剪影自己就是画成朝左的 → 不镜像（artUrl 必须置空，否则 scaleXFor 仍按 ART_FACING 表镜像，加载失败的怪会背对玩家）
             a.facing = 1;
+            a.artUrl = null;
             a.sprite.scale.set(a._k, a._k);
             const col = isBoss ? 0x8e3b8e : isElite ? 0x3f6fb5 : 0x6d7a4a;
             const g = new PIXI.Graphics();
@@ -531,6 +533,11 @@
             // 血条残影：白条停留后慢慢追到新值
             if (a.bar) a.bar.stepGhost(now, dt);
             if (a.barE) a.barE.stepGhost(now, dt);
+            // 敌人被击败：红条先扣到 0，白条追完后才隐藏（让玩家看清最后一击）
+            if (b3d.enemyDefeated && sh === b3d.enemy && a.bar && a.bar.isVisible
+                && (!a.bar.ghost || !a.bar.ghost.visible)) {
+                a.bar.isVisible = false;
+            }
             // 飞行怪悬浮（倒地后停止浮动）；地面怪轻微呼吸
             const falling = Math.abs(sh.rotation.z) > 0.01;
             const bob = (a.flying && !falling) ? Math.sin(t * 2.4 + a.phase) * (a.height || 100) * 0.03 : 0;
@@ -981,6 +988,8 @@
         const a = st.actors.get(shell);
         // 倒下动画：position.y 按 3D 单位下沉（1 单位 = 半个身高）+ rotation.z 旋转 + 淡出，结束后移除
         if (a) {
+            // 被击败：先把血条扣到 0（白条残影继续追），再播倒下淡出
+            if (a.bar) a.bar.scaling.x = 0;
             const y0 = shell.position.y, r0 = shell.rotation.z;
             a.fall = { t0: Date.now(), dur: 600 };
             // 保留下标：battleEnemies[index] = null（逻辑层按 transientState.enemies 的下标选目标，下标必须一一对应）
@@ -1022,8 +1031,16 @@
         const b3d = this.battleScene;
         if (!b3d || !b3d._b2d) return;
         const ps = this.persistentState.player;
-        const maxHp = ps.maxHp || 100, hp = Math.max(0, ps.hp || 0);
-        const maxE = ps.maxEnergy || 100, en = Math.max(0, ps.energy || 0);
+        let maxHp = ps.maxHp || 100, maxE = ps.maxEnergy || 100;
+        // 玩家实际最大生命 / 灵力含装备、境界、VIP 加成（getActualStats）；用基础值算比例会在实际血量 > 基础上限时一直钳在 1
+        if (typeof this.getActualStats === 'function') {
+            try {
+                const actual = this.getActualStats() || {};
+                if (Number(actual.maxHp) > 0) maxHp = Number(actual.maxHp);
+                if (Number(actual.maxEnergy) > 0) maxE = Number(actual.maxEnergy);
+            } catch (_) { /* 最小测试桩 / 属性未就绪 → 回退 persistentState 上限 */ }
+        }
+        const hp = Math.max(0, ps.hp || 0), en = Math.max(0, ps.energy || 0);
         const pct = (v, m) => (m > 0 ? Math.max(0, Math.min(1, v / m)) : 0);
         if (b3d.playerHealthBar) b3d.playerHealthBar.scaling.x = pct(hp, maxHp);
         if (b3d.playerEnergyBar) b3d.playerEnergyBar.scaling.x = pct(en, maxE);
@@ -1040,7 +1057,9 @@
                 a.barE.isVisible = eMax > 0 && !(shell === b3d.enemy && b3d.enemyDefeated);
                 if (eMax > 0) a.barE.scaling.x = pct(info.energy || 0, eMax);
             }
-            a.bar.isVisible = !(shell === b3d.enemy && b3d.enemyDefeated);
+            // 被击败：血条先扣到 0（白条残影开始追），白条还在追时保持可见，追完由 _b2dTick 隐藏
+            const defeated = shell === b3d.enemy && b3d.enemyDefeated;
+            a.bar.isVisible = !defeated || !!(a.bar.ghost && a.bar.ghost.visible);
         }
         const pets = this.transientState.pets;
         if (b3d.petHealthBar && pets && pets.length) {

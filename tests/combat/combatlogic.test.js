@@ -193,6 +193,75 @@ describe('useSkill → battle:skill 事件（真实源码）', () => {
     });
 });
 
+// ==================== 伤害技能命中回调：扣血 / 扣蓝与飘字同帧 ====================
+describe('伤害技能回调时序（血条 / 飘字同步）', () => {
+    function mkDamageSkillGame(env, { hpAfterHit = 70 } = {}) {
+        const g = createGameInstance(env.Game);
+        const enemy = { id: 'wolf', name: '狼', hp: 100, maxHp: 100 };
+        g.transientState = { battle: { inBattle: true, battleMode: 'single' }, enemy, pets: [] };
+        g.persistentState = { player: { energy: 50, maxEnergy: 100, hp: 50, maxHp: 100, skills: { equipped: { attack: 'power_strike' }, levels: { power_strike: 2 } }, buffs: [] } };
+        g.metadata = { realmSkills: [{ id: 'power_strike', type: 'attack', baseDisplayName: '蓄力击', levels: [{ name: 'L1', energyCost: 10 }, { name: 'L2', energyCost: 20, damageMultiplier: 1.5 }] }] };
+        g.getSkillCostReduce = () => 0;
+        g.getSkillElementType = () => 'metal';
+        g._beginCombatTurn = vi.fn();
+        g.buildCombatContext = vi.fn(() => ({}));
+        g.combatEngine = {
+            calculateSkillDamage: vi.fn(() => ({
+                success: true,
+                data: { hit: true, damage: 30, isCrit: false, isLuckyStrike: false, critResult: {} },
+                updatedEnemy: { hp: hpAfterHit },
+                updatedPlayer: { energy: 30 },
+                logs: [], events: [],
+            })),
+        };
+        g.battleScene = {
+            player: { position: { clone() { return { x: 0, y: 0 }; } } },
+            enemy: { position: { clone() { return { x: 1, y: 0 }; } } },
+        };
+        g.createSkillChargeEffect = vi.fn(); g.lightFlash = vi.fn(); g.createSkillBurstEffect = vi.fn();
+        g.playEnemyHitAnimation = vi.fn(); g.showDamage = vi.fn(); g.showEnergyChange = vi.fn();
+        g.cameraShake = vi.fn(); g.createCriticalHitEffect = vi.fn(); g.createKillEffect = vi.fn();
+        g.triggerEnemyCounterattack = vi.fn(); g.removeDefenseEffect = vi.fn();
+        g.addBattleLog = vi.fn();
+        g.playSkillAttackAnimation = vi.fn((lucky, color, hit, end) => { g._hitCb = hit; g._endCb = end; });
+        g.hpSeenAtUpdate = [];
+        g.updateHealthBars = vi.fn(() => g.hpSeenAtUpdate.push(enemy.hp));
+        return { g, enemy };
+    }
+
+    it('hit 回调立即写 enemy.hp 并刷新血条（此时已能看到新血量），不等 end 回调', () => {
+        const env = loadRealGame({ files: ['combatlogic.js'] });
+        const { g, enemy } = mkDamageSkillGame(env);
+        g.useSkill('attack');
+        expect(g._hitCb).toBeTypeOf('function');
+        expect(g._endCb).toBeTypeOf('function');
+        expect(enemy.hp).toBe(100);                      // 动画尚未到命中点
+        expect(g.hpSeenAtUpdate).toEqual([100]);         // useSkill 返回时的刷新还是旧值
+        g._hitCb();
+        expect(enemy.hp).toBe(70);                       // 命中回调里就扣血
+        expect(g.showDamage).toHaveBeenCalledWith(g.battleScene.enemy, 30, 'red');
+        expect(g.showEnergyChange).toHaveBeenCalledWith(g.battleScene.player, -20);
+        expect(g.hpSeenAtUpdate[g.hpSeenAtUpdate.length - 1]).toBe(70);   // 刷条时 hp 已是新值（与飘字同帧）
+        expect(g.persistentState.player.energy).toBe(30);
+        g._endCb();
+        expect(g.triggerEnemyCounterattack).toHaveBeenCalledTimes(1);
+    });
+
+    it('技能击杀：击杀回调里先扣到 0、enemyDefeated 后立刻再刷一次血条（交给渲染层做扣空演出再隐藏）', () => {
+        const env = loadRealGame({ files: ['combatlogic.js'] });
+        const { g, enemy } = mkDamageSkillGame(env, { hpAfterHit: 0 });
+        g.enemyDefeated = vi.fn();
+        g.useSkill('attack');
+        g._hitCb();
+        expect(enemy.hp).toBe(0);
+        expect(g.hpSeenAtUpdate[g.hpSeenAtUpdate.length - 1]).toBe(0);
+        const before = g.updateHealthBars.mock.calls.length;
+        g._endCb();
+        expect(g.enemyDefeated).toHaveBeenCalledTimes(1);
+        expect(g.updateHealthBars.mock.calls.length).toBeGreaterThan(before);   // enemyDefeated 置位后再刷一次
+    });
+});
+
 // ==================== enemyDefeated / playerDefeated → battle:victory / battle:defeat（替代原 tests/combat/battleEnd.test.js）====================
 describe('enemyDefeated / playerDefeated 事件（真实源码）', () => {
     let env, g;

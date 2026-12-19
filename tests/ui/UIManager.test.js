@@ -181,6 +181,28 @@ describe('UIManager', () => {
             vi.unstubAllGlobals();
         });
 
+        test('updateEnergyDisplay 按 getActualStats 的实际最大灵力算比例（含装备加成，能量高于基础上限时不再恒满）', () => {
+            mockGame.persistentState = { player: { energy: 75, maxEnergy: 100 } };
+            mockGame.getActualStats = () => ({ maxHp: 1000, maxEnergy: 200 });
+            const mockBarElement = { style: { width: '' } };
+            const mockDisplayElement = { textContent: '' };
+            vi.stubGlobal('document', {
+                getElementById: vi.fn((id) => {
+                    if (id === 'energy-bar') return mockBarElement;
+                    if (id === 'energy-display') return mockDisplayElement;
+                    return null;
+                })
+            });
+            uiManager.updateEnergyDisplay();
+            expect(mockBarElement.style.width).toBe('37.5%');
+            expect(mockDisplayElement.textContent).toBe('75/200');
+            // getActualStats 缺 maxEnergy / 抛错 → 回退基础上限
+            mockGame.getActualStats = () => { throw new Error('not ready'); };
+            uiManager.updateEnergyDisplay();
+            expect(mockBarElement.style.width).toBe('75%');
+            vi.unstubAllGlobals();
+        });
+
         test('updateExpAndLevel 应该更新人物面板的 exp-modal 系列元素', () => {
             mockGame.persistentState = {
                 player: { exp: 250, maxExp: 500 }

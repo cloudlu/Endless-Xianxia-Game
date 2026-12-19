@@ -213,6 +213,23 @@ describe('battle2d · 血条 / 灵宠 / 多敌人', () => {
         expect(b3d.playerHealthBar.ratio).toBe(1);
     });
 
+    it('玩家血条 / 灵力条按 getActualStats 的实际上限算比例（装备 / 境界 / VIP 加成后不再长期满条）', async () => {
+        const { game, b3d } = await setup();
+        game.persistentState.player.maxHp = 900;
+        game.persistentState.player.hp = 1350;      // 实际上限 1500：按基础 900 算会被钳成 1
+        game.persistentState.player.maxEnergy = 500;
+        game.persistentState.player.energy = 150;   // 实际上限 200
+        game.getActualStats = () => ({ maxHp: 1500, maxEnergy: 200 });
+        game.updateHealthBars();
+        expect(b3d.playerHealthBar.ratio).toBeCloseTo(0.9);
+        expect(b3d.playerEnergyBar.ratio).toBeCloseTo(0.75);
+        // 最小测试桩没有 getActualStats（旧契约）→ 回退 persistentState 的上限
+        delete game.getActualStats;
+        game.updateHealthBars();
+        expect(b3d.playerHealthBar.ratio).toBe(1);
+        expect(b3d.playerEnergyBar.ratio).toBe(0.3);
+    });
+
     // 2026-03 回归「敌人被击败后血条 / 蓝条不消失；倒地动画期间血条仍显示」。
     // 旧回归 tests/regression/enemyHealthBar.test.js 测的是 MockFactory 自带的 takeDamage / updateHealthBars（mock 自己实现了被测逻辑）。
     // 2D 版的真实机制：单目标 → updateHealthBars 按 enemyDefeated 隐藏；多目标 → removeEnemyModel 让整个容器（含血条）一起倒下淡出。
@@ -245,6 +262,41 @@ describe('battle2d · 血条 / 灵宠 / 多敌人', () => {
         expect(alive.container.alpha).toBe(alpha0);
         expect(alive.bar.isVisible).toBe(true);
         expect(alive.barE.isVisible).toBe(true);
+    });
+
+    it('敌人被击倒：血条先扣到 0 并显示白条残影，白条追完才隐藏（不再瞬间消失）', async () => {
+        const { game, b3d, sandbox } = await setup({ frameMs: 16 });
+        sandbox.__rafQueue.length = 0;
+        const bar = b3d.enemyHealthBar;
+        const tick = (frames) => { for (let i = 0; i < frames; i++) game._b2dTick(b3d); };
+        expect(bar.ratio).toBe(1);
+        game.transientState.enemy.hp = 0;
+        b3d.enemyDefeated = true;
+        game.updateHealthBars();
+        expect(bar.ratio).toBe(0);                 // 先扣空
+        expect(bar.isVisible).toBe(true);          // 不能立刻隐藏
+        expect(bar.ghost.node.visible).toBe(true);
+        expect(bar.ghost.ratio).toBe(1);           // 白条停在旧值，开始扣空演出
+        tick(20);                                  // ~320ms：停留期内仍可见
+        expect(bar.isVisible).toBe(true);
+        tick(100);                                 // 超过 450 + 900ms：白条追完 → 血条隐藏
+        expect(bar.ghost.node.visible).toBe(false);
+        expect(bar.isVisible).toBe(false);
+    });
+
+    it('多敌人被击败：removeEnemyModel 先把目标血条扣到 0，再进入倒下淡出', async () => {
+        const { game, flushAll } = await setup();
+        const mk = (i) => ({ name: '狼' + i, id: 'snow_wolf', hp: 20, maxHp: 20, maxEnergy: 0, energy: 0, isBoss: false, isElite: false, isFlying: false, position: { x: 0, z: 0 }, level: 1 });
+        game.createMultiEnemyBattleScene([mk(0), mk(1), mk(2)]);
+        await flushAll();
+        const b2 = game.battleScene;
+        const shell = b2.battleEnemies[1];
+        const a = b2._b2dState.actors.get(shell);
+        expect(a.bar.ratio).toBe(1);
+        shell.metadata.info.hp = 0;
+        b2.removeEnemyModel(1);
+        expect(b2.battleEnemies[1]).toBe(null);
+        expect(a.bar.ratio).toBe(0);
     });
 
     it('灵宠：有立绘用立绘，没立绘用光团兜底；品质光圈按品质', async () => {
@@ -350,6 +402,16 @@ describe('battle2d · 血条 / 灵宠 / 多敌人', () => {
         expect(env5.b3d._b2dState.actors.get(env5.b3d.enemy).sprite.scale.x).toBeGreaterThan(0);
     });
 
+    it('立绘加载失败走剪影兜底：不受 ART_FACING 表影响，始终面朝玩家（不镜像）；resize 后也不翻面', async () => {
+        // 雪原狼原图登记 L；纹理 404 → 剪影兜底（剪影本身画成朝左）。若不把 artUrl 清空，scaleXFor 按 L 表把朝左剪影镜像成朝右（背对玩家）
+        const { game, b3d } = await setup({ failUrls: /enemy-xuelang-cut\.webp/ });
+        const a = b3d._b2dState.actors.get(b3d.enemy);
+        expect(a.sprite.scale.x).toBeGreaterThan(0);
+        expect(a.artUrl).toBe(null);
+        game._b2dLayout(b3d, 800, 600);
+        expect(a.sprite.scale.x).toBeGreaterThan(0);
+    });
+
     it('qfacing.js 的 ART_FACING（114 张立绘的朝向表，L/R/F）覆盖 qart.js 全部 ENEMY_ART；artScaleX 规则；表与磁盘一致', () => {
         const { sandbox } = loadBattle2d();                 // 加载了真实 qart.js / qfacing.js / qbar.js
         const Q = sandbox.QArt, QF = sandbox.QFacing;
@@ -440,6 +502,20 @@ describe('battle2d · 飞行怪 / 胜负演出 / 帧循环', () => {
         // 飞行怪阴影更小（椭圆半径更小）
         const rxOf = (g) => { const f = g.ops.find(o => o[0] === 'ellipse'); return f ? f[3] : null; };
         expect(rxOf(e.shadow)).toBeLessThan(rxOf(st.actors.get(b3d.player).shadow));
+    });
+
+    it('飞行 BOSS / 精英：抬高量有屏幕上限，不随体型等比放大（麒麟 BOSS 不再飞到屏幕顶）', async () => {
+        const boss = { name: '麒麟', id: 'qilin', hp: 100, maxHp: 100, isBoss: true, isElite: false, isFlying: true, position: { x: 0, z: 0 }, level: 5 };
+        const { b3d, st } = await setup({}, { enemy: boss });
+        const ea = st.actors.get(b3d.enemy);
+        const lift = b3d.enemy.position.y * ea.unitY;          // shell 的 y 单位 → 画布像素
+        expect(ea.height).toBeGreaterThan(st.G.H * 0.45);       // 确实是放大后的 BOSS
+        expect(lift).toBeLessThanOrEqual(st.G.H * 0.14 + 1e-6);
+        expect(lift).toBeGreaterThan(st.G.H * 0.1);
+        // 普通飞行怪保持 0.4 身高
+        const { b3d: nb, st: ns } = await setup({}, { enemy: { name: '鹰妖', id: 'eagle_demon', hp: 10, maxHp: 10, isFlying: true, position: { x: 0, z: 0 }, level: 1 } });
+        const na = ns.actors.get(nb.enemy);
+        expect(nb.enemy.position.y * na.unitY).toBeCloseTo(na.height * 0.4, 5);
     });
 
     it('胜负演出：逻辑层改 shell.rotation.z / position.y → tick 同步到 sprite（倒地可见）', async () => {

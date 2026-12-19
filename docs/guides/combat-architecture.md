@@ -81,7 +81,7 @@
 - ~~`calculateEnemyAttack`（prototype，`@deprecated`）~~ 已删；引擎版 `CombatEngine.calculateEnemyAttack` 是唯一实现
 - ~~`getSkillElementType_Deprecated`（combatlogic.js 的 prototype 副本）~~ 已删。`game.js` class 内的同名 ~20 行纯函数（按 `effectColor` 推元素）**保留**，作为 `combatEngine` 缺失时的兜底——无副作用，无递归风险
 - ~~`useSkill` 内「纯函数式引擎不可用，使用旧逻辑」fallback 分支~~ 2026-12-16 已删：引擎缺失 / 上下文构建失败 / 结果不可识别三种情况都走**快速失败**（`console.error` + 战斗日志「战斗引擎未就绪，请刷新页面」+ 不动状态），与 `attackEnemy` 一致。旧 fallback 绕过 `CombatEngine` 直接改 `persistentState`（扣蓝 / 设防御 / 回血），是平衡验证的盲区。契约 `tests/regression/combatRng.test.js`
-- **`useSkill` 的结构**（2026-12-16）：对外入口是薄包装 `useSkill = _useSkillImpl(...) + updateHealthBars()`。技能结算在 `_useSkillImpl`（~500 行，单体；多敌人转 `useSkillMultiEnemy`），返回前统一刷一次血条 / 灵力条（防御 / 治疗 / 闪避类技能同步扣蓝，不等敌人回合结束）。以前这件事由 `battle2d.js::_b2dWrapUseSkill` 运行时 monkey-patch 完成——渲染层改逻辑层 prototype，已删。契约由 `tests/regression/useSkillHealthBarRefresh.test.js` 锁定
+- **`useSkill` 的结构**（2026-12-16）：对外入口是薄包装 `useSkill = _useSkillImpl(...) + updateHealthBars()`。技能结算在 `_useSkillImpl`（~500 行，单体；多敌人转 `useSkillMultiEnemy`），返回前统一刷一次血条 / 灵力条（防御 / 治疗 / 闪避类技能同步扣蓝，不等敌人回合结束）。伤害技能在命中回调里就写回 `enemy.hp` 并刷新血条（与伤害飘字 / 扣蓝同帧，原实现拖到 end 回调滞后 440ms）；击杀后 `enemyDefeated()` 再刷一次，渲染层先扣到 0 并让白条残影追完再隐藏。已删 `battle2d.js::_b2dWrapUseSkill` 运行时 monkey-patch——渲染层不再改逻辑层 prototype。契约由 `tests/regression/useSkillHealthBarRefresh.test.js`、`tests/combat/combatlogic.test.js`、`tests/combat/battle2d.test.js` 锁定
 
 ### 🟡 `useSkill` 单方法 ~370 行
 伤害技能 / 非伤害技能 / 效果应用 / Boss 技能 / 护盾吸收 / 灵力扣减全在一个函数；两处 `skill.effects / buffs / debuffs / shield / energyRecover` 应用块完全重复。

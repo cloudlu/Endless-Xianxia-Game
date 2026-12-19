@@ -126,7 +126,10 @@ EndlessCultivationGame.prototype._useSkillImpl = function(skillType = 'attack') 
                 // ✅ 应用能量消耗（使用纯函数式结果）
                 this.persistentState.player.energy = result.updatedPlayer.energy;
                 this.showEnergyChange(this.battleScene.player, -skill.energyCost);
-                this.updateHealthBars();
+                // ✅ 命中即写回敌人 hp（与飘字 / 血条同一回调，不再等 end 回调导致血条滞后）
+                if (hit && playerDamage > 0) {
+                    this.transientState.enemy.hp = result.updatedEnemy.hp;
+                }
 
                 if (hit) {
                     // ✅ 创建技能爆发特效（元素爆炸，在敌人躯干位置）
@@ -182,11 +185,13 @@ EndlessCultivationGame.prototype._useSkillImpl = function(skillType = 'attack') 
                         this.createDodgeEffect(dodgePosition);
                     }
                 }
+                // 血条 / 灵力条：扣血、扣蓝与飘字同一回调刷新
+                this.updateHealthBars();
             },
             // 结束回调：应用状态、触发反击
             () => {
                 if (playerDamage > 0 && hit) {
-                    // ✅ 应用伤害到敌人（使用纯函数式结果）
+                    // ✅ 应用伤害到敌人（使用纯函数式结果；命中回调已写入，这里保持幂等）
                     this.transientState.enemy.hp = result.updatedEnemy.hp;
                     if (this.transientState.enemy.hp <= 0) {
                         // ✅ 技能击杀特效
@@ -199,6 +204,8 @@ EndlessCultivationGame.prototype._useSkillImpl = function(skillType = 'attack') 
                         this.cameraShake(0.12, 400);
                         this.lightFlash(4.0, 300, skillEffectColor);
                         this.enemyDefeated();
+                        // enemyDefeated 可能置位 enemyDefeated / 多敌人移除目标：立刻再刷一次血条，让扣空演出开始
+                        this.updateHealthBars();
                         // 单敌人模式：战斗结束，无需反击
                         // 多敌人模式：继续让剩余敌人反击
                         if (this.transientState.battle.battleMode !== 'multi') {
