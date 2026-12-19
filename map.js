@@ -383,6 +383,12 @@ EndlessCultivationGame.prototype.generateMiniMap = function() {
     const boundary = this.mapScene ? this.mapScene.PLAYER_BOUNDARY : SIZES.PLAYER_BOUNDARY;
 
     this.transientState.sceneMonsters = [];
+    // 章节化：按当前章的池 / 配比布点（mapChapter.js 挂了方法才走；没挂 = 原三段池行为）
+    if (typeof this.generateChapterMonsters === 'function') {
+        this.generateChapterMonsters();
+        this.updateMapBackground();
+        return;
+    }
     const distribution = this.createEnemyDistribution();
     // 兼容旧形状（数组）：按旧逻辑三等分到三段
     const zones = Array.isArray(distribution)
@@ -404,14 +410,18 @@ EndlessCultivationGame.prototype.refreshZoneIfEmpty = function(zone) {
     if (!list) return false;
     if (list.some(m => m.zone === z)) return false;
 
-    const distribution = this.createEnemyDistribution();
+    const distribution = (typeof this.createChapterDistribution === 'function') ? this.createChapterDistribution() : this.createEnemyDistribution();
     const types = Array.isArray(distribution)
         ? (() => { const size = Math.ceil(distribution.length / 3); return distribution.slice(z * size, (z + 1) * size); })()
         : (distribution.zones && distribution.zones[z]) || [];
     if (!types.length) return false;
 
     const boundary = this.mapScene ? this.mapScene.PLAYER_BOUNDARY : SIZES.PLAYER_BOUNDARY;
-    this._placeZoneMonsters(z, types, boundary, list);
+    // 章节化：刷出来的怪必须是当前章的池（mapChapter.js 挂了 getChapterZonePool 才走；单章图 = 原行为）
+    const chaptered = typeof this.getChapterZonePool === 'function' && typeof this.getCurrentChapterIndex === 'function';
+    const poolOf = chaptered ? zn => this.getChapterZonePool(zn) : undefined;
+    this._placeZoneMonsters(z, types, boundary, list, poolOf);
+    for (const m of list) if (m.chapter === undefined) m.chapter = chaptered ? this.getCurrentChapterIndex() : 0;
     this.renderMiniMap();
     return true;
 };
@@ -500,7 +510,8 @@ EndlessCultivationGame.prototype._recordMapZone = function() {
 // 段内按"槽位"布点：把可用宽度均分给各槽位，每只站在自己槽位的中心附近（±20%，但不越过 MIN_SPACING），
 // BOSS 占 1.2 个槽位（立绘 1.15×）；偶数上排、奇数下排，两排 z 差 ≈ 一个立绘高（屏幕上前后错开，不前后叠成一团）。
 // 每段左侧 ZONE_ENTRY_CLEAR_X 是入口带，不放怪：左段是村口出生点（+ SPAWN_CLEAR_X），中 / 右段是重新登录 / 跨段进来的落点。
-EndlessCultivationGame.prototype._placeZoneMonsters = function(z, list, boundary, out) {
+// 可选 poolOf(zone)：返回该段种族池的回调（章节化 mapChapter.js 注入每章自己的池）；不传 → createEnemy 走 getEnemyZonePool
+EndlessCultivationGame.prototype._placeZoneMonsters = function(z, list, boundary, out, poolOf) {
     if (!list || !list.length) return;
     const rank = { normal: 0, elite: 1, boss: 2 };
     const COLS = 7, ROWS = 7;
@@ -563,7 +574,7 @@ EndlessCultivationGame.prototype._placeZoneMonsters = function(z, list, boundary
         const col = Math.max(0, Math.min(COLS - 1, Math.floor((enemyX + boundary) / cellW)));
         const row = Math.max(0, Math.min(ROWS - 1, Math.floor((enemyZ + boundary) / (boundary * 2) * ROWS)));
         const cellIndex = row * COLS + col;
-        const enemyInfo = this.createEnemy([type], 0, enemyX, enemyZ, cellIndex, z);
+        const enemyInfo = this.createEnemy([type], 0, enemyX, enemyZ, cellIndex, z, poolOf ? poolOf(z) : undefined);
         if (!enemyInfo) return;
         enemyInfo.cellIndex = cellIndex;
         enemyInfo.zone = z;   // 所在段（0 左 / 1 中 / 2 右）：分段刷新以它为单位
@@ -756,10 +767,14 @@ EndlessCultivationGame.prototype.highlightMiniMapBoss = function(bossName) {
     this.renderMiniMap(true);
 };
 
-// 创建敌人实体并返回信息对象
-EndlessCultivationGame.prototype.createEnemy = function(enemyDistribution, enemyIndex, x, z, i, zone) {
+// 创建敌人实体并返回信息对象。
+// zone = 0/1/2 → 只从该段种族池选；可选 pool 直接指定种族池（章节化：mapChapter.js::getChapterZonePool），优先于 zone。
+// 怪等级 = 玩家总等级 ± 1（封顶 +3）+ 当前章 levelOffset（章节化：越深入越强；单章图 offset = 0）
+EndlessCultivationGame.prototype.createEnemy = function(enemyDistribution, enemyIndex, x, z, i, zone, pool) {
     const playerLevel = this.calculateTotalLevel(this.persistentState.player);
-    const enemyLevel = Math.max(1, Math.min(playerLevel + 3, playerLevel + Math.floor(Math.random() * 3) - 1));
+    const chapterOffset = typeof this.getCurrentChapterIndex === 'function'
+        ? ((this.getChapterConfig(this.getCurrentChapterIndex()) || {}).levelOffset || 0) : 0;
+    const enemyLevel = Math.max(1, Math.min(playerLevel + 3, playerLevel + Math.floor(Math.random() * 3) - 1) + chapterOffset);
 
     const enemyType = enemyDistribution[enemyIndex];
     let isElite = false;
@@ -797,7 +812,9 @@ EndlessCultivationGame.prototype.createEnemy = function(enemyDistribution, enemy
     }
     // 卷轴分区：zone = 0/1/2（左/中/右段），只从该区域的种族池里选；不传则从全地图列表选
     let mapEnemies = this.metadata.mapEnemyMapping[mapType];
-    if (zone !== undefined && zone !== null) {
+    if (Array.isArray(pool) && pool.length) {
+        mapEnemies = pool;
+    } else if (zone !== undefined && zone !== null) {
         mapEnemies = this.getEnemyZonePool(mapType, zone);
     }
 

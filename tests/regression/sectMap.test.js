@@ -254,7 +254,23 @@ describe('宗门 · map.js：不刷怪', () => {
     });
     it('refreshZoneIfEmpty：空分布 → return false（宗门站在原地 / 跨段都不刷）', () => {
         const body = MAP_SRC.slice(MAP_SRC.indexOf('\nEndlessCultivationGame.prototype.refreshZoneIfEmpty = function'));
-        expect(body.slice(0, 600)).toMatch(/if \(!types\.length\) return false/);
+        // 2026-12-19 章节化后分布优先走 createChapterDistribution（多一行三元），窗口 600 → 900
+        expect(body.slice(0, 900)).toMatch(/if \(!types\.length\) return false/);
+        // 行为锁定（不靠字符窗口）：挂了 mapChapter.js 的真实实例，宗门里跨段 / 站原地都不刷
+        const env = loadRealGame({ files: ['map.js', 'mapChapter.js'] });
+        const g = createGameInstance(env.Game);
+        g.metadata = { enemyTypes: [], mapEnemyMapping: {}, mapBackgrounds: [{ type: 'sect' }], mapRealmRequirements: {}, mapChapters: {} };
+        g.persistentState = { currentBackgroundIndex: 0, mapChapter: {}, clearedChapters: {}, player: { level: 1 } };
+        g.transientState = { sceneMonsters: [] };
+        g.mapScene = { PLAYER_BOUNDARY: 117 };
+        g.isSectMap = () => true;
+        g.renderMiniMap = () => {};
+        g.updateMapBackground = () => {};
+        expect(g.refreshZoneIfEmpty(0)).toBe(false);
+        expect(g.refreshZoneIfEmpty(2)).toBe(false);
+        expect(g.transientState.sceneMonsters).toHaveLength(0);
+        g.generateMiniMap();   // 全图生成同样为空（宗门无怪）
+        expect(g.transientState.sceneMonsters).toHaveLength(0);
     });
     it('getSpawnX：宗门出生在掌门前（-4）——离掌门 ≤ nearRange（出生就高亮掌门）、离掌门以外最近建筑 > nearRange（不双亮）；野外仍是村口 -108', () => {
         const env = loadRealGame({ files: ['map.js'] });

@@ -123,6 +123,7 @@ class SaveMigration {
      * 老账号的存档可能没有这个字段；地图列表调整后旧索引也可能越界。
      * 卷轴地图（qmap）按这个索引取地图类型来加载背景 / 怪物，缺了会在 initMapScene 崩溃。
      * 顺带校验 mapZone（重新登录落在哪一段：0 左 / 1 中 / 2 右）：非法值直接删字段（= 村口），老存档没有这个字段也不补。
+     * 章节化字段（2026-12-19）：mapChapter（{ [mapType]: 章 }）/ clearedChapters（{ [mapType]: [] }）缺 / 非法 → 空对象（见方法体内注释）。
      * @param {Object} persistentState
      * @param {Array} [mapBackgrounds] - metadata.mapBackgrounds；缺省时只校验是非负整数
      * @returns {Object} 同一个 persistentState
@@ -144,6 +145,32 @@ class SaveMigration {
         if (zone !== undefined && !(Number.isInteger(zone) && zone >= 0 && zone <= 2)) {
             console.warn('[SaveMigration] mapZone 非法，已删除（登录回村口）:', zone);
             delete persistentState.mapZone;
+        }
+
+        // 章节化（2026-12-19，mapChapter.js）：mapChapter = { [mapType]: 当前章 }（每张图各自记住走到第几章）。
+        // 非对象 → {}；某图的值不是非负整数 → 删该图（= 第 1 章）。不按 metadata.mapChapters 的长度校验上界
+        // （地图章数调整后老存档落在已删的章 → mapChapter.js::getCurrentChapterIndex 自己钳位）
+        const rawCh = persistentState.mapChapter;
+        if (!rawCh || typeof rawCh !== 'object' || Array.isArray(rawCh)) {
+            if (rawCh !== undefined) console.warn('[SaveMigration] mapChapter 非法，已重置:', rawCh);
+            persistentState.mapChapter = {};
+        } else {
+            const out = {};
+            for (const [k, v] of Object.entries(rawCh)) if (Number.isInteger(v) && v >= 0) out[k] = v;
+            persistentState.mapChapter = out;
+        }
+
+        // 章节首通记录 { [mapType]: number[] }：非对象 → {}；每图的值只保留非负整数（去重），不是数组 → []
+        const raw = persistentState.clearedChapters;
+        if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+            if (raw !== undefined) console.warn('[SaveMigration] clearedChapters 非法，已重置:', raw);
+            persistentState.clearedChapters = {};
+        } else {
+            const out = {};
+            for (const [k, v] of Object.entries(raw)) {
+                out[k] = Array.isArray(v) ? [...new Set(v.filter(n => Number.isInteger(n) && n >= 0))] : [];
+            }
+            persistentState.clearedChapters = out;
         }
 
         return persistentState;

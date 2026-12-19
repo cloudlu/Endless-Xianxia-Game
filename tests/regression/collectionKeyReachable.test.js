@@ -26,14 +26,25 @@ function zonePools(mapType) {
     return [0, 1, 2].map(z => g.getEnemyZonePool(mapType, z));
 }
 
-/** 真实 createEnemyDistribution：每段的 'normal' / 'elite' / 'boss' 槽位种类 */
-function zoneSlots() {
-    const env = loadRealGame({ files: ['map.js'] });
+/** 真实 map.js + mapChapter.js：每一章的三段池（章节化后一张图有 N 套池） */
+function chapterPools(mapType) {
+    const env = loadRealGame({ files: ['map.js', 'mapChapter.js'] });
     const g = createGameInstance(env.Game);
     g.metadata = metadata;
-    g.persistentState = { currentBackgroundIndex: 0 };
+    g.persistentState = { currentBackgroundIndex: metadata.mapBackgrounds.findIndex(b => b.type === mapType) };
     g.isSectMap = () => false;
-    return g.createEnemyDistribution().zones;
+    const n = g.getMapChapterCount();
+    return Array.from({ length: n }, (_, c) => { g.persistentState.mapChapter = { [mapType]: c }; return [0, 1, 2].map(z => g.getChapterZonePool(z)); });
+}
+
+/** 真实 createChapterDistribution：每段的 'normal' / 'elite' / 'boss' 槽位种类 */
+function zoneSlots() {
+    const env = loadRealGame({ files: ['map.js', 'mapChapter.js'] });
+    const g = createGameInstance(env.Game);
+    g.metadata = metadata;
+    g.persistentState = { currentBackgroundIndex: 1 };
+    g.isSectMap = () => false;
+    return g.createChapterDistribution().zones;
 }
 
 function cs() {
@@ -44,29 +55,33 @@ function cs() {
 describe('图鉴 key ⊆ 实际可生成集合（真实 game-metadata.js）', () => {
     const categories = cs().getEnemyCategories();
 
-    it('每张地图的图鉴 key 都能由 map.js 的分段池 + 段位类型生成', () => {
+    it('每张地图的图鉴 key 都能由 mapChapter.js 各章的分段池 + 段位类型生成', () => {
         const slots = zoneSlots();
         const canBeElite = slots[0].includes('elite') || slots[1].includes('elite');   // 精英只在左 / 中段
         expect(canBeElite).toBe(true);
         for (const cat of categories.filter(c => c.realmName !== '副本')) {
-            const pools = zonePools(cat.mapId);
             const all = metadata.mapEnemyMapping[cat.mapId];
+            const chapters = chapterPools(cat.mapId);
             const reachable = new Set();
-            for (const name of all) reachable.add(name);                                   // 普通：三段并集
-            if (canBeElite) for (const n of [...pools[0], ...pools[1]]) reachable.add(n + '_elite');
-            for (const n of pools[2]) reachable.add('BOSS' + n);
+            for (const name of all) reachable.add(name);                                   // 普通：三段并集（= mapping）
+            for (const pools of chapters) {
+                if (canBeElite) for (const n of [...pools[0], ...pools[1]]) reachable.add(n + '_elite');
+                for (const n of pools[2]) reachable.add('BOSS' + n);
+            }
             for (const key of cat.enemyKeys) {
-                expect(reachable.has(key), `${cat.name} 列出了生成不出来的 key「${key}」（右段池：${pools[2].join('/')}）`).toBe(true);
+                expect(reachable.has(key), `${cat.name} 列出了生成不出来的 key「${key}」`).toBe(true);
             }
         }
     });
 
-    it('每张地图的右段池 BOSS 都有图鉴格（不会漏掉能生成的）', () => {
+    it('每张地图每一章右段池的 BOSS 都有图鉴格（章节 BOSS 轮换后每种都能点亮）', () => {
         for (const cat of categories.filter(c => c.realmName !== '副本')) {
             const keys = new Set(cat.enemyKeys);
-            for (const n of zonePools(cat.mapId)[2]) {
-                expect(keys.has('BOSS' + n), `${cat.name} 右段「${n}」能当 BOSS 但图鉴没这格`).toBe(true);
-            }
+            chapterPools(cat.mapId).forEach((pools, ci) => {
+                for (const n of pools[2]) {
+                    expect(keys.has('BOSS' + n), `${cat.name} 第${ci + 1}章右段「${n}」能当 BOSS 但图鉴没这格`).toBe(true);
+                }
+            });
         }
     });
 
@@ -123,19 +138,28 @@ describe('图鉴 key ⊆ 实际可生成集合（真实 game-metadata.js）', ()
         }
     });
 
-    it('总数：山峰（首图）图鉴格数 = 10 普通 + 7 精英 + 3 BOSS = 20（原来 30，其中 10 格永远点不亮）', () => {
+    it('总数：山峰（首图）图鉴格数 = 10 普通 + 8 精英 + 3 BOSS = 21（章节化后岩怪 / 山妖在后续章能当精英；原来 20 / 30）', () => {
         const mountain = categories.find(c => c.mapId === 'xianxia-mountain');
-        expect(mountain.enemyKeys).toHaveLength(20);
+        expect(mountain.enemyKeys).toHaveLength(21);
         // 顺序跟 mapEnemyMapping（按怪分组），不是 mapEnemyZones 右段的顺序
         expect(mountain.enemyKeys.filter(k => k.startsWith('BOSS'))).toEqual(['BOSS神雕', 'BOSS冰霜巨人', 'BOSS麒麟']);
     });
 
-    it('全图鉴合计条目数减少（不可达格清零）：记录当前值，以后加怪 / 调池时这个数字要有意识地改', () => {
+    it('全图鉴合计条目数：记录当前值，以后加怪 / 调池 / 加章时这个数字要有意识地改', () => {
         const total = cs().getEnemyTotal();
         const breakdown = categories.map(c => `${c.mapId}:${c.enemyKeys.length}`).join(' ');
-        // 地图：Σ(mapping 数 + 左中段数 + 右段数)；副本：Σ(enemy_types × 2 + 1)
+        // 地图：Σ(mapping 数 + 各章左中段并集 + 各章右段并集) = 205；副本：Σ(enemy_types × 2 + 1) 不变
         const expected = categories.reduce((s, c) => s + c.enemyKeys.length, 0);
         expect(total, breakdown).toBe(expected);
-        expect(total, breakdown).toBe(208);
+        const mapTotal = categories.filter(c => c.realmName !== '副本').reduce((s, c) => s + c.enemyKeys.length, 0);
+        expect(mapTotal, breakdown).toBe(205);
+        expect(total, breakdown).toBe(235);   // 地图 205 + 副本 30（副本不受章节化影响）
+    });
+
+    it('章节化前不可达的 BOSS 格现在可达：洞穴「BOSS钻地怪」、仙境「BOSS天将」都在图鉴里（洞穴 / 仙境原来右段只有 1 种）', () => {
+        const cave = categories.find(c => c.mapId === 'xianxia-cave');
+        const heaven = categories.find(c => c.mapId === 'xianxia-heaven');
+        expect(cave.enemyKeys).toContain('BOSS钻地怪');
+        expect(heaven.enemyKeys).toContain('BOSS天将');
     });
 });

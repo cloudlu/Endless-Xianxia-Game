@@ -48,7 +48,7 @@ tests/
 ├── dungeon/dungeon.test.js      # dungeon.js（次数 / VIP / 完成奖励 / 难度 / 精英整池随机）
 ├── shop/jadeShop.test.js        # jadeShop.js（购买、重铸、装备箱、守卫不吞仙玉）
 ├── quest/dailyQuest.test.js     # dailyQuest.js
-├── map/                         # map.js（卷轴布局 / 碰撞 / 寻路）、qmap.js（真实 initMapScene → buildScene 沙箱）
+├── map/                         # map.js（卷轴布局 / 碰撞 / 寻路）、qmap.js（真实 initMapScene → buildScene 沙箱）、mapChapter.js（章节表 / 分布 / 切章 / 首通）
 ├── collection/                  # CollectionSystem（图鉴 + 副本敌人收集 + key 按可达集合推导）
 ├── server/                      # RechargeCodes（卡密）
 ├── ui/                          # UIManager、Toast、CollectionPanel（图鉴面板标签 / 立绘 / 计数）
@@ -126,6 +126,7 @@ describe('伤害计算', () => {
 - `qartQbar.test.js`：`qart.js` / `qfacing.js` / `qbar.js` 的行为契约（立绘分档、URL 三种 info 形状、朝向镜像、纹理缓存单次加载、血条残影 / 朴素模式）
 - `sceneShellSplit.test.js`：源码级契约（文本扫描）——`battle3D` / `window.__*` / `_qmap` 标志 / `BATTLE_IMPL` / `initMap3DScene` 等 3D 时代命名不得回流；资源表只在 `qart.js`、朝向只在 `qfacing.js`、血条壳只在 `qbar.js`；战斗热路径无 debug `console.log`
 - `map.test.js`：纯函数断言 2D 卷轴的三段布局 / 玩家边界（`SIZES.GROUND_Y` / `PLAYER_BOUNDARY`）、碰撞与寻路、场景壳复用
+- `mapChapter.test.js`（2026-12-19，29 条）：章节表读取 / **每章分布 ≥ 1 普通 + 精英 + BOSS**（含配比下限和负境界保底）/ 切章 / 首通（断言真实 `player.exp` / `resources.spiritStones`，**不 mock 不存在的 `addExp`**）/ 边界触发（冷却 / 宗门 / 战斗中 / 末章）/ 真实 `game-metadata.js` ×10 图真实布点 24 只且 BOSS 在本章右段池。教训见 `TODO.md`：首通奖励第一版调了不存在的 `this.addExp()`，单测 mock 它才绿
 - `enemyHitCallback.test.js` / `dungeon.test.js`：`loadRealGame` + 可控时钟，断言「命中回调在第几帧触发」「副本只复用 `_b2d` 壳不复用 `_qmap` 壳」
 - 浏览器真实渲染（PixiJS、WebGL、立绘加载）**只能靠 `test:smoke`**，node 里测不到
 

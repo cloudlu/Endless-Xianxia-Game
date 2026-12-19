@@ -5397,6 +5397,8 @@ class EndlessCultivationGame {
         // 8. 初始化地图状态：新号出生在宗门（mapBackgrounds[0]）；第一次去野外通过传送阵 / 世界地图
         this.persistentState.currentBackgroundIndex = 0;
         this.persistentState.mapZone = 0;
+        this.persistentState.mapChapter = {};          // 章节化：{ [mapType]: 当前章（0 起）}，缺图 = 第 1 章
+        this.persistentState.clearedChapters = {};    // 章节化：{ [mapType]: number[] } 各图已首通的章
         this.transientState.sceneMonsters = [];
 
         // 9. 初始化主线任务系统

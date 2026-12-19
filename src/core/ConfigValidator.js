@@ -77,6 +77,32 @@ class ConfigValidator {
                 });
             }
         }
+        // 2c. mapChapters（章节化，2026-12-19）：每图 ≥ 1 章；每章 name 非空、zones 3 段且每段非空（右段 = BOSS 区，空了这章没 BOSS）、
+        //     名字在该图 mapEnemyMapping 里；levelOffset 有限数；tintAlpha ∈ [0, 1]。未配 mapChapters 的图不报（退化为单章）
+        if (metadata.mapChapters && typeof metadata.mapChapters === 'object') {
+            for (const [mapId, chapters] of Object.entries(metadata.mapChapters)) {
+                if (!Array.isArray(chapters) || !chapters.length) { errors.push(`mapChapters["${mapId}"] 应为非空数组（每图至少 1 章）`); continue; }
+                const mapSet = new Set(metadata.mapEnemyMapping?.[mapId] || []);
+                chapters.forEach((c, ci) => {
+                    const where = `mapChapters["${mapId}"][${ci}]`;
+                    if (!c || typeof c !== 'object') { errors.push(`${where} 不是对象`); return; }
+                    if (typeof c.name !== 'string' || !c.name.trim()) errors.push(`${where}.name 缺失（章节标题卡 / 日志要用）`);
+                    if (!Array.isArray(c.zones) || c.zones.length !== 3) { errors.push(`${where}.zones 应为 3 段（左/中/右），实际 ${Array.isArray(c.zones) ? c.zones.length : typeof c.zones}`); return; }
+                    c.zones.forEach((names, zi) => {
+                        if (!Array.isArray(names) || !names.length) {
+                            errors.push(zi === 2 ? `${where} 右段为空（右段 = BOSS 区，这章会没有 BOSS）` : `${where} 第 ${zi} 段为空`);
+                            return;
+                        }
+                        for (const n of names) {
+                            checkNameRef(n, `${where}.zones[${zi}]`);
+                            if (!mapSet.has(n)) errors.push(`${where}.zones[${zi}] 的 "${n}" 不在该地图的 mapEnemyMapping 里`);
+                        }
+                    });
+                    if (c.levelOffset !== undefined && !Number.isFinite(c.levelOffset)) errors.push(`${where}.levelOffset 应为有限数`);
+                    if (c.tintAlpha !== undefined && !(Number.isFinite(c.tintAlpha) && c.tintAlpha >= 0 && c.tintAlpha <= 1)) errors.push(`${where}.tintAlpha 应在 [0, 1]`);
+                });
+            }
+        }
         // 3. dungeons / resourceDungeons 的 enemy_types（普通敌人必须存在）；boss_type 可能是特殊 Boss 名，缺失只告警
         //    （2026-12-19：真实 game-metadata.js 里的键是 resourceDungeons，原来只查 dungeons → 从未对线上配置生效）
         for (const table of ['dungeons', 'resourceDungeons']) {

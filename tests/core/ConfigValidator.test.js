@@ -129,7 +129,78 @@ describe('ConfigValidator', () => {
             const m = goodMetadata();
             m.mapEnemyZones = { 'm1': [['幽灵怪'], ['冰原熊'], ['雪原狼']] };
             const { errors } = ConfigValidator.validate(m, {});
-            expect(errors.some(e => e.includes('幽灵怪') && e.includes('mapEnemyZones'))).toBe(true);
+            expect(errors.some(e => e.includes('幽灵怪') && e.includes('mapChapters') === false && e.includes('mapEnemyZones'))).toBe(true);
+        });
+    });
+
+    describe('mapChapters（章节化：每图 N 章，每章三段池；mapChapter.js::getChapterConfig / createChapterDistribution 消费）', () => {
+        it('合法的多章配置通过', () => {
+            const m = goodMetadata();
+            m.mapChapters = { 'm1': [
+                { name: '入口', zones: [['雪原狼'], ['冰原熊'], ['雪原狼', '冰原熊']] },
+                { name: '深处', zones: [['冰原熊'], ['雪原狼'], ['冰原熊']], levelOffset: 2, tint: 0x9fd8ff, tintAlpha: 0.2 }
+            ] };
+            const { errors } = ConfigValidator.validate(m, {});
+            expect(errors).toHaveLength(0);
+        });
+
+        it('某图章节不是数组 / 为空数组报错（空数组 = 该图无章，getMapChapterCount 退化为 1 但配置意图丢失）', () => {
+            const m = goodMetadata();
+            m.mapChapters = { 'm1': 'x' };
+            let { errors } = ConfigValidator.validate(m, {});
+            expect(errors.some(e => e.includes('mapChapters') && e.includes('m1'))).toBe(true);
+            m.mapChapters = { 'm1': [] };
+            ({ errors } = ConfigValidator.validate(m, {}));
+            expect(errors.some(e => e.includes('mapChapters') && e.includes('m1'))).toBe(true);
+        });
+
+        it('某章不是 3 段 / 某段为空 / 右段为空 报错（右段 = BOSS 区，空了这章就没有 BOSS）', () => {
+            const m = goodMetadata();
+            m.mapChapters = { 'm1': [{ name: 'a', zones: [['雪原狼'], ['冰原熊']] }] };
+            let { errors } = ConfigValidator.validate(m, {});
+            expect(errors.some(e => e.includes('mapChapters') && e.includes('3 段'))).toBe(true);
+            m.mapChapters = { 'm1': [{ name: 'a', zones: [['雪原狼'], [], ['冰原熊']] }] };
+            ({ errors } = ConfigValidator.validate(m, {}));
+            expect(errors.some(e => e.includes('mapChapters') && e.includes('为空'))).toBe(true);
+            m.mapChapters = { 'm1': [{ name: 'a', zones: [['雪原狼'], ['冰原熊'], []] }] };
+            ({ errors } = ConfigValidator.validate(m, {}));
+            expect(errors.some(e => e.includes('mapChapters') && e.includes('右段'))).toBe(true);
+        });
+
+        it('章节名缺失 / 段里引用了不在该图 mapEnemyMapping 的怪 / 不存在的敌人 报错', () => {
+            const m = goodMetadata();
+            m.mapChapters = { 'm1': [{ zones: [['雪原狼'], ['冰原熊'], ['冰原熊']] }] };
+            let { errors } = ConfigValidator.validate(m, {});
+            expect(errors.some(e => e.includes('mapChapters') && e.includes('name'))).toBe(true);
+            m.mapChapters = { 'm1': [{ name: 'a', zones: [['幽灵怪'], ['冰原熊'], ['冰原熊']] }] };
+            ({ errors } = ConfigValidator.validate(m, {}));
+            expect(errors.some(e => e.includes('幽灵怪') && e.includes('mapChapters'))).toBe(true);
+            m.enemyTypes.push({ name: '火灵', baseHp: 1 });
+            m.mapChapters = { 'm1': [{ name: 'a', zones: [['火灵'], ['冰原熊'], ['冰原熊']] }] };
+            ({ errors } = ConfigValidator.validate(m, {}));
+            expect(errors.some(e => e.includes('火灵') && e.includes('不在该地图') && e.includes('mapChapters'))).toBe(true);
+        });
+
+        it('levelOffset 非有限数 / tintAlpha 不在 [0, 1] 报错', () => {
+            const m = goodMetadata();
+            m.mapChapters = { 'm1': [{ name: 'a', zones: [['雪原狼'], ['冰原熊'], ['冰原熊']], levelOffset: 'x' }] };
+            let { errors } = ConfigValidator.validate(m, {});
+            expect(errors.some(e => e.includes('mapChapters') && e.includes('levelOffset'))).toBe(true);
+            m.mapChapters = { 'm1': [{ name: 'a', zones: [['雪原狼'], ['冰原熊'], ['冰原熊']], tintAlpha: 1.5 }] };
+            ({ errors } = ConfigValidator.validate(m, {}));
+            expect(errors.some(e => e.includes('mapChapters') && e.includes('tintAlpha'))).toBe(true);
+        });
+
+        it('真实 game-metadata.js：10 张野外图都有 ≥ 3 章，且第 1 章 zones = mapEnemyZones（老玩家进图无感）', () => {
+            const maps = Object.keys(realMetadata.mapEnemyMapping);
+            expect(Object.keys(realMetadata.mapChapters).sort()).toEqual(maps.sort());
+            for (const id of maps) {
+                const ch = realMetadata.mapChapters[id];
+                expect(ch.length, id).toBeGreaterThanOrEqual(3);
+                expect(ch[0].zones, id).toEqual(realMetadata.mapEnemyZones[id]);
+            }
+            const { errors } = ConfigValidator.validate(realMetadata, {});
+            expect(errors).toHaveLength(0);
         });
     });
 

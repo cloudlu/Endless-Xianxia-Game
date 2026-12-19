@@ -462,6 +462,7 @@
         if (mapLayer) mapLayer.destroy({ children: true });
         mapLayer = new PIXI.Container();
         pixiApp.stage.addChild(mapLayer);
+        this.mapScene.layer = mapLayer;   // 壳字段：表现层叠层用（qchapter.js 章节色调 / 标题卡挂在它上面），逻辑层不读
 
         // 背景：N 段拼接，相邻段重叠 SEAM_OVERLAP 像素做交叉淡化，接缝处再叠一层雾带遮盖
         // （AI 分段生成的图各自是独立构图，硬拼会有明显的"山-缝-山"；雾是仙侠场景里天然的过渡元素）
@@ -531,6 +532,8 @@
         this.createPreGeneratedEnemies();
         // 宗门交互物悬浮层（野外：清空 + 隐藏）
         this._qmapBuildSectLayer();
+        // 章节表现层（qchapter.js）：当前章色调叠层 + 右边界「继续深入」出口标；没挂 = 单章图，什么都不画
+        if (typeof this._qchapterBuild === 'function') this._qchapterBuild();
 
         // 摄像机：立即定位到角色（不做平滑，避免开场滑动）
         const m = state.mapper;
@@ -665,6 +668,10 @@
             ky,
         };
     }
+    // 同一换算暴露给其它表现层（qchapter.js 章节出口标）：世界 x/z → 屏幕像素；没有场景 → null
+    P._qmapWorldToLayer = function (x, z) { return hasMapScene(this) ? sectWorldToLayer(x, z) : null; };
+    // 卷轴总宽（卷轴像素）：章节色调叠层要盖满整张图
+    P._qmapScrollWidth = function () { return (hasMapScene(this) && state.mapper) ? state.mapper.totalW : 0; };
 
     P._qmapBuildSectLayer = function () {
         const layer = document.getElementById('sect-feature-layer');
@@ -886,6 +893,10 @@
                 for (const info of spawned) if (!state.enemies.has(info)) this._qmapSpawnEnemy(info);
             }
         }
+        // ---- 章节边界：玩家走到本章左 / 右边界 → 逻辑层决定切不切（mapChapter.js::checkChapterEdge，自带冷却）。
+        //      切章会 refreshSceneEnemies → initMapScene 重建场景，本帧循环到此为止（场景已被销毁）----
+        if (typeof this.checkChapterEdge === 'function' && this.checkChapterEdge(p.x)) return;
+        if (typeof this._qchapterTick === 'function') this._qchapterTick();
 
         // ---- 摄像机 ----
         const sw2 = pixiApp.screen.width, sh2 = pixiApp.screen.height;

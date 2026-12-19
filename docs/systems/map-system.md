@@ -2,7 +2,7 @@
 
 **最后更新**: 2026-12-19
 **版本**: v2.0（2D 卷轴）
-**实现文件**: `map.js`（逻辑层：分布 / 寻路 / 碰撞 / 场景生命周期，~1470 行）、`qmap.js`（2D 卷轴渲染层，PixiJS，~1200 行，覆盖 `map.js` 的呈现方法）、`game.js`（地图切换 / 传送 / 首访）、`sizes.js`（坐标基准）
+**实现文件**: `map.js`（逻辑层：分布 / 寻路 / 碰撞 / 场景生命周期，~1540 行）、`mapChapter.js`（章节化逻辑层：章节表 / 分布 / 切章 / 首通，~180 行，2026-12-19）、`qmap.js`（2D 卷轴渲染层，PixiJS，~1050 行，覆盖 `map.js` 的呈现方法）、`qchapter.js`（章节表现层：色调 / 标题卡 / 出口标 / 章节点）、`game.js`（地图切换 / 传送 / 首访）、`sizes.js`（坐标基准）
 **相关文档**: [副本系统](./dungeon.md) | [平衡性](./balance.md) | [UI 设计](../ui/design.md) | [美术资源](../art.md)
 
 > 本文由 v1.17 精简而来：删除三段「原设计（已废弃）」、不存在的测试脚本、过时行号；新增「2D 卷轴呈现层」。
@@ -161,14 +161,32 @@ map.js（逻辑层，不含 PIXI）                 qmap.js（渲染层，IIFE�
 - 立绘：资源表在 `qart.js`（与战斗场景共用）——`ENEMY_ART`（`Images/qstyle/enemy-*.webp`，89 种，由 `scripts/art/gen_enemy_art.py` 生成）、`HERO_TIERS = [2, 4, 6, 8]` 按境界选玩家立绘档、`heroUrl` / `enemyUrl` / `petUrl`；朝向表 `ART_FACING` 和镜像计算 `artScaleX` 在 `qfacing.js`，决定是否镜像
 - 立绘按 `z` 做 zIndex 排序（近大远小），脚底三层椭圆软阴影，BOSS 双环法阵 + 主题粒子
 
+### 章节（2026-12-19，`mapChapter.js`）
+
+玩家反馈「一个地图一下就走完了」——卷轴只有 2.77 屏，走到右边界就没了，且怪等级永远 = 玩家 ±1，走完一遍什么都没变。章节化后**一张野外图 = N 章**（目前 10 张图各 3 章），每章有自己的一套三段种族池，**每章都有普通 / 精英 / BOSS**；走到右边界不是「图走完了」而是「进入下一章」。
+
+- **配置** `metadata.mapChapters[mapType] = [{ name, zones: [[左],[中],[右]], levelOffset?, tint?, tintAlpha? }]`。**第 1 章永远 = `mapEnemyZones` 原样**（`ConfigValidator` 锁定）——老玩家进图无感；未配 `mapChapters` 的图退化为单章
+- **池**：`getChapterZonePool(zone)` 优先当前章配置（按 `enemyTypes` 过滤），退化到 `getEnemyZonePool`。普通 = 三段池并集；精英 = 左 + 中段；BOSS = 右段。后续章**重新分组**（例：山峰第 2 章右段 = 冰霜巨人 / 神雕，第 3 章 = 冰霜巨人 / 麒麟），每种怪都能在某一章当 BOSS / 精英 → 图鉴对应格可达（洞穴 / 仙境原来右段只 1 种怪，BOSS 格只有 1 个）
+- **分布** `createChapterDistribution()`：配比沿用 `createEnemyDistribution` 的境界公式（`bossRatio = 0.08 + 境界 × 0.02`、`eliteRatio = 0.25 + 境界 × 0.05`），但**保底每章 ≥ 1 普通 / 精英 / BOSS**（`Math.max(1, …)`；上限 BOSS ≤ 右段 − 2、精英 ≤ 左中段 − 2）。宗门全空
+- **等级**：`createEnemy` 在原「玩家等级 ±1（上限 +3）」之上加本章 `levelOffset`（0 / 2 / 4）
+- **布点** `generateChapterMonsters()`：复用 `_placeZoneMonsters`（种子固定，布局稳定），种族池经可选参数 `poolOf(zone)` 透传到 `createEnemy`——**不**运行时改写 `getEnemyZonePool`。`generateMiniMap` 挂了 `mapChapter.js` 就委托给它；`refreshZoneIfEmpty` 同样走章节分布 + 章节池。怪对象带 `chapter` 字段
+- **切章** `switchChapter(dir)`：写 `persistentState.mapChapter[mapType]`，`refreshSceneEnemies()` 重摆怪 + 重建场景，玩家落到新章村口（`SPAWN_X`，`mapZone = 0`），`mapScene.chapterFx = { index, name, dir }` 交给表现层。到头 / 宗门 / 战斗中 → false
+- **边界触发** `checkChapterEdge(playerX)`（qmap 帧循环每帧调）：`|x| ≥ B − 4` 算走到头；右边界 → `onChapterExitReached()`（首通）+ `switchChapter(+1)`；左边界（第 1 章的村口不算）→ `switchChapter(−1)`。冷却 2.5s 防刷屏
+- **首通** `clearedChapters[mapType]: number[]`：每图每章一次，经验 300 / 灵石 60 × `(1 + 章 × 0.5)` × `(1 + 境界)`，直接写 `player.exp` / `resources.spiritStones` + `checkLevelUp()`（项目惯例，没有 `addExp` 封装）
+- **存档** `SaveMigration.ensureMapState`：`mapChapter`（`{ [mapType]: 章 }`）/ `clearedChapters`（`{ [mapType]: [] }`）缺 / 非法 → `{}`；幂等。章数上界不校验（`getCurrentChapterIndex` 自己钳位，地图改章数后老存档不崩）
+- **表现** `qchapter.js`：章节色调叠层（`PIXI.Graphics` multiply，`tint` / `tintAlpha`，盖满卷轴）、标题卡「第 N 章 · 名」（切章 / 进图亮 2.2s）、边界出口标（右「深入 →」/ 最后一章「尽头」、非第 1 章左「← 返回」，随摄像机滚动）、左上角地图名旁「· 第 N 章 名」、小地图弹窗顶部章节点条 ①②③（当前高亮 / 已通打勾）。宗门 / 单章图全部不画
+
+> 配比 / 池 / 等级 / 首通数值集中在 `mapChapter.js` 顶部常量 + `game-metadata.js::mapChapters`，调平衡不用碰逻辑。
+
 ### 帧循环（`animateMapScene`）每帧做什么
 
 1. 玩家移动 / 飞行 / 待机动画，怪物呼吸 + 摇摆
 2. **跨段检测**：`zone = p.x < −B/3 ? 0 : p.x < B/3 ? 1 : 2`，变化时调 `refreshZoneIfEmpty(zone)`，打空则只为该段建渲染体并写一条日志
-3. 摄像机：跟随 `x`，指数平滑（`1 − e^(−6dt)`），钳制在地图总宽内；玩家在屏幕上的水平锚点野外 0.42（前方留多一点看怪）、**宗门 0.5**（建筑左右对称，居中）
-4. 小地图每 6 帧刷新一次（弹窗隐藏时跳过）
-5. `updateHealthBars()`
-6. 敌人详情卡跟怪走；**宗门悬浮标跟地图滚动 + 走近高亮**（`_qmapSyncSectLayer`，野外层隐藏时零开销）
+3. **章节边界**：`checkChapterEdge(p.x)`（`mapChapter.js`）——走到本章左 / 右边界就切章；切章会 `refreshSceneEnemies → initMapScene` 重建场景，本帧循环到此 `return`（场景已销毁）。随后 `_qchapterTick()` 同步出口标 / 章节名
+4. 摄像机：跟随 `x`，指数平滑（`1 − e^(−6dt)`），钳制在地图总宽内；玩家在屏幕上的水平锚点野外 0.42（前方留多一点看怪）、**宗门 0.5**（建筑左右对称，居中）
+5. 小地图每 6 帧刷新一次（弹窗隐藏时跳过）
+6. `updateHealthBars()`
+7. 敌人详情卡跟怪走；**宗门悬浮标跟地图滚动 + 走近高亮**（`_qmapSyncSectLayer`，野外层隐藏时零开销）
 
 > ⚠️ 第 2 步是渲染层直接调用逻辑层方法并写战斗日志——**表现层越界**，应移回 `map.js`（帧循环只发「跨段」信号）。已记入 TODO。
 
@@ -191,7 +209,8 @@ map.js（逻辑层，不含 PIXI）                 qmap.js（渲染层，IIFE�
 ## 🎮 UI
 
 - 世界地图面板：显示连接线、可到达地图、境界需求、传送点解锁状态；**不含宗门**（宗门有自己的 🏠 入口）；从宗门打开时图例写「传送阵出发：不耗灵力、不限相邻」。**锁定节点写明条件**：🔒名字 + 圆下方金色小字「需炼气期」（`.map-node-abs.locked .req`，2026-12-19），境界够了小字消失、节点变蓝可点
-- 探索区域：PixiJS 画布 + 底部卷轴长条小地图（三段主题色 + 视野框 + 白点玩家 / 红点怪）
+- 探索区域：PixiJS 画布 + 底部卷轴长条小地图（三段主题色 + 视野框 + 白点玩家 / 红点怪）；**小地图弹窗顶部章节点条** ①②③ + 章名（当前金底、已通绿字 `.q-chapter-dot`）
+- **章节化 HUD**（`qchapter.js`，2026-12-19）：左上角地图名旁「仙侠山峰 · 第 2 章 冰封瀑布」；切章 / 进图时居中标题卡（纸片风，2.2s 淡出）；右边界「深入 →」出口标（最后一章灰字「尽头」）、非第 1 章左边界「← 返回」；后续章整张卷轴乘法色调叠层（`mapChapters[].tint / tintAlpha`）
 - 点击怪 → 头顶敌人详情卡；靠近自动进入战斗（弹窗见 [UI 设计](../ui/design.md)）
 - 宗门：`#sect-feature-layer` DOM 悬浮层（9 个 `.q-sect-node` 建筑标 + 顶部说明纸贴），`body.in-sect` 切换 🏠 回宗门 / 刷新敌人 / 召唤 BOSS / 攻击按钮的显隐（见 [UI 设计 · 宗门枢纽](../ui/design.md#宗门枢纽v221mapbackgrounds0type--sect可行走无怪)）
 
@@ -202,6 +221,10 @@ map.js（逻辑层，不含 PIXI）                 qmap.js（渲染层，IIFE�
 - `tests/map/map.test.js`：三段边界 / 出生点 / 入口带 / 玩家边界（`SIZES.GROUND_Y`、`PLAYER_BOUNDARY`）纯函数断言；真实 metadata 遍历含宗门（断言 0 只）
 - `tests/regression/sectMap.test.js`：宗门跨文件契约 22 条——metadata 形状 / `travelToMap` 四条路径（进宗门 / 出宗门 / 野外老规则 / 境界门槛）真实方法 / `getAvailableMaps` 过滤 / 世界地图 onclick 带 `fromSect` / `getSpawnX` / `createEnemyDistribution` 短路 / `forceSpawnQuestBoss` / `dailyQuest visit_map` / `MAP_ART.sect` / `index.html` 层 + 按钮 + CSS
 - `tests/regression/dungeonQmapScene.test.js`：副本不得复用 `_qmap` 地图壳
+- `tests/map/mapChapter.test.js`：章节表读取 / 每章分布 ≥ 1 普通 + 精英 + BOSS（含配比下限 2 / 6 和负境界保底）/ 切章 / 首通（真实字段 `player.exp` / `resources.spiritStones`）/ 边界触发（冷却 / 宗门 / 战斗中 / 最后一章）/ 真实 metadata ×10（每章三段非空、第 1 章 = `mapEnemyZones`、真实布点 24 只且 BOSS 在本章右段池）
+- `tests/regression/collectionKeyReachable.test.js`：图鉴 key 并集所有章节的池（洞穴「BOSS钻地怪」/ 仙境「BOSS天将」现在可达）；总数 235 = 地图 205 + 副本 30
+- `tests/core/ConfigValidator.test.js`：`mapChapters` 形状校验 + 真实配置 0 错误
+- `tests/core/SaveMigration.test.js`：`mapChapter` / `clearedChapters` 幂等兜底
 - 浏览器渲染（PixiJS / 立绘加载 / 摄像机）靠 `npm run test:smoke`；宗门实机流程靠 Playwright 脚本 `sect-check.mjs`（出生 → 悬浮标 → 传送阵 → 世界地图 → 山峰 → 回宗门 → 刷新）
 - 手动：山峰 → 海滩应成功、山峰 → 沙漠应失败；首访新图得 100 exp + 50 灵石；传送到未解锁地图应失败；**野外任意位置点 🏠 应回宗门且灵力不变**
 
@@ -215,10 +238,12 @@ map.js（逻辑层，不含 PIXI）                 qmap.js（渲染层，IIFE�
 
 | 位置 | 内容 |
 |------|------|
-| `game-metadata.js` → `mapRealmRequirements` / `mapConnections` / `mapEnemyZones` / `mapBackgrounds` / `sect` | 配置 |
+| `game-metadata.js` → `mapRealmRequirements` / `mapConnections` / `mapEnemyZones` / `mapChapters` / `mapBackgrounds` / `sect` | 配置 |
 | `game.js` → `getConnections` / `isAdjacentMap` / `isSectMap` / `travelToMap` / `onMapVisit` / `teleportToWaypoint` / `showMapSelectionPanel` / `_interactSectFeature` / `_syncSectHud` | 地图切换 + 宗门 |
 | `map.js` → `createEnemyDistribution` / `createEnemy` / `getZoneBounds` / `getSpawnX` / `refreshZoneIfEmpty` / `encounterEnemy` | 逻辑层 |
-| `qmap.js` → `MAP_ART` / `ENEMY_ART` / `ART_FACING` / `initMapScene` / `animateMapScene` / `_qmapBuildSectLayer` / `_qmapSyncSectLayer` | 渲染层 |
+| `mapChapter.js` → `getMapChapterCount` / `getChapterConfig` / `getCurrentChapterIndex` / `getChapterZonePool` / `createChapterDistribution` / `generateChapterMonsters` / `switchChapter` / `checkChapterEdge` / `onChapterExitReached` | 章节逻辑层 |
+| `qmap.js` → `MAP_ART` / `ENEMY_ART` / `ART_FACING` / `initMapScene` / `animateMapScene` / `_qmapBuildSectLayer` / `_qmapSyncSectLayer` / `_qmapWorldToLayer` | 渲染层 |
+| `qchapter.js` → `_qchapterBuild` / `_qchapterSync` / `_qchapterTick` / `_qchapterShowTitle` | 章节表现层（色调 / 标题卡 / 出口标 / 章节点） |
 | `sizes.js` → `MAP_HALF_WIDTH` / `GROUND_Y` / `PLAYER_BOUNDARY`（别名） | 坐标基准 |
 
 ---
@@ -227,6 +252,7 @@ map.js（逻辑层，不含 PIXI）                 qmap.js（渲染层，IIFE�
 
 | 日期 | 内容 |
 |------|------|
+| 2026-12-19 | **地图章节化**（`mapChapter.js` + `qchapter.js`）：每张野外图 3 章、每章自己的三段种族池（普通 / 精英 / BOSS 齐全）+ `levelOffset` 0/2/4；走到右边界进下一章、左边界退回；每章首通经验 / 灵石；章节色调叠层 + 标题卡 + 出口标 + 小地图章节点。第 1 章 = 原 `mapEnemyZones`，老玩家进图无感；图鉴 BOSS / 精英格按所有章并集（205 地图格，洞穴 / 仙境 BOSS 格 1 → 4~5）。**场景壳契约新增 `mapScene.layer`**（mapLayer 引用，表现层叠层用；逻辑层不读）|
 | 2026-12-19 | 锁定节点写明解锁条件：`game.getMapUnlockHint` 单一真相源 → 世界地图节点金色小字「需炼气期」/ `getAvailableMaps().unlockText` / `travelToMap` 拒绝提示「需要什么 + 当前是什么」；门槛数值不动 |
 | 2026-12-19 | 宗门枢纽：`mapBackgrounds[0]` 改为无怪可行走的宗门「青云宗」，新号出生在掌门前；进出 0 灵力不限相邻不看境界；不进世界地图 / 每日任务 / 首访奖励；DOM 悬浮标 + 🏠 回宗门 + `body.in-sect` HUD；`waypoints` 永远含 `sect` |
 | 2026-12 | 探险地图改为 2D Q 版卷轴（PixiJS），三段式布局 + 出生点 / 入口带 + 卷轴长条小地图；移除 Babylon 3D 地图 |

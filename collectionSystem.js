@@ -72,17 +72,28 @@ class CollectionSystem {
     /**
      * 某张地图实际可生成的图鉴 key。按 mapEnemyMapping 顺序，每个 baseName 挨着列它的 普通 / 精英 / BOSS 格
      * （和旧版顺序一致，面板里同一个怪的几格挨着）；只在对应池里的才列：
-     *   普通 = mapEnemyMapping 全集；精英 = 左 + 中段池；BOSS = 右段池
+     *   普通 = mapEnemyMapping 全集；精英 = 各章 左+中段池 并集；BOSS = 各章右段池 并集
+     * 2026-12-19 章节化（mapChapter.js）：一张图有 N 章、每章一套三段池，取所有章的并集——
+     * 原来洞穴 / 仙境右段只有 1 种怪，BOSS 格只有 1 个；章节轮换后每种怪都能在某一章当 BOSS，对应格才点得亮。
+     * 未配 mapChapters 的图：用 mapEnemyZones（= 单章），行为不变。
+     * @param {Object} [mapChapters] metadata.mapChapters（可选；不传 = 单章）
      */
-    static reachableMapKeys(mapEnemyMapping, mapEnemyZones, mapId) {
-        const left = CollectionSystem.zonePoolOf(mapEnemyMapping, mapEnemyZones, mapId, 0);
-        const mid = CollectionSystem.zonePoolOf(mapEnemyMapping, mapEnemyZones, mapId, 1);
-        const right = CollectionSystem.zonePoolOf(mapEnemyMapping, mapEnemyZones, mapId, 2);
-        const eliteSet = new Set([...left, ...mid]);
-        const bossSet = new Set(right);
+    static reachableMapKeys(mapEnemyMapping, mapEnemyZones, mapId, mapChapters) {
+        // 章节列表：配了 mapChapters 用它；否则单章 = mapEnemyZones（zonePoolOf 在未配时按 mapEnemyMapping 三等分，和 map.js::getEnemyZonePool 一致）
+        const configured = !!(mapChapters && Array.isArray(mapChapters[mapId]) && mapChapters[mapId].length);
+        const chapterList = configured ? mapChapters[mapId] : [{}];
+        // 章节某段为空 = 该章该段没怪，不兜底（否则会把别的怪算成精英 / BOSS）
+        const zonesOf = (c, z) => configured
+            ? ((c && Array.isArray(c.zones) && Array.isArray(c.zones[z])) ? c.zones[z] : [])
+            : CollectionSystem.zonePoolOf(mapEnemyMapping, mapEnemyZones, mapId, z);
+        const eliteSet = new Set();
+        const bossSet = new Set();
+        for (const c of chapterList) {
+            for (let z = 0; z < 3; z++) for (const n of zonesOf(c, z)) (z === 2 ? bossSet : eliteSet).add(n);
+        }
         const all = (mapEnemyMapping && mapEnemyMapping[mapId]) || [];
         // 未配 mapEnemyMapping 时（不应发生）退化为三段并集
-        const normal = all.length ? all : [...new Set([...left, ...mid, ...right])];
+        const normal = all.length ? all : [...new Set([...eliteSet, ...bossSet])];
         const out = [];
         const push = (k) => { if (!out.includes(k)) out.push(k); };
         for (const n of normal) {
@@ -106,6 +117,7 @@ class CollectionSystem {
         const mapNames = this.game.metadata.questTemplateConfig?.mapNames || this.game.metadata.mapNames || {};
         const mapEnemyMapping = this.game.metadata.mapEnemyMapping || {};
         const mapEnemyZones = this.game.metadata.mapEnemyZones || {};
+        const mapChapters = this.game.metadata.mapChapters || {};
         const mapRealmReq = this.game.metadata.mapRealmRequirements || {};
         const categories = [];
         for (const mapId of Object.keys(mapEnemyMapping)) {
@@ -114,7 +126,7 @@ class CollectionSystem {
                 name: mapNames[mapId] || mapId,
                 realm: mapRealmReq[mapId]?.realm ?? 0,
                 realmName: mapRealmReq[mapId]?.name || '',
-                enemyKeys: CollectionSystem.reachableMapKeys(mapEnemyMapping, mapEnemyZones, mapId)
+                enemyKeys: CollectionSystem.reachableMapKeys(mapEnemyMapping, mapEnemyZones, mapId, mapChapters)
             });
         }
 

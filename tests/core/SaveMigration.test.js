@@ -182,6 +182,49 @@ describe('SaveMigration.ensureMapState() - 当前地图索引迁移', () => {
         SaveMigration.ensureMapState(ps, MAPS);
         expect(JSON.stringify(ps)).toBe(snap);
     });
+
+    // 2026-12-19 章节化（mapChapter.js）：mapChapter = { [mapType]: 当前章 }（每张图各自记）；clearedChapters = { [mapType]: number[] } 各图已首通的章
+    it('mapChapter（章节化）：合法 { 图: 非负整数 } 保持；非对象 / 数组 → {}；某图的值非法 → 删该图（= 第 1 章）；老存档缺字段 → {}', () => {
+        const good = { currentBackgroundIndex: 0, mapChapter: { a: 0, b: 2, c: 5 } };
+        SaveMigration.ensureMapState(good, MAPS);
+        expect(good.mapChapter).toEqual({ a: 0, b: 2, c: 5 });
+        for (const bad of [null, 'x', 5, [1, 2]]) {
+            const ps = { currentBackgroundIndex: 0, mapChapter: bad };
+            SaveMigration.ensureMapState(ps, MAPS);
+            expect(ps.mapChapter, `bad=${String(bad)}`).toEqual({});
+        }
+        const dirty = { currentBackgroundIndex: 0, mapChapter: { a: 1, b: -1, c: 'x', d: 1.5, e: 0 } };
+        SaveMigration.ensureMapState(dirty, MAPS);
+        expect(dirty.mapChapter).toEqual({ a: 1, e: 0 });
+        const old = { currentBackgroundIndex: 1 };
+        SaveMigration.ensureMapState(old, MAPS);
+        expect(old.mapChapter).toEqual({});
+    });
+
+    it('clearedChapters（章节首通）：合法对象保持；非对象 / 数组 / null → {}；每图的值不是非负整数数组 → 该图重置为 []', () => {
+        const good = { currentBackgroundIndex: 0, clearedChapters: { a: [0, 2], b: [] } };
+        SaveMigration.ensureMapState(good, MAPS);
+        expect(good.clearedChapters).toEqual({ a: [0, 2], b: [] });
+        for (const bad of [null, 'x', 5, [1, 2]]) {
+            const ps = { currentBackgroundIndex: 0, clearedChapters: bad };
+            SaveMigration.ensureMapState(ps, MAPS);
+            expect(ps.clearedChapters, `bad=${String(bad)}`).toEqual({});
+        }
+        const dirty = { currentBackgroundIndex: 0, clearedChapters: { a: [0, -1, 'x', 1.5], b: 'nope', c: [3] } };
+        SaveMigration.ensureMapState(dirty, MAPS);
+        expect(dirty.clearedChapters).toEqual({ a: [0], b: [], c: [3] });
+        const old = { currentBackgroundIndex: 1 };
+        SaveMigration.ensureMapState(old, MAPS);
+        expect(old.clearedChapters).toEqual({});
+    });
+
+    it('mapChapter / clearedChapters 幂等：二次执行结果不变', () => {
+        const ps = { currentBackgroundIndex: 0, mapChapter: { a: 2 }, clearedChapters: { a: [0, 1] } };
+        SaveMigration.ensureMapState(ps, MAPS);
+        const snap = JSON.stringify(ps);
+        SaveMigration.ensureMapState(ps, MAPS);
+        expect(JSON.stringify(ps)).toBe(snap);
+    });
 });
 
 describe('SaveMigration.sanitizeCollection() - 图鉴脏数据清理', () => {

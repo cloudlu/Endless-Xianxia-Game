@@ -1,0 +1,417 @@
+// 章节化测试：mapChapter.js 的纯逻辑（章节表读取 / 分布生成 / 切章 / 首通）
+// 真实 metadata 的章节配置由本文件「mapChapters（真实 metadata）」describe 锁定
+import { describe, it, expect, beforeEach, vi } from 'vitest';
+import { readFileSync } from 'node:fs';
+import vm from 'node:vm';
+import { createMockGame } from '../utils/TestHelper.js';
+
+// 在沙箱里跑一个浏览器全局脚本，返回 EndlessCultivationGame.prototype（方法都挂在上面）
+function loadPrototype(file, extra = {}) {
+    const sandbox = { console, Math, Date, performance, SIZES: { MAP_HALF_WIDTH: 117, PLAYER_BOUNDARY: 117 }, EndlessCultivationGame: function () {}, ...extra };
+    vm.createContext(sandbox);
+    vm.runInContext(readFileSync(new URL('../../' + file, import.meta.url), 'utf8'), sandbox, { filename: file });
+    return sandbox.EndlessCultivationGame.prototype;
+}
+
+const TYPES = [
+    { name: '狼', id: 'w1', baseHp: 10, baseAttack: 1, baseDefense: 1, baseSpeed: 1, baseLuck: 1, expMultiplier: 1, resourceMultiplier: 1, icon: 'fa-wolf' },
+    { name: '熊', id: 'w2', baseHp: 12, baseAttack: 2, baseDefense: 1, baseSpeed: 1, baseLuck: 1, expMultiplier: 1, resourceMultiplier: 1, icon: 'fa-paw' },
+    { name: '蛇', id: 'w3', baseHp: 14, baseAttack: 2, baseDefense: 2, baseSpeed: 1, baseLuck: 1, expMultiplier: 1, resourceMultiplier: 1, icon: 'fa-worm' },
+    { name: '雕', id: 'w4', baseHp: 20, baseAttack: 3, baseDefense: 2, baseSpeed: 1, baseLuck: 1, expMultiplier: 1, resourceMultiplier: 1, icon: 'fa-dove' },
+    { name: '虎', id: 'w5', baseHp: 22, baseAttack: 4, baseDefense: 2, baseSpeed: 1, baseLuck: 1, expMultiplier: 1, resourceMultiplier: 1, icon: 'fa-cat' },
+    { name: '石', id: 'w6', baseHp: 16, baseAttack: 2, baseDefense: 3, baseSpeed: 1, baseLuck: 1, expMultiplier: 1, resourceMultiplier: 1, icon: 'fa-mountain' }
+];
+const ALL = TYPES.map(t => t.name);
+
+function mkGame(P, mapP) {
+    const g = createMockGame();
+    g.metadata = {
+        enemyTypes: TYPES,
+        mapEnemyMapping: { 'm1': ALL },
+        mapEnemyZones: { 'm1': [['狼', '熊'], ['蛇', '石'], ['雕', '虎']] },
+        mapBackgrounds: [{ type: 'sect' }, { type: 'm1', name: '测试图' }],
+        mapRealmRequirements: { 'm1': { realm: 0 } },
+        mapChapters: {
+            'm1': [
+                { name: '入口', zones: [['狼', '熊'], ['蛇', '石'], ['雕', '虎']] },
+                { name: '深处', zones: [['蛇'], ['石', '狼'], ['虎']], levelOffset: 2, tint: 0xcfe8ff, tintAlpha: 0.2 },
+                { name: '巢穴', zones: [['熊'], ['雕'], ['狼']], levelOffset: 4, tint: 0x330066, tintAlpha: 0.3 }
+            ]
+        }
+    };
+    g.persistentState = { currentBackgroundIndex: 1, mapChapter: {}, clearedChapters: {}, player: { level: 1, realm: { currentRealm: 0 } } };
+    g.transientState = { sceneMonsters: [], battle: { inBattle: false } };
+    g.mapScene = { PLAYER_BOUNDARY: 37, SKY_SIZE: 10, player: { position: { x: 10, y: 0, z: 0, clone() { return this; } } } };
+    for (const n of Object.getOwnPropertyNames(mapP || {})) if (typeof mapP[n] === 'function' && n !== 'constructor') g[n] = mapP[n].bind(g);
+    g.calculateTotalLevel = vi.fn(() => 1);
+    g.calculateEnemyCombatPower = vi.fn(() => 1);
+    g.calculatePlayerCombatPower = vi.fn(() => 1);
+    g.updateMapBackground = vi.fn();
+    g.renderMiniMap = vi.fn();
+    g.addBattleLog = vi.fn();
+    g.isSectMap = vi.fn(() => false);
+    if (P) for (const n of Object.getOwnPropertyNames(P)) if (typeof P[n] === 'function' && n !== 'constructor') g[n] = P[n].bind(g);
+    return g;
+}
+
+describe('mapChapter.js · 章节表读取', () => {
+    const P = loadPrototype('mapChapter.js');
+    let game;
+    beforeEach(() => { game = mkGame(P); });
+
+    it('配了 mapChapters 的地图：章节数 = 配置长度；第 1 章（下标 0）= 现有 mapEnemyZones', () => {
+        expect(P.getMapChapterCount.call(game)).toBe(3);
+        const c0 = P.getChapterConfig.call(game, 0);
+        expect(c0.name).toBe('入口');
+        expect(c0.zones).toEqual(game.metadata.mapEnemyZones.m1);
+    });
+
+    it('未配 mapChapters 的地图：退化为单章（名字取地图名），不崩', () => {
+        game.metadata.mapChapters = {};
+        expect(P.getMapChapterCount.call(game)).toBe(1);
+        const c = P.getChapterConfig.call(game, 0);
+        expect(c.zones).toEqual(game.metadata.mapEnemyZones.m1);
+        expect(c.name).toBe('测试图');
+    });
+
+    it('章下标越界 → 钳位；非法类型 → 当 0', () => {
+        expect(P.getChapterConfig.call(game, 99).name).toBe('巢穴');
+        expect(P.getChapterConfig.call(game, -3).name).toBe('入口');
+        expect(P.getChapterConfig.call(game, 'x').name).toBe('入口');
+    });
+
+    it('当前章节：读 persistentState.mapChapter[当前图]（缺字段 / 缺图 = 0）', () => {
+        expect(P.getCurrentChapterIndex.call(game)).toBe(0);
+        game.persistentState.mapChapter = { m1: 2, other: 1 };
+        expect(P.getCurrentChapterIndex.call(game)).toBe(2);
+        delete game.persistentState.mapChapter;
+        expect(P.getCurrentChapterIndex.call(game)).toBe(0);
+        game.persistentState.mapChapter = { other: 1 };   // 别的图的进度不影响本图
+        expect(P.getCurrentChapterIndex.call(game)).toBe(0);
+    });
+});
+
+describe('mapChapter.js · 章节内分布（每章都有普通 / 精英 / BOSS）', () => {
+    const P = loadPrototype('mapChapter.js');
+    const mapP = loadPrototype('map.js');
+    let game;
+    beforeEach(() => { game = mkGame(P, mapP); });
+
+    it('每一章的分布都至少 1 普通 + 1 精英 + 1 BOSS，总数不变（24）', () => {
+        for (let c = 0; c < 3; c++) {
+            game.persistentState.mapChapter = { m1: c };
+            const d = P.createChapterDistribution.call(game);
+            const flat = d.zones.flat();
+            expect(flat.length, `第${c + 1}章`).toBe(24);
+            expect(flat.filter(t => t === 'normal').length, `第${c + 1}章 普通`).toBeGreaterThanOrEqual(1);
+            expect(flat.filter(t => t === 'elite').length, `第${c + 1}章 精英`).toBeGreaterThanOrEqual(1);
+            expect(flat.filter(t => t === 'boss').length, `第${c + 1}章 BOSS`).toBeGreaterThanOrEqual(1);
+        }
+    });
+
+    it('BOSS 只在右段；精英只在左 / 中段（和现有规则一致）', () => {
+        for (let c = 0; c < 3; c++) {
+            game.persistentState.mapChapter = { m1: c };
+            const d = P.createChapterDistribution.call(game);
+            expect(d.zones[2]).toContain('boss');
+            expect(d.zones[0].concat(d.zones[1])).not.toContain('boss');
+            expect(d.zones[0].concat(d.zones[1])).toContain('elite');
+        }
+    });
+
+    it('境界越高 BOSS / 精英越多（沿用 createEnemyDistribution 的配比）', () => {
+        game.metadata.mapRealmRequirements.m1 = { realm: 5 };
+        game.persistentState.mapChapter = { m1: 1 };
+        const d5 = P.createChapterDistribution.call(game);
+        game.metadata.mapRealmRequirements.m1 = { realm: 0 };
+        const d0 = P.createChapterDistribution.call(game);
+        expect(d5.boss).toBeGreaterThan(d0.boss);
+        expect(d5.elite).toBeGreaterThan(d0.elite);
+    });
+
+    it('配比下限锁死：境界 0 → 2 BOSS / 6 精英（改公式要有意识地改这里）；境界配成负数 / 上限封顶时保底仍 ≥ 1 普通 / 精英 / BOSS', () => {
+        game.metadata.mapRealmRequirements.m1 = { realm: 0 };
+        const d0 = P.createChapterDistribution.call(game);
+        expect(d0.boss).toBe(2);      // ceil(24 × 0.08)
+        expect(d0.elite).toBe(6);     // ceil(24 × 0.25)
+        // 负境界：配比算出 0，Math.max(1, …) 保底——没有保底这章就没有 BOSS / 精英
+        game.metadata.mapRealmRequirements.m1 = { realm: -10 };
+        const dn = P.createChapterDistribution.call(game);
+        expect(dn.boss).toBe(1);
+        expect(dn.elite).toBe(1);
+        expect(dn.zones[2].filter(t => t === 'normal').length).toBe(7);
+        // 超高境界：BOSS ≤ 右段 − 2、精英 ≤ 左中段 − 2，每段永远留普通位
+        game.metadata.mapRealmRequirements.m1 = { realm: 99 };
+        const d99 = P.createChapterDistribution.call(game);
+        expect(d99.boss).toBe(6);
+        expect(d99.elite).toBe(14);
+        for (const z of d99.zones) expect(z.filter(t => t === 'normal').length).toBeGreaterThanOrEqual(1);
+    });
+
+    it('章节等级偏移：真实 createEnemy 下，第 3 章（offset 4）的怪等级 − 第 1 章 = 4（同种子随机）', () => {
+        // createEnemy 用 Math.random 决定 ±1 抖动：固定随机数，两章只差 levelOffset
+        const origRandom = Math.random;
+        try {
+            Math.random = () => 0.5;
+            game.calculateTotalLevel = vi.fn(() => 20);
+            const levels = [0, 1, 2].map(c => {
+                game.persistentState.mapChapter = { m1: c };
+                P.generateChapterMonsters.call(game);
+                return game.transientState.sceneMonsters[0].level;
+            });
+            expect(levels).toEqual([20, 22, 24]);
+        } finally { Math.random = origRandom; }
+    });
+
+    it('每章生成的怪只出该章三段池里的名字；右段的怪都是该章右段池的', () => {
+        for (let c = 0; c < 3; c++) {
+            const zones = game.metadata.mapChapters.m1[c].zones;
+            game.persistentState.mapChapter = { m1: c };
+            game.transientState.sceneMonsters = [];
+            P.generateChapterMonsters.call(game);
+            const byZone = [0, 1, 2].map(z => game.transientState.sceneMonsters.filter(m => m.zone === z));
+            byZone.forEach((list, z) => {
+                expect(list.length, `第${c + 1}章 段${z}`).toBe(8);
+                list.forEach(m => expect(zones[z], `第${c + 1}章 段${z} ${m.baseName}`).toContain(m.baseName));
+            });
+            // 本章 BOSS 一定是本章右段池里的
+            game.transientState.sceneMonsters.filter(m => m.isBoss).forEach(m => expect(zones[2]).toContain(m.baseName));
+        }
+    });
+});
+
+describe('mapChapter.js · generateChapterMonsters / switchChapter', () => {
+    const P = loadPrototype('mapChapter.js');
+    const mapP = loadPrototype('map.js');
+    let game;
+    beforeEach(() => { game = mkGame(P, mapP); });
+
+    it('generateChapterMonsters：按当前章节重摆全图 24 只，全部带 uid / zone / chapter', () => {
+        P.generateChapterMonsters.call(game);
+        const list = game.transientState.sceneMonsters;
+        expect(list).toHaveLength(24);
+        expect(new Set(list.map(m => m.uid)).size).toBe(24);
+        list.forEach(m => expect(m.chapter).toBe(0));
+        expect(game.renderMiniMap).toHaveBeenCalled();
+    });
+
+    it('switchChapter(+1)：mapChapter[本图] + 1，怪重摆为第 2 章的池，等级偏移生效', () => {
+        expect(P.switchChapter.call(game, 1)).toBe(true);
+        expect(game.persistentState.mapChapter).toEqual({ m1: 1 });
+        const names = new Set(game.transientState.sceneMonsters.map(m => m.baseName));
+        expect(names.has('熊')).toBe(false);   // 第 2 章池里没有熊
+        expect(game.transientState.sceneMonsters[0].chapter).toBe(1);
+    });
+
+    it('最后一章不能再往前（+1 → false，状态不变）', () => {
+        game.persistentState.mapChapter = { m1: 2 };
+        const before = game.transientState.sceneMonsters;
+        expect(P.switchChapter.call(game, 1)).toBe(false);
+        expect(game.persistentState.mapChapter).toEqual({ m1: 2 });
+        expect(game.transientState.sceneMonsters).toBe(before);
+        expect(game.addBattleLog).toHaveBeenCalledWith(expect.stringContaining('最深处'));
+    });
+
+    it('第 1 章不能往回（−1 → false）', () => {
+        expect(P.switchChapter.call(game, -1)).toBe(false);
+        expect(game.persistentState.mapChapter).toEqual({});
+    });
+
+    it('switchChapter(−1)：回到前一章，怪重摆，mapChapter 减 1', () => {
+        game.persistentState.mapChapter = { m1: 2 };
+        expect(P.switchChapter.call(game, -1)).toBe(true);
+        expect(game.persistentState.mapChapter).toEqual({ m1: 1 });
+        expect(game.transientState.sceneMonsters.every(m => m.chapter === 1)).toBe(true);
+    });
+
+    it('宗门：switchChapter 永远 false', () => {
+        game.isSectMap = vi.fn(() => true);
+        expect(P.switchChapter.call(game, 1)).toBe(false);
+    });
+
+    it('切章后玩家回到本章左边界出生点（x = SPAWN_X），渲染体由 refreshSceneEnemies 重建', () => {
+        game.refreshSceneEnemies = vi.fn();
+        game.mapScene.PLAYER_BOUNDARY = 117;
+        P.switchChapter.call(game, 1);
+        expect(game.mapScene.player.position.x).toBe(-108);
+        expect(game.mapScene.player.position.z).toBe(0);
+        expect(game.refreshSceneEnemies).toHaveBeenCalledTimes(1);
+    });
+});
+
+describe('mapChapter.js · 首通（clearedChapters）', () => {
+    const P = loadPrototype('mapChapter.js');
+    let game;
+    beforeEach(() => { game = mkGame(P); });
+
+    // 奖励走项目惯例（collectionSystem / dailyQuest 同款）：player.exp += …; resources.spiritStones += …; checkLevelUp()
+    // ——2026-12-19 实机前发现：第一版写的是 this.addExp()，游戏里根本没这个方法（单测 mock 了它，掩盖了问题）
+    it('第一次走到右边界：记为首通，发经验 + 灵石到真实字段并 checkLevelUp；第二次不再发', () => {
+        game.persistentState.player.exp = 100;
+        game.persistentState.resources = { spiritStones: 10 };
+        game.checkLevelUp = vi.fn();
+        game.persistentState.player.realm.currentRealm = 1;
+        expect(P.onChapterExitReached.call(game)).toBe(true);
+        expect(game.persistentState.clearedChapters.m1).toEqual([0]);
+        // 经验 = 300 × (1 + 0 × 0.5) × (1 + 1) = 600；灵石 = 60 × 2 = 120
+        expect(game.persistentState.player.exp).toBe(700);
+        expect(game.persistentState.resources.spiritStones).toBe(130);
+        expect(game.checkLevelUp).toHaveBeenCalledTimes(1);
+        // 再触发：不再发
+        expect(P.onChapterExitReached.call(game)).toBe(false);
+        expect(game.persistentState.player.exp).toBe(700);
+        expect(game.persistentState.resources.spiritStones).toBe(130);
+        expect(game.checkLevelUp).toHaveBeenCalledTimes(1);
+    });
+
+    it('首通奖励随章递增（第 3 章 > 第 1 章）', () => {
+        game.persistentState.player.exp = 0;
+        game.persistentState.resources = {};
+        game.checkLevelUp = vi.fn();
+        P.onChapterExitReached.call(game);
+        const e0 = game.persistentState.player.exp, s0 = game.persistentState.resources.spiritStones;
+        expect(e0).toBe(300); expect(s0).toBe(60);   // 境界 0
+        game.persistentState.mapChapter = { m1: 2 };
+        P.onChapterExitReached.call(game);
+        const e2 = game.persistentState.player.exp - e0, s2 = game.persistentState.resources.spiritStones - s0;
+        expect(e2).toBe(600);   // 300 × (1 + 2 × 0.5)
+        expect(s2).toBe(120);
+    });
+
+    it('旧存档没有 clearedChapters / resources 字段：当空对象，不崩', () => {
+        delete game.persistentState.clearedChapters;
+        delete game.persistentState.resources;
+        game.checkLevelUp = () => {};
+        expect(P.onChapterExitReached.call(game)).toBe(true);
+        expect(game.persistentState.clearedChapters.m1).toEqual([0]);
+        expect(game.persistentState.resources.spiritStones).toBe(60);
+    });
+});
+
+describe('mapChapter.js · checkChapterEdge（走到边界 → 切章）', () => {
+    const P = loadPrototype('mapChapter.js');
+    const mapP = loadPrototype('map.js');
+    let game;
+    beforeEach(() => {
+        game = mkGame(P, mapP);
+        game.mapScene.PLAYER_BOUNDARY = 117;
+        game.refreshSceneEnemies = vi.fn();
+        game.persistentState.player.exp = 0;
+        game.persistentState.resources = { spiritStones: 0 };
+        game.checkLevelUp = vi.fn();
+    });
+
+    it('走到右边界（x ≥ 113）：首通 + 深入下一章；玩家落在新章村口', () => {
+        expect(P.checkChapterEdge.call(game, 113)).toBe(true);
+        expect(game.persistentState.mapChapter).toEqual({ m1: 1 });
+        expect(game.persistentState.clearedChapters.m1).toEqual([0]);
+        expect(game.persistentState.player.exp).toBe(300);
+        expect(game.mapScene.player.position.x).toBe(-108);
+        expect(game.mapScene.chapterFx.index).toBe(1);
+    });
+
+    it('走到左边界（x ≤ −113）且不在第 1 章 → 退回上一章；第 1 章 → false 不动', () => {
+        expect(P.checkChapterEdge.call(game, -113)).toBe(false);
+        expect(game.persistentState.mapChapter).toEqual({});
+        game._chapterEdgeAt = 0;
+        game.persistentState.mapChapter = { m1: 1 };
+        expect(P.checkChapterEdge.call(game, -113)).toBe(true);
+        expect(game.persistentState.mapChapter).toEqual({ m1: 0 });
+        expect(game.persistentState.mapZone).toBe(0);
+    });
+
+    it('冷却：刚切完章立刻再调 → false（不重复触发、不刷屏）', () => {
+        expect(P.checkChapterEdge.call(game, 117)).toBe(true);
+        expect(P.checkChapterEdge.call(game, 117)).toBe(false);
+        expect(game.persistentState.mapChapter).toEqual({ m1: 1 });
+    });
+
+    it('没走到边界（中间）→ false；宗门 / 单章图 / 战斗中 → false', () => {
+        expect(P.checkChapterEdge.call(game, 50)).toBe(false);
+        game.metadata.mapChapters = {};
+        expect(P.checkChapterEdge.call(game, 117)).toBe(false);
+        game.metadata.mapChapters = { m1: [{ name: 'a' }, { name: 'b' }] };
+        game.transientState.battle.inBattle = true;
+        expect(P.checkChapterEdge.call(game, 117)).toBe(false);
+        game.transientState.battle.inBattle = false;
+        game.isSectMap = vi.fn(() => true);
+        expect(P.checkChapterEdge.call(game, 117)).toBe(false);
+        expect(game.persistentState.player.exp).toBe(0);
+        expect(game.checkLevelUp).not.toHaveBeenCalled();
+    });
+
+    it('最后一章右边界：首通照记（如果没记过），但不切章、不动位置', () => {
+        game.persistentState.mapChapter = { m1: 2 };
+        expect(P.checkChapterEdge.call(game, 117)).toBe(true);
+        expect(game.persistentState.mapChapter).toEqual({ m1: 2 });
+        expect(game.persistentState.clearedChapters.m1).toEqual([2]);
+        expect(game.persistentState.player.exp).toBe(600);
+        expect(game.refreshSceneEnemies).not.toHaveBeenCalled();
+        expect(game.addBattleLog).toHaveBeenCalledWith('已到本图最深处，前方再无去路。');
+    });
+
+    it('别的图的章节进度不受影响：切章只写本图的 key', () => {
+        game.persistentState.mapChapter = { other: 2 };
+        expect(P.checkChapterEdge.call(game, 117)).toBe(true);
+        expect(game.persistentState.mapChapter).toEqual({ other: 2, m1: 1 });
+    });
+});
+
+describe('mapChapters（真实 metadata）', () => {
+    const P = loadPrototype('mapChapter.js');
+    const mapP = loadPrototype('map.js');
+    it('10 张野外图都配了章节：每图 ≥ 3 章；每章 3 段非空、名字都在该图 mapEnemyMapping 里；每章右段池非空（有 BOSS 可出）', async () => {
+        const md = (await import('../../game-metadata.js')).default;
+        const typeNames = new Set(md.enemyTypes.map(e => e.name));
+        for (const [mapId, chapters] of Object.entries(md.mapChapters)) {
+            expect(chapters.length, mapId).toBeGreaterThanOrEqual(3);
+            chapters.forEach((c, i) => {
+                expect(c.name, `${mapId}#${i}`).toBeTruthy();
+                expect(c.zones.length, `${mapId}#${i}`).toBe(3);
+                c.zones.forEach((pool, z) => {
+                    expect(pool.length, `${mapId}#${i} 段${z}`).toBeGreaterThan(0);
+                    pool.forEach(n => {
+                        expect(md.mapEnemyMapping[mapId], `${mapId}#${i} ${n} 不在该图 mapping`).toContain(n);
+                        expect(typeNames.has(n), `${mapId}#${i} ${n} 不在 enemyTypes`).toBe(true);
+                    });
+                });
+            });
+            // 第 1 章 = 现有 mapEnemyZones（老玩家无感）
+            expect(chapters[0].zones, mapId).toEqual(md.mapEnemyZones[mapId]);
+        }
+        expect(Object.keys(md.mapChapters)).toHaveLength(10);
+    });
+
+    it('每张图每一章用真实布点都能放满 24 只、每章 ≥ 1 BOSS 且 BOSS 名在该章右段池里；每章普通 / 精英都 ≥ 1', async () => {
+        const md = (await import('../../game-metadata.js')).default;
+        for (const bg of md.mapBackgrounds) {
+            if (bg.type === 'sect') continue;
+            const chapters = md.mapChapters[bg.type];
+            for (let ci = 0; ci < chapters.length; ci++) {
+                for (const realm of [0, 5]) {
+                    const g = mkGame(P, mapP);
+                    g.metadata = { enemyTypes: md.enemyTypes, mapEnemyMapping: md.mapEnemyMapping, mapEnemyZones: md.mapEnemyZones, mapChapters: md.mapChapters, mapBackgrounds: [bg], mapRealmRequirements: { [bg.type]: { realm } } };
+                    g.persistentState = { currentBackgroundIndex: 0, mapChapter: { [bg.type]: ci }, clearedChapters: {}, player: { level: 1, realm: { currentRealm: realm } } };
+                    g.mapScene.PLAYER_BOUNDARY = 117;
+                    P.generateChapterMonsters.call(g);
+                    const list = g.transientState.sceneMonsters;
+                    const tag = `${bg.type} 第${ci + 1}章 境界${realm}`;
+                    expect(list, tag).toHaveLength(24);
+                    expect(list.some(m => m.isBoss), tag).toBe(true);
+                    expect(list.some(m => m.isElite), tag).toBe(true);
+                    expect(list.some(m => !m.isBoss && !m.isElite), tag).toBe(true);
+                    list.filter(m => m.isBoss).forEach(m => expect(chapters[ci].zones[2], `${tag} BOSS ${m.baseName}`).toContain(m.baseName));
+                    [0, 1, 2].forEach(z => list.filter(m => m.zone === z).forEach(m => expect(chapters[ci].zones[z], `${tag} ${m.baseName}`).toContain(m.baseName)));
+                }
+            }
+        }
+    });
+
+    it('章节 BOSS 轮换：每张图的 BOSS 池（各章右段并集）≥ 3 种——不再只有右段 1 种', async () => {
+        const md = (await import('../../game-metadata.js')).default;
+        for (const [mapId, chapters] of Object.entries(md.mapChapters)) {
+            const bosses = new Set(chapters.flatMap(c => c.zones[2]));
+            expect(bosses.size, mapId).toBeGreaterThanOrEqual(3);
+        }
+    });
+});

@@ -80,14 +80,15 @@ gameState.collection = {
 | 格 | 存在条件 |
 |----|---------|
 | `xxx`（普通） | `xxx` 在该地图的 `mapEnemyMapping` 里 |
-| `xxx_elite`（精英） | `xxx` 在该地图**左段 ∪ 中段**池里 |
-| `BOSSxxx` | `xxx` 在该地图**右段**池里 |
+| `xxx_elite`（精英） | `xxx` 在该地图**任一章的 左段 ∪ 中段**池里 |
+| `BOSSxxx` | `xxx` 在该地图**任一章的右段**池里 |
 
 - 分段池取法和 `map.js::getEnemyZonePool` 同一规则：`mapEnemyZones[mapId][zone]`，未配置时按 `mapEnemyMapping` 顺序三等分（`zonePoolOf`）。分段池改动两边自动一致，契约 `tests/regression/collectionKeyReachable.test.js` 用真实 `game-metadata.js` + 真实 `map.js` 锁住。
+- **章节化（2026-12-19，`mapChapter.js`）**：一张野外图有 N 章、每章一套三段池（`metadata.mapChapters[mapId][].zones`），`reachableMapKeys` 取**所有章的并集**——后续章重新分组后每种怪都能在某一章当 BOSS / 精英，对应格才点得亮（洞穴 / 仙境原来右段只 1 种怪，BOSS 格只 1 个 → 现在 4~5 个）。第 1 章 = 原 `mapEnemyZones`，所以老玩家已点亮的格不会失效。真实契约测试用真实 `mapChapter.js::getChapterZonePool` 遍历每一章。
 - 副本：`enemy_types` 每个敌种都有 普通 + 精英 格（`dungeon.js` 精英改成**从整池随机**，原来固定 `[0]`），`boss_type` 一格。
 - 顺序：按 `mapEnemyMapping` 顺序，每个 baseName 挨着列它的普通 / 精英 / BOSS 格（和旧版一致，面板里同一个怪的几格相邻）。
 - **老存档**：已有的 key 全部仍合法（新集合是旧集合的子集），不丢进度；残留的不可达 key 不清、不崩，只是不再计入分母。
-- 总条目：297 → **208**（地图 89 普通 + 21 精英 + 21 BOSS = 131，副本 13 敌种 × 2 + 4 BOSS = 30；山峰 30 → 20）。
+- 总条目：297 → 208（2026-12-19 图鉴修「不可达格」）→ **235**（同日章节化：地图 131 → 205 = 89 普通 + 65 精英 + 51 BOSS，副本 30 不变；山峰 20 → 21）。章节化只**增加**可达格，老存档已点亮的全部仍有效。
 - 没做的另一方案（物种制：1 物种 3 星，key 去后缀）记在 `TODO.md`，需要老存档迁移 + 面板重做。
 
 ### 2.4 旧存档兼容

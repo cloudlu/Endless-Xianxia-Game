@@ -48,7 +48,9 @@ http://localhost:3002
 - `combatlogic.js` - 战斗逻辑
 - `battle2d.js` / `battle2d-fx.js` / `battle2d-ui.js` - 2D Q 版战斗场景（PixiJS：场景与动画 / 特效 / 文字叠层 + 技能按钮 + 灵宠预览）
 - `qmap.js` - 2D Q 版卷轴地图渲染（PixiJS）
-- `map.js` - 地图系统
+- `map.js` - 地图系统（逻辑层）
+- `mapChapter.js` - 地图章节化逻辑层（每图 N 章、切章、首通；配置 `metadata.mapChapters`）
+- `qchapter.js` - 章节表现层（色调叠层 / 标题卡 / 边界出口标 / 小地图章节点）
 - `realmSkillSystem.js` - 境界技能系统
 - `equipment.js` - 装备系统
 - `audio.js` - 音效系统
