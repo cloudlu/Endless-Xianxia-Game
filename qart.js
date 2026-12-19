@@ -267,9 +267,31 @@
         return (id && t && t[id]) || null;
     }
 
+    // 战斗技能栏图标（A1）：旧 3D 黑底 `Images/skill-N.jpg` 还在线上；Q 版图按 imageId 登记，没登记的回退旧图（25 张出图前 / 出图中都不炸）
+    const SKILL_ART = {
+        // 0: 'Images/qstyle/skill-0-cut.webp',   // 普攻
+        // 1..24: 按需登记
+    };
+    function skillUrl(imageId) {
+        return (imageId != null && SKILL_ART[imageId]) || `Images/skill-${imageId == null ? 1 : imageId}.jpg`;
+    }
+
+    // HUD 资源胶囊（B10）：key = index.html 里 `.hud-pill[data-art]` 的值；没登记的 FA 原样顶着
+    const HUD_ART = {
+        // 'res-spirit-stone': 'Images/qstyle/res-spirit-stone-cut.webp',
+        // 'res-herb': 'Images/qstyle/res-herb-cut.webp',
+        // 'res-iron': 'Images/qstyle/res-iron-cut.webp',
+        // 'res-breakthrough': 'Images/qstyle/res-breakthrough-cut.webp',
+        // 'res-jade': 'Images/qstyle/res-jade-cut.webp',
+        // 'res-power': 'Images/qstyle/res-power-cut.webp',
+    };
+    function hudUrl(key) {
+        return (key && HUD_ART[key]) || null;
+    }
+
     const QArt = {
-        MAP_ART, MAP_ART_FALLBACK, HERO_ART, HERO_TIERS, ENEMY_ART,
-        heroGender, heroTier, heroUrl, enemyUrl, stageOf, petUrl
+        MAP_ART, MAP_ART_FALLBACK, HERO_ART, HERO_TIERS, ENEMY_ART, SKILL_ART, HUD_ART,
+        heroGender, heroTier, heroUrl, enemyUrl, skillUrl, hudUrl, stageOf, petUrl
     };
     window.QArt = QArt;
 })();

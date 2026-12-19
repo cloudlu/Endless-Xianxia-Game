@@ -406,6 +406,9 @@
             white-space: nowrap;
         }
         .hud-pill i { font-size: 12px; }
+        /* 资源胶囊图标（B10）：有 Q 版图时 <img class="hud-pill-img"> 插在 FA <i> 前面并遮住它；图 404 → img 自删，FA 自动回来 */
+        .hud-pill-img { width: 16px; height: 16px; object-fit: contain; display: block; flex-shrink: 0; }
+        .hud-pill-img + i.fa { display: none; }
         .hud-sep {
             width: 2px;
             height: 22px;
@@ -811,6 +814,13 @@
         .q-sect-node-near { transform: translate(-50%, -100%) scale(1.18); }
         .q-sect-node-near .q-sect-node-icon { box-shadow: 0 4px 0 0 rgba(61, 43, 43, 0.35), inset 0 -3px 0 0 rgba(61, 43, 43, 0.12), 0 0 0 4px rgba(21, 115, 110, 0.35); }
         .q-sect-node:focus-visible { outline: 3px solid #15736E; outline-offset: 3px; }
+        /* 有建筑图（B2）：img 撑满圆钮、脚贴底；圆钮去底色去描边（建筑图自带立体感），只留走近时的青环。
+           投影用 ::after 画一个压扁的椭圆放在建筑脚下（图标本身不画投影，见 docs/art.md §四 总则） */
+        .q-sect-node-img { width: 100%; height: 100%; object-fit: contain; display: block; pointer-events: none; }
+        .q-sect-node-has-img .q-sect-node-icon { position: relative; z-index: 0; width: 56px; height: 56px; background: none; border-color: transparent; box-shadow: none; }
+        .q-sect-node-has-img .q-sect-node-icon::after { content: ''; position: absolute; left: 12%; right: 12%; bottom: -3px; height: 9px; border-radius: 50%;
+                                                        background: rgba(61, 43, 43, 0.28); filter: blur(1px); z-index: -1; }
+        .q-sect-node-has-img.q-sect-node-near .q-sect-node-icon { box-shadow: 0 0 0 4px rgba(21, 115, 110, 0.35); }
         /* 宗门里隐藏和"野外"绑定的 HUD（JS 只切 hidden，不写 style） */
         body.in-sect #refresh-enemy-btn, body.in-sect #spawn-quest-boss-btn, body.in-sect #return-sect-btn { display: none; }
         /* 宗门顶部说明纸贴 */
@@ -1078,18 +1088,18 @@
 
                 <!-- 资源（图标 + 数值胶囊） -->
                 <div class="flex items-center gap-1.5">
-                    <div class="hud-pill"><i class="fa fa-diamond text-cyan-400"></i><span id="spirit-stones">0</span></div>
-                    <div class="hud-pill hidden sm:flex"><i class="fa fa-leaf text-green-400"></i><span id="herbs">0</span></div>
-                    <div class="hud-pill hidden sm:flex"><i class="fa fa-gem text-ink-soft"></i><span id="iron">0</span></div>
-                    <div class="hud-pill hidden md:flex"><i class="fa fa-star text-gold"></i><span id="breakthrough-stones" class="text-gold-dark">0</span></div>
-                    <div class="hud-pill hidden md:flex"><i class="fa fa-gem text-purple-400"></i><span id="jade" class="text-purple-300">0</span></div>
+                    <div class="hud-pill" data-art="res-spirit-stone"><i class="fa fa-diamond text-cyan-400"></i><span id="spirit-stones">0</span></div>
+                    <div class="hud-pill hidden sm:flex" data-art="res-herb"><i class="fa fa-leaf text-green-400"></i><span id="herbs">0</span></div>
+                    <div class="hud-pill hidden sm:flex" data-art="res-iron"><i class="fa fa-cubes text-ink-soft"></i><span id="iron">0</span></div>
+                    <div class="hud-pill hidden md:flex" data-art="res-breakthrough"><i class="fa fa-star text-gold"></i><span id="breakthrough-stones" class="text-gold-dark">0</span></div>
+                    <div class="hud-pill hidden md:flex" data-art="res-jade"><i class="fa fa-gem text-purple-400"></i><span id="jade" class="text-purple-300">0</span></div>
                 </div>
 
                 <!-- 弹性空间 -->
                 <div class="flex-1"></div>
 
                 <!-- 战力 -->
-                <div class="hud-pill hidden sm:flex" data-tooltip="战力"><i class="fa fa-bolt text-gold"></i><span id="combat-power" class="text-gold-dark">0</span></div>
+                <div class="hud-pill hidden sm:flex" data-tooltip="战力" data-art="res-power"><i class="fa fa-bolt text-gold"></i><span id="combat-power" class="text-gold-dark">0</span></div>
                 <span id="current-user-nav" class="hidden">Guest</span>
             </div>
         </nav>

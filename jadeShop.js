@@ -6,22 +6,22 @@ class JadeShop {
         this.game = game;
     }
 
-    // 商品配置
+    // 商品配置。image：商品图（绿幕抠图 shop-{key}-cut.webp，2026-12-19），game.js::renderVIPShopItems 有 image 用 <img>，否则 ICONS FA
     static SHOP_ITEMS = [
-        { id: 'purple_box',      name: '紫装宝箱',   jade: 100,  type: 'equipment_box', rarity: 'purple',   desc: '保底紫色品质装备' },
-        { id: 'gold_box',        name: '金装宝箱',   jade: 300,  type: 'equipment_box', rarity: 'gold',     desc: '保底金色品质装备' },
-        { id: 'rainbow_box',     name: '彩装宝箱',   jade: 800,  type: 'equipment_box', rarity: 'rainbow',  desc: '保底彩色品质装备' },
-        { id: 'breakthrough_x5', name: '突破石×5',   jade: 50,   type: 'item', item: 'breakthrough_stone', amount: 5, desc: '5颗突破石' },
-        { id: 'breakthrough_x20',name: '突破石×20',  jade: 180,  type: 'item', item: 'breakthrough_stone', amount: 20, desc: '20颗突破石' },
-        { id: 'exp_pill',        name: '修为丹',     jade: 30,   type: 'exp', expAmount: 500, desc: '获得500经验值' },
-        { id: 'exp_pill_lg',     name: '高级修为丹', jade: 100,  type: 'exp', expAmount: 2000, desc: '获得2000经验值' },
-        { id: 'reforge_stone',   name: '重铸石',     jade: 80,   type: 'reforge', desc: '重铸一件装备的随机属性' },
-        { id: 'fusion_stone',    name: '合成石',     jade: 50,   type: 'fusion', desc: '提高装备合成成功率20%' },
-        { id: 'pet_egg_fox',     name: '灵狐蛋',     jade: 200,  type: 'pet', petTypeId: 'spirit_fox', desc: '速度暴击型 | 品质随机(凡60%/灵25%/仙12%/神3%)' },
-        { id: 'pet_egg_turtle',  name: '玄龟蛋',     jade: 200,  type: 'pet', petTypeId: 'mystic_turtle', desc: '防御生命型 | 品质随机(凡60%/灵25%/仙12%/神3%)' },
-        { id: 'pet_egg_crow',    name: '火鸦蛋',     jade: 250,  type: 'pet', petTypeId: 'fire_crow', desc: '高攻型 | 品质随机(凡60%/灵25%/仙12%/神3%)' },
-        { id: 'pet_egg_butterfly', name: '冰蝶蛋',   jade: 250,  type: 'pet', petTypeId: 'ice_butterfly', desc: '暴击速度型 | 品质随机(凡60%/灵25%/仙12%/神3%)' },
-        { id: 'pet_egg_eagle',   name: '雷鹰蛋',     jade: 300,  type: 'pet', petTypeId: 'thunder_eagle', desc: '攻速兼备 | 品质随机(凡60%/灵25%/仙12%/神3%)' }
+        { id: 'purple_box',      name: '紫装宝箱',   jade: 100,  type: 'equipment_box', rarity: 'purple',   desc: '保底紫色品质装备', image: 'Images/qstyle/shop-box-purple-cut.webp' },
+        { id: 'gold_box',        name: '金装宝箱',   jade: 300,  type: 'equipment_box', rarity: 'gold',     desc: '保底金色品质装备', image: 'Images/qstyle/shop-box-gold-cut.webp' },
+        { id: 'rainbow_box',     name: '彩装宝箱',   jade: 800,  type: 'equipment_box', rarity: 'rainbow',  desc: '保底彩色品质装备', image: 'Images/qstyle/shop-box-rainbow-cut.webp' },
+        { id: 'breakthrough_x5', name: '突破石×5',   jade: 50,   type: 'item', item: 'breakthrough_stone', amount: 5, desc: '5颗突破石', image: 'Images/qstyle/shop-breakthrough-stone-cut.webp' },
+        { id: 'breakthrough_x20',name: '突破石×20',  jade: 180,  type: 'item', item: 'breakthrough_stone', amount: 20, desc: '20颗突破石', image: 'Images/qstyle/shop-breakthrough-stone-cut.webp' },
+        { id: 'exp_pill',        name: '修为丹',     jade: 30,   type: 'exp', expAmount: 500, desc: '获得500经验值', image: 'Images/qstyle/shop-exp-pill-cut.webp' },
+        { id: 'exp_pill_lg',     name: '高级修为丹', jade: 100,  type: 'exp', expAmount: 2000, desc: '获得2000经验值', image: 'Images/qstyle/shop-exp-pill-lg-cut.webp' },
+        { id: 'reforge_stone',   name: '重铸石',     jade: 80,   type: 'reforge', desc: '重铸一件装备的随机属性', image: 'Images/qstyle/shop-reforge-stone-cut.webp' },
+        { id: 'fusion_stone',    name: '合成石',     jade: 50,   type: 'fusion', desc: '提高装备合成成功率20%', image: 'Images/qstyle/shop-fusion-stone-cut.webp' },
+        { id: 'pet_egg_fox',     name: '灵狐蛋',     jade: 200,  type: 'pet', petTypeId: 'spirit_fox', desc: '速度暴击型 | 品质随机(凡60%/灵25%/仙12%/神3%)', image: 'Images/qstyle/shop-egg-fox-cut.webp' },
+        { id: 'pet_egg_turtle',  name: '玄龟蛋',     jade: 200,  type: 'pet', petTypeId: 'mystic_turtle', desc: '防御生命型 | 品质随机(凡60%/灵25%/仙12%/神3%)', image: 'Images/qstyle/shop-egg-turtle-cut.webp' },
+        { id: 'pet_egg_crow',    name: '火鸦蛋',     jade: 250,  type: 'pet', petTypeId: 'fire_crow', desc: '高攻型 | 品质随机(凡60%/灵25%/仙12%/神3%)', image: 'Images/qstyle/shop-egg-crow-cut.webp' },
+        { id: 'pet_egg_butterfly', name: '冰蝶蛋',   jade: 250,  type: 'pet', petTypeId: 'ice_butterfly', desc: '暴击速度型 | 品质随机(凡60%/灵25%/仙12%/神3%)', image: 'Images/qstyle/shop-egg-butterfly-cut.webp' },
+        { id: 'pet_egg_eagle',   name: '雷鹰蛋',     jade: 300,  type: 'pet', petTypeId: 'thunder_eagle', desc: '攻速兼备 | 品质随机(凡60%/灵25%/仙12%/神3%)', image: 'Images/qstyle/shop-egg-eagle-cut.webp' }
     ];
 
     // 获取商品列表

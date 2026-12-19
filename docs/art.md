@@ -681,7 +681,8 @@
 | 药水图标 | `Images/qstyle/` | `potion-{药水id后缀}.png`（如 `potion-health`、`potion-luck`） |
 | 秘境场景 | `Images/qstyle/` | `dungeon-{秘境id}.png`（如 `dungeon-iron_mine`，输出同名 `.webp`，无 `-cut`） |
 | 宗门背景 | `Images/qstyle/` | `map-sect-{1/2/3}.png`（走 `--maps sect`，输出同名 `.webp`） |
-| 宗门建筑 / 商店 / dock / HUD / 技能图标 | `Images/qstyle/` | `sect-{id}.png` / `shop-{key}.png` / `dock-{id}.png` / `res-{id}.png` / `skill-{imageId}.png`（**绿幕原图**，`build_assets.py` 走 `chroma_green.py` 输出同名 `-cut.webp`，已加进 `PREFIXES`） |
+| 宗门建筑 / 商店 / dock / HUD 图标 | `Images/qstyle/` | `sect-{id}.png` / `shop-{key}.png` / `dock-{id}.png` / `res-{id}.png`（**绿幕原图**，`build_assets.py` 走 `chroma_green.py` 输出同名 `-cut.webp`，已加进 `PREFIXES`） |
+| 技能图标 | `Images/qstyle/` | `skill-{imageId}.png`（**不透明**：自带底牌裁满圆钮，不走绿幕；`build_assets.py::OPAQUE_PREFIXES` 直接缩放 + 转 webp，输出同名 `.webp` 无 `-cut`） |
 | 技能图标 | `Images/qstyle/` | `skill-{imageId}.png`（imageId 同 `realmSkills[].baseImageId`，0 = 普攻；输出同名 `.webp`） |
 | 世界地图 | `Images/qstyle/` | `world-map.png`（无抠图，修水印 → `.webp`） |
 
@@ -699,7 +700,7 @@ python scripts/art/build_assets.py --dungeons          # 秘境场景 4 张：�
 
 | 脚本 | 作用 |
 |---|---|
-| `build_assets.py` | 入口：按 `PREFIXES`（male-/female-/enemy-/pet-/equip-/potion-/sect-/shop-/dock-/res-/skill-）挑原图 → 下面三步串起来；增量（`-cut.webp` 比原图新就跳过）；`--maps <主题>` / `--dungeons` 转 `process_maps.py` |
+| `build_assets.py` | 入口：按 `PREFIXES`（male-/female-/enemy-/pet-/equip-/potion-/sect-/shop-/dock-/res-）挑绿幕原图 → 下面三步串起来，输出 `-cut.webp`；`OPAQUE_PREFIXES`（skill-）不透明图标跳过绿幕只缩放 + 转 webp。增量（输出比原图新就跳过）；`--maps <主题>` / `--dungeons` 转 `process_maps.py` |
 | `chroma_green.py` | 绿幕抠图：**入口校验 8 个边缘采样点 ≥ 6 个是绿**（白底 / 棋盘格直接拒绝）→ 颜色键 + 解混合去绿（半透明光环/飘带可还原）+ 清除右下角元宝暗绿水印 → 按内容裁切 |
 | `shrink_png.py` | 缩放到最大高度 900px（游戏里最高显示约 260px，留 retina 余量） |
 | `to_webp.py` | 转 WebP（quality 90） |
@@ -729,7 +730,7 @@ python scripts/art/build_assets.py --dungeons          # 秘境场景 4 张：�
 
 | # | 位置 | 现状 | 张数 | 接入 |
 |---|---|---|---|---|
-| A1 | 战斗技能栏 `battle2d-ui.js::skillIcon()` → `Images/skill-{imageId}.jpg`（24 棵 `realmSkills[].baseImageId` + 普攻 `skill-0`） | 黑底写实、带水印，**每场战斗必见** | 25 | 产出 `Images/qstyle/skill-{id}.webp` 后改 `skillIcon()` 三处路径（L197 / 198 / 200）+ `SKILL_TYPES[].icon` 兜底 + L217 普攻；旧 `Images/skill-*.jpg` 删除 |
+| A1 | 战斗技能栏 `battle2d-ui.js::skillIcon()` → `QArt.skillUrl(imageId)` → 旧 `Images/skill-{imageId}.jpg`（24 棵 `realmSkills[].baseImageId` + 普攻 `skill-0`） | 黑底写实、带水印，**每场战斗必见** | 25 | **接入代码已就位**（2026-12-19）：出图后跑 `build_assets.py skill-*`（不透明图标，输出 `skill-{id}.webp` 无 `-cut`）→ 在 `qart.js::SKILL_ART` 按 imageId 登记一张换一张；没登记的回退旧 jpg |
 | A2 | 世界地图面板底图 `game.js::showMapSelectionPanel` → `Images/world_map.jpg` | 写实 + 水印；**底图上没有宗门**（2026-12-19 起节点表多了宗门，在山峰左下 (4, 93)） | 1 | 产出 `world-map.webp` 后改 `showMapSelectionPanel` 里 `Images/world_map.jpg` 一处；提示词 §4.2 已加「左下角宗门建筑群」 |
 
 ### 3.2 内容位被 FA 图标顶着
@@ -739,15 +740,15 @@ python scripts/art/build_assets.py --dungeons          # 秘境场景 4 张：�
 | # | 位置 | 现状 | 张数 | 接入 |
 |---|---|---|---|---|
 | B1 | 宗门背景 `qart.js::MAP_ART.sect`（曾借山峰） | 提示词见 §2.1 地图 0 | 3 | ✅ 2026-12-19 已接：`map-sect-1/2/3.webp`（2720×1536 → 2048×1152），`placeholder` 已删，接缝靠 `seam.fog: 1.4` 云雾盖中段两侧的前景山石 |
-| B2 | 宗门 9 个建筑标 `metadata.sect.features[].icon` → `.q-sect-node-icon` 里一个 FA 字形 | `fa-store` / `fa-calendar-check` / `fa-book-open` / `fa-star` / `fa-user-tie` / `fa-door-open` / `fa-dungeon` / `fa-paw` / `fa-book` | 9 | **第一批 9 张已出但全是棋盘格伪透明（提示词误写「透明背景」），待按 §4.4 绿幕版重出。** 接入方案：`features[].image = 'Images/qstyle/sect-shop-cut.webp'`；`qmap.js::_qmapBuildSectLayer` 有 `image` 时渲染 `<img>`，否则回退 FA（老存档 / 单测 mock 不带 image 时不炸） |
-| B3 | 仙玉商店 14 件商品 `game.js::renderVIPShopItems` 的 `ICONS` | 全 FA | 14 | `jadeShop.js::SHOP_ITEMS[].image`；渲染处有 `image` 用 `<img class="q-shop-icon-img">`（灵石商店药水已是这套），否则回退 FA |
-| B4 | 灵石商店「白色装备箱」`shop.items.white_equipment_box` | 无 `POTION_IMAGES` 条目 → `fa-box-open` | 1（和 B3 `box-white` 共用） | `game.js` L4162 `potionArt` 改成通用 `itemArt`，按 `item.image` 取 |
+| B2 | 宗门 9 个建筑标 `metadata.sect.features[].image` → `.q-sect-node-icon > img.q-sect-node-img`（曾是一个 FA 字形） | 第一批棋盘格伪透明作废；绿幕版 2026-12-19 已出并接入 | 9 | ✅ 2026-12-19 已接：`features[].image = 'Images/qstyle/sect-{id}-cut.webp'`；`qmap.js::_qmapBuildSectLayer` 有 `image` 渲染 `<img>` + `.q-sect-node-has-img`（圆钮去底色、56px、`::after` 椭圆投影），图 404 / 老存档无 image → 回退该 feature 的 FA `icon`。**注意**：间距 12 单位 ≈ 290px，出生时一屏看到 7 个（日常 → 灵兽园），坊市 / 图鉴阁在两端要走出去看 |
+| B3 | 仙玉商店 14 件商品 `jadeShop.js::SHOP_ITEMS[].image` → `<img class="q-shop-icon-img">`（曾是 `ICONS` FA，5 件共用 `fa-box-open`） | 绿幕版 2026-12-19 已出并接入 | 14 | ✅ 2026-12-19 已接：14 件全部登记 `shop-{key}-cut.webp`（突破石 ×5 / ×20 共用一张）；`renderVIPShopItems` 有 `image` 用 `<img>`（`data-fa` + `onerror` 回退 FA），否则 `ICONS[key]`。灵石商店药水是同一套 class |
+| B4 | 灵石商店「白色装备箱」`shop.items.white_equipment_box` | 无 `POTION_IMAGES` 条目 → `fa-box-open` | 1（和 B3 `box-white` 共用） | 图已出 `shop-box-white-cut.webp`；`game.js` 灵石商店 `potionArt` 改成通用 `itemArt`，按 `item.image` 取（**该处是用户未提交的 hunk，等用户提了再接**） |
 | B5 | 背包里非药水物品（宝箱 / 突破石 / 重铸石 / 融合石 / 宠物蛋）`renderInventory` → `getEquipmentIcon` | `fa-box` | 0（复用 B3/B4） | `renderInventory` 消耗品分支先查 `item.image` |
 | B6 | 副本按钮位 `resourceDungeons[].icon`（`fa-gem` / `fa-leaf` / `fa-brain`） | 秘境 4 张图已有，卡片封面在用、标题旁圆盘仍 FA（重复） | 0（改代码） | ✅ 2026-12-19 已接：`game.js::_dungeonCoverUrl` 一处拼 URL，封面 + 标题圆盘 `<img class="q-dungeon-icon-img">` 共用；`dungeon.icon` 只做 `onerror` 兜底 |
 | B7 | 图鉴奖励格 `collectionPanel.js` BOSS / 精英 / 玩家 | `fa-crown` / `fa-star` / `fa-user` | 0（改代码） | ✅ 2026-12-19 已接：`_enemyArtUrl(key)` 剥 `BOSS` / `_elite` 前后缀 → 按 `enemyTypes.name` 查 id → `QArt.enemyUrl`；解锁彩色、未解锁 `.q-cg-cell-off` 剪影（`brightness(0)` + 0.35，不露脸）；没图回退 FA。**坑**：图鉴 key 是中文名（`baseName = enemyType.name`），`ENEMY_ART` 以 id 为键 |
 | B8 | 图鉴装备收集格 `collectionPanel.js` `slot.fallbackIcon` | `fa-box` 等 | 0（改代码） | ✅ 2026-12-19 已接：`equipmentSlotConfig.image`（`equip-*-cut.webp`，8/8）→ `<img class="q-cg-slot-img">`；mock metadata 没带 image 回退 FA |
 | B9 | dock 11 个按钮 + 攻击按钮（`index.html` L1189–1229） | FA 字形 | 12 | `index.html` 按钮 `<i class="fa">` 换 `<img class="dock-icon-img" src="Images/qstyle/dock-{id}.webp">`；CSS `.dock-btn img` 尺寸对齐 |
-| B10 | HUD 资源 pill（灵石 `fa-diamond` / 灵草 `fa-leaf` / 玄铁 `fa-gem` / 仙玉 `fa-gem` **两个 gem 撞色** / 战力 `fa-bolt` / 逃跑） | FA | 6 | `index.html` L1074–1085 换 `<img class="hud-pill-icon">`；出图前先把玄铁改成 `fa-cube` 止血（两个 gem 撞色） |
+| B10 | HUD 资源 pill（灵石 `fa-diamond` / 灵草 `fa-leaf` / 玄铁 `fa-cubes`（止血已改，曾和仙玉撞 `fa-gem`）/ 仙玉 `fa-gem` / 战力 `fa-bolt`） | FA；6 个 pill 已带 `data-art="res-{id}"` | 6 | **接入代码已就位**（2026-12-19）：出图后在 `qart.js::HUD_ART` 登记 `res-{id}-cut.webp`；`game.js::_applyHudArt`（init 调）把 `<img class="hud-pill-img">` 插在 FA `<i>` 前，CSS `.hud-pill-img + i.fa { display: none }` 遮住 FA，图 404 img 自删 FA 自动回来。第 6 个「逃跑」pill 不在 HUD，看 §4.7 备注 |
 | B11 | 剧情角色：`story-data.js` 师尊部分页 / 长老 / 弟子 / 故友 无 `speakerImage` → 用旁白图代播 | 旧写实 12 张已有 | 3 | 补 `speakerImage` 字段指向新图；Q 版全量重出见下 |
 | B12 | 掌门 NPC 本体 | 和 B2 `sect-master` 共用一张 | — | B2 出图即解决 |
 
@@ -763,14 +764,16 @@ python scripts/art/build_assets.py --dungeons          # 秘境场景 4 张：�
 
 ### 3.4 建议出图顺序
 
-1. **B2 宗门建筑 9**（绿幕重出）——出生地，每个新号第一眼；B1 背景已接 ✅
-2. **A1 技能图标 25 张**——每场战斗必见、还带水印
-3. **B3 仙玉商店 14 + B4 白装宝箱 1**——唯一花钱的入口（`shop-box-white/purple` 第一批是白底，也要绿幕重出）
-4. **B9 dock 12 + B10 HUD 6**——全站常驻
-5. A2 世界地图 1（提示词已加宗门）
-6. B11 剧情 3 张
+已完成：B1 宗门背景 3 ✅ · B2 宗门建筑 9 ✅（2026-12-19 绿幕版）· B3 仙玉商店 14 ✅ · B4 白装宝箱 1（图已出，代码等用户 `potionArt` hunk 提交后接）· B6 / B7 / B8 有图直接接 ✅。
 
-**总计约 67 张**（A1 25 + A2 1 + B2 9 + B3 14 + B4 1 + B9 12 + B10 6 + B11 3；B1 已完成，B6 / B7 / B8 已接不用出图）。
+剩余按性价比：
+
+1. **A1 技能图标 25 张**——每场战斗必见、还带水印（接入代码已就位：`build_assets.py skill-*` → `qart.js::SKILL_ART` 登记）
+2. **B9 dock 12 + B10 HUD 6**——全站常驻（B10 接入代码已就位：`res-*` 出图 → `qart.js::HUD_ART` 登记）
+3. A2 世界地图 1（提示词已加宗门 + 节点坐标对照）
+4. B11 剧情 3 张
+
+**剩余约 47 张**（A1 25 + A2 1 + B9 12 + B10 6 + B11 3；B4 图已有）。
 
 ---
 
@@ -816,7 +819,9 @@ python scripts/art/build_assets.py --dungeons          # 秘境场景 4 张：�
 
 ### 4.4 宗门建筑标（B2，9 张，`sect-{id}`，1:1 绿幕）
 
-> ⚠️ **不要写「透明背景」**——元宝不会出真透明 PNG，会出一层灰白棋盘格伪装透明（2026-12-19 踩坑：9 张建筑标 + 掌门全部 RGB 无 alpha、棋盘格明度各图不同，没法色键抠）。统一写**纯绿色背景 #00FF00**，走 `chroma_green.py`（已验证，半透明光效也能还原）。
+> ✅ **2026-12-19 绿幕版已出并接入**（9 张，抠图干净、无绿边、半透明光效还原）。以下提示词保留作参考。
+>
+> ⚠️ **不要写「透明背景」**——元宝不会出真透明 PNG，会出一层灰白棋盘格伪装透明（2026-12-19 踩坑：第一批 9 张建筑标 + 掌门全部 RGB 无 alpha、棋盘格明度各图不同，没法色键抠）。统一写**纯绿色背景 #00FF00**，走 `chroma_green.py`（已验证，半透明光效也能还原；入口校验 8 个边缘采样点，非绿幕直接拒绝）。
 
 统一前缀：**Q版国风卡通游戏建筑图标，正方形，纯绿色背景 #00FF00，粗描边平涂风格，单座建筑居中占 75%，正面略俯视，清晨柔光，边缘清晰不与背景融合，无水印无文字。** 主体：
 
@@ -833,6 +838,8 @@ python scripts/art/build_assets.py --dungeons          # 秘境场景 4 张：�
 | `sect-codex` 图鉴阁 | 一座两层木书楼，窗子敞开露出成排的书卷，门口有一只石狮子 |
 
 ### 4.5 仙玉商店商品（B3 + B4，15 张，`shop-{key}`，1:1 绿幕）
+
+> ✅ **2026-12-19 绿幕版已出**（14 张：宝箱 ×4 含白装宝箱、突破石、修为丹 ×2、重铸石、合成石、灵兽蛋 ×5），B3 14 件已接入 `jadeShop.js::SHOP_ITEMS[].image`；B4 白装宝箱的图 `shop-box-white-cut.webp` 已在磁盘，等灵石商店 `potionArt` → `itemArt` 改造（用户未提交 hunk）后接。以下提示词保留作参考。
 
 前缀（同 §2.6 药水的成功措辞）：**Q版国风卡通游戏道具图标，粗描边平涂上色，卡通游戏风格，单个物品居中完整入画，占画布约 70%，四周留 5% 空白，画面干净无杂物，纯绿色背景 #00FF00，边缘清晰不与背景融合，无水印无文字，正方形构图。**
 
@@ -881,9 +888,11 @@ python scripts/art/build_assets.py --dungeons          # 秘境场景 4 张：�
 | `res-spirit-stone` 灵石 | 一颗淡青色多面晶石 |
 | `res-herb` 灵草 | 一株三片叶的灵芝草 |
 | `res-iron` 玄铁 | 一块深灰色矿石，断面有金属光泽 |
+| `res-breakthrough` 突破石 | 一颗温润的白色圆珠，内有金色光晕（**和仙玉 / 灵石区分开**：这是 HUD 上第 4 个 pill，之前 FA 是 `fa-star`） |
 | `res-jade` 仙玉 | 一颗多面切割的翠绿色宝石，发出绿光（**和灵石 / 玄铁区分开**） |
 | `res-power` 战力 | 一道金色闪电 |
-| `res-flee` 逃跑 | 一只向后飘的纸鹤 |
+
+> 逃跑按钮不在 HUD 资源条上（它在战斗右下，是操作图标不是内容位），不在这批里。
 
 ### 4.8 剧情角色补齐（B11，3 张，`character_{13/14/15}_*`，2:3）
 

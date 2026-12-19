@@ -49,6 +49,8 @@ const refs = new Map();     // image -> [file:line]
 const dynamic = [];         // file:line  pattern
 for (const f of codeFiles) {
     readFileSync(f, 'utf8').split(/\r?\n/).forEach((line, i) => {
+        // 整行注释（qart.js 资源表里「出一张登记一张」的注释行带引号路径）不算引用
+        if (/^\s*\/\//.test(line)) return;
         let m; STATIC_REF.lastIndex = 0;
         while ((m = STATIC_REF.exec(line))) {
             if (!refs.has(m[1])) refs.set(m[1], []);

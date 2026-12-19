@@ -1819,19 +1819,20 @@ const gameMetadata = {
     //   npc     → storyEngine 播放剧情（掌门 = 主线剧情入口），没有可播的剧情时一句对话
     // x 是逻辑单位（-117..117，MAP_HALF_WIDTH），三段背景图：左段 -117..-39 / 中段 -39..39 / 右段 39..117。
     // 掌门在正中（x=0，玩家出生点前面）；间距 12 ≈ 1.7 个玩家身宽，一屏能看全 9 个，走近只高亮一个（nearR = 0.9 身高）
+    // image：建筑图（绿幕抠图 sect-{id}-cut.webp，2026-12-19）；qmap.js::_qmapBuildSectLayer 有 image 用 <img>，icon 只做 404 / 老存档兜底
     sect: {
         type: 'sect',
         nearRange: 5,     // 走近高亮半径（逻辑单位）< 间距 12 的一半，任何时刻最多亮一个
         features: [
-            { id: 'shop',         kind: 'panel',    panel: 'shop-btn',            x: -48, label: '坊市',    icon: 'fa-store' },
-            { id: 'daily-board',  kind: 'panel',    panel: 'daily-quest-btn',     x: -36, label: '日常',    icon: 'fa-calendar-check' },
-            { id: 'task-board',   kind: 'panel',    panel: 'main-quest-btn',      x: -24, label: '任务榜',  icon: 'fa-book-open' },
-            { id: 'forge',        kind: 'panel',    panel: 'skill-tree-btn',      x: -12, label: '修炼室',  icon: 'fa-star' },
-            { id: 'master',       kind: 'npc',      npc: 'sect-master',          x:   0, label: '掌门',    icon: 'fa-user-tie' },
-            { id: 'teleporter',   kind: 'teleport',                               x:  12, label: '传送阵', icon: 'fa-door-open' },
-            { id: 'dungeon-gate', kind: 'panel',    panel: 'dungeon-btn',         x:  24, label: '秘境',    icon: 'fa-dungeon' },
-            { id: 'pets',         kind: 'panel',    panel: 'pet-manage-btn',      x:  36, label: '灵兽园',  icon: 'fa-paw' },
-            { id: 'codex',        kind: 'panel',    panel: 'collection-btn',      x:  48, label: '图鉴阁',  icon: 'fa-book' }
+            { id: 'shop',         kind: 'panel',    panel: 'shop-btn',            x: -48, label: '坊市',    icon: 'fa-store',         image: 'Images/qstyle/sect-shop-cut.webp' },
+            { id: 'daily-board',  kind: 'panel',    panel: 'daily-quest-btn',     x: -36, label: '日常',    icon: 'fa-calendar-check', image: 'Images/qstyle/sect-daily-board-cut.webp' },
+            { id: 'task-board',   kind: 'panel',    panel: 'main-quest-btn',      x: -24, label: '任务榜',  icon: 'fa-book-open',     image: 'Images/qstyle/sect-task-board-cut.webp' },
+            { id: 'forge',        kind: 'panel',    panel: 'skill-tree-btn',      x: -12, label: '修炼室',  icon: 'fa-star',          image: 'Images/qstyle/sect-forge-cut.webp' },
+            { id: 'master',       kind: 'npc',      npc: 'sect-master',          x:   0, label: '掌门',    icon: 'fa-user-tie',      image: 'Images/qstyle/sect-master-cut.webp' },
+            { id: 'teleporter',   kind: 'teleport',                               x:  12, label: '传送阵', icon: 'fa-door-open',     image: 'Images/qstyle/sect-teleporter-cut.webp' },
+            { id: 'dungeon-gate', kind: 'panel',    panel: 'dungeon-btn',         x:  24, label: '秘境',    icon: 'fa-dungeon',       image: 'Images/qstyle/sect-dungeon-gate-cut.webp' },
+            { id: 'pets',         kind: 'panel',    panel: 'pet-manage-btn',      x:  36, label: '灵兽园',  icon: 'fa-paw',           image: 'Images/qstyle/sect-pets-cut.webp' },
+            { id: 'codex',        kind: 'panel',    panel: 'collection-btn',      x:  48, label: '图鉴阁',  icon: 'fa-book',          image: 'Images/qstyle/sect-codex-cut.webp' }
         ]
     },
     

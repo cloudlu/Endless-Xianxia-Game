@@ -154,16 +154,18 @@
 - [ ] 掌门专属对话（现在 `kind: 'npc'` 直接开主线面板；剧情引擎没有「NPC 对话」概念，任务驱动的剧情在接任务时自动触发）
 - [ ] 建筑标加「进入动画」（`appearance` 从脚下弹出，未实现）；走近高亮目前只放大 1.18 + 青环，可考虑加名字贴变色
 
-### 缺图（2026-12-19 全项目审计，清单 + 提示词在 `docs/art.md` §三 / §四，约 67 张待出）
+### 缺图（2026-12-19 全项目审计，清单 + 提示词在 `docs/art.md` §三 / §四，剩余约 47 张待出）
 - [x] ~~「有图没接」三处：图鉴敌人格 FA → 立绘（未解锁剪影）/ 装备槽位行 → `equip-*-cut.webp` / 副本标题圆盘 → 封面裁圆~~ `tests/regression/artSlots.test.js` + 实机 `art-check.mjs` 10/10
 - [x] ~~B1 宗门背景 3~~ 已接 `map-sect-1/2/3.webp`
-- [ ] **A1 技能图标 25 张** `skill-{0..24}-cut.webp`（旧 3D 黑底 + 水印，每场战斗必见）→ 改 `battle2d-ui.js::skillIcon()` 三处路径
-- [ ] **B2 宗门建筑标 9**：第一批是棋盘格伪透明（提示词误写「透明背景」），**按 `docs/art.md` §4.4 绿幕版重出** → `python scripts/art/build_assets.py sect-*` → `features[].image = sect-{id}-cut.webp` → `qmap.js::_qmapBuildSectLayer` 渲染 `<img>`（FA 兜底）
-- [ ] **B3 仙玉商店 14 + B4 白装宝箱 1**（`shop-box-white/purple` 第一批是白底，同样绿幕重出；`jadeShop.js::SHOP_ITEMS[].image`；灵石商店 `potionArt` 改通用 `itemArt`）
-- [ ] **B9 dock 12 + B10 HUD 6**（`index.html` 直接换 `<img>`；出图前先把玄铁 `fa-gem` 改别的止血——和仙玉撞色）
+- [x] ~~B2 宗门建筑标 9~~ 绿幕版已出并接（`features[].image` → `_qmapBuildSectLayer` `<img>` + 椭圆投影；404 / 老存档回退 FA）；实机 `live-check.mjs`
+- [x] ~~B3 仙玉商店 14~~ 绿幕版已出并接（`SHOP_ITEMS[].image` → `<img class="q-shop-icon-img">`；FA 兜底）
+- [ ] **B4 白装宝箱 1**：图 `shop-box-white-cut.webp` 已在磁盘；灵石商店 `potionArt` → 通用 `itemArt` 按 `item.image` 取——**那处是用户未提交 hunk，等用户提了再接**
+- [ ] **A1 技能图标 25 张** `skill-{0..24}.webp`（不透明底牌，旧 3D 黑底 + 水印，每场战斗必见）：接入代码已就位（`battle2d-ui.js` 4 处 → `QArt.skillUrl`），出图后 `python scripts/art/build_assets.py skill-*` → `qart.js::SKILL_ART` 登记 imageId 一张换一张
+- [ ] **B10 HUD 6**（灵石 / 灵草 / 玄铁 / 突破石 / 仙玉 / 战力）：接入代码已就位（`data-art` + `_applyHudArt` + CSS 遮 FA），出图后在 `qart.js::HUD_ART` 登记；玄铁已止血改 `fa-cubes` 不再和仙玉撞 `fa-gem`
+- [ ] **B9 dock 12**（`index.html` 直接换 `<img>`；还没有接入代码）
 - [ ] A2 世界地图底图 1（提示词已加「左下角宗门建筑群」+ 节点坐标对照）；B11 剧情 3 角色补 `speakerImage`
 - [ ] C 类 85 张旧图清理（`Images/*.jpg` 顶层 60 + `qstyle/` 中间产物）：先跑 `node scripts/art/audit-images.mjs`
-- [ ] 第一批废图处理：`Images/qstyle/sect-*.png`（棋盘格）+ `shop-box-*.png`（白底）重出后删——`.gitignore` 已排除 png，不进 git
+- [x] ~~第一批废图~~ 用户已用绿幕版覆盖原图（棋盘格 / 白底 png 不复存在），`-cut.png` 中间产物已 gitignore
 
 ### 自动战斗
 - [ ] 智能技能选择 AI（当前为固定策略，`startAutoBattle`）

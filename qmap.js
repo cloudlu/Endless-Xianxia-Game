@@ -678,10 +678,15 @@
         for (const f of features) {
             const btn = document.createElement('button');
             btn.type = 'button';
-            btn.className = `q-sect-node q-sect-node-${f.kind}`;
+            btn.className = `q-sect-node q-sect-node-${f.kind}${f.image ? ' q-sect-node-has-img' : ''}`;
             btn.dataset.feature = f.id;
             btn.setAttribute('aria-label', f.label);
-            btn.innerHTML = `<span class="q-sect-node-icon"><i class="fa ${f.icon}"></i></span><span class="q-sect-node-label">${f.label}</span>`;
+            // 有图用图（建筑图自带立体感，CSS 去圆钮底色）；资源表没 image / 图 404 → 回退这个 feature 的 FA 字形
+            // （回退 HTML 放 data-fa，onerror 里不用写引号）
+            btn.innerHTML = `<span class="q-sect-node-icon">${
+                f.image ? `<img class="q-sect-node-img" src="${f.image}" alt="" data-fa="<i class='fa ${f.icon}'></i>" onerror="var n=this.closest('.q-sect-node');this.outerHTML=this.dataset.fa;n.classList.remove('q-sect-node-has-img')">`
+                        : `<i class="fa ${f.icon}"></i>`
+            }</span><span class="q-sect-node-label">${f.label}</span>`;
             btn.addEventListener('click', (ev) => {
                 ev.stopPropagation();
                 this._interactSectFeature(f.id);

@@ -328,6 +328,7 @@ class EndlessCultivationGame {
             // 更新 UI 和绑定事件
             this.updateMapBackground(); // 设置初始地图背景
             this._syncSectHud();        // 宗门 / 野外的 HUD 差异（登录时按存档所在图）
+            this._applyHudArt();        // HUD 资源胶囊 → Q 版图标（没出图的 FA 原样顶着）
             this.updateCharacterBodyImage();
             this.updateUI();
             this.updateAdminControls(); // 根据用户角色更新管理控制按钮
@@ -727,6 +728,30 @@ class EndlessCultivationGame {
             const atk = document.getElementById('dock-attack-btn');
             if (atk) atk.classList.add('attack-ready-off');
         }
+    }
+
+    /**
+     * HUD 资源胶囊换 Q 版图标（B10）：`.hud-pill[data-art]` 里的 FA `<i>` → `<img class="hud-pill-img">`。
+     * 图表在 qart.js::HUD_ART（res-{id}-cut.webp 出一张登记一张）；没登记 / QArt 没挂 → FA 原样顶着。
+     * 幂等：换过的（已有 img）跳过；只动 `<i>`，数值 span 归 UIManager 管。
+     */
+    _applyHudArt() {
+        if (typeof document === 'undefined' || !document.querySelectorAll) return;
+        const QArt = typeof window !== 'undefined' ? window.QArt : null;
+        if (!QArt || typeof QArt.hudUrl !== 'function') return;
+        document.querySelectorAll('.hud-pill[data-art]').forEach(pill => {
+            if (pill.querySelector('img.hud-pill-img')) return;
+            const url = QArt.hudUrl(pill.dataset.art);
+            if (!url) return;
+            const i = pill.querySelector('i.fa');
+            if (!i) return;
+            const img = document.createElement('img');
+            img.className = 'hud-pill-img';
+            img.src = url;
+            img.alt = '';
+            img.onerror = () => img.remove();       // 404 → img 移除，CSS 让紧跟的 FA <i> 重新显示
+            pill.insertBefore(img, i);
+        });
     }
 
     travelToMap(targetMapType, options = {}) {
@@ -4426,9 +4451,13 @@ class EndlessCultivationGame {
         container.innerHTML = JadeShop.SHOP_ITEMS.map(item => {
             const key = iconKey(item);
             const canAfford = jade >= item.jade;
+            // 有图用图（JadeShop.SHOP_ITEMS[].image，和灵石商店药水同一套 .q-shop-icon-img）；没登记 → FA
+            const iconHtml = item.image
+                ? `<img class="q-shop-icon-img" src="${item.image}" alt="" data-fa="<i class='fa ${ICONS[key] || 'fa-box-open'}'></i>" onerror="this.outerHTML=this.dataset.fa">`
+                : `<i class="fa ${ICONS[key] || 'fa-box-open'}"></i>`;
             return `
                 <div class="q-shop-item">
-                    <div class="q-shop-icon q-shop-icon-${key}"><i class="fa ${ICONS[key] || 'fa-box-open'}"></i></div>
+                    <div class="q-shop-icon q-shop-icon-${key}">${iconHtml}</div>
                     <div class="flex-1 min-w-0">
                         <h4 class="text-sm font-bold text-ink">${item.name}</h4>
                         <p class="text-xs text-ink-soft leading-snug mt-0.5">${item.desc}</p>

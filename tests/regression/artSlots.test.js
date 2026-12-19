@@ -173,6 +173,187 @@ describe('B6 · 副本卡片标题圆盘用封面图（game.js::createDungeonCar
     });
 });
 
+/**
+ * 以下是「等图期间」的接入代码：图还没出，但代码先做好——资源表字段（image）→ 渲染处「有 image 用 <img>，否则 FA」。
+ * 每组两条：「源码 + 真实方法（FA 兜底现在就不炸）」现在必须绿；「资源表 → 磁盘」在图到之前红（用 test.skipIf 等图到位后去掉）。
+ */
+const QMAP_SRC = norm(readFileSync(new URL('qmap.js', ROOT), 'utf8'));
+const B2D_UI_SRC = norm(readFileSync(new URL('battle2d-ui.js', ROOT), 'utf8'));
+import { JadeShop } from '../../jadeShop.js';
+import { loadRealGame, createGameInstance } from '../utils/loadRealGame.js';
+
+describe('B2 · 宗门建筑标用建筑图（qmap.js::_qmapBuildSectLayer ← metadata.sect.features[].image）', () => {
+    // qmap.js 把方法挂在闭包里的 P 上（8 空格缩进）；sliceMethod 认 4 空格的 `    name(`，这里把签名行改写后再切
+    const sectLayerSrc = () => {
+        const src = QMAP_SRC
+            .replace('    P._qmapBuildSectLayer = function () {', '    _qmapBuildSectLayer() {')
+            .replace('    P._qmapSyncSectLayer = function () {', '    _qmapSyncSectLayer() {');   // 下一个方法 → sliceMethod 的结束锚
+        return sliceMethod(src, '_qmapBuildSectLayer(');
+    };
+    test('源码：feature 有 image → <img class="q-sect-node-img">；否则 <i class="fa ${f.icon}">（老存档 / mock 不带 image 不炸）', () => {
+        const body = sectLayerSrc();
+        expect(body).toContain('q-sect-node-img');
+        expect(body).toContain('f.image');
+        expect(body).toContain('<i class="fa ${f.icon}"></i>');
+        // CSS：有图的圆钮去掉底色（建筑图自带立体感），img 脚底对齐；脚下 ::after 画椭圆投影（和角色阴影同语言）
+        const css = HTML.slice(HTML.lastIndexOf('\n    <style>'));
+        expect(css).toMatch(/\.q-sect-node-img\s*\{[^}]*object-fit:\s*contain/);
+        expect(css).toMatch(/\.q-sect-node-has-img \.q-sect-node-icon\s*\{[^}]*background:\s*(?:none|transparent)/);
+        expect(css).toMatch(/\.q-sect-node-has-img \.q-sect-node-icon::after\s*\{[^}]*border-radius:\s*50%/);
+    });
+
+    test('真实方法（slice 函数体跑）：9 个 feature 都没有 image（图未出）→ 9 个 FA 圆钮；带 image → <img> 且 onerror 回退 FA', () => {
+        const run = (features) => {
+            const layer = fakeEl('div');
+            const document = { createElement: (t) => fakeEl(t), getElementById: (id) => (id === 'sect-feature-layer' ? layer : null) };
+            const src = sectLayerSrc();
+            const fn = new Function('document', 'return function _qmapBuildSectLayer() {' + src.slice(src.indexOf('{') + 1, src.lastIndexOf('}')) + '}')(document);
+            fn.call({ isSectMap: () => true, metadata: { sect: { features } }, _interactSectFeature() {} });
+            return layer.children.filter(c => c.classList.contains('q-sect-node'));
+        };
+        // 现在：真实 metadata，没有 image（mock 成旧表形态；真表 2026-12-19 起已登记 image，见下一条）
+        const now = run(gameMetadata.sect.features.map(({ image, ...rest }) => rest));
+        expect(now).toHaveLength(9);
+        expect(now.every(n => n.classList.contains('q-sect-node-has-img') === false && n.innerHTML.includes('<i class="fa fa-') && !n.innerHTML.includes('<img'))).toBe(true);
+        // 图到之后：features 带 image
+        const later = run(gameMetadata.sect.features.map(f => ({ ...f, image: f.image || `Images/qstyle/sect-${f.id}-cut.webp` })));
+        expect(later.every(n => n.classList.contains('q-sect-node-has-img') && /<img class="q-sect-node-img" src="Images\/qstyle\/sect-[\w-]+-cut\.webp"/.test(n.innerHTML))).toBe(true);
+        expect(later.every(n => !/<i class="fa fa-/.test(n.innerHTML.replace(/onerror="[^"]*"/, '')))).toBe(true);
+        expect(later[0].innerHTML).toMatch(/data-fa="<i class='fa fa-store'><\/i>" onerror="var n=this\.closest\('\.q-sect-node'\);this\.outerHTML=this\.dataset\.fa;n\.classList\.remove\('q-sect-node-has-img'\)"/);     // 图 404 → 回退这个 feature 的 FA（先取父节点：outerHTML 换掉后 this 已脱离 DOM）
+        expect(later.map(n => n.dataset.feature)).toEqual(gameMetadata.sect.features.map(f => f.id));
+    });
+
+    test('资源表：9 个 feature 都登记了 image，文件在磁盘上（B2 绿幕版 2026-12-19 已出）', () => {
+        expect(gameMetadata.sect.features).toHaveLength(9);
+        for (const f of gameMetadata.sect.features) {
+            expect(f.image, f.id).toBe(`Images/qstyle/sect-${f.id}-cut.webp`);
+            expect(existsSync(new URL(f.image, ROOT)), f.image).toBe(true);
+        }
+    });
+});
+
+describe('B3 · 仙玉商店商品图（game.js::renderVIPShopItems ← JadeShop.SHOP_ITEMS[].image）', () => {
+    test('源码：item.image 有 → <img class="q-shop-icon-img">（和灵石商店药水同一套 class）；否则 ICONS[key] FA', () => {
+        const body = sliceMethod(GAME_SRC, 'renderVIPShopItems(');
+        expect(body).toContain('item.image');
+        expect(body).toContain('q-shop-icon-img');
+        expect(body).toMatch(/<i class="fa \$\{ICONS\[key\] \|\| 'fa-box-open'\}"><\/i>/);
+    });
+
+    test('真实方法：SHOP_ITEMS 不带 image（mock）→ 全 FA；带 image → 全 <img>', () => {
+        const env = loadRealGame();
+        const g = createGameInstance(env.Game);
+        const container = fakeEl('div'); container.id = 'vip-shop-items';
+        const balance = fakeEl('div'); balance.id = 'vip-shop-jade-balance';
+        env.sandbox.document = { getElementById: (id) => (id === 'vip-shop-items' ? container : id === 'vip-shop-jade-balance' ? balance : null) };
+        env.sandbox.JadeShop = { SHOP_ITEMS: JadeShop.SHOP_ITEMS.map(({ image, ...rest }) => rest) };   // 老存档 / 旧表形态：没有 image
+        g.persistentState = { resources: { jade: 0 } };
+        g.renderVIPShopItems();
+        expect(JadeShop.SHOP_ITEMS.length).toBe(14);
+        expect((container.innerHTML.match(/<div class="q-shop-icon q-shop-icon-[\w]+"><i class="fa /g) || []).length).toBe(14);
+        expect(container.innerHTML).not.toContain('<img');
+        // 图到之后
+        env.sandbox.JadeShop = { SHOP_ITEMS: JadeShop.SHOP_ITEMS.map(i => ({ ...i, image: i.image || `Images/qstyle/shop-${i.id}-cut.webp` })) };
+        g.renderVIPShopItems();
+        expect((container.innerHTML.match(/<img class="q-shop-icon-img" src="Images\/qstyle\/shop-[\w-]+-cut\.webp"/g) || []).length).toBe(14);
+        expect(container.innerHTML).not.toMatch(/<div class="q-shop-icon[^"]*"><i class="fa /);
+    });
+
+    test('资源表：14 件商品都登记了 image，文件在磁盘上（B3 绿幕版 2026-12-19 已出）；突破石 ×5 / ×20 共用一张', () => {
+        for (const item of JadeShop.SHOP_ITEMS) {
+            expect(item.image, item.id).toMatch(/^Images\/qstyle\/shop-[\w-]+-cut\.webp$/);
+            expect(existsSync(new URL(item.image, ROOT)), item.image).toBe(true);
+        }
+        expect(JadeShop.SHOP_ITEMS.find(i => i.id === 'breakthrough_x5').image).toBe(JadeShop.SHOP_ITEMS.find(i => i.id === 'breakthrough_x20').image);
+        // 真实方法：现在全部 <img>、0 FA
+        const env = loadRealGame();
+        const g = createGameInstance(env.Game);
+        const container = fakeEl('div'); container.id = 'vip-shop-items';
+        env.sandbox.document = { getElementById: (id) => (id === 'vip-shop-items' ? container : null) };
+        env.sandbox.JadeShop = JadeShop;
+        g.persistentState = { resources: { jade: 0 } };
+        g.renderVIPShopItems();
+        expect((container.innerHTML.match(/<img class="q-shop-icon-img" src="Images\/qstyle\/shop-/g) || []).length).toBe(14);
+        expect(container.innerHTML).not.toMatch(/q-shop-icon q-shop-icon-\w+"><i class="fa /);
+    });
+});
+
+describe('B10 · HUD 资源 pill 用图标（index.html ← res-{id}-cut.webp）', () => {
+    test('源码：6 个 pill 有 data-art="res-xxx" + <i class="fa"> 兜底；玄铁不再和仙玉撞 fa-gem；_applyHudArt 有图换 <img>', () => {
+        const pills = HTML.slice(HTML.indexOf('<!-- 资源（图标 + 数值胶囊） -->'), HTML.indexOf('<!-- 资源（图标 + 数值胶囊） -->') + 3000);
+        expect((pills.match(/class="hud-pill[^"]*"[^>]*data-art="res-/g) || []).length).toBe(6);
+        expect(pills).toMatch(/data-art="res-iron"[^>]*>\s*<i class="fa fa-(?!gem)/);
+        expect(pills).toMatch(/data-art="res-jade"[^>]*>\s*<i class="fa fa-gem/);         // 仙玉保留 gem
+        const fn = sliceMethod(GAME_SRC, '_applyHudArt(');
+        expect(fn).toContain('data-art');
+        expect(fn).toContain('hud-pill-img');
+        expect(fn).toContain('hudUrl');
+        expect(GAME_SRC).toMatch(/this\._applyHudArt\(\);/);                           // init 里调
+        expect(QART_SRC).toMatch(/function hudUrl\(/);
+        // CSS：img 遮住紧跟的 FA；img 没了 FA 回来
+        const css = HTML.slice(HTML.lastIndexOf('\n    <style>'));
+        expect(css).toMatch(/\.hud-pill-img \+ i\.fa\s*\{\s*display:\s*none/);
+    });
+
+    test('真实方法（HUD_ART 现在为空 → 不动 DOM；登记一张 → 只换那一个 pill 的 <i>，其余 FA 原样）', () => {
+        const env = loadRealGame();
+        const g = createGameInstance(env.Game);
+        const pill = (art, icon) => { const p = fakeEl('div'); p.dataset.art = art; const i = fakeEl('i'); i.className = 'fa ' + icon; p.appendChild(i); const span = fakeEl('span'); p.appendChild(span); return p; };
+        const pills = ['res-spirit-stone', 'res-herb', 'res-iron', 'res-breakthrough', 'res-jade', 'res-power'].map(k => pill(k, 'fa-x'));
+        const document = { createElement: (t) => fakeEl(t), querySelectorAll: (sel) => (sel === '.hud-pill[data-art]' ? pills : []) };
+        env.sandbox.document = document;
+        // 沙箱里已跑了真实 qart.js（HUD_ART 现在全空 → hudUrl 全 null）→ 什么都不换
+        expect(typeof env.sandbox.QArt.hudUrl).toBe('function');
+        g._applyHudArt();
+        expect(pills.every(p => p.children.length === 2 && p.children[0].className.startsWith('fa'))).toBe(true);
+        // 登记一张（图到之后的形态）
+        env.sandbox.window.QArt = { hudUrl: (k) => (k === 'res-iron' ? 'Images/qstyle/res-iron-cut.webp' : null) };
+        g._applyHudArt();
+        const iron = pills[2];
+        expect(iron.children[0].className).toBe('hud-pill-img');
+        expect(iron.children[0].src).toBe('Images/qstyle/res-iron-cut.webp');
+        expect(iron.children[1].className).toBe('fa fa-x');                           // FA 留着（CSS 遮）
+        expect(pills.filter(p => p.children.length === 3)).toHaveLength(1);
+        g._applyHudArt();                                                               // 幂等
+        expect(pills.filter(p => p.children.length === 3)).toHaveLength(1);
+    });
+});
+
+describe('A1 · 战斗技能栏图标（battle2d-ui.js::skillIcon / 普攻 → QArt.skillUrl）', () => {
+    test('源码：ui 里 4 处图标 URL 都收口到 skillImg → QArt.skillUrl（有 Q 版图用图，否则回退旧 jpg）；SKILL_TYPES 用 imageId 不再写死文件名；skillUrl 在 qart.js', () => {
+        expect(B2D_UI_SRC).not.toMatch(/cfg\.icon/);
+        expect((B2D_UI_SRC.match(/\$\{skillImg\(/g) || []).length).toBe(3);         // 普攻 + 未装备 ×2
+        expect((B2D_UI_SRC.match(/skillImg\((?:skill|skillTree)\.(?:imageId|baseImageId)\)/g) || []).length).toBe(2);   // skillIcon 里两处
+        expect(B2D_UI_SRC).toMatch(/const skillImg = \(imageId\) => \{[^}]*QArt\.skillUrl/);
+        expect(QART_SRC).toMatch(/function skillUrl\(/);
+        expect(QART_SRC).toMatch(/const SKILL_ART = \{/);
+    });
+});
+
+/** 最小假元素：innerHTML 存字符串，className 和 classList 同步；够 _qmapBuildSectLayer / renderVIPShopItems / _applyHudArt 用 */
+function fakeEl(tag) {
+    const el = { tag, children: [], dataset: {}, style: {}, _html: '', _attrs: {}, _cls: new Set(),
+        get className() { return [...el._cls].join(' '); },
+        set className(v) { el._cls = new Set(String(v).split(/\s+/).filter(Boolean)); } };
+    el.classList = {
+        add(...c) { c.forEach(x => el._cls.add(x)); }, remove(...c) { c.forEach(x => el._cls.delete(x)); },
+        contains(c) { return el._cls.has(c); }, toggle(c, f) { f ? el._cls.add(c) : el._cls.delete(c); } };
+    Object.defineProperty(el, 'innerHTML', { get() { return el._html; }, set(h) { el._html = h; el.children = []; } });
+    el.setAttribute = (k, v) => { el._attrs[k] = v; };
+    el.getAttribute = (k) => el._attrs[k];
+    el.appendChild = (c) => { el.children.push(c); c.parent = el; return c; };
+    el.insertBefore = (c, ref) => { el.children.splice(el.children.indexOf(ref), 0, c); c.parent = el; return c; };
+    el.remove = () => { if (el.parent) el.parent.children = el.parent.children.filter(x => x !== el); };
+    el.addEventListener = () => {};
+    el.querySelector = (sel) => el.querySelectorAll(sel)[0] || null;
+    el.querySelectorAll = (sel) => {                       // 只支持 "img.xxx" / "i.fa" 这种 tag.class
+        const m = sel.match(/^(\w+)\.([\w-]+)$/); if (!m) return [];
+        return el.children.filter(c => c.tag === m[1] && el._clsOf(c).has(m[2]));
+    };
+    el._clsOf = (c) => c._cls || new Set();
+    return el;
+}
+
 describe('CSS · 剪影 / 图标尺寸（index.html）', () => {
     test('.q-cg-cell-off .q-cg-img 剪影（filter: brightness(0) + opacity）；.q-cg-img / .q-cg-slot-img / .q-dungeon-icon-img 有尺寸约束 + object-fit', () => {
         // 最后一个 <style> 块 = Q 版词汇表（第一个是 @font-face）

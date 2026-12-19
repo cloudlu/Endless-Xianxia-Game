@@ -13,27 +13,31 @@
 # 不带参数 = 增量模式：只处理"原图比 -cut.webp 新"的，旧图不重复跑
 import glob
 import os
+import shutil
 import subprocess
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 SRC = "Images/qstyle"
 # 绿幕原图前缀：这些开头的 jpg/png 走 chroma_green → -cut.webp。加新前缀时 docs/art.md §2.9 命名表同步
-PREFIXES = ("male-", "female-", "enemy-", "pet-", "equip-", "potion-", "sect-", "shop-", "dock-", "res-", "skill-")
+PREFIXES = ("male-", "female-", "enemy-", "pet-", "equip-", "potion-", "sect-", "shop-", "dock-", "res-")
+# 不透明图标前缀（自带底牌 / 填满圆钮）：不走绿幕，直接缩放 + 转 webp，输出同名 .webp（无 -cut）
+OPAQUE_PREFIXES = ("skill-",)
 DUNGEONS = ("spirit_stone_mine", "herb_garden", "iron_mine", "exp_dungeon")
 
 
 def discover(names=None):
-    """返回 {不带扩展名的名字: 路径}，排除已处理的 -cut 文件。
+    """返回 {不带扩展名的名字: (路径, 是否不透明图标)}，排除已处理的 -cut 文件。
     names 可带可不带前缀（'enemy-xuelang' 和 'xuelang' 都行）。
-    不指定 names 时只挑"原图比 -cut.webp 新"的（增量：没改过的旧图不重复处理）。"""
+    不指定 names 时只挑"原图比输出 webp 新"的（增量：没改过的旧图不重复处理）。"""
     found = {}
     for p in glob.glob(os.path.join(SRC, "*")):
         base = os.path.splitext(os.path.basename(p))[0]
         ext = os.path.splitext(p)[1].lower()
         if ext not in (".png", ".jpg", ".jpeg") or base.endswith("-cut"):
             continue
-        if not base.startswith(PREFIXES):
+        opaque = base.startswith(OPAQUE_PREFIXES)
+        if not opaque and not base.startswith(PREFIXES):
             continue
         # 早期两位数编号的旧原图（male-01 / female-01）已被 male-1 / female-1 替代，不处理
         if base.startswith(("male-0", "female-0")):
@@ -42,11 +46,11 @@ def discover(names=None):
             if base not in names and not any(base.endswith("-" + n) or base == n for n in names):
                 continue
         else:
-            # 增量：已有 -cut.webp 且不比原图旧 → 跳过
-            out = os.path.join(SRC, f"{base}-cut.webp")
+            # 增量：已有输出 webp 且不比原图旧 → 跳过（不透明图标输出同名 .webp，绿幕图输出 -cut.webp）
+            out = os.path.join(SRC, f"{base}{'' if opaque else '-cut'}.webp")
             if os.path.exists(out) and os.path.getmtime(out) >= os.path.getmtime(p):
                 continue
-        found[base] = p
+        found[base] = (p, opaque)
     return found
 
 
@@ -69,17 +73,26 @@ def main(argv):
     names = [a for a in argv if not a.startswith("--")]
     files = discover(names)
     if not files:
-        print(f"没有找到待处理的原图（{SRC} 下 {PREFIXES} 开头的 jpg/png）")
+        print(f"没有找到待处理的原图（{SRC} 下 {PREFIXES + OPAQUE_PREFIXES} 开头的 jpg/png）")
         return 1
-    cuts = []
-    for base, src in sorted(files.items()):
-        dst = os.path.join(SRC, f"{base}-cut.png")
-        if run("chroma_green.py", src, dst):
-            cuts.append(dst)
+    cuts, flats = [], []
+    for base, (src, opaque) in sorted(files.items()):
+        if opaque:
+            # 不透明图标（自带底牌，裁满圆钮）：不走绿幕；复制成 png 再缩放 + 转 webp，输出同名 .webp
+            dst = os.path.join(SRC, f"{base}.png")
+            shutil.copyfile(src, dst)
+            flats.append(dst)
+        else:
+            dst = os.path.join(SRC, f"{base}-cut.png")
+            if run("chroma_green.py", src, dst):
+                cuts.append(dst)
     if cuts:
         run("shrink_png.py", *cuts)
         run("to_webp.py", *cuts)
-    print(f"完成 {len(cuts)} 张")
+    if flats:
+        run("shrink_png.py", *flats)
+        run("to_webp.py", *flats)
+    print(f"完成 {len(cuts)} 张绿幕 + {len(flats)} 张不透明")
     return 0
 
 

@@ -172,11 +172,12 @@
 
     // ==================== 战斗技能按钮（HTML 层，与渲染方式无关；原 battle3d.js 内联在 createBattleScene 末尾） ====================
 
+    // 四类技能的未装备占位图：imageId 对应旧 Images/skill-N.jpg（A1 的 Q 版 skill-{imageId}-cut.webp 出一张换一张，在 qart.js::SKILL_ART 登记）
     const SKILL_TYPES = [
-        { type: 'attack', icon: 'skill-1.jpg', defaultName: '攻击技能' },
-        { type: 'defense', icon: 'skill-4.jpg', defaultName: '防御技能' },
-        { type: 'recovery', icon: 'skill-3.jpg', defaultName: '恢复技能' },
-        { type: 'special', icon: 'skill-2.jpg', defaultName: '特殊技能' }
+        { type: 'attack', imageId: 1, defaultName: '攻击技能' },
+        { type: 'defense', imageId: 4, defaultName: '防御技能' },
+        { type: 'recovery', imageId: 3, defaultName: '恢复技能' },
+        { type: 'special', imageId: 2, defaultName: '特殊技能' }
     ];
     const SKILL_TYPE_NAME = { attack: '攻击', defense: '防御', recovery: '恢复', special: '特殊' };
 
@@ -193,11 +194,16 @@
         return { skill: skillTree.levels[skillLevel - 1], skillTree: skillTree };
     };
 
+    // 技能图标 URL：收口到 QArt.skillUrl（有 Q 版图用图，否则回退旧 Images/skill-N.jpg）；QArt 没挂（单测沙箱）→ 旧路径
+    const skillImg = (imageId) => {
+        const QArt = typeof window !== 'undefined' && window.QArt;
+        return (QArt && typeof QArt.skillUrl === 'function') ? QArt.skillUrl(imageId) : `Images/skill-${imageId == null ? 1 : imageId}.jpg`;
+    };
     function skillIcon(skill, skillTree, skillType) {
-        if (skill && skill.imageId) return `Images/skill-${skill.imageId}.jpg`;
-        if (skillTree && skillTree.baseImageId) return `Images/skill-${skillTree.baseImageId}.jpg`;
+        if (skill && skill.imageId) return skillImg(skill.imageId);
+        if (skillTree && skillTree.baseImageId) return skillImg(skillTree.baseImageId);
         const cfg = SKILL_TYPES.find(c => c.type === skillType);
-        return `Images/${cfg ? cfg.icon : 'skill-1.jpg'}`;
+        return skillImg(cfg ? cfg.imageId : 1);
     }
 
     // 生成普通攻击 + 4 类技能按钮（createBattleScene 就绪后调用）
@@ -214,7 +220,7 @@
         attackButton.id = 'attack-btn';
         attackButton.className = 'btn-primary bg-primary hover:bg-primary/80 w-12 h-12 rounded-full flex items-center justify-center shadow-md hover:shadow-lg transition-all relative';
         attackButton.setAttribute('data-tooltip', '对敌人进行普通攻击，不消耗灵力');
-        attackButton.innerHTML = '<img src="Images/skill-0.jpg" alt="普通攻击" class="w-full h-full object-cover rounded-full">';
+        attackButton.innerHTML = `<img src="${skillImg(0)}" alt="普通攻击" class="w-full h-full object-cover rounded-full">`;
         attackButton.addEventListener('click', () => this.attackEnemy());
         attackSkillsContainer.appendChild(attackButton);
 
@@ -235,7 +241,7 @@
                 skillButton.innerHTML = `<img src="${skillIcon(skill, skillTree, skillType)}" alt="${skillDisplayName}" class="w-full h-full object-cover rounded-full">`;
             } else {
                 skillButton.setAttribute('data-tooltip', `${cfg.defaultName}（未装备）- 点击或右键选择技能`);
-                skillButton.innerHTML = `<img src="Images/${cfg.icon}" alt="${cfg.defaultName}" class="w-full h-full object-cover rounded-full opacity-50">`;
+                skillButton.innerHTML = `<img src="${skillImg(cfg.imageId)}" alt="${cfg.defaultName}" class="w-full h-full object-cover rounded-full opacity-50">`;
             }
 
             // 左键点击 - 使用技能（或提示选择技能）
@@ -413,7 +419,7 @@
             } else {
                 const cfg = SKILL_TYPES.find(c => c.type === skillType) || SKILL_TYPES[0];
                 button.setAttribute('data-tooltip', `${cfg.defaultName}（未装备）- 点击或右键选择技能`);
-                button.innerHTML = `<img src="Images/${cfg.icon}" alt="${cfg.defaultName}" class="w-full h-full object-cover opacity-50">`;
+                button.innerHTML = `<img src="${skillImg(cfg.imageId)}" alt="${cfg.defaultName}" class="w-full h-full object-cover opacity-50">`;
             }
         });
     };
