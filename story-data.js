@@ -595,7 +595,7 @@ window.StoryData = {
             conditions: { realm: 1, stageRange: [6, 9], chance: 0.2 },
             pages: [
                 { text: '门派执事宣布，这个月的灵石份额减半。', speaker: '旁白', speakerImage: 'assets/characters/character_01_narrator.jpg', mood: 'solemn' },
-                { text: '北方灵脉异动，影响了整个区域的灵石产出。', speaker: '执事', speakerImage: 'assets/characters/character_01_narrator.jpg' },
+                { text: '北方灵脉异动，影响了整个区域的灵石产出。', speaker: '执事', speakerImage: 'assets/characters/character_13_steward.jpg' },
                 { text: '师兄凑到你耳边："师弟，这是个机会。灵石越稀缺，会做生意的人越能发财。"', speaker: '师兄', speakerImage: 'assets/characters/character_05_senior_brother.jpg' },
                 { text: '你看了他一眼，没有说话。修仙界的资源争夺，远比妖兽更加凶险。', speaker: '旁白', speakerImage: 'assets/characters/character_01_narrator.jpg' }
             ]
@@ -621,7 +621,7 @@ window.StoryData = {
                 { text: '长老在门派议事中再次对你露出和蔼的笑容。', speaker: '旁白', speakerImage: 'assets/characters/character_01_narrator.jpg', mood: 'calm' },
                 { text: '师侄年轻有为，门派未来可期啊。', speaker: '长老', speakerImage: 'assets/characters/character_07_elder.jpg' },
                 { text: '你回以微笑，心中却警铃大作。这个老人的每一句话都像是经过精心计算。', speaker: '旁白', speakerImage: 'assets/characters/character_01_narrator.jpg' },
-                { text: '弟子小声说："师尊，长老对您很好啊。"你摇了摇头："有时候，笑容比刀剑更危险。"', speaker: '玩家', speakerImage: 'assets/characters/character_01_narrator.jpg', mood: 'solemn' }
+                { text: '弟子小声说："师尊，长老对您很好啊。"你摇了摇头："有时候，笑容比刀剑更危险。"', speaker: '玩家', speakerImage: 'assets/characters/character_14_player.jpg', mood: 'solemn' }
             ]
         },
 
@@ -634,7 +634,7 @@ window.StoryData = {
                 { text: '你在峡谷岩壁上发现了新的符文。', speaker: '旁白', speakerImage: 'assets/characters/character_01_narrator.jpg', mood: 'mysterious' },
                 { text: '那些符文比炼气境看到的更加完整，也更加古老。', speaker: '旁白', speakerImage: 'assets/characters/character_01_narrator.jpg' },
                 { text: '旁边刻着一行小字："第六人将至，封印或将松动。"', speaker: '旁白', speakerImage: 'assets/characters/character_01_narrator.jpg' },
-                { text: '第六人？你心中疑窦丛生。这是巧合，还是某种预言？', speaker: '玩家', speakerImage: 'assets/characters/character_01_narrator.jpg' }
+                { text: '第六人？你心中疑窦丛生。这是巧合，还是某种预言？', speaker: '玩家', speakerImage: 'assets/characters/character_14_player.jpg' }
             ]
         },
         {
@@ -644,7 +644,7 @@ window.StoryData = {
             pages: [
                 { text: '你击杀的邪修身上搜出了一块令牌。', speaker: '旁白', speakerImage: 'assets/characters/character_01_narrator.jpg', mood: 'dark' },
                 { text: '令牌背面刻着一个"周"字。', speaker: '旁白', speakerImage: 'assets/characters/character_01_narrator.jpg' },
-                { text: '你握紧令牌，心中翻涌。周家？那个在门派中权势滔天的周家？', speaker: '玩家', speakerImage: 'assets/characters/character_01_narrator.jpg' },
+                { text: '你握紧令牌，心中翻涌。周家？那个在门派中权势滔天的周家？', speaker: '玩家', speakerImage: 'assets/characters/character_14_player.jpg' },
                 { text: '这件事，越来越不简单了。', speaker: '旁白', speakerImage: 'assets/characters/character_01_narrator.jpg' }
             ]
         },
@@ -657,7 +657,7 @@ window.StoryData = {
             pages: [
                 { text: '顾长青从梦中惊醒，额头上全是冷汗。', speaker: '旁白', speakerImage: 'assets/characters/character_01_narrator.jpg', mood: 'mysterious' },
                 { text: '我又梦到他了。', speaker: '故友', speakerImage: 'assets/characters/character_08_old_friend.jpg' },
-                { text: '谁？', speaker: '玩家', speakerImage: 'assets/characters/character_01_narrator.jpg' },
+                { text: '谁？', speaker: '玩家', speakerImage: 'assets/characters/character_14_player.jpg' },
                 { text: '苍玄子。他在梦里看着我，说："第六人已经来了，剩下的路，你自己选。"', speaker: '故友', speakerImage: 'assets/characters/character_08_old_friend.jpg' },
                 { text: '你沉默了。那个传说中的存在，似乎一直在关注着一切。', speaker: '旁白', speakerImage: 'assets/characters/character_01_narrator.jpg' }
             ]
@@ -681,7 +681,7 @@ window.StoryData = {
             conditions: { realm: 5, stageRange: [1, 3], chance: 0.2 },
             pages: [
                 { text: '天道之音再次在你脑海中响起。', speaker: '旁白', speakerImage: 'assets/characters/character_01_narrator.jpg', mood: 'mysterious' },
-                { text: '你到底是谁？', speaker: '玩家', speakerImage: 'assets/characters/character_01_narrator.jpg' },
+                { text: '你到底是谁？', speaker: '玩家', speakerImage: 'assets/characters/character_14_player.jpg' },
                 { text: '我是封印的意志，也是苍玄子残留的执念。', speaker: '天道之音', speakerImage: 'assets/characters/character_09_heavenly_dao.jpg' },
                 { text: '你心中一震。原来，那个一直引导你的声音，就是苍玄子本人。', speaker: '旁白', speakerImage: 'assets/characters/character_01_narrator.jpg' },
                 { text: '我等待了数万年，就是为了等一个能做出不同选择的人。', speaker: '天道之音', speakerImage: 'assets/characters/character_09_heavenly_dao.jpg', mood: 'solemn' }
@@ -696,7 +696,7 @@ window.StoryData = {
                 { text: '他们没有说话，只是看着你。', speaker: '旁白', speakerImage: 'assets/characters/character_01_narrator.jpg' },
                 { text: '你感到前所未有的压力。你的选择，将决定所有人的命运。', speaker: '旁白', speakerImage: 'assets/characters/character_01_narrator.jpg' },
                 { text: '弟子忽然跪下："师尊，弟子相信您的选择。"', speaker: '弟子', speakerImage: 'assets/characters/character_06_disciple.jpg', mood: 'warm' },
-                { text: '你深吸一口气。是啊，无论选择什么，至少要无愧于心。', speaker: '玩家', speakerImage: 'assets/characters/character_01_narrator.jpg', mood: 'solemn' }
+                { text: '你深吸一口气。是啊，无论选择什么，至少要无愧于心。', speaker: '玩家', speakerImage: 'assets/characters/character_14_player.jpg', mood: 'solemn' }
             ]
         }
     ],

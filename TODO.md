@@ -157,7 +157,7 @@
 - [ ] 掌门专属对话（现在 `kind: 'npc'` 直接开主线面板；剧情引擎没有「NPC 对话」概念，任务驱动的剧情在接任务时自动触发。2026-12-19 晚起开篇剧情会在登录时播一次，之后点掌门仍只开面板）
 - [ ] 建筑标加「进入动画」（`appearance` 从脚下弹出，未实现）；走近高亮目前只放大 1.18 + 青环，可考虑加名字贴变色。2026-12-19 晚建筑标已放大到角色 1.1 倍高（`--sect-node-h`），间距 18
 
-### 缺图（2026-12-19 全项目审计，清单 + 提示词在 `docs/art.md` §三 / §四；**13 张当晚出图并接入，只剩 B11 ~2 张**）
+### 缺图（2026-12-19 全项目审计，清单 + 提示词在 `docs/art.md` §三 / §四；**13 张当晚出图并接入 + B11 2 张深夜出图接入，清单清零**）
 - [x] ~~「有图没接」三处：图鉴敌人格 FA → 立绘（未解锁剪影）/ 装备槽位行 → `equip-*-cut.webp` / 副本标题圆盘 → 封面裁圆~~ `tests/regression/artSlots.test.js` + 实机 `art-check.mjs` 10/10
 - [x] ~~B1 宗门背景 3~~ 已接 `map-sect-1/2/3.webp`
 - [x] ~~B2 宗门建筑标 9~~ 绿幕版已出并接（`features[].image` → `_qmapBuildSectLayer` `<img>` + 椭圆投影；404 / 老存档回退 FA）；实机 `live-check.mjs`
@@ -169,9 +169,10 @@
 - [x] ~~B9 dock 5~~（背包 / 技能 / 灵兽 / 自动 / 攻击）2026-12-19 晚：`build_assets.py` 增量抠 13 张（0 残留绿）→ `qart.js::DOCK_ART` 登记 5 行（背包图按 `docs/art.md` §4.9 命名表叫 `dock-inventory`，按钮 id 是 `open-inventory-btn`）。**实机发现老 bug**：「自动」的 `updateAutoBattleDockButton` 每次 `innerHTML` 整体重写，把注入的 img 抹掉（5 张里唯独它是 FA）→ 改成只改 `<i>` / `<span>` + 再调 `_applyDockArt`；契约 `artSlots.test.js` B9
 - [x] ~~B2+ 建筑 2~~（仙玉阁 / 宗门大殿）2026-12-19 晚：出图 923×900 / 860×900，`// 图待出` 豁免删，audit 待出 0
 - [x] ~~B10 HUD 6~~（灵石 / 灵草 / 玄铁 / 突破石 / 仙玉 / 战力）2026-12-19 晚：`qart.js::HUD_ART` 登记 6 行，key 和 `data-art` 一一对应（契约）；实机 16×16 全加载
-- [ ] B11 剧情角色：小霜 / 神秘旅者真容 2 张已随离职同事改动入库；核实后 `师尊 / 长老 / 弟子` 都有图，**真正缺的是 `执事` 和 `玩家`**（都在用旁白图 `character_01_narrator` 代播）——各 1 张，或者在 `story-data.js` 里把这两处的 `speakerImage` 指到更合适的现有立绘
+- [x] ~~B11 剧情角色~~ 2026-12-19 深夜：`执事` / `玩家` 各 1 张按 `docs/art.md` §4.8 提示词出图（1248×1888 png）→ 右下角「元宝」水印裁底去除（→ 1248×1746 jpg，`patch_watermark` 镜像贴片会带进袖子 / 破坏褶皱，不适用）→ `story-data.js` 7 处 `speakerImage` 从旁白图换掉（执事 1 + 玩家 6）；audit 待出 0 / missing 0。png 原图 `.gitignore` 不入库
 - [ ] C 类 85 张旧图清理（`Images/*.jpg` 顶层 60 + `qstyle/` 中间产物，含这次换下的 `Images/world_map.jpg`）：先跑 `node scripts/art/audit-images.mjs`
 - [x] ~~第一批废图~~ 用户已用绿幕版覆盖原图（棋盘格 / 白底 png 不复存在），`-cut.png` 中间产物已 gitignore
+- [ ] **旧 12 张写实立绘右下角「元宝 AI生成」水印**（2026-12-19 深夜接 B11 时发现）：`character_11` **完全没处理**、`character_12` 只做了淡化（轮廓还在），其余 10 张（3 月的）未核。B11 两张用的是**裁底 7.5%**（见 `docs/art.md` §4.8），对旧图同样适用（人物都是四分之三身、脚没入画）——批量跑一遍即可，不需要重出
 
 ### 自动战斗
 - [ ] 智能技能选择 AI（当前为固定策略，`startAutoBattle`）

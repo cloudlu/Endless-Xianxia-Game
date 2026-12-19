@@ -16,6 +16,9 @@ data
 # AI 美术原始素材：只提交压缩后的 *.webp，原图不入库
 #   Images/raw/           地图分段原图（早期）
 #   Images/qstyle/*.png|jpg   角色/怪物绿幕原图 + 地图原图
+#   assets/characters/*.png   剧情立绘原图（转 jpg 后只提交 jpg，和上面同规则）
 Images/raw/
 Images/qstyle/*.png
 Images/qstyle/*.jpg
+assets/characters/*.png
+__pycache__/

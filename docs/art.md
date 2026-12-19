@@ -27,8 +27,8 @@
 | 10 | 系统 | 最终关 | `character_10_system.jpg` |
 | 11 | 神秘旅者（外传·真容） | 支线「神秘旅者之谜」 | `character_11_mysterious_traveler.jpg`（已生成） |
 | 12 | 小霜 | 好感度角色 / 小霜剧情 | `character_12_xiaoshuang.jpg`（已生成） |
-| 13 | 执事 | 金丹境（1 页） | `character_13_steward.jpg`（**待出**，现用旁白图代播，提示词 §4.8） |
-| 14 | 玩家 | 金丹 / 元婴境（6 页内心独白） | `character_14_player.jpg`（**待出**，现用旁白图代播，提示词 §4.8） |
+| 13 | 执事 | 金丹境（1 页） | `character_13_steward.jpg`（2026-12-19 生成，1248×1746） |
+| 14 | 玩家 | 金丹 / 元婴境（6 页内心独白） | `character_14_player.jpg`（2026-12-19 生成，1248×1746） |
 
 规格：仙侠古风 + 唯美写实，2:3 竖版，半身或四分之三身像，JPG；显示时 `max-h-[40vh] max-w-[280px]`、金色发光 `drop-shadow`、底部渐变透明。
 
@@ -765,7 +765,7 @@ python scripts/art/process_maps.py --single world-map  # 世界地图等单张�
 | B8 | 图鉴装备收集格 `collectionPanel.js` `slot.fallbackIcon` | `fa-box` 等 | 0（改代码） | ✅ 2026-12-19 已接：`equipmentSlotConfig.image`（`equip-*-cut.webp`，8/8）→ `<img class="q-cg-slot-img">`；mock metadata 没带 image 回退 FA |
 | B9 | dock 按钮 `#hud-dock .dock-btn`（2026-12-19 起**只剩 5 个**：背包 / 技能 / 灵兽 / 自动 / 攻击；商店 / 主线 / 每日 / 副本 / 图鉴 / 仙玉 / 充值 归宗门建筑） | FA 字形 | **5**（原 12） | ✅ **2026-12-19 晚已接**：`qart.js::DOCK_ART` 按按钮 id 登记 5 张（背包图叫 `dock-inventory`，按钮 id 是 `open-inventory-btn`——按 §4.9 命名表为准）；`game.js::_applyDockArt`（init 调）登记一张注入一张 `<img class="dock-icon-img">`，CSS `:has(.dock-icon-img)` 隐 FA、文字挪底边；图 404 img 自删 FA 回来。**坑**：「自动」按钮的 `updateAutoBattleDockButton` 原来每次 `innerHTML` 整体重写，会把注入的 img 抹掉（实机唯独它还是 FA）——改成只改 `<i>` / `<span>` 再调一次 `_applyDockArt`（契约 `artSlots.test.js` B9）。dock 现在是**右下竖排**（60×58 贴纸 + 64 圆攻击），图要在这尺寸下可读——主体大、细节少 |
 | B10 | HUD 资源 pill（灵石 `fa-diamond` / 灵草 `fa-leaf` / 玄铁 `fa-cubes`（止血已改，曾和仙玉撞 `fa-gem`）/ 仙玉 `fa-gem` / 战力 `fa-bolt`） | FA；6 个 pill 已带 `data-art="res-{id}"` | 6 | ✅ **2026-12-19 晚已接**：`qart.js::HUD_ART` 登记 6 张 `res-{id}-cut.webp`（key 和 index.html 里 `data-art` 一一对应，契约 `artSlots.test.js` B10）；`game.js::_applyHudArt`（init 调）把 `<img class="hud-pill-img">` 插在 FA `<i>` 前，CSS `.hud-pill-img + i.fa { display: none }` 遮住 FA，图 404 img 自删 FA 自动回来。实机 16×16 下可读。第 6 个「逃跑」pill 不在 HUD，看 §4.7 备注 |
-| B11 | 剧情角色：核实（2026-12-19 晚）`story-data.js` 里 **`执事` 和 `玩家`** 两个 speaker 没有自己的立绘，都在用旁白图 `character_01_narrator` 代播；原清单写的「师尊部分页 / 长老 / 弟子 / 故友」核实后**都有图**（`character_04 / 07 / 06 / 08`），小霜 `character_12` + 神秘旅者真容 `character_11` 已随离职同事改动入库 | 旧写实 12 张已有 | **2** | 两选一：(a) 出 2 张新图补 `speakerImage`（和现有 12 张同风格）；(b) 不出图，`执事` 指到 `character_07_elder` / `玩家` 指到 `character_05_senior_brother`——改 `story-data.js` 两处 |
+| B11 | 剧情角色：核实（2026-12-19 晚）`story-data.js` 里 **`执事` 和 `玩家`** 两个 speaker 没有自己的立绘，都在用旁白图 `character_01_narrator` 代播；原清单写的「师尊部分页 / 长老 / 弟子 / 故友」核实后**都有图**（`character_04 / 07 / 06 / 08`），小霜 `character_12` + 神秘旅者真容 `character_11` 已随离职同事改动入库 | 旧写实 12 张已有 | ✅ 2 | 2026-12-19 晚出图接入（`character_13_steward` / `character_14_player`，提示词 §4.8）；`story-data.js` 7 处 `speakerImage` 已换，不再用旁白图代播 |
 | B12 | 掌门 NPC 本体 | 和 B2 `sect-master` 共用一张 | — | B2 出图即解决 |
 
 **B11 说明**：`assets/characters/` 12 张是旧写实 jpg（2:3），剧情覆盖层 galgame 纸贴风格已 Q 版化，立绘风格不搭。本轮只补无图角色（和现有 12 张同风格，避免一页两种画风）；全部换 Q 版另开一轮。
@@ -780,11 +780,9 @@ python scripts/art/process_maps.py --single world-map  # 世界地图等单张�
 
 ### 3.4 建议出图顺序
 
-已完成：B1 宗门背景 3 ✅ · B2 宗门建筑 11 ✅（2026-12-19 绿幕版，含晚上补的仙玉阁 / 宗门大殿）· B3 仙玉商店 14 ✅ · B4 白装宝箱 1 ✅（2026-12-19，`item.image`）· B6 / B7 / B8 有图直接接 ✅ · A1 技能 25 ✅ · A2 世界地图 1 ✅（2026-12-19 晚）· B9 dock 5 ✅ · B10 HUD 6 ✅（2026-12-19 晚出图 + 接入）。
+已完成：B1 宗门背景 3 ✅ · B2 宗门建筑 11 ✅（2026-12-19 绿幕版，含晚上补的仙玉阁 / 宗门大殿）· B3 仙玉商店 14 ✅ · B4 白装宝箱 1 ✅（2026-12-19，`item.image`）· B6 / B7 / B8 有图直接接 ✅ · A1 技能 25 ✅ · A2 世界地图 1 ✅（2026-12-19 晚）· B9 dock 5 ✅ · B10 HUD 6 ✅（2026-12-19 晚出图 + 接入）· B11 剧情角色 2 ✅（2026-12-19 晚出图 + 接入）。
 
-剩余按性价比（**共 2 张**）：
-
-1. B11 剧情 2（或不出图改两处 `speakerImage`）
+剩余：**0 张，缺图清单清零。**
 
 ---
 
@@ -919,12 +917,14 @@ python scripts/art/process_maps.py --single world-map  # 世界地图等单张�
 
 > 逃跑按钮不在 HUD 资源条上（它在战斗右下，是操作图标不是内容位），不在这批里。
 
-### 4.8 剧情角色补齐（B11，2 张，`character_{13/14}_*`，2:3）
+### 4.8 剧情角色补齐（B11，2 张，`character_{13/14}_*`，✅ 2026-12-19 已出图接入）
+
+> **已完成**：2026-12-19 晚按下面提示词出图 2 张（1248×1888 png），右下角带「元宝 AI生成」水印（y ≈ 0.93h 以下）——`process_maps.py::patch_watermark` 的镜像贴片在这两张上会带进袖子 / 破坏衣摆褶皱，**改成裁掉底部 7.5%**（→ 1248×1746，比例 0.715，比其他 12 张的 2:3 略矮；显示时 `max-h-[40vh]` 限高、底部渐变透明，看不出差异）。`story-data.js` 7 处 `speakerImage` 已换（执事 L598、玩家 6 处），audit 自动核到。png 原图不入库（`.gitignore` `assets/characters/*.png`）。
+> 下面提示词保留，将来重出 / 换风格可复用。
 
 > 2026-12-19 晚核实修正：原清单写的「师尊部分页 / 长老 / 弟子 / 故友」**都有图**（`character_04 / 07 / 06 / 08`），小霜 `character_12` + 神秘旅者真容 `character_11` 已入库。真正没立绘的只有 **`执事`** 和 **`玩家`** 两个 speaker（都在用旁白图代播）：`story-data.js` 里执事 1 页（金丹境「北方灵脉异动」）、玩家 6 页（金丹 / 元婴境内心独白「你握紧令牌」「无愧于心」等）。
-> **不一定要出图**：`执事` 可以直接指到 `character_07_elder.jpg`、`玩家` 指到 `character_05_senior_brother.jpg`——改 `story-data.js` 两处 `speakerImage` 就行。下面提示词留给要出图的情况。
 
-**先看现有 12 张的共同点再出**（避免一页两种画风）：仙侠古风 + 唯美写实（偏 3D 渲染质感）、2:3 竖版、四分之三身像、**带室外场景背景**（不是纯色底——长老沙漠落日 / 师兄海边 / 弟子草原）、柔光。**颜色已被占**：师兄蓝、弟子绿、长老紫——下面两张分别用**深靛蓝 + 铜色**（执事，和师兄的浅蓝拉开明度）和**月白 + 墨青**（玩家）。
+**先看现有 12 张的共同点**（避免一页两种画风）：仙侠古风 + 唯美写实（偏 3D 渲染质感）、2:3 竖版、四分之三身像、**带室外场景背景**（不是纯色底——长老沙漠落日 / 师兄海边 / 弟子草原）、柔光。**颜色已被占**：师兄蓝、弟子绿、长老紫——下面两张分别用**深靛蓝 + 铜色**（执事，和师兄的浅蓝拉开明度）和**月白 + 墨青**（玩家）。
 
 | 角色 | 文件 | 提示词 |
 |---|---|---|
@@ -939,4 +939,4 @@ python scripts/art/process_maps.py --single world-map  # 世界地图等单张�
 
 > 仙侠古风唯美写实角色立绘，2:3竖版，四分之三身像，一位二十多岁的青年修士，清俊挺拔，眉目沉静，眼神望向侧前方、若有所思，嘴唇微抿不笑；黑色长发半束于脑后用一根墨青色发带系住，几缕碎发被山风吹起；身穿月白色交领内衬，外披墨青色（近黑的深青）窄袖外袍，衣摆绣极简的银灰云纹，腰间系玄色绦带，悬一枚温润的白玉令牌，右手自然垂在身侧、指尖微微握紧，背后斜负一柄古朴铁剑（剑柄旧布缠绕）；背景是宗门山巅的云海与远山，天色是清晨将亮未亮的青灰色，几缕灵气薄雾缭绕，光影清冷柔和，人物占画面约三分之二，画面干净无杂物，无水印无文字，画面中不出现任何文字或符号。**不要浅蓝色袍、不要笑脸、不要手持瓷瓶**（与师兄 character_05 区分）；**不要绿色袍、不要双手合十捧书**（与弟子 character_06 区分）；**不要 Q 版大头比例**（和地图上的 Q 版角色不是一个体系）。
 
-> 出图后：两张放到 `assets/characters/`，**右下角如果带「元宝 AI生成」水印**，用 `process_maps.py` 的 `patch_watermark(soft=True)` 同款处理（或出图时直接选无水印）；然后 `story-data.js` 里 7 处 `speakerImage` 换掉（执事 1 处 L598 附近，玩家 6 处 L624–699 附近），不用改引擎。`audit-images.mjs` 会自动核到。
+> **出图后处理（本次实际做法）**：`patch_watermark` 不适用（见上），改用裁底 → JPEG q92；两张 462 / 432 KB。`story-data.js` 7 处 `speakerImage` 已换（执事 1 处 L598，玩家 6 处 L624–699），不用改引擎，`audit-images.mjs --missing` 0。
