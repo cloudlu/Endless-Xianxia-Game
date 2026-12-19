@@ -10,62 +10,23 @@ window.StoryData = {
             title: '第一卷 · 武者之路',
             pages: [
                 { text: '在遥远的极北之地，一个被永恒寒冬笼罩的世界里，修仙者们为了突破境界、追求永生而不断奋斗。', speaker: '旁白', speakerImage: 'assets/characters/character_01_narrator.jpg' },
-                { text: '你是一个普通山村少年，今天村庄突然传来警报——妖兽来袭！', speaker: '旁白', speakerImage: 'assets/characters/character_01_narrator.jpg' },
-                { text: '快！保护村民们！拿起你的武器，击退这些妖兽！', speaker: '村长', speakerImage: 'assets/characters/character_02_village_chief.jpg' },
+                { text: '你是青云宗的一名外门弟子，今日山门突然传来警报——妖兽来袭！', speaker: '旁白', speakerImage: 'assets/characters/character_01_narrator.jpg' },
+                { text: '快！弟子们，拿起你们的武器，击退这些妖兽！', speaker: '掌门', speakerImage: 'assets/characters/character_04_master.jpg' },
                 { text: '警报声刺破寒夜。你心中涌起复杂的情感——面对未知的危险，你会作何选择？', speaker: '旁白', speakerImage: 'assets/characters/character_01_narrator.jpg',
                     choices: [
-                        { text: '毫不犹豫拿起武器冲向村口——保护村民是我的责任！', next: 'brave_charge', affinity: { '村长': 2 }, flags: { 'courage_first': true } },
-                        { text: '先冷静观察，了解妖兽的数量和动向再做决定', next: 'cautious_observe', affinity: { '村长': 1 }, flags: { 'tactician_first': true } },
-                        { text: '心中恐惧，但看到村民们都在行动，咬牙跟了上去', next: 'fearful_follow', affinity: {}, flags: { 'humble_first': true } }
+                        { text: '毫不犹豫拿起武器冲向山门——护住宗门是我的责任！', next: 'brave_charge', affinity: { '掌门': 2 }, flags: { 'courage_first': true } },
+                        { text: '先冷静观察，了解妖兽的数量和动向再做决定', next: 'cautious_observe', affinity: { '掌门': 1 }, flags: { 'tactician_first': true } },
+                        { text: '心中恐惧，但看到同门都在行动，咬牙跟了上去', next: 'fearful_follow', affinity: {}, flags: { 'humble_first': true } }
                     ]
-                }
+                },
+                // 引导页：宗门里没有怪，新手第一个任务要去山峰打——明说从哪走（传送阵在掌门右手边）
+                { text: '妖兽自山下涌来，宗门广场上一只也没有。掌门指向东侧的传送阵："去仙侠山峰迎击，弟子，宗门就看你的了！"', speaker: '旁白', speakerImage: 'assets/characters/character_01_narrator.jpg' }
             ],
             _pageMap: {
-                'brave_charge': { text: '你毫不犹豫地从墙边拿起武器，大步向村口跑去。雪地上留下一串深深的脚印。身后的村民们投来敬畏的目光——这个平日里沉默寡言的少年，此刻眼中有着他们从未见过的光芒。', speaker: '旁白', speakerImage: 'assets/characters/character_01_narrator.jpg', mood: 'intense' },
-                'cautious_observe': { text: '你冷静地登上高处远远望去——至少有十几只妖兽正向村庄逼近。你注意到东侧妖兽较少，立刻向村长喊道："东侧薄弱，让女人孩子从西侧撤！"村长愣了一下，随即按你的指挥行动。', speaker: '旁白', speakerImage: 'assets/characters/character_01_narrator.jpg', mood: 'calm' },
-                'fearful_follow': { text: '你的双腿有些发抖，手心全是冷汗。但当你看到老村长佝偻着背举起了锄头，看到王婶抱着孩子躲在墙角——你突然不那么害怕了。勇气不是不害怕，而是害怕时仍然选择前行。', speaker: '旁白', speakerImage: 'assets/characters/character_01_narrator.jpg', mood: 'solemn' }
+                'brave_charge': { text: '你毫不犹豫地从架子上拿起武器，大步向山门跑去。雪地上留下一串深深的脚印。身后的同门投来敬畏的目光——这个平日里沉默寡言的少年，此刻眼中有着他们从未见过的光芒。', speaker: '旁白', speakerImage: 'assets/characters/character_01_narrator.jpg', mood: 'intense' },
+                'cautious_observe': { text: '你冷静地登上高处远远望去——至少有十几只妖兽正从山下向宗门逼近。你注意到东侧妖兽较少，立刻向掌门喊道："东侧薄弱，让师弟师妹从西侧撤！"掌门愣了一下，随即按你的指挥行动。', speaker: '旁白', speakerImage: 'assets/characters/character_01_narrator.jpg', mood: 'calm' },
+                'fearful_follow': { text: '你的双腿有些发抖，手心全是冷汗。但当你看到掌门佝偻着背举起了拂尘，看到师弟师妹们抱着丹药躲在殿后——你突然不那么害怕了。勇气不是不害怕，而是害怕时仍然选择前行。', speaker: '旁白', speakerImage: 'assets/characters/character_01_narrator.jpg', mood: 'solemn' }
             }
-        },
-        'awaken_complete': {
-            chapter: 0,
-            title: '觉醒',
-            pages: [
-                { text: '你成功击退了妖兽！但你体内突然涌出一股奇异的力量...', speaker: '旁白', speakerImage: 'assets/characters/character_01_narrator.jpg' },
-                { text: '这是...修仙者的灵力！想不到在这偏远山村竟然有修仙资质出众之人。', speaker: '神秘旅者', speakerImage: 'assets/characters/character_03_mysterious_traveler.jpg' },
-                { text: '少年，你可愿随我修仙问道？前方的路虽然艰险，但也许能打破这永恒寒冬的诅咒。', speaker: '神秘旅者', speakerImage: 'assets/characters/character_03_mysterious_traveler.jpg' }
-            ]
-        },
-        'seek_master_complete': {
-            chapter: 0,
-            title: '拜师',
-            pages: [
-                { text: '你来到了山顶的门派，云雾缭绕中，一座古朴的大殿矗立眼前。', speaker: '旁白', speakerImage: 'assets/characters/character_01_narrator.jpg' },
-                { text: '入门弟子先从基础功法修炼起，等到武者初期修炼有成，便可下山历练。', speaker: '师尊', speakerImage: 'assets/characters/character_04_master.jpg' }
-            ]
-        },
-        'train_complete': {
-            chapter: 0,
-            title: '初窥门径',
-            pages: [
-                { text: '经过刻苦修炼，你终于掌握了基础功法的精髓！', speaker: '旁白', speakerImage: 'assets/characters/character_01_narrator.jpg' },
-                { text: '不错，根基已稳。是时候下山历练一番了，记住：实战才是最好的老师。', speaker: '师尊', speakerImage: 'assets/characters/character_04_master.jpg' }
-            ]
-        },
-        'first_battle_complete': {
-            chapter: 0,
-            title: '实战归来',
-            pages: [
-                { text: '战斗归来，你浑身是伤，但眼神愈发坚定。', speaker: '旁白', speakerImage: 'assets/characters/character_01_narrator.jpg' },
-                { text: '你已经有了武者的资格。但要真正突破武者巅峰，你需要不断历练，最终击败冰霜巨人！', speaker: '师尊', speakerImage: 'assets/characters/character_04_master.jpg' }
-            ]
-        },
-        'warrior_peak_complete': {
-            chapter: 0,
-            title: '武者巅峰',
-            pages: [
-                { text: '冰霜巨人倒下了！你感到体内灵力涌动，武者境已达巅峰！', speaker: '旁白', speakerImage: 'assets/characters/character_01_narrator.jpg' },
-                { text: '你已经准备好突破到炼气境了。当你准备好时，前往角色面板进行突破。', speaker: '师尊', speakerImage: 'assets/characters/character_04_master.jpg' }
-            ]
         },
 
         // ===== 炼气卷 =====
@@ -856,11 +817,6 @@ window.StoryData = {
     sceneAffinityMap: {
         // 武者卷
         '0_chapter_start': { '村长': 2 },
-        'awaken_complete': { '神秘旅者': 2 },
-        'seek_master_complete': { '师尊': 1 },
-        'train_complete': { '师尊': 1 },
-        'first_battle_complete': { '师尊': 1 },
-        'warrior_peak_complete': { '师尊': 1 },
         'r0_boss_冰霜巨人': { '师尊': 1 },
         'r0_realm_final': { '师尊': 1 },
         // 炼气卷

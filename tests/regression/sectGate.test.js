@@ -11,8 +11,13 @@
  *   - 野外要有「回家」提示：主线 / 每日任务可交时 #return-sect-btn 上的 #sect-badge 亮（替代原 dock 红点）
  *   - dock 右下角竖排：--hud-dock: 0，地图铺到底；窄屏（≤ 720px）退回横栏
  *   - A2 世界地图底图：Images/qstyle/world-map.webp（去水印），不再引用旧 Images/world_map.jpg
+ *
+ * 2026-12-19 晚追记（玩家：「宗门图片太小了，和人物 size 完全不匹配」「初始在宗门是不是和剧情冲突」）：
+ *   - 建筑标高度 = 角色屏幕高 × 1.1（qmap.js 每帧写 --sect-node-h），不再 CSS 写死 56px；间距 12 → 18 不叠
+ *   - 开场 0_chapter_start 改成「青云宗外门弟子 + 掌门喊话」+ 一页「去仙侠山峰」引导；武者卷 5 段村庄旧剧情删
+ *   - 新号开篇剧情在登录初始化时触发（之前从来没播过）
  */
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { readFileSync, existsSync } from 'node:fs';
 import { loadRealGame, createGameInstance } from '../utils/loadRealGame.js';
 import gameMetadata from '../../game-metadata.js';
@@ -25,6 +30,10 @@ const INDEX_SRC = norm(read('index.html'));
 const MQ_SRC = norm(read('mainQuest.js'));
 const DQ_SRC = norm(read('dailyQuest.js'));
 const CSS = INDEX_SRC.slice(INDEX_SRC.lastIndexOf('\n    <style>'));
+/** story-data.js 的 mainStoryScenes（window.StoryData）：走 loadRealGame 的 vm 沙箱，不手写解析 */
+function loadStoryScenes() {
+    return loadRealGame({ files: ['story-data.js'] }).sandbox.StoryData.mainStoryScenes;
+}
 
 const SECT_ONLY = ['shop', 'mainQuest', 'dailyQuest', 'dungeon', 'collection', 'jade'];
 /** 建筑图待出（2026-12-19 新增的两个建筑）：有 image 登记、磁盘可缺 → <img> 404 回退 FA */
@@ -77,21 +86,131 @@ describe('宗门功能归属 · game-metadata.js', () => {
         expect(shop.x - jade.x).toBeGreaterThanOrEqual(12);
     });
 
-    it('宗门大殿 sect-hall：最右 x=60（11 个以掌门为中心对称）、action sectHall = 宗门建设入口（未做，提示建设中）', () => {
+    it('宗门大殿 sect-hall：最右 x=90（11 个以掌门为中心对称、间距 18）、action sectHall = 宗门建设入口（未做，提示建设中）', () => {
         const hall = features.find(f => f.action === 'sectHall');
         expect(hall.id).toBe('sect-hall');
-        expect(hall.x).toBe(60);
+        expect(hall.x).toBe(90);
         expect(hall.image).toBe('Images/qstyle/sect-sect-hall-cut.webp');
         const opener = sliceMethod(norm(read('game.js')), '_sectOpen(');
         expect(opener).toMatch(/sectHall:[\s\S]*建设中/);
     });
 
-    it('x 仍等距、以掌门左右对称、nearRange < 间距一半', () => {
+    // 2026-12-19 玩家 report「宗门图片太小、和人物 size 不匹配」：建筑从 CSS 写死 56px（FA 图标尺寸）放大到角色 1.1 倍
+    // （≈ 210px），间距 12（≈ 190px）会叠 → 拉到 18（≈ 285px）。两端 x = ±90 仍在地图半宽 117 内。
+    it('x 等距 18、以掌门左右对称、间距 > 建筑宽、nearRange < 间距一半', () => {
         const xs = features.map(f => f.x).sort((a, b) => a - b);
-        for (let i = 1; i < xs.length; i++) expect(xs[i] - xs[i - 1]).toBeGreaterThanOrEqual(12);
+        for (let i = 1; i < xs.length; i++) expect(xs[i] - xs[i - 1]).toBe(18);
         expect(xs[0]).toBe(-xs[xs.length - 1]);
-        expect(gameMetadata.sect.nearRange).toBeLessThan(12 / 2);
+        expect(gameMetadata.sect.nearRange).toBeLessThan(18 / 2);
         expect(Math.max(...xs.map(Math.abs))).toBeLessThanOrEqual(117);
+        // 间距 18 单位换像素（pxPerUnit = 3 段 × 2048 / 234）要 > 建筑宽（角色 1.1 倍：segH 1152 × heroH 0.24 × 1.1，camScale 两边同乘消掉）
+        const pxPerUnit = (3 * 2048 - 2 * 0) / 234;           // SEAM_OVERLAP 对总量影响 < 2%，忽略
+        const nodeW = 1152 * 0.24 * 1.1;
+        expect(18 * pxPerUnit).toBeGreaterThan(nodeW);
+    });
+
+    it('建筑标高度 = 角色屏幕高 × 1.1，由 qmap.js 每帧写 --sect-node-h（CSS 不再写死 56px）', () => {
+        // qmap.js 的方法挂在 P（原型对象）上：P._qmapSyncSectLayer = function () { … }；下一条 P.xxx 或注释块开头为界
+        const qmap = norm(read('qmap.js'));
+        const i = qmap.indexOf('P._qmapSyncSectLayer = function () {');
+        expect(i).toBeGreaterThan(0);
+        const sync = qmap.slice(i, qmap.indexOf('\n    };', i));
+        expect(sync).toMatch(/heroPx = state\.mapper\.segH \* state\.art\.heroH\.near \* mapLayer\.scale\.y/);
+        expect(sync).toMatch(/nodeH = Math\.round\(heroPx \* 1\.1\)/);
+        expect(sync).toMatch(/layer\.style\.setProperty\('--sect-node-h', nodeH \+ 'px'\)/);
+        expect(sync).toMatch(/if \(layer\._nodeH !== nodeH\)/);        // 只在变化时写，不每帧改 style
+        const css = INDEX_SRC.slice(INDEX_SRC.lastIndexOf('\n    <style>'), INDEX_SRC.indexOf('</style>', INDEX_SRC.lastIndexOf('\n    <style>')));
+        expect(css).toMatch(/\.q-sect-node-has-img \.q-sect-node-icon\s*\{[^}]*width:\s*var\(--sect-node-h, 56px\)/);
+        expect(css).not.toMatch(/\.q-sect-node-has-img \.q-sect-node-icon\s*\{[^}]*width:\s*56px/);
+    });
+});
+
+describe('开场剧情对得上出生地（2026-12-19：出生在宗门，原「山村少年 / 村庄」开场和站在掌门前冲突）', () => {
+    afterEach(() => vi.unstubAllGlobals());
+    const SCENES = loadStoryScenes();
+    it('0_chapter_start：青云宗外门弟子 + 掌门喊话，不再有村庄 / 村长', () => {
+        const s = SCENES['0_chapter_start'];
+        const text = JSON.stringify(s);
+        expect(text).toMatch(/青云宗的一名外门弟子/);
+        expect(text).toMatch(/"speaker":"掌门"/);
+        expect(text).not.toMatch(/村庄|村长|村民|王婶/);
+    });
+    it('选项分支走完后有一页「去仙侠山峰」引导（宗门无怪，第一个任务要去山峰打）', () => {
+        const s = SCENES['0_chapter_start'];
+        const last = s.pages[s.pages.length - 1];
+        expect(s.pages[s.pages.length - 2].choices).toBeDefined();        // 引导页紧跟选择页（分支 → _lastLinearIndex + 1）
+        expect(last.text).toMatch(/仙侠山峰/);
+        expect(last.text).toMatch(/传送阵/);
+        expect(last.next).toBeUndefined();
+        for (const k of ['brave_charge', 'cautious_observe', 'fearful_follow']) {
+            expect(s._pageMap[k]).toBeDefined();
+            expect(s._pageMap[k].next).toBeUndefined();                     // 分支页不再跳 → 线性回到引导页
+        }
+    });
+    it('新号第一个任务（真实模板生成：visit_map → 仙侠山峰）指向宗门外，文案没有村庄 / 村民', () => {
+        // 宗门无怪，新手第一个任务得去山峰——模板顺序 ['visit_map', 'kill_normal']，initLevelQuests 先激活第一个
+        const env = loadRealGame({ files: ['story-engine.js', 'mainQuest.js'] });
+        const g = createGameInstance(env.Game);
+        g.metadata = gameMetadata;
+        g.persistentState = { player: { realm: { currentRealm: 0, currentStage: 1, currentLevel: 1 } }, mainQuest: { questData: {} }, mainStory: { viewedScenes: [], currentScene: null } };
+        const mq = new env.sandbox.MainQuestSystem(g);
+        mq.initLevelQuests(0, 1, 1);
+        expect(mq.selectQuestTemplates(0, 1, 1)).toEqual(['visit_map', 'kill_normal']);   // 第一个是探索
+        const all = mq.getCurrentLevelQuests();
+        expect(all).toHaveLength(2);
+        expect(all[0].objectives[0].type).toBe('visit_map');
+        expect(all[0].objectives[0].targetMap).toBe('xianxia-mountain');
+        expect(all[1].objectives[0].subType).toBe('normal');
+        expect(JSON.stringify(all)).not.toMatch(/村民|村庄/);
+        // 激活的只有第一个（第二个按顺序解锁）
+        expect(Object.keys(g.persistentState.mainQuest.questData)).toEqual([all[0].id]);
+    });
+    it('旧静态表 mainStoryQuests[0][0] 描述也不再有村庄（只做 id → 名字回退，但别留矛盾文案）', () => {
+        const q1 = gameMetadata.mainStoryQuests[0][0];
+        expect(q1.id).toBe('warrior_awaken');
+        expect(q1.description).not.toMatch(/村民|村庄/);
+    });
+    it('武者卷 5 段「村庄 → 上山拜师」旧剧情已删（零触发点，和新开场矛盾）', () => {
+        for (const k of ['awaken_complete', 'seek_master_complete', 'train_complete', 'first_battle_complete', 'warrior_peak_complete']) {
+            expect(SCENES[k], k).toBeUndefined();
+        }
+    });
+    it('新号开篇剧情在登录初始化时触发（之前只在 initLevelQuests 抛异常的 catch 里才播 = 从来没播过）', () => {
+        // game.js 登录时的主线初始化：!hasQuestData → initLevelQuests 成功后，viewedScenes 为空 → triggerStory('{realm}_chapter_start')
+        const i = GAME_SRC.indexOf('初始化新任务 -');
+        expect(i).toBeGreaterThan(0);
+        const block = GAME_SRC.slice(i, GAME_SRC.indexOf('} catch (e) {', i));
+        expect(block).toMatch(/viewedScenes/);
+        expect(block).toMatch(/viewed\.length === 0/);
+        expect(block).toMatch(/mainQuestSystem\.triggerStory\(realm \+ '_chapter_start'\)/);
+        // 老路径（initMainQuest）仍然保留：突破境界进新境界时用它
+        expect(MQ_SRC).toMatch(/initMainQuest\(realmIndex\) \{[\s\S]*triggerStory\(realmIndex \+ '_chapter_start'\)/);
+    });
+    it('开场选项的好感度「掌门」真的加得上（初始化表 9 角色里没有掌门；引擎原来 affinity[char] !== undefined 直接丢）', () => {
+        // 真实 StoryEngine.handleChoice：新号 affinity 表（game.js 新号初始化那 9 个）没有「掌门」
+        const env = loadRealGame({ files: ['story-engine.js', 'affinitySystem.js'] });
+        const g = createGameInstance(env.Game);
+        const saves = [];
+        g.saveGameState = () => saves.push(1);
+        g.persistentState = {
+            mainStory: { viewedScenes: [], currentScene: '0_chapter_start', choices: {}, flags: {},
+                // 和 game.js 新号初始化 / affinitySystem.defaultAffinity 同一张表（9 角色，无掌门）
+                affinity: { '村长': 0, '师尊': 0, '师兄': 0, '弟子': 0, '长老': 0, '故友': 0, '天道之音': 0, '神秘旅者': 0, '小霜': 0 } }
+        };
+        g.affinitySystem = new env.sandbox.AffinitySystem(g);
+        g.metadata = gameMetadata;
+        const se = new env.sandbox.StoryEngine(g);
+        se.currentSceneId = '0_chapter_start';
+        se.storyPageIndex = 3;
+        const choicePage = SCENES['0_chapter_start'].pages[3];
+        vi.stubGlobal('document', { getElementById: () => null });   // 没有 DOM：翻页分支全部走空
+        se.handleChoice(choicePage, 0);                        // brave_charge：affinity 掌门 +2
+        expect(g.persistentState.mainStory.affinity['掌门']).toBe(2);
+        expect(saves.length).toBeGreaterThanOrEqual(1);        // 加好感度要存档（走 addAffinity）
+        expect(g.persistentState.mainStory.affinity['村长']).toBe(0);   // 别的角色不动
+        // 老 key 照旧累加
+        se.handleChoice({ choices: [{ text: 'x', affinity: { '师尊': 1 } }] }, 0);
+        expect(g.persistentState.mainStory.affinity['师尊']).toBe(1);
     });
 });
 

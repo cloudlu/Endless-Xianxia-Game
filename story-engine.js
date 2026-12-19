@@ -254,12 +254,18 @@ class StoryEngine {
         const sceneId = this.currentSceneId;
         this.recordChoice(sceneId, this.storyPageIndex, choice.text);
 
-        // 应用好感度
+        // 应用好感度——走 affinitySystem.addAffinity（单一入口：会存档、角色不在初始化表里也能加）。
+        // 2026-12-19：原来 affinity[char] !== undefined 守卫会把表外的角色直接丢掉——开场改成掌门喊话
+        // （affinity: { '掌门': 2 }）后那 2 点根本没加上。没有 affinitySystem（单测 mock）时按同样语义手写
         if (choice.affinity) {
-            const affinity = this.game.persistentState.mainStory.affinity;
+            const affinitySys = this.game.affinitySystem;
             for (const [char, amount] of Object.entries(choice.affinity)) {
-                if (affinity[char] !== undefined) {
-                    affinity[char] = (affinity[char] || 0) + amount;
+                if (affinitySys?.addAffinity) {
+                    affinitySys.addAffinity(char, amount);
+                } else {
+                    const affinity = this.game.persistentState.mainStory.affinity;
+                    if (affinity[char] === undefined) affinity[char] = 0;
+                    affinity[char] += amount;
                 }
             }
         }

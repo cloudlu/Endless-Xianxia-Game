@@ -703,6 +703,14 @@
         if (!layer || layer.classList.contains('hidden') || !state.mapper || !mapLayer) return;
         const px = this.mapScene && this.mapScene.player ? this.mapScene.player.position.x : 0;
         const nearR = (this.metadata.sect && this.metadata.sect.nearRange) || 5;
+        // 建筑标高度跟角色走：角色在可行走带上的屏幕高 = segH × heroH.near × camScale（1280×800 下 ≈ 190px），
+        // 建筑取 1.1 倍（Q 版角色大头短腿，建筑图内容居中占 75%，1.1 倍刚好"比人高一点"；1.4 倍实测占屏 38% 太压），
+        // 写进 CSS 变量 --sect-node-h。之前 CSS 写死 56px——那是 FA 圆钮图标的尺寸，换成建筑图后只有角色 1/3 高，
+        // 玩家 report「宗门图片太小、和人物 size 不匹配」。
+        // 只在值变了才写 style（camScale 随窗口变，每帧都写会触发布局）
+        const heroPx = state.mapper.segH * state.art.heroH.near * mapLayer.scale.y;
+        const nodeH = Math.round(heroPx * 1.1);
+        if (layer._nodeH !== nodeH) { layer._nodeH = nodeH; layer.style.setProperty('--sect-node-h', nodeH + 'px'); }
         for (const btn of layer.querySelectorAll('.q-sect-node')) {
             const f = this.metadata.sect.features.find(x => x.id === btn.dataset.feature);
             if (!f) continue;

@@ -20,11 +20,11 @@
 
 | 类型 | id | 数量 | 触发点（`mainQuest.js`） |
 |------|----|------|--------------------------|
-| 境界开篇 | `{realm}_chapter_start` | 6 | `initLevelQuests` 进入新境界第 1 阶段第 1 级 |
+| 境界开篇 | `{realm}_chapter_start` | 6 | 新号：`game.js` 登录初始化 `!hasQuestData` 分支 `initLevelQuests` 成功后、`viewedScenes` 为空时 `mainQuestSystem.triggerStory(realm + '_chapter_start')`（2026-12-19 修：之前只有 `initMainQuest` 会播，而它只在 `initLevelQuests` 抛异常的 catch 里才被调 → **新号开篇从来没播过**）；突破进新境界：`initMainQuest(realm)` |
 | 阶段过渡 | `r{realm}_stage_{4,7,10}_start` | 18 | 进入第 4 / 7 / 10 阶段第 1 级 |
 | Boss 战后 | `r{realm}_boss_{bossName}` | 12 | `isMilestone` 任务完成（`storyTrigger`） |
 | 境界圆满 | `r{realm}_realm_final` | 6 | 第 10 阶段最后一级任务完成（`isFinalQuest`） |
-| 任务后短剧 | `{quest}_complete`（如 `awaken_complete`、`train_complete`） | 29 | 对应任务完成 |
+| 任务后短剧 | `{quest}_complete`（如 `sect_mission_complete`、`foundation_plains_complete`） | 25 | **无触发点**——`storyTrigger` 全指向 `realm{N}_Q{n}` 支线 / `r{realm}_boss_*`，这批是早期遗留数据（2026-12-19 删了武者卷 5 段「村庄 → 上山拜师」，和出生在宗门冲突） |
 | 突破 | `realm_breakthrough_{1..5}` | 5 | 突破境界 |
 | 支线故事 | `realm{N}_Q{n}`（`StoryData.sideStories`，带 `unlock`） | 34 | 境界 ≥ `realmMin` 且好感度达标 |
 | 飞升结局 | `final_ascending` | 1 | 第六卷圆满 |
@@ -34,7 +34,8 @@
 ### 选项 / 好感度 / flag
 
 - 场景某一页可带 `choices: [{ text, next, affinity: {角色: +n}, flags: {名: true} }]`；选后跳到 `_pageMap[next]` 页
-- `affinity` 累加到 `persistentState.mainStory.affinity[角色]`（9 个角色：村长 / 师尊 / 师兄 / 弟子 / 长老 / 故友 / 天道之音 / 神秘旅者 / 小霜）
+- `affinity` 累加到 `persistentState.mainStory.affinity[角色]`（初始化表 9 个角色：村长 / 师尊 / 师兄 / 弟子 / 长老 / 故友 / 天道之音 / 神秘旅者 / 小霜）。**2026-12-19 起武者卷开篇 `0_chapter_start` 的好感度 key 是「掌门」**（出生地在宗门，喊话的从村长改成掌门）。注意初始化表里**没有**掌门——`StoryEngine.handleChoice` 原来是 `if (affinity[char] !== undefined)` 守卫，表外角色直接丢；现改成走 `affinitySystem.addAffinity(char, n)`（单一入口：会存档、表外角色自动建 key；mock 没有 `affinitySystem` 时按同样语义手写）。剧情里写新角色不用再改三处初始化表
+- **武者卷开篇 `0_chapter_start`（2026-12-19 改写）**：出生地是宗门（v2.21），所以是「青云宗外门弟子 + 妖兽袭山门 + 掌门喊话」，不再有山村 / 村长；**第 5 页是引导页**——宗门里没有怪，新号第一个任务（模板 `visit_map → xianxia-mountain`）要出门，明说「去仙侠山峰迎击，传送阵在掌门东侧」。分支页（`_pageMap`）不再带 `next`，走完线性回到引导页（`_lastLinearIndex + 1`）。武者卷 5 段「村庄 → 上山拜师」旧剧情（`awaken_complete` 等）已删——零触发点且和新开场矛盾
 - `flags` 写入 `mainStory.flags`，供后续条件判断
 - `sceneAffinityMap`：场景播放完自动加好感度（与选项叠加）
 - 支线故事（`StoryData` 中带 `unlock` 的场景）按境界 + 好感度门槛解锁（`_isSideStoryUnlocked`），完成后可解锁 `loreEntries`（世界观条目，6 条：永恒寒冬真相 / 苍玄子的选择 / 六位化神 / 师尊往事 / 神秘旅者 / 师兄商会）

@@ -374,6 +374,13 @@ class EndlessCultivationGame {
                     try {
                         this.mainQuestSystem.initLevelQuests(realm, stage, level);
                         console.log('[主线任务] 初始化新任务 -', realm, '境', stage, '阶', level, '级');
+                        // 新号开篇剧情：initMainQuest 里的 triggerStory('{realm}_chapter_start') 只在下面 catch 兜底才走到，
+                        // 正常路径从来没播过（2026-12-19 实机发现：出生在宗门、剧情覆盖层没出现）。
+                        // 只在「一页都没看过」时播——老存档 / 看过的不重播；storyEngine 自己有 currentScene 守卫
+                        const viewed = this.persistentState.mainStory?.viewedScenes;
+                        if (this.mainQuestSystem && Array.isArray(viewed) && viewed.length === 0) {
+                            this.mainQuestSystem.triggerStory(realm + '_chapter_start');
+                        }
                     } catch (e) {
                         console.error('[主线任务] 初始化失败:', e);
                         if (this.mainQuestSystem) {
