@@ -113,6 +113,17 @@ class CollectionPanel {
             : `<div class="text-center text-ink-soft py-8 text-sm">${emptyMsg}</div>`;
     }
 
+    /**
+     * 图鉴 key → 立绘 URL。key 是怪物中文名（`baseName = enemyType.name`）：普通 `xxx` / 精英 `xxx_elite` / Boss `BOSSxxx`；
+     * ENEMY_ART 以 `enemyTypes[].id` 为键，所以先剥前后缀再按名字查 id。资源表没登记 / 测试环境没挂 QArt → null（调用方回退 FA）
+     */
+    _enemyArtUrl(key) {
+        const name = key.startsWith('BOSS') ? key.slice(4) : key.endsWith('_elite') ? key.slice(0, -6) : key;
+        const id = (this.game.metadata.enemyTypes || []).find(e => e.name === name)?.id;
+        const enemyUrl = (typeof window !== 'undefined' && window.QArt && window.QArt.enemyUrl) || null;
+        return (id && enemyUrl && enemyUrl({ id })) || null;
+    }
+
     /** 一个地图 / 副本的敌人格子组 */
     _enemyGroup(cat, collection) {
         const unlocked = cat.enemyKeys.filter(k => collection.enemies.includes(k)).length;
@@ -120,12 +131,16 @@ class CollectionPanel {
         const rewarded = collection.rewardedCategories.includes(`enemy_${cat.mapId}`);
         const cells = cat.enemyKeys.map(key => {
             const on = collection.enemies.includes(key);
-            // 普通 / 精英 / Boss 用图标区分（原版 emoji 👤/⭐/👑 → FA，和全站图标体系统一）
-            let icon = 'fa-user', name = key;
-            if (key.startsWith('BOSS')) { icon = 'fa-crown'; name = key.replace('BOSS', ''); }
-            else if (key.endsWith('_elite')) { icon = 'fa-star'; name = key.replace('_elite', ''); }
-            return `<div class="q-cg-cell${on ? ' q-cg-on' : ''}" title="${name}${on ? '' : '（未解锁）'}">
-                        <div class="q-cg-icon"><i class="fa ${icon}"></i></div><span>${name}</span></div>`;
+            let name = key, fallback = 'fa-user';
+            if (key.startsWith('BOSS')) { fallback = 'fa-crown'; name = key.replace('BOSS', ''); }
+            else if (key.endsWith('_elite')) { fallback = 'fa-star'; name = key.replace('_elite', ''); }
+            // 立绘：有图用图（未解锁的由 CSS 剪影，不露脸）；没图 → 回退 FA
+            const art = this._enemyArtUrl(key);
+            const icon = art
+                ? `<img class="q-cg-img" src="${art}" alt="${name}" loading="lazy">`
+                : `<i class="fa ${fallback}"></i>`;
+            return `<div class="q-cg-cell${on ? ' q-cg-on' : ' q-cg-cell-off'}" title="${name}${on ? '' : '（未解锁）'}">
+                        <div class="q-cg-icon">${icon}</div><span>${name}</span></div>`;
         }).join('');
         return `<div class="q-cg-group${unlocked === total && total > 0 ? ' q-cg-group-done' : ''}">
             ${this._groupHead(cat.name, unlocked, total, rewarded, this._enemyRewardDesc())}
@@ -186,12 +201,16 @@ class CollectionPanel {
             const suffixes = Array.isArray(template.nameSuffixes[0]) ? template.nameSuffixes[selectedRealmIdx] : template.nameSuffixes;
             if (!suffixes) continue;
             const slot = (md.equipmentSlotConfig || {})[template.type] || {};
+            // 槽位图标：equipmentSlotConfig.image（equip-*-cut.webp）有就用；mock metadata 没带 → 回退 FA
+            const slotIcon = slot.image
+                ? `<img class="q-cg-slot-img" src="${slot.image}" alt="" loading="lazy">`
+                : `<i class="fa ${slot.fallbackIcon || 'fa-box'} text-ink-soft"></i>`;
             const cells = suffixes.map(suffix => {
                 const on = collection.equipmentTypes.includes(`${selectedRealmIdx}_${template.type}_${currentRarity.name}_${suffix}`);
                 return `<div class="q-cg-cell${on ? ' q-cg-on' : ''}" title="${suffix}${on ? '' : '（未解锁）'}"><span>${suffix}</span></div>`;
             }).join('');
             html += `<div class="q-cg-sub">
-                <div class="q-cg-sub-name mb-1.5"><i class="fa ${slot.fallbackIcon || 'fa-box'} text-ink-soft"></i> ${slot.name || template.type}</div>
+                <div class="q-cg-sub-name mb-1.5">${slotIcon} ${slot.name || template.type}</div>
                 <div class="q-cg-grid">${cells}</div>
             </div>`;
         }

@@ -148,11 +148,22 @@
 
 ### 宗门枢纽（2026-12-19 已落地第一版，用户决策「一步到位」）
 - [x] ~~可行走宗门：`mapBackgrounds[0]` 改为无怪的「青云宗」，新号出生在掌门前；9 个功能 + 传送阵 + 掌门作为 DOM 悬浮标摆在地上（走近高亮 / 点击开面板）；右上角 🏠 回宗门；进出 0 灵力不限相邻不看境界~~ 契约 `tests/regression/sectMap.test.js` 22 条 + Playwright `sect-check.mjs` 19/19；文档 `docs/ui/design.md` v2.21 / `docs/systems/map-system.md` / `docs/art.md` §2.1 地图 0
-- [ ] **宗门背景图** `map-sect-1/2/3.webp`（提示词已写在 `docs/art.md` §2.1；可行走带必须干净——建筑标是 DOM 画的）；出图后改 `qart.js::MAP_ART.sect` 三行 + 删 `placeholder`
+- [x] ~~**宗门背景图** `map-sect-1/2/3.webp`~~ 2026-12-19 接上（2720×1536 → 2048×1152；接缝靠 `seam.fog: 1.4` 盖中段两侧前景山石）
 - [ ] 老存档 `currentBackgroundIndex` 数字下标整体 +1（山峰 0 → 1）——测试阶段直接改存档文件，**上线前**要么写一次性迁移、要么清档（用户决策：现在不写迁移代码）
 - [ ] 宗门建设 / 等级系统（用户决策：**本轮不做**，等宗门美术到了再评估）
 - [ ] 掌门专属对话（现在 `kind: 'npc'` 直接开主线面板；剧情引擎没有「NPC 对话」概念，任务驱动的剧情在接任务时自动触发）
-- [ ] 建筑标加「进入动画」（`.q-sect-node` 已预留 `appearance` 注释，未实现）；走近高亮目前只放大 + 青环，可考虑加名字贴变色
+- [ ] 建筑标加「进入动画」（`appearance` 从脚下弹出，未实现）；走近高亮目前只放大 1.18 + 青环，可考虑加名字贴变色
+
+### 缺图（2026-12-19 全项目审计，清单 + 提示词在 `docs/art.md` §三 / §四，约 67 张待出）
+- [x] ~~「有图没接」三处：图鉴敌人格 FA → 立绘（未解锁剪影）/ 装备槽位行 → `equip-*-cut.webp` / 副本标题圆盘 → 封面裁圆~~ `tests/regression/artSlots.test.js` + 实机 `art-check.mjs` 10/10
+- [x] ~~B1 宗门背景 3~~ 已接 `map-sect-1/2/3.webp`
+- [ ] **A1 技能图标 25 张** `skill-{0..24}-cut.webp`（旧 3D 黑底 + 水印，每场战斗必见）→ 改 `battle2d-ui.js::skillIcon()` 三处路径
+- [ ] **B2 宗门建筑标 9**：第一批是棋盘格伪透明（提示词误写「透明背景」），**按 `docs/art.md` §4.4 绿幕版重出** → `python scripts/art/build_assets.py sect-*` → `features[].image = sect-{id}-cut.webp` → `qmap.js::_qmapBuildSectLayer` 渲染 `<img>`（FA 兜底）
+- [ ] **B3 仙玉商店 14 + B4 白装宝箱 1**（`shop-box-white/purple` 第一批是白底，同样绿幕重出；`jadeShop.js::SHOP_ITEMS[].image`；灵石商店 `potionArt` 改通用 `itemArt`）
+- [ ] **B9 dock 12 + B10 HUD 6**（`index.html` 直接换 `<img>`；出图前先把玄铁 `fa-gem` 改别的止血——和仙玉撞色）
+- [ ] A2 世界地图底图 1（提示词已加「左下角宗门建筑群」+ 节点坐标对照）；B11 剧情 3 角色补 `speakerImage`
+- [ ] C 类 85 张旧图清理（`Images/*.jpg` 顶层 60 + `qstyle/` 中间产物）：先跑 `node scripts/art/audit-images.mjs`
+- [ ] 第一批废图处理：`Images/qstyle/sect-*.png`（棋盘格）+ `shop-box-*.png`（白底）重出后删——`.gitignore` 已排除 png，不进 git
 
 ### 自动战斗
 - [ ] 智能技能选择 AI（当前为固定策略，`startAutoBattle`）

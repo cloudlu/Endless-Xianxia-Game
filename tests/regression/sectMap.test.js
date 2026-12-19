@@ -7,10 +7,11 @@
  * 契约：
  *   - game-metadata.js：mapBackgrounds[0].type === 'sect'，metadata.sect.features 配置合法
  *   - game.js：isSectMap()；travelToMap 进出宗门的规则（永远解锁 / 0 灵力 / 不触发 onMapVisit 首次奖励）；
- *     从宗门出发 bypassAdjacentCheck；getAvailableMaps 不含宗门；新号出生在宗门；_normalizePlayerInventory 补宗门传送点
+ *     从宗门出发 bypassAdjacentCheck；getAvailableMaps 不含宗门（但世界地图单独画一个宗门节点，2026-12-19：
+ *     山峰左下、永远可点 = 回家）；新号出生在宗门；_normalizePlayerInventory 补宗门传送点
  *   - map.js：宗门不刷怪（createPreGeneratedEnemies / createEnemyDistribution 短路）
  *   - dailyQuest.js：visit_map 不选宗门
- *   - qart.js：MAP_ART.sect 存在（可借用山峰资源）
+ *   - qart.js：MAP_ART.sect 用青云宗自己的三段图 map-sect-1/2/3.webp（不再是借山峰的 placeholder）
  *   - index.html：#sect-feature-layer 悬浮层 + 回宗门按钮
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
@@ -122,11 +123,36 @@ describe('宗门 · game.js 规则（真实方法）', () => {
         expect(maps.some(m => m.type === 'xianxia-mountain')).toBe(true);
     });
 
-    it('showMapSelectionPanel() 的 mapPositions 不含宗门；从宗门打开时节点 onclick 带 fromSect（不限相邻 + 0 灵力）', () => {
-        // 直接读源码：mapPositions 是方法内常量
-        const body = GAME_SRC.slice(GAME_SRC.indexOf('showMapSelectionPanel() {'), GAME_SRC.indexOf('showMapSelectionPanel() {') + 2500);
-        expect(body).not.toMatch(/"sect"|'sect'/);
+    it('showMapSelectionPanel()：宗门作为独立节点画在山峰左下（SECT_POS），不在 mapPositions（它不是野外图）；连线 sect→山峰；当前在宗门 → current 且点击只关弹窗，在野外 → sect-home 且 travelToMap(sect)', () => {
+        // 直接读源码：mapPositions / SECT_POS 是方法内常量
+        const body = GAME_SRC.slice(GAME_SRC.indexOf('showMapSelectionPanel() {'), GAME_SRC.indexOf('showSimpleMapModal(html) {'));
+        expect(body).toContain('const SECT_POS = { x: 4, y: 93, name: "宗门" };');
+        expect(body).toMatch(/mapPositions = \{[^}]*"xianxia-mountain"/);                 // 野外表照旧
+        expect(body).not.toMatch(/mapPositions = \{[^}]*sect/);                              // 宗门不混进野外表
+        expect(body).toMatch(/<line class="map-connection sect" x1="\$\{SECT_POS\.x\}"/);   // 回家路虚线
+        // 节点：两种状态
+        expect(body).toMatch(/\$\{inSect \? 'current' : 'sect-home'\}/);
+        expect(body).toMatch(/onclick="\$\{inSect \? "[^"]*temp-map-modal[^"]*" : "game\.travelToMap\('sect'\)"\}"/);
+        expect(body).toMatch(/\$\{inSect \? '📍' : '🏠'\}/);
+        expect(body).toContain('宗门 = 回家（不耗灵力）');
         expect(GAME_SRC).toMatch(/game\.travelToMap\('\$\{mapType\}'\$\{travelOpts\}\)/);
+    });
+
+    it('世界地图宗门节点（真实方法）：野外打开 → travelToMap(sect) 0 灵力成功并关弹窗；宗门里打开 → 节点是 current', () => {
+        const g = mkGame(env);
+        g.showSimpleMapModal = vi.fn();
+        g.isSectMap = vi.fn(() => false);                 // 在野外
+        g.showMapSelectionPanel();
+        const html = g.showSimpleMapModal.mock.calls[0][0];
+        expect(html).toMatch(/map-node-abs sect-home[^>]*onclick="game\.travelToMap\('sect'\)"/);
+        expect(html).toMatch(/<span class="home-icon">🏠<\/span>/);
+        g.isSectMap = vi.fn(() => true);                  // 在宗门
+        g.showMapSelectionPanel();
+        const html2 = g.showSimpleMapModal.mock.calls[1][0];
+        expect(html2).toMatch(/map-node-abs current[^>]*onclick="document\.getElementById\('temp-map-modal'\)\?\.remove\(\)"/);
+        expect(html2).toMatch(/<span class="home-icon">📍<\/span>/);
+        // 10 个野外节点 + 1 宗门 = 11 个 .map-node-abs（野外 10 张图：山峰→…→仙境）
+        expect((html.match(/class="map-node-abs /g) || []).length).toBe(11);
     });
 
     it('travelToMap(sect)：永远可进（不看境界）、0 灵力、不走相邻检查、不触发 onMapVisit、mapZone=0、调 onMapChanged', () => {
@@ -240,8 +266,16 @@ describe('宗门 · 周边系统', () => {
     it('dailyQuest visit_map：不会选中宗门', () => {
         expect(DAILY_SRC).toMatch(/visit_map[\s\S]{0,600}?isUnlocked && !m\.isCurrent && !isSect\(m\.type\)/);
     });
-    it('qart.js MAP_ART.sect 存在，segments 3 张，walk/heroH/minimap 齐全', () => {
-        expect(QART_SRC).toMatch(/'sect':\s*\{[\s\S]*?segments:\s*\[[^\]]+\.[\w]+[^\]]*\]/);
+    it('qart.js MAP_ART.sect：青云宗自己的三段图（map-sect-1/2/3.webp），无 placeholder 标记，walk/heroH/minimap 齐全', () => {
+        const sect = QART_SRC.slice(QART_SRC.indexOf("'sect': {"), QART_SRC.indexOf("'xianxia-mountain': {"));
+        expect(sect).toContain("'Images/qstyle/map-sect-1.webp'");
+        expect(sect).toContain("'Images/qstyle/map-sect-2.webp'");
+        expect(sect).toContain("'Images/qstyle/map-sect-3.webp'");
+        expect(sect).not.toContain('map-snow');            // 不再借山峰
+        expect(sect).not.toContain('placeholder');
+        expect(sect).toMatch(/walk:\s*\{/);
+        expect(sect).toMatch(/heroH:\s*\{/);
+        expect(sect).toMatch(/minimap:\s*\[/);
     });
     it('index.html：#sect-feature-layer（pointer-events none）+ #return-sect-btn', () => {
         expect(INDEX_SRC).toMatch(/id="sect-feature-layer"[^>]*pointer-events-none/);

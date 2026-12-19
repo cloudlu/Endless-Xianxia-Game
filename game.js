@@ -926,6 +926,9 @@ class EndlessCultivationGame {
         const maps = this.getAvailableMaps();
 
         // 地图节点位置（基于背景图片的地理布局 - 百分比坐标）
+        // 宗门（2026-12-19）：在山峰左下——「山脚宗门 → 上山」的地理关系。它不在 getAvailableMaps()（不是野外），
+        // 下面单独画：永远可点（0 灵力回家 = 右上角 🏠 按钮），当前在宗门时是 current 绿
+        const SECT_POS = { x: 4, y: 93, name: "宗门" };   // 山峰 (5,80) 正下方：节点 65px / 容器 520px，垂直间隔 13% = 68px 刚好不重叠
         const mapPositions = {
             "xianxia-mountain": { x: 5, y: 80, name: "山峰" },   
             "xianxia-beach":    { x: 8,  y: 25, name: "海滩" },   
@@ -988,6 +991,12 @@ class EndlessCultivationGame {
                 stroke: rgba(96, 165, 250, 0.4);
                 stroke-width: 1.5;
             }
+            /* 宗门→山峰：回家路，永远可走，虚线区分于野外间的实线 */
+            .map-connection.sect {
+                stroke: rgba(52, 211, 153, 0.45);
+                stroke-width: 1.5;
+                stroke-dasharray: 2 1.5;
+            }
             .map-node-abs {
                 position: absolute;
                 width: 65px;
@@ -1029,6 +1038,20 @@ class EndlessCultivationGame {
                 color: #9ca3af;
                 cursor: not-allowed;
             }
+            /* 宗门：不受境界解锁影响，永远是「家」——暖青色 + 🏠，hover 放大 */
+            .map-node-abs.sect-home {
+                background: linear-gradient(135deg, rgba(110, 231, 183, 0.95), rgba(45, 212, 191, 0.95));
+                border: 3px solid #5eead4;
+                color: #062a26;
+                box-shadow: 0 0 16px rgba(45, 212, 191, 0.55);
+            }
+            .map-node-abs.sect-home:hover {
+                transform: translate(-50%, -50%) scale(1.25);
+                box-shadow: 0 0 32px rgba(45, 212, 191, 1);
+                z-index: 20;
+            }
+            .map-node-abs.sect-home .name { text-shadow: none; }
+            .map-node-abs .home-icon { font-size: 15px; line-height: 1.1; }
             .map-node-abs .name {
                 font-weight: bold;
                 font-size: 12px;
@@ -1063,8 +1086,20 @@ class EndlessCultivationGame {
                 x1="${fromPos.x}" y1="${fromPos.y}"
                 x2="${toPos.x}" y2="${toPos.y}"/>`;
         });
+        // 宗门 → 山峰：回家路（永远 active，不受解锁影响）
+        html += `<line class="map-connection sect" x1="${SECT_POS.x}" y1="${SECT_POS.y}" x2="${mapPositions['xianxia-mountain'].x}" y2="${mapPositions['xianxia-mountain'].y}"/>`;
 
         html += '</svg>';
+
+        // 宗门节点：不在 maps 里，单独画。当前在宗门 → current（绿，📍），否则 sect-home（青，🏠）；都能点。
+        // 已在宗门时点它 = 只关弹窗（travelToMap 没有同图守卫，会白白重建场景）
+        const inSect = this.isSectMap();
+        html += `<div class="map-node-abs ${inSect ? 'current' : 'sect-home'}"
+            style="left: ${SECT_POS.x}%; top: ${SECT_POS.y}%;"
+            onclick="${inSect ? "document.getElementById('temp-map-modal')?.remove()" : "game.travelToMap('sect')"}">
+            <span class="home-icon">${inSect ? '📍' : '🏠'}</span>
+            <span class="name">${SECT_POS.name}</span>
+        </div>`;
 
         // 绘制地图节点
         Object.entries(mapPositions).forEach(([mapType, pos]) => {
@@ -1114,6 +1149,11 @@ class EndlessCultivationGame {
                 <span class="flex items-center gap-1.5">
                     <i class="fa fa-map-marker text-life text-xs"></i>
                     <span>当前位置</span>
+                </span>
+                <span class="w-px h-4 bg-primary/30"></span>
+                <span class="flex items-center gap-1.5">
+                    <span class="text-teal-300 text-xs">🏠</span>
+                    <span>宗门 = 回家（不耗灵力）</span>
                 </span>
             </p>
         </div>`;
@@ -7579,20 +7619,26 @@ class EndlessCultivationGame {
         });
     }
 
+    /** 秘境场景图 URL（卡片封面 + 标题圆盘共用一处；战斗背景 battle2d.js 也拼同一个路径） */
+    _dungeonCoverUrl(dungeon) {
+        return `Images/qstyle/dungeon-${dungeon.id}.webp`;
+    }
+
     /**
-     * 创建副本卡片（样式走 .q-dungeon-card；图标取 metadata 的 dungeon.icon，圆盘语义色按 dungeon.type）
+     * 创建副本卡片（样式走 .q-dungeon-card；封面 + 标题圆盘都用秘境场景图，圆盘语义色按 dungeon.type）
      */
     createDungeonCard(dungeonId, dungeon) {
         const card = document.createElement('div');
         card.className = 'q-dungeon-card';
+        const cover = this._dungeonCoverUrl(dungeon);
 
         card.innerHTML = `
             <div class="q-dungeon-cover">
-                <img src="Images/qstyle/dungeon-${dungeon.id}.webp" alt="${dungeon.name}" loading="lazy">
+                <img src="${cover}" alt="${dungeon.name}" loading="lazy">
             </div>
 
             <div class="dungeon-header flex items-center gap-3">
-                <div class="q-dungeon-icon q-dungeon-icon-${dungeon.type}"><i class="fa ${dungeon.icon}"></i></div>
+                <div class="q-dungeon-icon q-dungeon-icon-${dungeon.type}"><img class="q-dungeon-icon-img" src="${cover}" alt="" loading="lazy" onerror="this.replaceWith(Object.assign(document.createElement('i'), { className: 'fa ${dungeon.icon}' }))"></div>
                 <div class="min-w-0">
                     <h3 class="text-base font-bold text-ink">${dungeon.name}</h3>
                     <p class="text-xs text-ink-soft leading-snug mt-0.5">${dungeon.description}</p>

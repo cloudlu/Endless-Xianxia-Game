@@ -56,11 +56,13 @@ describe('副本面板 · HTML ↔ JS id 契约', () => {
 });
 
 describe('副本面板 · 卡片 / 难度按钮不再拼样式字符串', () => {
-    test('createDungeonCard：.q-dungeon-card + 图标圆盘按 dungeon.type 语义（q-dungeon-icon-${...}），图标取 metadata 的 dungeon.icon', () => {
+    test('createDungeonCard：.q-dungeon-card + 图标圆盘按 dungeon.type 语义（q-dungeon-icon-${...}），圆盘用封面图（_dungeonCoverUrl 一处），metadata 的 dungeon.icon 只做 onerror 兜底', () => {
         const body = method(GAME, 'createDungeonCard(');
         expect(body).toContain('q-dungeon-card');
         expect(body).toMatch(/q-dungeon-icon-\$\{/);
-        expect(body).toContain('${dungeon.icon}');
+        expect(body).toContain('q-dungeon-icon-img');
+        expect(body).toContain('this._dungeonCoverUrl(');
+        expect(body).toContain('dungeon.icon');
         // 不再自己维护 iconMap / colorMap
         expect(body).not.toMatch(/iconMap|colorMap/);
         expect(body).not.toMatch(/text-(blue|green|orange|purple)-\d00/);

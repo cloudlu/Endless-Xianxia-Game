@@ -121,14 +121,14 @@ const gameMetadata = {
 
     // 装备槽位统一配置（新增装备只需在此添加一条）
     equipmentSlotConfig: {
-        weapon:         { name: '武器', icon: 'fa-khanda',       image: 'Images/weapon-sword.jpg',       fallbackIcon: 'fa-khanda',       order: 1 },
-        helmet:         { name: '头盔', icon: 'fa-hat-wizard',   image: 'Images/helmet.jpg',             fallbackIcon: 'fa-hat-wizard',   order: 2 },
-        armor:          { name: '护甲', icon: 'fa-shield',       image: 'Images/armor-chestplate.jpg',   fallbackIcon: 'fa-shield',       order: 3 },
-        spiritTreasure: { name: '灵宝', icon: 'fa-gem',          image: 'Images/spirit-treasure.jpg',    fallbackIcon: 'fa-gem',          order: 4 },
-        pants:          { name: '下裳', icon: 'fa-user',         image: 'Images/pants.jpg',              fallbackIcon: 'fa-user',         order: 5 },
-        boots:          { name: '靴子', icon: 'fa-shoe-prints',  image: 'Images/boots.jpg',              fallbackIcon: 'fa-shoe-prints',  order: 6 },
-        magicArtifact:  { name: '法器', icon: 'fa-wand-sparkles',image: 'Images/magic-artifact.jpg',     fallbackIcon: 'fa-wand-sparkles',order: 7 },
-        amulet:         { name: '护符', icon: 'fa-scroll',       image: 'Images/amulet.jpg',             fallbackIcon: 'fa-scroll',       order: 8 }
+        weapon:         { name: '武器', icon: 'fa-khanda',       image: 'Images/qstyle/equip-weapon-cut.webp',          fallbackIcon: 'fa-khanda',       order: 1 },
+        helmet:         { name: '头盔', icon: 'fa-hat-wizard',   image: 'Images/qstyle/equip-helmet-cut.webp',          fallbackIcon: 'fa-hat-wizard',   order: 2 },
+        armor:          { name: '护甲', icon: 'fa-shield',       image: 'Images/qstyle/equip-armor-cut.webp',           fallbackIcon: 'fa-shield',       order: 3 },
+        spiritTreasure: { name: '灵宝', icon: 'fa-gem',          image: 'Images/qstyle/equip-spirit-treasure-cut.webp', fallbackIcon: 'fa-gem',          order: 4 },
+        pants:          { name: '下裳', icon: 'fa-user',         image: 'Images/qstyle/equip-pants-cut.webp',           fallbackIcon: 'fa-user',         order: 5 },
+        boots:          { name: '靴子', icon: 'fa-shoe-prints',  image: 'Images/qstyle/equip-boots-cut.webp',           fallbackIcon: 'fa-shoe-prints',  order: 6 },
+        magicArtifact:  { name: '法器', icon: 'fa-wand-sparkles',image: 'Images/qstyle/equip-magic-artifact-cut.webp',  fallbackIcon: 'fa-wand-sparkles',order: 7 },
+        amulet:         { name: '护符', icon: 'fa-scroll',       image: 'Images/qstyle/equip-amulet-cut.webp',          fallbackIcon: 'fa-scroll',       order: 8 }
     },
 
     // 装备前缀按境界×品质分级 [realm][rarityIndex]

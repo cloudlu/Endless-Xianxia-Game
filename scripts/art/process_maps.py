@@ -12,6 +12,9 @@ except ImportError as e:
     sys.exit(f"[scripts/art] Missing dependency: {e.name}.  Install with:  pip install -r scripts/art/requirements.txt")
 
 SRC = "Images/qstyle"
+# 野外 / 宗门三段统一输出尺寸（16:9）。元宝常出 2720x1536 或 2048x1152，游戏里都是拉伸铺满，
+# 统一到 2048x1152 省下载量；不同尺寸的三段必须在同一比例下缩放，否则接缝会错位。
+TARGET_SIZE = (2048, 1152)
 
 
 def find_segment(theme, i):
@@ -34,6 +37,8 @@ def patch_watermark(im):
 
 
 def process(theme):
+    """三段：检查比例一致 → 等比缩放到 TARGET_SIZE → 修补右下角水印 → WebP"""
+    ratios = set()
     sizes = set()
     for i in (1, 2, 3):
         src = find_segment(theme, i)
@@ -41,13 +46,19 @@ def process(theme):
             print(f"!! 缺少 map-{theme}-{i}")
             continue
         im = Image.open(src).convert("RGB")
-        sizes.add(im.size)
+        orig = im.size
+        sizes.add(orig)
+        ratios.add(round(im.width / im.height, 3))
+        if orig != TARGET_SIZE:
+            im = im.resize(TARGET_SIZE, Image.LANCZOS)
         im = patch_watermark(im)
         out = os.path.splitext(src)[0] + ".webp"
         im.save(out, "WEBP", quality=88, method=6)
-        print(f"{os.path.basename(src)} {im.size} -> {os.path.basename(out)} {os.path.getsize(out) // 1024} KB")
-    if len(sizes) > 1:
-        print(f"!! {theme} 三段尺寸不一致: {sizes}，需要统一到 2048x1152")
+        print(f"{os.path.basename(src)} {orig} -> {os.path.basename(out)} {im.size} {os.path.getsize(out) // 1024} KB")
+    if len(ratios) > 1:
+        print(f"!! {theme} 三段比例不一致: {ratios}，接缝会错位，先裁成同一比例")
+    elif sizes and sizes != {TARGET_SIZE}:
+        print(f"   {theme}: 原始尺寸 {sorted(sizes)} 已等比缩放到 {TARGET_SIZE}")
     return sizes
 
 

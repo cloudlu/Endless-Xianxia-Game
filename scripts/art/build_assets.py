@@ -18,7 +18,8 @@ import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 SRC = "Images/qstyle"
-PREFIXES = ("male-", "female-", "enemy-", "pet-", "equip-", "potion-")
+# 绿幕原图前缀：这些开头的 jpg/png 走 chroma_green → -cut.webp。加新前缀时 docs/art.md §2.9 命名表同步
+PREFIXES = ("male-", "female-", "enemy-", "pet-", "equip-", "potion-", "sect-", "shop-", "dock-", "res-", "skill-")
 DUNGEONS = ("spirit_stone_mine", "herb_garden", "iron_mine", "exp_dungeon")
 
 

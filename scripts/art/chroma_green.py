@@ -13,8 +13,25 @@ except ImportError as e:
     sys.exit(f"[scripts/art] Missing dependency: {e.name}.  Install with:  pip install -r scripts/art/requirements.txt")
 
 
+def check_green_screen(img, src):
+    """入口校验：四角 + 四边中点这 8 个采样点里，至少 6 个要是绿（G 比 max(R,B) 高 ≥ tol）。
+    不是绿幕的图（纯白底 / 灰白棋盘格伪装透明）在这里拦下，不然会产出一张全不透明的 -cut。
+    2026-12-19 踩坑：提示词写「透明背景」，元宝出了棋盘格，9 张建筑标全废。"""
+    w, h = img.size
+    pts = [(2, 2), (w - 3, 2), (2, h - 3), (w - 3, h - 3), (w // 2, 2), (w // 2, h - 3), (2, h // 2), (w - 3, h // 2)]
+    green = 0
+    for x, y in pts:
+        r, g, b = img.getpixel((x, y))
+        if g - max(r, b) >= 60:
+            green += 1
+    if green < 6:
+        sys.exit(f"[chroma_green] 不是绿幕图，拒绝处理: {src}（8 个边缘采样点只有 {green} 个是绿；"
+                 f"提示词要写「纯绿色背景 #00FF00」，不要写「透明背景」）")
+
+
 def chroma_key(src, dst, tol=60, soft=50):
     img = Image.open(src).convert("RGB")
+    check_green_screen(img, src)
     a = np.asarray(img).astype(float)
     r, g, b = a[..., 0], a[..., 1], a[..., 2]
     mx = np.maximum(r, b)

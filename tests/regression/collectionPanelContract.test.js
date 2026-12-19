@@ -183,10 +183,12 @@ describe('图鉴面板 · collectionPanel.js 不拼样式 / 不 inline onclick',
         expect(PANEL).not.toMatch(/经验\+2500，灵草/);   // 兜底文案以外不得硬编码
     });
 
-    test('FA 图标：装备槽位图标来自 slotConfig.fallbackIcon（metadata）+ fa-box 兜底；敌人种类图标 user / star / crown；都在本地 FA Free 里', () => {
+    test('FA 图标只做兜底：装备槽位图标优先 slot.image（equip-*-cut.webp）、没图回退 slotConfig.fallbackIcon + fa-box；敌人格优先 QArt.enemyUrl 立绘、没图回退 user / star / crown；都在本地 FA Free 里', () => {
         const icons = [...PANEL.matchAll(/'(fa-[\w-]+)'/g)].map(m => m[1]).sort();
         expect(icons).toEqual(['fa-box', 'fa-crown', 'fa-star', 'fa-user']);
-        expect(longMethod(PANEL, 'renderEquipment(')).toContain('slot.fallbackIcon');
+        const eq = longMethod(PANEL, 'renderEquipment(');
+        expect(eq).toContain('slot.image');
+        expect(eq).toContain('slot.fallbackIcon');
         const FA = readFileSync(new URL('../../lib/font-awesome/css/all.min.css', import.meta.url), 'utf8');
         for (const icon of icons) expect(FA, icon).toMatch(new RegExp(`\\.${icon}(?![\\w-])`));
     });

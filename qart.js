@@ -48,14 +48,14 @@
     // minimap 小地图长条的三段主题色（取该段地面平均色压暗到 78%，保证白点/红点有对比）
     // fx BOSS 周身飘浮粒子的主题（kind 决定运动方式：snow 飘落 / ember 升腾 / bubble 上升 / spark 闪烁 / leaf 飘落打转 / sand 横飞）
     const MAP_ART = {
-        // 宗门（可行走枢纽，无怪）：背景待出（docs/art.md 2.9），先借山峰的三段图顶上——换图时只改这里三行
+        // 宗门（可行走枢纽，无怪）：青云宗——左段「青云宗」石碑 + 桃花 + 悬空仙岛（出生点在掌门前，x=−4），
+        // 中段主殿广场 + 贴地法阵纹（DOM 传送阵标压在上面），右段石牌坊 + 下山石阶 + 云海。无 fx（宗门是安静的）
         'sect': {
-            segments: ['Images/qstyle/map-snow-1.webp', 'Images/qstyle/map-snow-2.webp', 'Images/qstyle/map-snow-3.webp'],
-            walk: { yMin: 0.58, yMax: 0.96 },
+            segments: ['Images/qstyle/map-sect-1.webp', 'Images/qstyle/map-sect-2.webp', 'Images/qstyle/map-sect-3.webp'],
+            walk: { yMin: 0.58, yMax: 0.96 },   // 三段地面都从 y≈0.61 开始，和山峰同带（DOM 悬浮标脚踩中线 0.77 = 石板路）
             heroH: { far: 0.13, near: 0.24 },
-            seam: { color: 0xffffff },
-            minimap: ['#b4b5b1', '#acafac', '#b6b7b3'],
-            placeholder: 'xianxia-mountain'         // 标记：当前是借图，art.md 的进度表据此显示"待出"
+            seam: { color: 0xf0f8f6, fog: 1.4 },   // 云白色（盖中段两侧的前景山石硬切），加浓；1→2 实测 diff 34.9（野外 ≈14–22）
+            minimap: ['#A2AB99', '#9FB19E', '#A1AA97']   // 行走带实测均色（process 后 seam-check.py 采样）
         },
         'xianxia-mountain': {
             // 寒雪山脉：出生点（石桥）→ 中段（石板路+瀑布）→ BOSS 区（山门）
@@ -243,7 +243,21 @@
         wind_god: 'Images/qstyle/enemy-fengshen-cut.webp',
         heavenly_general: 'Images/qstyle/enemy-tianjiang-cut.webp',
         immortal: 'Images/qstyle/enemy-xianren-cut.webp',
-        yuanshi_tianzun: 'Images/qstyle/enemy-yuanshitianzun-cut.webp'
+        yuanshi_tianzun: 'Images/qstyle/enemy-yuanshitianzun-cut.webp',
+        ore_monster: 'Images/qstyle/enemy-kuangshiguai-cut.webp',
+        miner_ghost: 'Images/qstyle/enemy-kuanggongyouling-cut.webp',
+        flower_fairy: 'Images/qstyle/enemy-huaxianzi-cut.webp',
+        iron_armor_beast: 'Images/qstyle/enemy-tiejiashou-cut.webp',
+        ore_demon: 'Images/qstyle/enemy-kuangshimo-cut.webp',
+        lava_monster: 'Images/qstyle/enemy-rongyanguai-cut.webp',
+        xinmo: 'Images/qstyle/enemy-xinmo-cut.webp',
+        huanying: 'Images/qstyle/enemy-huanying-cut.webp',
+        daozhang: 'Images/qstyle/enemy-daozhang-cut.webp',
+        miwangzhiling: 'Images/qstyle/enemy-miwangzhiling-cut.webp',
+        elite_stone_giant: 'Images/qstyle/enemy-shijuren-cut.webp',
+        millennial_tree_demon: 'Images/qstyle/enemy-qiannianshuyao-cut.webp',
+        lava_giant: 'Images/qstyle/enemy-rongyanjuren-cut.webp',
+        xinmohuashen: 'Images/qstyle/enemy-xinmohuashen-cut.webp'
     };
 
     // 怪物立绘：按 enemyTypes[].id 查（读 QArt.ENEMY_ART，替换表立即生效）；info 可能是 enemyTypes 行 / 战斗壳 metadata / 带 metadata.info 的对象
