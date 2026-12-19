@@ -170,7 +170,7 @@
 > 已生成 `map-sect-1/2/3.webp`（原图 2720×1536 → `process_maps.py` 等比缩到 2048×1152）。`qart.js::MAP_ART.sect` 已切到自己的三段，`placeholder` 已删。**接缝**：1→2 边缘色差 34.9（野外基准 14–22）——中段两侧各有一块**前景山石**硬切，靠 `seam.fog: 1.4` + 云白色雾带盖住（实机 OK）；下次出中段时提示词加一句「左右边缘不要有前景遮挡物」。
 > 以下提示词保留作参考（实际出图比提示词多给了悬空仙岛 / 瀑布 / 石牌坊，可行走带仍然干净，能用）。
 
-> 2026-12-19 起宗门是可行走、无怪的枢纽（`mapBackgrounds[0]`）：新号出生在掌门前，dock 的 9 个功能 + 传送阵 + 掌门作为 DOM 悬浮标**摆在画面下方 45% 的可行走带上**（间距 12 逻辑单位、以中段正中为中心左右各 4 个）。所以**可行走带必须干净平整**——建筑标是 DOM 画的，背景里不要再画建筑、石阶、桥梁等会被标压住的东西。
+> 2026-12-19 起宗门是可行走、无怪的枢纽（`mapBackgrounds[0]`）：新号出生在掌门前，**11 个建筑标**（功能归宗门后从 9 加到 11：仙玉阁 / 宗门大殿补在两端，以掌门为中心左右各 5 个）+ 传送阵 + 掌门作为 DOM 悬浮标**摆在画面下方 45% 的可行走带上**（间距 12 逻辑单位）。所以**可行走带必须干净平整**——建筑标是 DOM 画的，背景里不要再画建筑、石阶、桥梁等会被标压住的东西。
 
 **统一要素**（每段都带）：Q版国风卡通游戏场景，横版卷轴地图，16:9，略俯视视角，清晨柔光，天空淡青色飘着几缕薄云，远处是连绵的青山和一座悬浮的仙岛，山腰缠绕淡淡的云雾，几只仙鹤飞过，画面宁静祥和，粗描边平涂风格。**画面下方45%是平坦的青石板广场可行走地面，不要有建筑、石阶、栏杆、树木、香炉。**无水印无文字。
 
@@ -709,6 +709,7 @@ python scripts/art/build_assets.py male-5       # 只处理指定的
 python scripts/art/build_assets.py equip-weapon potion-health   # 只处理指定装备/药水
 python scripts/art/build_assets.py --maps snow forest   # 地图三段：修水印 → WebP
 python scripts/art/build_assets.py --dungeons          # 秘境场景 4 张：修水印 → WebP
+python scripts/art/process_maps.py --single world-map  # 世界地图等单张整图（不缩放，只修水印 → WebP；云层底纹用 soft 羽化修补）
 ```
 
 | 脚本 | 作用 |
@@ -717,8 +718,8 @@ python scripts/art/build_assets.py --dungeons          # 秘境场景 4 张：�
 | `chroma_green.py` | 绿幕抠图：**入口校验 8 个边缘采样点 ≥ 6 个是绿**（白底 / 棋盘格直接拒绝）→ 颜色键 + 解混合去绿（半透明光环/飘带可还原）+ 清除右下角元宝暗绿水印 → 按内容裁切 |
 | `shrink_png.py` | 缩放到最大高度 900px（游戏里最高显示约 260px，留 retina 余量） |
 | `to_webp.py` | 转 WebP（quality 90） |
-| `process_maps.py` | 地图三段：检查三段比例一致 → **等比缩放到 2048×1152**（`TARGET_SIZE`，元宝常出 2720×1536）→ 镜像修补右下角水印 → WebP；也处理 `dungeon-{秘境id}` 单张场景 |
-| `audit-images.mjs` | **引用审计**（Node，不依赖 pillow）：`node scripts/art/audit-images.mjs` 列「引用了但磁盘上没有（必须 0，否则退出码 1）/ 动态拼接 / 磁盘上有但没引用」三段；`--missing` / `--dynamic` / `--unused` 只看一段。**删旧图前必跑**——未引用清单只是候选，要对照动态拼接那段 |
+| `process_maps.py` | 地图三段：检查三段比例一致 → **等比缩放到 2048×1152**（`TARGET_SIZE`，元宝常出 2720×1536）→ 镜像修补右下角水印 → WebP；`dungeon-{秘境id}` / `--single <名>` 单张整图**不缩放**（面板按容器宽等比显示）。`patch_watermark(soft=True)`：云层这类柔和底纹上，硬镜像会露矩形边 → 补丁先大半径模糊成色块，再用只有上 / 左两边渐变的蒙版贴回（右 / 下是图边不用过渡） |
+| `audit-images.mjs` | **引用审计**（Node，不依赖 pillow）：`node scripts/art/audit-images.mjs` 列「引用了但磁盘上没有（必须 0，否则退出码 1）/ 图待出 / 动态拼接 / 磁盘上有但没引用」四段；`--missing` / `--dynamic` / `--unused` 只看一段。**「图待出」豁免**：引用所在行尾带 `// 图待出` 的不算 missing、单列提醒（建筑已登记、图还在画——`<img>` 404 会回退 FA），出图后把注释删掉就归位；`artSlots.test.js` 跑 `--missing` 断言为 0。**删旧图前必跑**——未引用清单只是候选，要对照动态拼接那段 |
 
 原图（png/jpg）一律不进 git，只提交压缩后的 `*.webp`；`Images/qstyle/*.png|jpg` 已在 `.gitignore`。
 
@@ -744,7 +745,7 @@ python scripts/art/build_assets.py --dungeons          # 秘境场景 4 张：�
 | # | 位置 | 现状 | 张数 | 接入 |
 |---|---|---|---|---|
 | A1 | 战斗技能栏 `battle2d-ui.js::skillIcon()` → `QArt.skillUrl(imageId)`（24 棵 `realmSkills[].baseImageId` + 普攻 `skill-0`） | 曾是旧 `Images/skill-{imageId}.jpg` 黑底写实 + 水印，**每场战斗必见** | 25 | ✅ 2026-12-19 已接：绿幕版 25 张 → `skill-{id}-cut.webp`（900px，透明菱形底牌），`qart.js::SKILL_ART` 0..24 全登记；按钮改 `.q-skill-btn`（透明底）+ `<img class="q-skill-btn-img">`（`object-contain`，`object-cover` 会裁掉菱形四角、旧 `bg-primary` 圆底会从透明处露出来）；未装备 `.q-skill-btn-img-off`。表外 id 仍回退旧 jpg（`Images/skill-0..24.jpg` 可删） |
-| A2 | 世界地图面板底图 `game.js::showMapSelectionPanel` → `Images/world_map.jpg` | 写实 + 水印；**底图上没有宗门**（2026-12-19 起节点表多了宗门，在山峰左下 (4, 93)） | 1 | 产出 `world-map.webp` 后改 `showMapSelectionPanel` 里 `Images/world_map.jpg` 一处；提示词 §4.2 已加「左下角宗门建筑群」 |
+| A2 | 世界地图面板底图 `game.js::showMapSelectionPanel` → 曾是 `Images/world_map.jpg` | 写实 + 水印；底图上没有宗门 | 1 | ✅ 2026-12-19 已接：`Images/qstyle/world-map.png`（2048×1152，Q 版浮空岛，**左下角宗门建筑群**）→ `python scripts/art/process_maps.py --single world-map`（`patch_watermark(soft=True)`：右下元宝水印区 = 左侧镜像 + 大半径模糊 + 上 / 左线性羽化贴回，云层上看不出矩形边）→ `world-map.webp` 292 KB。节点坐标（百分比）不变，和新图地理对得上：湖泊在湖上、火山在火山上、洞穴在右侧山洞、仙境在右上浮岛、宗门节点 (4, 93) 正落在建筑群 |
 
 ### 3.2 内容位被 FA 图标顶着
 
@@ -753,39 +754,38 @@ python scripts/art/build_assets.py --dungeons          # 秘境场景 4 张：�
 | # | 位置 | 现状 | 张数 | 接入 |
 |---|---|---|---|---|
 | B1 | 宗门背景 `qart.js::MAP_ART.sect`（曾借山峰） | 提示词见 §2.1 地图 0 | 3 | ✅ 2026-12-19 已接：`map-sect-1/2/3.webp`（2720×1536 → 2048×1152），`placeholder` 已删，接缝靠 `seam.fog: 1.4` 云雾盖中段两侧的前景山石 |
-| B2 | 宗门 9 个建筑标 `metadata.sect.features[].image` → `.q-sect-node-icon > img.q-sect-node-img`（曾是一个 FA 字形） | 第一批棋盘格伪透明作废；绿幕版 2026-12-19 已出并接入 | 9 | ✅ 2026-12-19 已接：`features[].image = 'Images/qstyle/sect-{id}-cut.webp'`；`qmap.js::_qmapBuildSectLayer` 有 `image` 渲染 `<img>` + `.q-sect-node-has-img`（圆钮去底色、56px、`::after` 椭圆投影），图 404 / 老存档无 image → 回退该 feature 的 FA `icon`。**注意**：间距 12 单位 ≈ 290px，出生时一屏看到 7 个（日常 → 灵兽园），坊市 / 图鉴阁在两端要走出去看 |
+| B2 | 宗门建筑标 `metadata.sect.features[].image` → `.q-sect-node-icon > img.q-sect-node-img`（曾是一个 FA 字形） | 第一批棋盘格伪透明作废；绿幕版 2026-12-19 已出并接入 | 9 ✅ + **2 待出** | ✅ 2026-12-19 已接 9：`features[].image = 'Images/qstyle/sect-{id}-cut.webp'`；`qmap.js::_qmapBuildSectLayer` 有 `image` 渲染 `<img>` + `.q-sect-node-has-img`（圆钮去底色、56px、`::after` 椭圆投影），图 404 / 老存档无 image → 回退该 feature 的 FA `icon`。**2026-12-19 晚加 2 个建筑**（功能归宗门后凑 11 个左右对称）：**仙玉阁** `sect-jade-pavilion`（x=−60，开仙玉商店 + 充值卡密）、**宗门大殿** `sect-sect-hall`（x=+60，宗门建设入口，暂提示「建设中」）——图待出，提示词同 §4.4，`game-metadata.js` 行尾 `// 图待出` 让 audit 豁免。**注意**：间距 12 单位 ≈ 190px（`camScale` 后），出生时一屏看到 7 个（日常 → 秘境），仙玉阁 / 坊市 / 灵兽园 / 图鉴阁 / 大殿在两端要走出去看 |
 | B3 | 仙玉商店 14 件商品 `jadeShop.js::SHOP_ITEMS[].image` → `<img class="q-shop-icon-img">`（曾是 `ICONS` FA，5 件共用 `fa-box-open`） | 绿幕版 2026-12-19 已出并接入 | 14 | ✅ 2026-12-19 已接：14 件全部登记 `shop-{key}-cut.webp`（突破石 ×5 / ×20 共用一张）；`renderVIPShopItems` 有 `image` 用 `<img>`（`data-fa` + `onerror` 回退 FA），否则 `ICONS[key]`。灵石商店药水是同一套 class |
 | B4 | 灵石商店「白色装备箱」`shop.items.white_equipment_box` | 曾是 `fa-box-open`（`potionArt` 只认 `consumable`） | 1（和 B3 `box-white` 共用） | ✅ 2026-12-19 已接：`game-metadata.js` 登记 `image: 'Images/qstyle/shop-box-white-cut.webp'`；`game.js::renderShop` 的 `potionArt` 改成通用 `itemArt`（`item.image` 优先 → 药水表 `POTION_IMAGES` → FA），图 404 `onerror` 回退该商品 key 的 FA |
 | B5 | 背包里非药水物品（宝箱 / 突破石 / 重铸石 / 融合石 / 宠物蛋）`renderInventory` → `getEquipmentIcon` | `fa-box` | 0（复用 B3/B4） | `renderInventory` 消耗品分支先查 `item.image` |
 | B6 | 副本按钮位 `resourceDungeons[].icon`（`fa-gem` / `fa-leaf` / `fa-brain`） | 秘境 4 张图已有，卡片封面在用、标题旁圆盘仍 FA（重复） | 0（改代码） | ✅ 2026-12-19 已接：`game.js::_dungeonCoverUrl` 一处拼 URL，封面 + 标题圆盘 `<img class="q-dungeon-icon-img">` 共用；`dungeon.icon` 只做 `onerror` 兜底 |
 | B7 | 图鉴奖励格 `collectionPanel.js` BOSS / 精英 / 玩家 | `fa-crown` / `fa-star` / `fa-user` | 0（改代码） | ✅ 2026-12-19 已接：`_enemyArtUrl(key)` 剥 `BOSS` / `_elite` 前后缀 → 按 `enemyTypes.name` 查 id → `QArt.enemyUrl`；解锁彩色、未解锁 `.q-cg-cell-off` 剪影（`brightness(0)` + 0.35，不露脸）；没图回退 FA。**坑**：图鉴 key 是中文名（`baseName = enemyType.name`），`ENEMY_ART` 以 id 为键 |
 | B8 | 图鉴装备收集格 `collectionPanel.js` `slot.fallbackIcon` | `fa-box` 等 | 0（改代码） | ✅ 2026-12-19 已接：`equipmentSlotConfig.image`（`equip-*-cut.webp`，8/8）→ `<img class="q-cg-slot-img">`；mock metadata 没带 image 回退 FA |
-| B9 | dock 11 个按钮 + 攻击按钮（`index.html` L1189–1229） | FA 字形 | 12 | `index.html` 按钮 `<i class="fa">` 换 `<img class="dock-icon-img" src="Images/qstyle/dock-{id}.webp">`；CSS `.dock-btn img` 尺寸对齐 |
+| B9 | dock 按钮 `#hud-dock .dock-btn`（2026-12-19 起**只剩 5 个**：背包 / 技能 / 灵兽 / 自动 / 攻击；商店 / 主线 / 每日 / 副本 / 图鉴 / 仙玉 / 充值 归宗门建筑） | FA 字形 | **5**（原 12） | **接入代码已就位**（2026-12-19）：出图后在 `qart.js::DOCK_ART` 按按钮 id 登记（`'open-inventory-btn': 'Images/qstyle/dock-inventory-cut.webp'` 这种形式，表里有注释模板）；`game.js::_applyDockArt`（init 调）登记一张注入一张 `<img class="dock-icon-img">`，CSS `:has(.dock-icon-img)` 隐 FA、文字挪底边；图 404 img 自删 FA 回来。dock 现在是**右下竖排**（60×58 贴纸 + 64 圆攻击），图要在这尺寸下可读——主体大、细节少 |
 | B10 | HUD 资源 pill（灵石 `fa-diamond` / 灵草 `fa-leaf` / 玄铁 `fa-cubes`（止血已改，曾和仙玉撞 `fa-gem`）/ 仙玉 `fa-gem` / 战力 `fa-bolt`） | FA；6 个 pill 已带 `data-art="res-{id}"` | 6 | **接入代码已就位**（2026-12-19）：出图后在 `qart.js::HUD_ART` 登记 `res-{id}-cut.webp`；`game.js::_applyHudArt`（init 调）把 `<img class="hud-pill-img">` 插在 FA `<i>` 前，CSS `.hud-pill-img + i.fa { display: none }` 遮住 FA，图 404 img 自删 FA 自动回来。第 6 个「逃跑」pill 不在 HUD，看 §4.7 备注 |
-| B11 | 剧情角色：`story-data.js` 师尊部分页 / 长老 / 弟子 / 故友 无 `speakerImage` → 用旁白图代播 | 旧写实 12 张已有 | 3 | 补 `speakerImage` 字段指向新图；Q 版全量重出见下 |
+| B11 | 剧情角色：核实（2026-12-19 晚）`story-data.js` 里 **`执事` 和 `玩家`** 两个 speaker 没有自己的立绘，都在用旁白图 `character_01_narrator` 代播；原清单写的「师尊部分页 / 长老 / 弟子 / 故友」核实后**都有图**（`character_04 / 07 / 06 / 08`），小霜 `character_12` + 神秘旅者真容 `character_11` 已随离职同事改动入库 | 旧写实 12 张已有 | **2** | 两选一：(a) 出 2 张新图补 `speakerImage`（和现有 12 张同风格）；(b) 不出图，`执事` 指到 `character_07_elder` / `玩家` 指到 `character_05_senior_brother`——改 `story-data.js` 两处 |
 | B12 | 掌门 NPC 本体 | 和 B2 `sect-master` 共用一张 | — | B2 出图即解决 |
 
-**B11 说明**：`assets/characters/` 12 张是旧写实 jpg（2:3），剧情覆盖层 galgame 纸贴风格已 Q 版化，立绘风格不搭。本轮只补 3 个无图角色（和现有 12 张同风格，避免一页两种画风）；全部换 Q 版另开一轮。
+**B11 说明**：`assets/characters/` 12 张是旧写实 jpg（2:3），剧情覆盖层 galgame 纸贴风格已 Q 版化，立绘风格不搭。本轮只补无图角色（和现有 12 张同风格，避免一页两种画风）；全部换 Q 版另开一轮。
 
 ### 3.3 磁盘上有、代码没引用的旧图（可清理，85 张）
 
 - `Images/*.jpg|png` 顶层 60 张旧 3D 黑底：`skill-25..33`（多余）、`helmet / boots / pants / armor-chestplate / amulet / magic-artifact.jpg`、`*-potion.jpg`、`female/male-character-*.png`、`collect-*-button.png`、`attack-button.png`、`default-character.png`
 - `Images/qstyle/` 中间产物（代码只用 `.webp`）：`enemy-*.{jpg|png}` 原稿 115 张、`*-cut.png` 102 张 —— 已在 `.gitignore`，只是占磁盘
-- **A1 接入后** `Images/skill-0..24.jpg` 和 `world_map.jpg` 一并删
+- **A1 / A2 接入后** `Images/skill-0..24.jpg` 和 `world_map.jpg` 可删（`skill-N.jpg` 仍是 `skillUrl` 表外 id 的兜底路径，删前把兜底改成 `skill-0-cut.webp` 或保持 404 → FA）
 
 清理前跑一遍 `scripts/art/audit-images.mjs`（见 §2.9）确认零引用。
 
 ### 3.4 建议出图顺序
 
-已完成：B1 宗门背景 3 ✅ · B2 宗门建筑 9 ✅（2026-12-19 绿幕版）· B3 仙玉商店 14 ✅ · B4 白装宝箱 1 ✅（2026-12-19，`item.image`）· B6 / B7 / B8 有图直接接 ✅。
+已完成：B1 宗门背景 3 ✅ · B2 宗门建筑 9 ✅（2026-12-19 绿幕版）· B3 仙玉商店 14 ✅ · B4 白装宝箱 1 ✅（2026-12-19，`item.image`）· B6 / B7 / B8 有图直接接 ✅ · A1 技能 25 ✅ · A2 世界地图 1 ✅（2026-12-19 晚）· B9 接入代码 ✅。
 
-剩余按性价比：
+剩余按性价比（**共 15 张**）：
 
-1. **B9 dock 12 + B10 HUD 6**——全站常驻（B10 接入代码已就位：`res-*` 出图 → `qart.js::HUD_ART` 登记）
-2. A2 世界地图 1（提示词已加宗门 + 节点坐标对照）
-3. B11 剧情 3 张
-
-**剩余约 22 张**（A2 1 + B9 12 + B10 6 + B11 3）。A1 25 / B4 1 已于 2026-12-19 接入。
+1. **B2+ 建筑 2**（仙玉阁 / 宗门大殿）——建筑标是宗门唯一的办事入口，现在这两个是 FA 圆钮顶着，和旁边 9 个有图的放一起最扎眼
+2. **B10 HUD 6**——全站常驻（接入代码已就位：`res-*` 出图 → `qart.js::HUD_ART` 登记）
+3. **B9 dock 5**——右下竖排后按钮小（36px 图位），接入代码已就位（`qart.js::DOCK_ART` 登记）
+4. B11 剧情 2（或不出图改两处 `speakerImage`）
 
 ---
 
@@ -850,6 +850,8 @@ python scripts/art/build_assets.py --dungeons          # 秘境场景 4 张：�
 | `sect-dungeon-gate` 秘境 | 一座石牌坊洞门，门内是深紫色的漩涡光，两侧各立一盏石灯 |
 | `sect-pets` 灵兽园 | 一座木栅栏围成的小院，院里一间茅草顶小屋，一只Q版小灵狐趴在门口 |
 | `sect-codex` 图鉴阁 | 一座两层木书楼，窗子敞开露出成排的书卷，门口有一只石狮子 |
+| `sect-jade-pavilion` 仙玉阁 **（待出）** | 一座紫檀木两层小阁，檐角挂紫色水晶风铃，门口一块「玉」字招牌，门内透出紫色宝石光；风格和坊市对称（一个卖灵石一个卖仙玉） |
+| `sect-sect-hall` 宗门大殿 **（待出）** | 一座气势最大的重檐大殿（比坊市高一层），红柱金瓦，正中挂「青云宗」匾额，门前三级台阶、两侧石阶灯；是 11 个建筑里最庄重的一个 |
 
 ### 4.5 仙玉商店商品（B3 + B4，15 张，`shop-{key}`，1:1 绿幕）
 
@@ -874,24 +876,34 @@ python scripts/art/build_assets.py --dungeons          # 秘境场景 4 张：�
 | `shop-egg-butterfly` 冰蝶蛋 | 一颗淡蓝色蛋，蛋壳上有冰晶花纹，表面结霜 |
 | `shop-egg-eagle` 雷鹰蛋 | 一颗金褐色蛋，蛋壳上有闪电纹，顶部有一根小羽毛 |
 
-### 4.6 dock 按钮（B9，12 张，`dock-{id}`，1:1 绿幕）
+### 4.6 dock 按钮（B9，5 张，`dock-{id}`，1:1 绿幕）
 
-前缀：**Q版国风卡通游戏 UI 图标，正方形，纯绿色背景 #00FF00，粗描边平涂风格，单个物件居中占 65%，色彩饱和、轮廓清晰（缩小到 28px 仍可辨认），边缘清晰不与背景融合，无水印无文字。**
+> 2026-12-19 dock 改右下竖排 + 功能归宗门后，只剩 **背包 / 技能 / 灵兽 / 自动 / 攻击** 5 个。商店 / 主线 / 每日 / 副本 / 图鉴 / 仙玉 / 充值 的图标不再需要（建筑标已覆盖）。
+> 接入：`qart.js::DOCK_ART` 按按钮 id 登记 → `game.js::_applyDockArt` 注入 `<img class="dock-icon-img">`（36px 图位，按钮 60×58 / 攻击 64 圆）。文件名 → 按钮 id 的对应见 `DOCK_ART` 里的注释模板。
+
+前缀：**Q版国风卡通游戏 UI 图标，正方形，纯绿色背景 #00FF00，粗描边平涂风格，单个物件居中占 65%，色彩饱和、轮廓清晰（缩小到 36px 仍可辨认），边缘清晰不与背景融合，无水印无文字。**
+
+| id | 按钮 | 物件 |
+|---|---|---|
+| `dock-inventory` | `open-inventory-btn` 背包 | 一只棕色布质行囊背包，袋口用麻绳系着，旁边露出一个瓷瓶口 |
+| `dock-skill-tree` | `skill-tree-btn` 技能 | 一本蓝色封皮的功法书，翻开一页，页上有发光符文 |
+| `dock-pet-manage` | `pet-manage-btn` 灵兽 | 一只Q版小灵狐头（橙色、大眼睛、耳朵尖黑色） |
+| `dock-auto-battle` | `auto-battle-btn` 自动 | 两把交叉的小剑，外面套一圈金色齿轮 |
+| `dock-attack` | `dock-attack-btn` 攻击 | 一只握紧的拳头，拳头外有红色冲击波（按钮底是红色圆，图标主体用亮色 / 白描边才看得清） |
+
+<details><summary>已不需要的 7 个（商店 / 主线 / 每日 / 副本 / 图鉴 / 仙玉 / 充值）——保留备查</summary>
 
 | id | 物件 |
 |---|---|
-| `dock-inventory` 背包 | 一只棕色布质行囊背包，袋口用麻绳系着，旁边露出一个瓷瓶口 |
-| `dock-skill` 技能 | 一本蓝色封皮的功法书，翻开一页，页上有发光符文 |
 | `dock-shop` 商店 | 一间挂红灯笼的小铺面，屋顶有酒旗 |
 | `dock-main-quest` 主线 | 一卷展开的金色卷轴，上面盖着红印章 |
 | `dock-daily-quest` 每日 | 一本翻开的日历，页角折起，上面画着勾 |
 | `dock-dungeon` 副本 | 一座石门洞，门内紫色漩涡光 |
-| `dock-pet` 灵兽 | 一只Q版小灵狐头（橙色、大眼睛、耳朵尖黑色） |
 | `dock-codex` 图鉴 | 一本厚书，封面贴着标签，旁边一片竹简 |
 | `dock-vip` 仙玉 | 一颗多面切割的紫色宝石，发出紫色光 |
 | `dock-recharge` 充值 | 一锭金元宝，上方有一颗小钻石 |
-| `dock-auto` 自动 | 两把交叉的小剑，外面套一圈金色齿轮 |
-| `dock-attack` 攻击 | 一只握紧的拳头，拳头外有红色冲击波 |
+
+</details>
 
 ### 4.7 HUD 资源图标（B10，6 张，`res-{id}`，1:1 绿幕）
 
@@ -908,15 +920,16 @@ python scripts/art/build_assets.py --dungeons          # 秘境场景 4 张：�
 
 > 逃跑按钮不在 HUD 资源条上（它在战斗右下，是操作图标不是内容位），不在这批里。
 
-### 4.8 剧情角色补齐（B11，3 张，`character_{13/14/15}_*`，2:3）
+### 4.8 剧情角色补齐（B11，2 张，`character_{13/14}_*`，2:3）
+
+> 2026-12-19 晚核实修正：原清单写的「师尊部分页 / 长老 / 弟子 / 故友」**都有图**（`character_04 / 07 / 06 / 08`），小霜 `character_12` + 神秘旅者真容 `character_11` 已入库。真正没立绘的只有 **`执事`** 和 **`玩家`** 两个 speaker（都在用旁白图代播）。
+> **不一定要出图**：`执事` 可以直接指到 `character_07_elder.jpg`、`玩家` 指到 `character_05_senior_brother.jpg`——改 `story-data.js` 两处 `speakerImage` 就行。下面提示词留给要出图的情况。
 
 前缀沿用 §2.2 角色立绘统一要素（和现有 12 张同风格，避免一页两种画风）：
 
 | 角色 | 文件 | 提示词 |
 |---|---|---|
-| 师尊 | `character_04_master.jpg` 已有；缺的是 Q 版 | —（本轮不出） |
-| 长老 | `character_13_elder.jpg` | 中年男性修士，灰色长须、深褐道袍、手持拐杖、神情严肃，正面半身 |
-| 弟子 | `character_14_disciple.jpg` | 少年修士，浅蓝道袍、双马尾、手里捧着一卷书，表情认真，正面半身 |
-| 故友 | `character_15_old_friend.jpg` | 同龄男性修士，浅灰布衣、腰间挂酒葫芦、笑容爽朗，正面半身 |
+| 执事 | `character_13_steward.jpg` | 中年男性修士，深蓝色执事袍、腰间挂一串钥匙和玉牌、手持名册，表情恭谨，正面半身 |
+| 玩家（少年） | `character_14_player.jpg` | 十六七岁少年修士，白色内衬青色外袍、腰间一把朴素铁剑、黑色长发束起，眼神坚定，正面半身（和 §2.2 第 1 组男立绘同一个人，服装一致） |
 
-> 实际缺 `speakerImage` 的页面见 `story-data.js`（师尊部分页 / 长老 / 弟子 / 故友）。出图后补 `speakerImage` 字段即可，不用改引擎。
+> 出图后在 `story-data.js` 给对应 speaker 的页面补 `speakerImage` 字段即可，不用改引擎。

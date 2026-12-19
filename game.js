@@ -339,6 +339,7 @@ class EndlessCultivationGame {
             this.updateMapBackground(); // 设置初始地图背景
             this._syncSectHud();        // 宗门 / 野外的 HUD 差异（登录时按存档所在图）
             this._applyHudArt();        // HUD 资源胶囊 → Q 版图标（没出图的 FA 原样顶着）
+            this._applyDockArt();       // dock 图标 → Q 版图标（同上；qart.js::DOCK_ART 登记一张换一张）
             this.updateCharacterBodyImage();
             this.updateUI();
             this.updateAdminControls(); // 根据用户角色更新管理控制按钮
@@ -703,12 +704,7 @@ class EndlessCultivationGame {
         const f = (this.metadata.sect?.features || []).find(x => x.id === featureId);
         if (!f) return false;
 
-        if (f.kind === 'panel') {
-            // 走真实 dock 按钮的 click：和玩家点 dock 完全同一条路径，不复制绑定逻辑
-            const btn = document.getElementById(f.panel);
-            if (btn) { btn.click(); return true; }
-            return false;
-        }
+        if (f.kind === 'panel') return this._sectOpen(f.action);
         if (f.kind === 'teleport') {
             this.showMapSelectionPanel();          // 在宗门里打开 → 节点 onclick 自带 fromSect
             return true;
@@ -721,11 +717,46 @@ class EndlessCultivationGame {
                 if (overlay) overlay.classList.remove('hidden');
                 return true;
             }
-            const btn = document.getElementById('main-quest-btn');
-            if (btn) { btn.click(); return true; }
-            return false;
+            return this._sectOpen('mainQuest');
         }
         return false;
+    }
+
+    /**
+     * 宗门建筑 → 开对应面板。2026-12-19 起「办事」功能（商店 / 主线 / 每日 / 副本 / 图鉴 / 仙玉 / 充值）
+     * 只在宗门：dock 上这些按钮已删，建筑是唯一入口，所以这里直接调系统方法（不再借 dock 按钮 click）。
+     * @param {string} action  metadata.sect.features[].action
+     * @returns {boolean} 有这个 action → true
+     */
+    _sectOpen(action) {
+        const open = {
+            jade:       () => this.openVIPShopModal(),                       // 仙玉阁 = 仙玉商店（弹窗里有充值卡密入口）
+            shop:       () => this.openShopModal(),
+            dailyQuest: () => this.dailyQuestSystem?.showDailyQuestPanel(),
+            mainQuest:  () => this.mainQuestSystem?.showMainQuestPanel(),
+            skills:     () => this.openSkillTreeModal(),
+            dungeon:    () => this.showDungeonList(),
+            pets:       () => this.openPetManagementModal(),
+            collection: () => this.openCollectionModal(),
+            sectHall:   () => this.showAlertModal('宗门大殿', '宗门建设中，敬请期待。')
+        };
+        const fn = open[action];
+        if (!fn) return false;
+        fn();
+        return true;
+    }
+
+    /**
+     * 回宗门按钮上的红点（#sect-badge）：野外有可交的主线 / 每日任务时亮，提醒玩家回家交任务。
+     * 2026-12-19 起这两个面板只在宗门（dock 按钮删了，原 #main-quest-badge / #daily-quest-badge 一起删），
+     * 所以红点从 dock 挪到「回家」按钮上；两个任务系统改状态后都调这里，不各写各的。
+     */
+    _updateSectBadge() {
+        const badge = typeof document !== 'undefined' ? document.getElementById('sect-badge') : null;
+        if (!badge) return;
+        const mq = this.mainQuestSystem?.hasUnfinishedQuest?.() ?? false;
+        const dq = this.dailyQuestSystem?.hasClaimableQuest?.() ?? false;
+        badge.classList.toggle('hidden', !(mq || dq));
     }
 
     /**
@@ -764,6 +795,28 @@ class EndlessCultivationGame {
             img.alt = '';
             img.onerror = () => img.remove();       // 404 → img 移除，CSS 让紧跟的 FA <i> 重新显示
             pill.insertBefore(img, i);
+        });
+    }
+
+    /**
+     * dock 按钮换 Q 版图标（B9）：`#hud-dock .dock-btn` 按 id 查 qart.js::DOCK_ART，有图就往按钮里插一个
+     * `<img class="dock-icon-img">`（CSS：有 img 时 FA 隐掉、文字挪到底边）。没登记 / QArt 没挂 → FA 原样顶着，不多发请求。
+     * 幂等：已有 img 的按钮跳过。
+     */
+    _applyDockArt() {
+        if (typeof document === 'undefined' || !document.querySelectorAll) return;
+        const QArt = typeof window !== 'undefined' ? window.QArt : null;
+        if (!QArt || typeof QArt.dockUrl !== 'function') return;
+        document.querySelectorAll('#hud-dock .dock-btn').forEach(btn => {
+            if (btn.querySelector('img.dock-icon-img')) return;
+            const url = QArt.dockUrl(btn.id);
+            if (!url) return;
+            const img = document.createElement('img');
+            img.className = 'dock-icon-img';
+            img.src = url;
+            img.alt = '';
+            img.onerror = () => img.remove();       // 404 → FA 回来
+            btn.appendChild(img);
         });
     }
 
@@ -1102,9 +1155,9 @@ class EndlessCultivationGame {
             }
         </style>
         <div class="world-map-container">
-            <!-- 背景图片 -->
+            <!-- 背景图：A2 Q 版世界地图（2026-12-19，Images/qstyle/world-map.webp 2048×1152 去水印；节点坐标按百分比，不依赖具体图） -->
             <div class="world-map-bg">
-                <img src="Images/world_map.jpg" alt="世界地图" onerror="this.parentElement.style.opacity=0">
+                <img src="Images/qstyle/world-map.webp" alt="世界地图" onerror="this.parentElement.style.opacity=0">
             </div>
 
             <!-- SVG连接线层 -->
@@ -1916,11 +1969,7 @@ class EndlessCultivationGame {
         // ❌ 已移除手动采集按钮事件绑定（v2.0资源系统重构）
         // 资源现在只能通过资源副本获取
 
-        // 商店弹窗
-        bindEvent('#shop-btn', 'click', () => {
-            this.openShopModal();
-        });
-
+        // 灵石商店：2026-12-19 起只在宗门坊市开（_sectOpen action=shop），dock 按钮已删
         bindEvent('#close-shop-modal', 'click', () => {
             this.closeShopModal();
         });
@@ -1935,8 +1984,9 @@ class EndlessCultivationGame {
             });
         }
 
-        // ==================== VIP充值按钮 ====================
-        bindEvent('#recharge-btn', 'click', () => {
+        // ==================== 充值卡密：2026-12-19 起入口在仙玉商店里（#vip-shop-recharge-btn，宗门仙玉阁开），dock 充值按钮已删 ====================
+        bindEvent('#vip-shop-recharge-btn', 'click', () => {
+            this.closeVIPShopModal();
             this.openRechargeModal();
         });
         bindEvent('#close-recharge-modal', 'click', () => {
@@ -1956,10 +2006,7 @@ class EndlessCultivationGame {
             if (e.key === 'Enter') this.confirmRecharge();
         });
 
-        // ==================== 仙玉商店按钮 ====================
-        bindEvent('#vip-shop-btn', 'click', () => {
-            this.openVIPShopModal();
-        });
+        // ==================== 仙玉商店：2026-12-19 起只在宗门仙玉阁开（_sectOpen action=jade），dock 按钮已删 ====================
         bindEvent('#close-vip-shop-modal', 'click', () => {
             this.closeVIPShopModal();
         });
@@ -1977,10 +2024,7 @@ class EndlessCultivationGame {
             if (itemId) this.buyVIPItem(itemId);
         });
 
-        // ==================== 图鉴按钮 ====================
-        bindEvent('#collection-btn', 'click', () => {
-            this.openCollectionModal();
-        });
+        // 图鉴：2026-12-19 起只在宗门图鉴阁开（game.js::_sectOpen action=collection），dock 按钮已删
         bindEvent('#close-collection-modal', 'click', () => {
             this.closeCollectionModal();
         });
@@ -2091,20 +2135,7 @@ class EndlessCultivationGame {
             this.showInventory();
         });
 
-        // 主线任务按钮
-        bindEvent('#main-quest-btn', 'click', () => {
-            this.mainQuestSystem.showMainQuestPanel();
-        });
-
-        // 每日任务按钮
-        bindEvent('#daily-quest-btn', 'click', () => {
-            this.dailyQuestSystem.showDailyQuestPanel();
-        });
-
-        // 资源副本按钮
-        bindEvent('#dungeon-btn', 'click', () => {
-            this.showDungeonList();
-        });
+        // 主线 / 每日 / 副本：2026-12-19 起只在宗门开（任务榜 / 日常 / 秘境建筑 → _sectOpen），dock 按钮已删
         bindEvent('#close-dungeon-list', 'click', () => {
             this.hideDungeonList();
         });

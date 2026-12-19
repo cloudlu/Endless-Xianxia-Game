@@ -58,7 +58,7 @@
 
 | 地图 id | 名称 | 境界需求 | Q 版资源（`Images/qstyle/map-*-{1,2,3}.webp`） | 氛围粒子 |
 |---------|------|---------|------|------|
-| `sect` | 青云宗（宗门） | **无**（永远可进） | **借 snow**（真图待出，`docs/art.md` §2.9） | 无（无 BOSS） |
+| `sect` | 青云宗（宗门） | **无**（永远可进） | `sect`（`map-sect-{1,2,3}.webp`，自己的三段图） | 无（无 BOSS） |
 | `xianxia-mountain` | 山峰 | 武者 | snow | 雪 `snow` |
 | `xianxia-beach` | 海滩 | 炼气 | beach | 水泡 `bubble` |
 | `xianxia-plains` | 平原 | 筑基 | plains | 落叶 `leaf` |

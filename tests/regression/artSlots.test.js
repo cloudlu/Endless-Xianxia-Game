@@ -13,6 +13,7 @@
  */
 import { describe, test, expect } from 'vitest';
 import { readFileSync, existsSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
 import vm from 'node:vm';
 
 const ROOT = new URL('../../', import.meta.url);
@@ -202,7 +203,7 @@ describe('B2 · 宗门建筑标用建筑图（qmap.js::_qmapBuildSectLayer ← m
         expect(css).toMatch(/\.q-sect-node-has-img \.q-sect-node-icon::after\s*\{[^}]*border-radius:\s*50%/);
     });
 
-    test('真实方法（slice 函数体跑）：9 个 feature 都没有 image（图未出）→ 9 个 FA 圆钮；带 image → <img> 且 onerror 回退 FA', () => {
+    test('真实方法（slice 函数体跑）：feature 都没有 image（图未出）→ 全 FA 圆钮；带 image → <img> 且 onerror 回退 FA', () => {
         const run = (features) => {
             const layer = fakeEl('div');
             const document = { createElement: (t) => fakeEl(t), getElementById: (id) => (id === 'sect-feature-layer' ? layer : null) };
@@ -211,23 +212,26 @@ describe('B2 · 宗门建筑标用建筑图（qmap.js::_qmapBuildSectLayer ← m
             fn.call({ isSectMap: () => true, metadata: { sect: { features } }, _interactSectFeature() {} });
             return layer.children.filter(c => c.classList.contains('q-sect-node'));
         };
+        const N = gameMetadata.sect.features.length;
         // 现在：真实 metadata，没有 image（mock 成旧表形态；真表 2026-12-19 起已登记 image，见下一条）
         const now = run(gameMetadata.sect.features.map(({ image, ...rest }) => rest));
-        expect(now).toHaveLength(9);
+        expect(now).toHaveLength(N);
         expect(now.every(n => n.classList.contains('q-sect-node-has-img') === false && n.innerHTML.includes('<i class="fa fa-') && !n.innerHTML.includes('<img'))).toBe(true);
         // 图到之后：features 带 image
         const later = run(gameMetadata.sect.features.map(f => ({ ...f, image: f.image || `Images/qstyle/sect-${f.id}-cut.webp` })));
         expect(later.every(n => n.classList.contains('q-sect-node-has-img') && /<img class="q-sect-node-img" src="Images\/qstyle\/sect-[\w-]+-cut\.webp"/.test(n.innerHTML))).toBe(true);
         expect(later.every(n => !/<i class="fa fa-/.test(n.innerHTML.replace(/onerror="[^"]*"/, '')))).toBe(true);
-        expect(later[0].innerHTML).toMatch(/data-fa="<i class='fa fa-store'><\/i>" onerror="var n=this\.closest\('\.q-sect-node'\);this\.outerHTML=this\.dataset\.fa;n\.classList\.remove\('q-sect-node-has-img'\)"/);     // 图 404 → 回退这个 feature 的 FA（先取父节点：outerHTML 换掉后 this 已脱离 DOM）
+        const first = gameMetadata.sect.features[0];
+        // 图 404 → 回退这个 feature 的 FA（先取父节点：outerHTML 换掉后 this 已脱离 DOM）
+        expect(later[0].innerHTML).toContain(`data-fa="<i class='fa ${first.icon}'></i>" onerror="var n=this.closest('.q-sect-node');this.outerHTML=this.dataset.fa;n.classList.remove('q-sect-node-has-img')"`);
         expect(later.map(n => n.dataset.feature)).toEqual(gameMetadata.sect.features.map(f => f.id));
     });
 
-    test('资源表：9 个 feature 都登记了 image，文件在磁盘上（B2 绿幕版 2026-12-19 已出）', () => {
-        expect(gameMetadata.sect.features).toHaveLength(9);
+    test('资源表：11 个 feature 都登记了 image，其中 9 张绿幕版在磁盘上（仙玉阁 / 宗门大殿 2026-12-19 新增，图待出）', () => {
+        expect(gameMetadata.sect.features).toHaveLength(11);
         for (const f of gameMetadata.sect.features) {
             expect(f.image, f.id).toBe(`Images/qstyle/sect-${f.id}-cut.webp`);
-            expect(existsSync(new URL(f.image, ROOT)), f.image).toBe(true);
+            if (!/^(jade-pavilion|sect-hall)$/.test(f.id)) expect(existsSync(new URL(f.image, ROOT)), f.image).toBe(true);
         }
     });
 
@@ -444,5 +448,58 @@ describe('CSS · 剪影 / 图标尺寸（index.html）', () => {
         expect(style).toMatch(/\.q-cg-img\s*\{[^}]*object-fit:/);
         expect(style).toMatch(/\.q-cg-slot-img\s*\{[^}]*object-fit:/);
         expect(style).toMatch(/\.q-dungeon-icon-img\s*\{[^}]*object-fit:/);
+    });
+});
+
+describe('B9 · dock 图标（game.js::_applyDockArt ← qart.js::DOCK_ART）', () => {
+    const sliceMethod = (src, sig) => {
+        const i = src.indexOf('    ' + sig);
+        expect(i, sig).toBeGreaterThan(0);
+        const rest = src.slice(i + 1);
+        const m = rest.search(/\n    (?:[A-Za-z_]+\([^)]*\) \{|\/\/ ====|\/\*\*)/);
+        return src.slice(i, i + 1 + (m > 0 ? m : rest.length));
+    };
+    const run = (dockUrl, dom) => {
+        const src = sliceMethod(GAME_SRC, '_applyDockArt(');
+        const fn = new Function('document', 'window', 'return function _applyDockArt() {' + src.slice(src.indexOf('{') + 1, src.lastIndexOf('}')) + '}')(dom, { QArt: { dockUrl } });
+        fn.call({});
+    };
+    const mkBtn = (id) => { const b = fakeEl('button'); b.id = id; b.appendChild(fakeEl('i')); b.appendChild(fakeEl('span')); return b; };
+
+    test('真实方法：DOCK_ART 没登记 → 不注入 img（FA 顶着，不多发请求）；登记了 → 注入 <img class="dock-icon-img">，幂等', () => {
+        const btns = [mkBtn('open-inventory-btn'), mkBtn('skill-tree-btn')];
+        const dom = { createElement: (t) => fakeEl(t), querySelectorAll: (sel) => (sel === '#hud-dock .dock-btn' ? btns : []) };
+        run(() => null, dom);
+        expect(btns.every(b => b.children.filter(c => c.tag === 'img').length === 0)).toBe(true);
+        run((id) => (id === 'open-inventory-btn' ? 'Images/qstyle/dock-open-inventory-cut.webp' : null), dom);
+        const imgs = btns[0].children.filter(c => c.tag === 'img');
+        expect(imgs).toHaveLength(1);
+        expect(imgs[0].className).toBe('dock-icon-img');
+        expect(imgs[0].src).toBe('Images/qstyle/dock-open-inventory-cut.webp');
+        expect(btns[1].children.filter(c => c.tag === 'img')).toHaveLength(0);
+        run((id) => (id === 'open-inventory-btn' ? 'Images/qstyle/dock-open-inventory-cut.webp' : null), dom);
+        expect(btns[0].children.filter(c => c.tag === 'img')).toHaveLength(1);          // 幂等
+        imgs[0].onerror();                                                                // 404 → img 移除 → FA 回来
+        expect(btns[0].children.filter(c => c.tag === 'img')).toHaveLength(0);
+    });
+
+    test('qart.js::DOCK_ART + dockUrl 导出；index.html CSS：有 img 时 FA 隐掉、文字挪到底边', () => {
+        expect(QART_SRC).toMatch(/const DOCK_ART = \{/);
+        expect(QART_SRC).toMatch(/function dockUrl\(btnId\)/);
+        expect(QART_SRC).toMatch(/HUD_ART, DOCK_ART,/);
+        expect(QART_SRC).toMatch(/hudUrl, dockUrl, stageOf/);
+        const style = HTML.slice(HTML.lastIndexOf('\n    <style>'), HTML.indexOf('</style>', HTML.lastIndexOf('\n    <style>')));
+        expect(style).toMatch(/\.dock-btn \.dock-icon-img\s*\{[^}]*object-fit:\s*contain/);
+        expect(style).toMatch(/\.dock-btn:has\(\.dock-icon-img\) i\.fa\s*\{\s*visibility:\s*hidden/);
+    });
+
+    test('qart.js::DOCK_ART 登记的图必须在磁盘上（出一张登记一张；没出图的留注释行）', () => {
+        const live = [...QART_SRC.matchAll(/^\s+'([a-z-]+)':\s*'(Images\/qstyle\/dock-[\w-]+-cut\.webp)',/gm)];
+        for (const [, , p] of live) expect(existsSync(new URL(p, ROOT)), p).toBe(true);
+    });
+
+    test('audit-images --missing 为 0（待出的图行尾标「// 图待出」豁免，单列提醒）', () => {
+        const out = execFileSync(process.execPath, ['scripts/art/audit-images.mjs', '--missing'], { cwd: new URL('.', ROOT), encoding: 'utf8' });
+        expect(out).toMatch(/=== 引用了但磁盘上不存在 \(0\) ===/);
     });
 });

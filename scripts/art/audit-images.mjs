@@ -12,6 +12,9 @@
 //   3. 磁盘上有但源码没直接引用 → 清理候选（中间产物 / 旧图），删前确认不在动态拼接覆盖范围内
 // 注意：Images/qstyle/ 下的批量前缀（enemy-/pet-/male-/female-/map-/dungeon-/equip-/potion-）走动态拼接，不算「未引用」。
 // 结果是候选清单不是判决——「未引用」里可能仍有被动态拼到的，删之前对照第 2 段。
+//
+// 「图待出」豁免：引用所在行尾带 `// 图待出` 注释的，不算 missing，单列在「待出」段（出图后把注释删掉就归位）。
+// 用途：建筑 / 图标已登记路径、图还在画——<img> 404 会回退 FA，不想让审计因此常红。
 import { readFileSync, readdirSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -20,6 +23,7 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '.
 const SKIP_DIR = new Set(['node_modules', '.git', 'tests', 'scripts', 'docs', 'data', '.vscode', 'dist', 'build']);
 const CODE_EXT = new Set(['.js', '.mjs', '.html', '.css', '.json']);
 const DYNAMIC_PREFIX = /qstyle\/(enemy|pet|male|female|map|dungeon|equip|potion)-/;
+const PENDING_MARK = /\/\/\s*图待出/;
 const args = new Set(process.argv.slice(2));
 const want = (k) => !args.size || args.has('--all') || args.has(k);
 
@@ -46,15 +50,18 @@ const STATIC_REF = /["'`]((?:Images|assets)\/[^"'`\s${}]+?\.(?:webp|png|jpg|jpeg
 // 动态引用：路径里带 ${}
 const DYN_REF = /["'`]((?:Images|assets)\/[^"'`]*\$\{[^"'`]*)["'`]/g;
 const refs = new Map();     // image -> [file:line]
+const pending = new Map();  // image -> [file:line]（行尾带「图待出」，不算 missing）
 const dynamic = [];         // file:line  pattern
 for (const f of codeFiles) {
     readFileSync(f, 'utf8').split(/\r?\n/).forEach((line, i) => {
         // 整行注释（qart.js 资源表里「出一张登记一张」的注释行带引号路径）不算引用
         if (/^\s*\/\//.test(line)) return;
+        const isPending = PENDING_MARK.test(line);
         let m; STATIC_REF.lastIndex = 0;
         while ((m = STATIC_REF.exec(line))) {
-            if (!refs.has(m[1])) refs.set(m[1], []);
-            refs.get(m[1]).push(`${rel(f)}:${i + 1}`);
+            const bag = isPending ? pending : refs;
+            if (!bag.has(m[1])) bag.set(m[1], []);
+            bag.get(m[1]).push(`${rel(f)}:${i + 1}`);
         }
         DYN_REF.lastIndex = 0;
         while ((m = DYN_REF.exec(line))) dynamic.push(`${rel(f)}:${i + 1}  ${m[1]}`);
@@ -62,12 +69,15 @@ for (const f of codeFiles) {
 }
 
 const missing = [...refs.keys()].filter(p => !images.has(p)).sort();
+const stillPending = [...pending.keys()].filter(p => !images.has(p)).sort();
 const unused = [...images].filter(p => !refs.has(p) && !DYNAMIC_PREFIX.test(p)).sort();
 
 const out = [];
 if (want('--missing')) {
     out.push(`=== 引用了但磁盘上不存在 (${missing.length}) ===`);
     for (const p of missing) out.push(`  ${p}   <- ${refs.get(p).slice(0, 3).join(', ')}`);
+    out.push(`=== 图待出（行尾「// 图待出」，不计入 missing）(${stillPending.length}) ===`);
+    for (const p of stillPending) out.push(`  ${p}   <- ${pending.get(p).slice(0, 3).join(', ')}`);
     out.push('');
 }
 if (want('--dynamic')) {

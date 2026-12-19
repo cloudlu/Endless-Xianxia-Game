@@ -24,7 +24,7 @@
 来源：2026-12，地图 / 战斗场景已是 Q 版，UI 整体跟进。设计规范见 [docs/ui/design.md](docs/ui/design.md) v2.0「配色方案与设计语言」。分层推进，每层独立提交、先 review 再进下一层。
 
 - [x] ~~**L1 Token 层**~~ 2026-12-16：暖纸色板 + 圆体子集 + 调色板浅档翻转 + 源码级 `text-white`/`bg-black`/`gray`/`white-alpha` 迁移；`login.html` 同步。
-- [x] ~~**L2 ① 顶栏 + dock**~~ 2026-12-16：44px 状态条（头像菜单收纳人物详情 / 退出 / 注销）+ 72px 底部 Q 版 dock（10 个功能入口 + 自动 + 圆形攻击按钮，红点角标）；地图 `fixed top/bottom` 铺满；日志默认收起（2026-12-17 玩家 report 后改为**默认隐藏 + 入口按钮**，见下方「玩家 report」）；统一弹窗外壳选择器。
+- [x] ~~**L2 ① 顶栏 + dock**~~ 2026-12-16：44px 状态条（头像菜单收纳人物详情 / 退出 / 注销）+ 72px 底部 Q 版 dock（10 个功能入口 + 自动 + 圆形攻击按钮，红点角标）；地图 `fixed top/bottom` 铺满；日志默认收起（2026-12-17 玩家 report 后改为**默认隐藏 + 入口按钮**，见下方「玩家 report」）；统一弹窗外壳选择器。**2026-12-19 再改**：dock 改**右下角竖排悬浮**（地图铺到底，`--hud-dock: 0`；≤720px 退回横栏），只留 5 个随身按钮（背包 / 技能 / 灵兽 / 自动 / 攻击），商店 / 主线 / 每日 / 副本 / 图鉴 / 仙玉 / 充值 归宗门建筑（唯一入口），任务红点挪到右上角 🏠 `#sect-badge`；日志入口挪左下。契约 `tests/regression/sectGate.test.js`。
 - [x] ~~**L2 ①' 战斗弹窗全屏简化**~~ 2026-12-16：去卡片外壳 / 标题栏，画布铺满视口；技能栏浮右下 + 逃跑按钮（`fleeBattle`，消耗 10 灵力）；左上角无地图名 / ×，左下角无宠物血条。
 - [x] ~~**L2 ② 敌人头顶标签 + 悬停卡**~~ 2026-12-16：删除 `#enemy-info-panel` / `#confirm-attack-btn`；`qmap.js` 头顶名字牌「名字 Lv.N」+ 关注目标金环 / 名字放大（`_qmapSetFocusEnemy`）；左下悬停卡 `#enemy-hover-card`（默认 hidden；**2026-12-17 改为鼠标悬停 / 点选才显示，接近不弹**）；修 `map.js` 未判空引用；掉率抽成 `_enemyDropRates`。
 - [x] ~~**L2 ③ 攻击区收口**~~ 2026-12-16（并入 L2 ②）：dock `#dock-attack-btn` 直接绑 `onclick → encounterEnemy`，删除 `bindDockAttackButton` 的 MutationObserver + `onclick` 拦截；感知范围内即亮（`.attack-ready-off` 禁用态）。~~「地图点击敌人 = 选中」**不做**~~——**2026-12-17 翻回来做了一半**（点怪 = 钉住详情卡），**2026-12-18 做完**：点怪 = 走到它旁边 + 成为攻击目标（`_enemyTarget`），见「玩家 report」。
@@ -154,17 +154,20 @@
 - [ ] 掌门专属对话（现在 `kind: 'npc'` 直接开主线面板；剧情引擎没有「NPC 对话」概念，任务驱动的剧情在接任务时自动触发）
 - [ ] 建筑标加「进入动画」（`appearance` 从脚下弹出，未实现）；走近高亮目前只放大 1.18 + 青环，可考虑加名字贴变色
 
-### 缺图（2026-12-19 全项目审计，清单 + 提示词在 `docs/art.md` §三 / §四，剩余约 22 张待出）
+### 缺图（2026-12-19 全项目审计，清单 + 提示词在 `docs/art.md` §三 / §四，剩余 15 张待出：B9 5 + B10 6 + 建筑 2 + B11 ~2）
 - [x] ~~「有图没接」三处：图鉴敌人格 FA → 立绘（未解锁剪影）/ 装备槽位行 → `equip-*-cut.webp` / 副本标题圆盘 → 封面裁圆~~ `tests/regression/artSlots.test.js` + 实机 `art-check.mjs` 10/10
 - [x] ~~B1 宗门背景 3~~ 已接 `map-sect-1/2/3.webp`
 - [x] ~~B2 宗门建筑标 9~~ 绿幕版已出并接（`features[].image` → `_qmapBuildSectLayer` `<img>` + 椭圆投影；404 / 老存档回退 FA）；实机 `live-check.mjs`
 - [x] ~~B3 仙玉商店 14~~ 绿幕版已出并接（`SHOP_ITEMS[].image` → `<img class="q-shop-icon-img">`；FA 兜底）
 - [x] ~~B4 白装宝箱 1~~ 2026-12-19：`shop.items.white_equipment_box.image` + `renderShop` 的 `potionArt` → 通用 `itemArt`（`item.image` 优先 → `POTION_IMAGES` → FA，404 回退）
 - [x] ~~A1 技能图标 25 张~~ 2026-12-19：原图实为绿幕（不是推断的不透明底牌），`skill-` 回 `PREFIXES` → 25 张 `skill-{id}-cut.webp`，`qart.js::SKILL_ART` 0..24 全登记；按钮 `.q-skill-btn` 透明底 + `object-contain`（透明菱形底牌不能裁角）；实机 `a1b4-check.mjs`
+- [x] ~~A2 世界地图底图 1~~ 2026-12-19：`Images/qstyle/world-map.png`（2048×1152，非绿幕整图）→ `process_maps.py --single world-map`（右下元宝水印 = 镜像 + 大半径模糊 + 上 / 左线性羽化，云层上不见矩形边）→ `world-map.webp` 292 KB；`showMapSelectionPanel` 换引用；节点坐标不变，和新图地理对得上（宗门节点正好落在左下建筑群）
+- [x] ~~B9 dock 接入代码~~ 2026-12-19：`qart.js::DOCK_ART`（空表）+ `dockUrl` + `game.js::_applyDockArt`（登记一张注入一张 `<img class="dock-icon-img">`，404 移除回 FA；CSS `:has()` 隐 FA、文字挪底边）；`artSlots.test.js` 真实方法 + 登记必在磁盘
+- [ ] **B9 dock 5**（背包 / 技能 / 灵兽 / 自动 / 攻击）：出图后在 `qart.js::DOCK_ART` 登记 5 行
+- [ ] **B2+ 建筑 2**：仙玉阁 `sect-jade-pavilion` + 宗门大殿 `sect-sect-hall`（2026-12-19 新增建筑，提示词同 B2；`game-metadata.js` 行尾 `// 图待出` 让 audit 豁免，出图后删注释）
 - [ ] **B10 HUD 6**（灵石 / 灵草 / 玄铁 / 突破石 / 仙玉 / 战力）：接入代码已就位（`data-art` + `_applyHudArt` + CSS 遮 FA），出图后在 `qart.js::HUD_ART` 登记；玄铁已止血改 `fa-cubes` 不再和仙玉撞 `fa-gem`
-- [ ] **B9 dock 12**（`index.html` 直接换 `<img>`；还没有接入代码）
-- [ ] A2 世界地图底图 1（提示词已加「左下角宗门建筑群」+ 节点坐标对照）；B11 剧情 3 角色补 `speakerImage`（小霜 / 神秘旅者二阶段 2 张已随离职同事改动入库，剩师尊部分页 / 长老 / 弟子）
-- [ ] C 类 85 张旧图清理（`Images/*.jpg` 顶层 60 + `qstyle/` 中间产物）：先跑 `node scripts/art/audit-images.mjs`
+- [ ] B11 剧情角色：小霜 / 神秘旅者真容 2 张已随离职同事改动入库；核实后 `师尊 / 长老 / 弟子` 都有图，**真正缺的是 `执事` 和 `玩家`**（都在用旁白图 `character_01_narrator` 代播）——各 1 张，或者在 `story-data.js` 里把这两处的 `speakerImage` 指到更合适的现有立绘
+- [ ] C 类 85 张旧图清理（`Images/*.jpg` 顶层 60 + `qstyle/` 中间产物，含这次换下的 `Images/world_map.jpg`）：先跑 `node scripts/art/audit-images.mjs`
 - [x] ~~第一批废图~~ 用户已用绿幕版覆盖原图（棋盘格 / 白底 png 不复存在），`-cut.png` 中间产物已 gitignore
 
 ### 自动战斗

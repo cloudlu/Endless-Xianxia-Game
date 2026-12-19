@@ -674,6 +674,9 @@ class DailyQuestSystem {
      * 更新每日任务面板 UI
      */
     updateDailyQuestUI() {
+        // 红点不依赖面板存在：野外没开过任务弹窗时面板 DOM 可能还没有，但回宗门按钮的红点要先算对
+        this.game._updateSectBadge?.();
+
         const contentEl = document.getElementById('quest-tab-daily-content');
         if (!contentEl) return;
 
@@ -819,29 +822,15 @@ class DailyQuestSystem {
         }
 
         contentEl.innerHTML = headerHtml + questsHtml;
-
-        this.updateDailyQuestBadge();
     }
 
     /**
-     * 更新主界面每日任务按钮红点
+     * 有没有「可领取」的每日任务（做完了没领奖）。给 game._updateSectBadge 算回宗门按钮的红点用（2026-12-19 起每日任务只在宗门看）
+     * @returns {boolean}
      */
-    updateDailyQuestBadge() {
-        const badge = document.getElementById('daily-quest-badge');
-        if (!badge) return;
-
+    hasClaimableQuest() {
         const dq = this.game.persistentState.dailyQuests;
-        if (!dq || !dq.quests) {
-            badge.classList.add('hidden');
-            return;
-        }
-
-        const hasUnclaimed = dq.quests.some(q => q.completed && !q.claimed);
-        if (hasUnclaimed) {
-            badge.classList.remove('hidden');
-        } else {
-            badge.classList.add('hidden');
-        }
+        return !!dq && Array.isArray(dq.quests) && dq.quests.some(q => q.completed && !q.claimed);
     }
 
     /**

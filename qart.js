@@ -314,9 +314,21 @@
         return (key && HUD_ART[key]) || null;
     }
 
+    // dock 图标（B9）：key = index.html 里 `.dock-btn` 的 id。出一张登记一行；没登记 → FA 原样顶着（_applyDockArt 不注入 img）
+    const DOCK_ART = {
+        // 'open-inventory-btn': 'Images/qstyle/dock-open-inventory-cut.webp',
+        // 'skill-tree-btn':     'Images/qstyle/dock-skill-tree-cut.webp',
+        // 'pet-manage-btn':     'Images/qstyle/dock-pet-manage-cut.webp',
+        // 'auto-battle-btn':    'Images/qstyle/dock-auto-battle-cut.webp',
+        // 'dock-attack-btn':    'Images/qstyle/dock-attack-cut.webp',
+    };
+    function dockUrl(btnId) {
+        return (btnId && DOCK_ART[btnId]) || null;
+    }
+
     const QArt = {
-        MAP_ART, MAP_ART_FALLBACK, HERO_ART, HERO_TIERS, ENEMY_ART, SKILL_ART, HUD_ART,
-        heroGender, heroTier, heroUrl, enemyUrl, skillUrl, hudUrl, stageOf, petUrl
+        MAP_ART, MAP_ART_FALLBACK, HERO_ART, HERO_TIERS, ENEMY_ART, SKILL_ART, HUD_ART, DOCK_ART,
+        heroGender, heroTier, heroUrl, enemyUrl, skillUrl, hudUrl, dockUrl, stageOf, petUrl
     };
     window.QArt = QArt;
 })();

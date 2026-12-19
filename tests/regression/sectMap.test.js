@@ -28,7 +28,8 @@ const DAILY_SRC = read('dailyQuest.js');
 const QART_SRC = read('qart.js');
 
 const SECT = 'sect';
-const PANEL_IDS = ['open-inventory-btn', 'skill-tree-btn', 'shop-btn', 'main-quest-btn', 'daily-quest-btn', 'dungeon-btn', 'pet-manage-btn', 'collection-btn', 'vip-shop-btn', 'recharge-btn'];
+// dock 上和宗门建筑对应、野外也能开的按钮（2026-12-19 起 7 个宗门专属功能从 dock 删除，见 sectGate.test.js；这里只列剩下的）
+const PANEL_IDS = ['open-inventory-btn', 'skill-tree-btn', 'pet-manage-btn'];
 
 /** 造一个带真实 game.js 原型的实例，metadata 用真实 gameMetadata */
 function mkGame(env) {
@@ -65,7 +66,7 @@ describe('宗门 · game-metadata.js 配置', () => {
         }
     });
 
-    it('metadata.sect.features：每项有 id / kind / x / label / icon；kind ∈ panel|teleport|npc；panel 必须对应真实 dock 按钮 id', () => {
+    it('metadata.sect.features：每项有 id / kind / x / label / icon；kind ∈ panel|teleport|npc；action 命名法 a-z（功能归属见 sectGate.test.js）', () => {
         const features = gameMetadata.sect?.features;
         expect(Array.isArray(features)).toBe(true);
         expect(features.length).toBeGreaterThanOrEqual(6);
@@ -81,8 +82,7 @@ describe('宗门 · game-metadata.js 配置', () => {
             expect(typeof f.icon).toBe('string');
             expect(f.icon).toMatch(/^fa-[a-z-]+$/);
             if (f.kind === 'panel') {
-                expect(PANEL_IDS).toContain(f.panel);                   // 走真实 dock 按钮的 click
-                expect(INDEX_SRC).toMatch(new RegExp(`id="${f.panel}"`));
+                expect(f.action, f.id).toMatch(/^[a-z][A-Za-z]*$/);       // game.js::_sectOpen 按它开面板
             }
             if (f.kind === 'npc') expect(typeof f.npc).toBe('string');
         }

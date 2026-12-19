@@ -181,10 +181,10 @@
         .game-container {
             min-height: 100vh;
         }
-        /* ===== L2 手游式布局：顶部 44px 状态条 + 地图铺满中间 + 底部 72px dock ===== */
+        /* ===== L2 手游式布局：顶部 44px 状态条 + 地图铺满到底（2026-12-19 dock 改右下竖排悬浮，不再占高度） ===== */
         :root {
             --hud-top: 44px;    /* 状态条高度 */
-            --hud-dock: 72px;   /* 底部 dock 高度 */
+            --hud-dock: 0px;    /* dock 不再占高度；窄屏横栏模式见 @media (max-width: 720px) */
         }
         #game-area-container {
             position: fixed;
@@ -241,22 +241,23 @@
         }
         #avatar-menu button:hover { background: #FDF1DC; }
         #avatar-menu button.danger { color: #EF5F6B; }
-        /* 底部 dock：纸白贴纸条 */
+        /* ===== dock：右下角竖排「功能岛」（2026-12-19；原 72px 整条横栏改成地图铺到底） =====
+           只留随身功能（背包 / 技能 / 灵兽 / 自动 / 攻击），办事功能在宗门建筑（见 HTML 注释）。
+           一列贴右下；z 50 < 战斗层 100，战斗时整列被盖住。≤ 720px 竖屏退回横栏（见 @media max-width: 720px）。 */
         #hud-dock {
             position: fixed;
-            left: 0;
-            right: 0;
-            bottom: 0;
-            height: var(--hud-dock);
+            right: 10px;
+            bottom: 10px;
+            height: auto;
             z-index: 50;
             display: flex;
-            align-items: center;
-            justify-content: center;
+            flex-direction: column;
+            align-items: flex-end;
             gap: 6px;
-            padding: 0 12px;
-            background: #FDF1DC;
-            border-top: 2px solid #3D2B2B;
-            box-shadow: 0 -4px 0 0 rgba(61, 43, 43, 0.08);
+            padding: 0;
+            background: none;
+            border: 0;
+            box-shadow: none;
         }
         /* dock 按钮：统一纸白贴纸 + 语义色图标 + 右上角红点 */
         .dock-btn {
@@ -280,6 +281,20 @@
             cursor: pointer;
         }
         .dock-btn i { font-size: 18px; line-height: 1; }
+        /* B9 图标图（game.js::_applyDockArt 注入）：盖在 FA 上；图 404 自动移除 → FA 回来 */
+        .dock-btn .dock-icon-img {
+            width: 36px;
+            height: 36px;
+            object-fit: contain;
+            display: block;
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            translate: -50% -50%;
+            pointer-events: none;
+        }
+        .dock-btn:has(.dock-icon-img) i.fa { visibility: hidden; }
+        .dock-btn:has(.dock-icon-img) > span:not(.dock-badge) { position: absolute; bottom: 3px; left: 0; right: 0; }
         .dock-btn:hover { background: #FFF8EC; transform: translateY(-2px); box-shadow: 0 5px 0 0 #3D2B2B; }
         .dock-btn:active { transform: translateY(2px); box-shadow: 0 1px 0 0 #3D2B2B; }
         .dock-btn .dock-badge {
@@ -299,16 +314,20 @@
             align-items: center;
             justify-content: center;
         }
-        /* dock 内 tooltip 向上弹（默认 [data-tooltip] 向下弹会被 dock 裁掉） */
+        /* dock 按钮 tooltip 向左弹（竖排：上下都是按钮，默认向上弹会盖住上一个按钮 / 被裁） */
         .dock-btn[data-tooltip] { cursor: pointer; }
         .dock-btn[data-tooltip]::after {
-            top: auto;
-            bottom: calc(100% + 10px);
+            left: auto;
+            right: calc(100% + 10px);
+            top: 50%;
+            transform: translateY(-50%);
         }
         .dock-btn[data-tooltip]::before {
-            top: auto;
-            bottom: calc(100% - 2px);
-            border-color: transparent transparent #3D2B2B transparent;
+            left: auto;
+            right: calc(100% - 2px);
+            top: 50%;
+            transform: translateY(-50%);
+            border-color: transparent transparent transparent #3D2B2B;
         }
         /* dock 两端的操作按钮（攻击 / 日志 / 地图）：圆形 */
         .dock-btn.round {
@@ -371,6 +390,7 @@
         .toast.border-quality-rainbow { border-color: #8A32D7; box-shadow: 4px 4px 0 0 #F6B73C; }
         /* 状态条上的圆形图标按钮 */
         .hud-icon-btn {
+            position: relative;   /* #sect-badge 红点的定位容器 */
             width: 30px;
             height: 30px;
             border-radius: 10px;
@@ -416,6 +436,29 @@
             background: rgba(61, 43, 43, 0.15);
             flex-shrink: 0;
         }
+        /* dock 竖排里的分隔线改成横向短杠（和右边缘对齐按钮中心） */
+        #hud-dock .hud-sep { width: 36px; height: 2px; margin: 2px 12px 2px 0; }
+        /* 回宗门按钮上的红点（#sect-badge）：野外有可交的主线 / 每日任务 → 提示回家。小号的 hud-icon-btn 专用 */
+        .hud-badge {
+            position: absolute;
+            top: -5px;
+            right: -5px;
+            min-width: 16px;
+            height: 16px;
+            padding: 0 4px;
+            border-radius: 8px;
+            background: #EF5F6B;
+            border: 2px solid #3D2B2B;
+            color: #FFFFFF;
+            font-size: 9px;
+            font-weight: 700;
+            line-height: 1;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            pointer-events: none;
+        }
+        .hud-badge.hidden { display: none; }
         /* ===== 统一 Q 版弹窗外壳：所有 `fixed inset-0` 遮罩的第一层子元素 = 纸白贴纸卡 =====
            优先级低于 Tailwind 工具类（生成的样式表在 inline <style> 之后），所以只补 Tailwind 类没覆盖的属性；
            需要覆盖的（圆角 / 描边 / 阴影）用 !important，因为旧外壳的 rounded-xl / border-blue-500/30 等必须让位 */
@@ -829,6 +872,27 @@
         .q-sect-node-has-img.q-sect-node-near .q-sect-node-icon { box-shadow: 0 0 0 4px rgba(21, 115, 110, 0.35); }
         /* 宗门里隐藏和"野外"绑定的 HUD（JS 只切 hidden，不写 style） */
         body.in-sect #refresh-enemy-btn, body.in-sect #spawn-quest-boss-btn, body.in-sect #return-sect-btn { display: none; }
+        /* 窄屏（竖屏手机 / 小窗）：右下竖排放不下 → 退回底部横栏（2026-12-19 之前的形态；dock 只有 5 个按钮，挤得下） */
+        @media (max-width: 720px) {
+            :root { --hud-dock: 72px; }
+            #hud-dock {
+                left: 0;
+                right: 0;
+                bottom: 0;
+                height: var(--hud-dock);
+                flex-direction: row;
+                align-items: center;
+                justify-content: center;
+                gap: 6px;
+                padding: 0 12px;
+                background: #FDF1DC;
+                border-top: 2px solid #3D2B2B;
+                box-shadow: 0 -4px 0 0 rgba(61, 43, 43, 0.08);
+            }
+            #hud-dock .hud-sep { width: 2px; height: 22px; margin: 0 4px; }
+            .dock-btn[data-tooltip]::after { left: 50%; right: auto; top: auto; bottom: calc(100% + 10px); transform: translateX(-50%); }
+            .dock-btn[data-tooltip]::before { left: 50%; right: auto; top: auto; bottom: calc(100% - 2px); transform: translateX(-50%); border-color: transparent transparent #3D2B2B transparent; }
+        }
         /* 宗门顶部说明纸贴 */
         .q-sect-banner { position: absolute; top: 12px; left: 50%; transform: translateX(-50%); z-index: 10; padding: 4px 14px; font-size: 13px; font-weight: 700; color: #3D2B2B;
                          background: #FFF8EC; border: 2px solid #3D2B2B; border-radius: 999px; box-shadow: 0 3px 0 0 rgba(61, 43, 43, 0.3); pointer-events: none; }
@@ -1129,9 +1193,11 @@
 
                 <!-- 右上角控制按钮组 -->
                 <div class="absolute top-3 right-3 z-10 flex items-center gap-2">
-                    <!-- 回宗门：野外显示、宗门里由 body.in-sect 隐藏（CSS 负责） -->
+                    <!-- 回宗门：野外显示、宗门里由 body.in-sect 隐藏（CSS 负责）。
+                         #sect-badge：有可交的主线 / 每日任务时亮（game.js::_updateSectBadge）——这两个面板 2026-12-19 起只在宗门，红点从 dock 挪到这里 -->
                     <button id="return-sect-btn" class="hud-icon-btn" data-tooltip="回宗门">
                         <i class="fa fa-home"></i>
+                        <span id="sect-badge" class="hud-badge hidden">!</span>
                     </button>
                     <!-- 刷新敌人 / 召唤任务 BOSS：宗门里由 body.in-sect 隐藏 -->
                     <button id="refresh-enemy-btn" class="hud-icon-btn" data-tooltip="刷新敌人">
@@ -1186,12 +1252,13 @@
             </div>
         </div>
 
-        <!-- ===== 战斗日志：默认完全隐藏；右下 hud-icon-btn 入口点开面板，再点 / 点面板外部关闭；展开态记 localStorage。
-             关键事件（升级 / 掉落 / 任务）走 Toast，这里只是回看，所以不再有「最小化显示最后一条」 ===== -->
-        <button id="battle-log-fab" class="hud-icon-btn fixed right-3 z-40" data-tooltip="战斗日志" aria-label="战斗日志" aria-expanded="false" style="bottom: calc(var(--hud-dock) + 8px);">
+        <!-- ===== 战斗日志：默认完全隐藏；左下 hud-icon-btn 入口点开面板，再点 / 点面板外部关闭；展开态记 localStorage。
+             关键事件（升级 / 掉落 / 任务）走 Toast，这里只是回看，所以不再有「最小化显示最后一条」。
+             2026-12-19 dock 改右下竖排 → 日志按钮挪到左下（原位置在 dock 正上方，会叠）；--hud-dock 为 0 时贴底 -->
+        <button id="battle-log-fab" class="hud-icon-btn fixed left-3 z-40" data-tooltip="战斗日志" aria-label="战斗日志" aria-expanded="false" style="bottom: calc(var(--hud-dock) + 8px);">
             <i class="fa fa-scroll text-gold-ink"></i>
         </button>
-        <div id="battle-log-window" class="fixed right-3 z-40 q-card q-card-pop transition-all duration-300 overflow-hidden hidden" style="bottom: calc(var(--hud-dock) + 8px); width: 320px; max-width: calc(100vw - 2rem);" role="log" aria-label="战斗日志">
+        <div id="battle-log-window" class="fixed left-3 z-40 q-card q-card-pop transition-all duration-300 overflow-hidden hidden" style="bottom: calc(var(--hud-dock) + 8px); width: 320px; max-width: calc(100vw - 2rem);" role="log" aria-label="战斗日志">
             <!-- 标题栏 -->
             <div class="flex items-center justify-between pl-3 pr-1.5 py-1.5 border-b border-line/20 cursor-pointer">
                 <h3 class="font-bold text-xs text-ink flex items-center gap-2 select-none">
@@ -1207,7 +1274,10 @@
             </div>
         </div>
 
-        <!-- ===== 底部 dock：11 个功能入口 + 自动战斗 + 攻击 ===== -->
+        <!-- ===== 底部 dock（2026-12-19 改右下角竖排，不再占地图高度）：只留随身功能 背包 / 技能 / 灵兽 / 自动 / 攻击 =====
+             商店 / 主线 / 每日 / 副本 / 图鉴 / 仙玉 / 充值 归宗门建筑（metadata.sect.features[].action，game.js::_sectOpen），
+             野外想交任务看右上角 🏠 的红点。图标（B9）：game.js::_applyDockArt 按 qart.js::DOCK_ART 往按钮里插 <img class="dock-icon-img">
+             （出一张图登记一行；没登记 / 404 → FA 原样顶着，不多发请求）。 -->
         <div id="hud-dock">
             <button id="open-inventory-btn" class="dock-btn" data-tooltip="背包">
                 <i class="fa fa-box-open text-primary"></i><span>背包</span>
@@ -1215,34 +1285,11 @@
             <button id="skill-tree-btn" class="dock-btn" data-tooltip="技能树">
                 <i class="fa fa-star text-spirit"></i><span>技能</span>
             </button>
-            <button id="shop-btn" class="dock-btn" data-tooltip="商店">
-                <i class="fa fa-store text-gold-dark"></i><span>商店</span>
-            </button>
-            <button id="main-quest-btn" class="dock-btn" data-tooltip="主线任务">
-                <i class="fa fa-book-open text-amber-700"></i><span>主线</span>
-                <span id="main-quest-badge" class="dock-badge hidden">!</span>
-            </button>
-            <button id="daily-quest-btn" class="dock-btn" data-tooltip="每日任务">
-                <i class="fa fa-calendar-check text-green-700"></i><span>每日</span>
-                <span id="daily-quest-badge" class="dock-badge hidden">!</span>
-            </button>
-            <button id="dungeon-btn" class="dock-btn" data-tooltip="资源副本">
-                <i class="fa fa-dungeon text-blue-700"></i><span>副本</span>
-            </button>
             <button id="pet-manage-btn" class="dock-btn" data-tooltip="灵兽">
                 <i class="fa fa-paw text-teal-700"></i><span>灵兽</span>
             </button>
-            <button id="collection-btn" class="dock-btn" data-tooltip="图鉴">
-                <i class="fa fa-book text-indigo-700"></i><span>图鉴</span>
-            </button>
-            <button id="vip-shop-btn" class="dock-btn" data-tooltip="仙玉商店">
-                <i class="fa fa-crown text-purple-700"></i><span>仙玉</span>
-            </button>
-            <button id="recharge-btn" class="dock-btn" data-tooltip="充值">
-                <i class="fa fa-gem text-pink-700"></i><span>充值</span>
-            </button>
             <!-- 分隔 -->
-            <div class="hud-sep !h-8 mx-1"></div>
+            <div class="hud-sep"></div>
             <!-- 自动战斗开关 -->
             <button id="auto-battle-btn" class="dock-btn" data-tooltip="自动战斗">
                 <i class="fa fa-bolt text-gold-dark"></i><span>自动</span>
@@ -2175,7 +2222,10 @@
                     <span class="text-ink-soft">仙玉余额:</span>
                     <span id="vip-shop-jade-balance" class="text-ink font-bold text-base tabular-nums">0</span>
                 </div>
-                <span class="text-xs text-ink-soft"><i class="fa fa-gem text-gold mr-1"></i>仙玉通过充值卡密获取</span>
+                <!-- 充值入口（2026-12-19 起只在仙玉阁 → 仙玉商店里；dock 充值按钮已删）：关闭仙玉商店再开充值卡密弹窗 -->
+                <button id="vip-shop-recharge-btn" class="px-3 py-1.5 rounded-lg bg-gradient-to-r from-gold-dark to-gold text-black text-xs font-medium hover:opacity-80 transition-opacity flex items-center gap-1">
+                    <i class="fa fa-gem"></i> 充值卡密
+                </button>
             </div>
             <!-- 购买消息 -->
             <div id="vip-shop-message" class="hidden text-center text-sm px-5 pt-3"></div>

@@ -1893,21 +1893,26 @@ const gameMetadata = {
     //   teleport→ 打开世界地图面板，节点 onclick 带 fromSect（不限相邻 + 0 灵力）
     //   npc     → storyEngine 播放剧情（掌门 = 主线剧情入口），没有可播的剧情时一句对话
     // x 是逻辑单位（-117..117，MAP_HALF_WIDTH），三段背景图：左段 -117..-39 / 中段 -39..39 / 右段 39..117。
-    // 掌门在正中（x=0，玩家出生点前面）；间距 12 ≈ 1.7 个玩家身宽，一屏能看全 9 个，走近只高亮一个（nearR = 0.9 身高）
-    // image：建筑图（绿幕抠图 sect-{id}-cut.webp，2026-12-19）；qmap.js::_qmapBuildSectLayer 有 image 用 <img>，icon 只做 404 / 老存档兜底
+    // 掌门在正中（x=0，玩家出生点前面）；间距 12 ≈ 1.7 个玩家身宽，一屏能看全，走近只高亮一个（nearR < 间距一半）
+    // image：建筑图（绿幕抠图 sect-{id}-cut.webp）；qmap.js::_qmapBuildSectLayer 有 image 用 <img>，icon 只做 404 / 老存档兜底
+    // action：点击建筑开什么（game.js::_sectOpen 按名字调系统方法）。2026-12-19 起「办事」功能只在宗门：
+    //   商店 / 主线 / 每日 / 副本 / 图鉴 / 仙玉（含充值卡密）的 dock 按钮已删，建筑是唯一入口；技能 / 灵兽 野外 dock 也留
+    //   宗门大殿 = 宗门建设入口（功能未做，点了提示「建设中」）；放最右是为了 11 个建筑以掌门为中心左右对称
     sect: {
         type: 'sect',
         nearRange: 5,     // 走近高亮半径（逻辑单位）< 间距 12 的一半，任何时刻最多亮一个
         features: [
-            { id: 'shop',         kind: 'panel',    panel: 'shop-btn',            x: -48, label: '坊市',    icon: 'fa-store',         image: 'Images/qstyle/sect-shop-cut.webp' },
-            { id: 'daily-board',  kind: 'panel',    panel: 'daily-quest-btn',     x: -36, label: '日常',    icon: 'fa-calendar-check', image: 'Images/qstyle/sect-daily-board-cut.webp' },
-            { id: 'task-board',   kind: 'panel',    panel: 'main-quest-btn',      x: -24, label: '任务榜',  icon: 'fa-book-open',     image: 'Images/qstyle/sect-task-board-cut.webp' },
-            { id: 'forge',        kind: 'panel',    panel: 'skill-tree-btn',      x: -12, label: '修炼室',  icon: 'fa-star',          image: 'Images/qstyle/sect-forge-cut.webp' },
-            { id: 'master',       kind: 'npc',      npc: 'sect-master',          x:   0, label: '掌门',    icon: 'fa-user-tie',      image: 'Images/qstyle/sect-master-cut.webp' },
-            { id: 'teleporter',   kind: 'teleport',                               x:  12, label: '传送阵', icon: 'fa-door-open',     image: 'Images/qstyle/sect-teleporter-cut.webp' },
-            { id: 'dungeon-gate', kind: 'panel',    panel: 'dungeon-btn',         x:  24, label: '秘境',    icon: 'fa-dungeon',       image: 'Images/qstyle/sect-dungeon-gate-cut.webp' },
-            { id: 'pets',         kind: 'panel',    panel: 'pet-manage-btn',      x:  36, label: '灵兽园',  icon: 'fa-paw',           image: 'Images/qstyle/sect-pets-cut.webp' },
-            { id: 'codex',        kind: 'panel',    panel: 'collection-btn',      x:  48, label: '图鉴阁',  icon: 'fa-book',          image: 'Images/qstyle/sect-codex-cut.webp' }
+            { id: 'jade-pavilion', kind: 'panel',    action: 'jade',        x: -60, label: '仙玉阁',  icon: 'fa-gem',           image: 'Images/qstyle/sect-jade-pavilion-cut.webp' },   // 图待出
+            { id: 'shop',           kind: 'panel',    action: 'shop',        x: -48, label: '坊市',    icon: 'fa-store',         image: 'Images/qstyle/sect-shop-cut.webp' },
+            { id: 'daily-board',    kind: 'panel',    action: 'dailyQuest',  x: -36, label: '日常',    icon: 'fa-calendar-check', image: 'Images/qstyle/sect-daily-board-cut.webp' },
+            { id: 'task-board',     kind: 'panel',    action: 'mainQuest',   x: -24, label: '任务榜',  icon: 'fa-book-open',     image: 'Images/qstyle/sect-task-board-cut.webp' },
+            { id: 'forge',          kind: 'panel',    action: 'skills',      x: -12, label: '修炼室',  icon: 'fa-star',          image: 'Images/qstyle/sect-forge-cut.webp' },
+            { id: 'master',         kind: 'npc',      npc: 'sect-master',    x:   0, label: '掌门',    icon: 'fa-user-tie',      image: 'Images/qstyle/sect-master-cut.webp' },
+            { id: 'teleporter',     kind: 'teleport',                        x:  12, label: '传送阵', icon: 'fa-door-open',     image: 'Images/qstyle/sect-teleporter-cut.webp' },
+            { id: 'dungeon-gate',   kind: 'panel',    action: 'dungeon',     x:  24, label: '秘境',    icon: 'fa-dungeon',       image: 'Images/qstyle/sect-dungeon-gate-cut.webp' },
+            { id: 'pets',           kind: 'panel',    action: 'pets',        x:  36, label: '灵兽园',  icon: 'fa-paw',           image: 'Images/qstyle/sect-pets-cut.webp' },
+            { id: 'codex',          kind: 'panel',    action: 'collection',  x:  48, label: '图鉴阁',  icon: 'fa-book',          image: 'Images/qstyle/sect-codex-cut.webp' },
+            { id: 'sect-hall',      kind: 'panel',    action: 'sectHall',    x:  60, label: '宗门大殿', icon: 'fa-torii-gate',   image: 'Images/qstyle/sect-sect-hall-cut.webp' }      // 图待出
         ]
     },
     

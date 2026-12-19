@@ -688,6 +688,15 @@ class MainQuestSystem {
     }
 
     /**
+     * 有没有「进行中」的主线任务（接了没做完）。给 game._updateSectBadge 算回宗门按钮的红点用（2026-12-19 起主线只在宗门看）
+     * @returns {boolean}
+     */
+    hasUnfinishedQuest() {
+        const questState = this.getCurrentQuestState();
+        return !!questState && !questState.completed;
+    }
+
+    /**
      * 获取当前任务定义
      */
     getCurrentQuestDef() {
@@ -1022,14 +1031,8 @@ class MainQuestSystem {
         const questDef = this.getCurrentQuestDef();
         const questState = this.getCurrentQuestState();
 
-        const badge = document.getElementById('main-quest-badge');
-        if (badge) {
-            if (questState && !questState.completed) {
-                badge.classList.remove('hidden');
-            } else {
-                badge.classList.add('hidden');
-            }
-        }
+        // 红点（2026-12-19 起挂回宗门按钮 #sect-badge，game._updateSectBadge 汇总两个任务系统）：主线有未完成任务 → 亮
+        this.game._updateSectBadge?.();
 
         const contentEl = document.getElementById('quest-tab-current-content');
         if (!contentEl) return;

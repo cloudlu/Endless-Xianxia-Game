@@ -3,7 +3,7 @@
  *
  * 背景（2026-12-17 玩家 report）：
  *   1) 「右下角战斗日志窗口没有消失」——旧版是常驻窗口，只有展开 / 收起两态，收起时也占一块（标题栏 + 最后一行），
- *      从来不会「消失」。新契约：默认完全隐藏；右下一个 hud-icon-btn 入口（#battle-log-fab）点开面板，
+ *      从来不会「消失」。新契约：默认完全隐藏；左下一个 hud-icon-btn 入口（#battle-log-fab，2026-12-19 dock 改右下竖排后从右下挪过来）点开面板，
  *      再点 / 点面板外部关闭；展开态记 localStorage（刷新后保持）。Toast 是关键事件的唯一出口，
  *      日志面板只是回看——所以不再有「最小化显示最后一条」那一块。
  *   2) 「左下角属性窗口接近敌人就出现」——L2 ② 把常驻敌人面板改成「关注目标 → 显示卡」，触发是点击移动后的距离判定，
@@ -50,14 +50,15 @@ describe('战斗日志 · 壳（index.html）', () => {
         expect(LOG).not.toContain('battle-log-minimized');
         expect(LOG).not.toContain('last-log-message');
     });
-    test('窗口壳是 .q-card-pop，不再手写 bg-paper / border-ink / shadow-q', () => {
+    test('窗口壳是 .q-card-pop，不再手写 bg-paper / border-ink / shadow-q；贴左下（2026-12-19 dock 改右下竖排后让位）', () => {
         const cls = classOf(LOG, 'battle-log-window');
         expect(cls).toMatch(/\bq-card-pop\b/);
         expect(cls).not.toMatch(/\bbg-paper\b|\bshadow-q\b|\bborder-ink\b/);
-        expect(cls).toMatch(/\bright-3\b/);
-        expect(LOG).toMatch(/--hud-dock/);
+        expect(cls).toMatch(/\bleft-3\b/);
+        expect(cls).not.toMatch(/\bright-3\b/);
+        expect(LOG).toMatch(/--hud-dock/);          // 窄屏横栏模式时仍在 dock 之上
     });
-    test('入口是一个 hud-icon-btn（#battle-log-fab），固定在 dock 之上、右侧；内容区 #battle-log-content 默认展开（窗口本身 hidden，不再两层 hidden）', () => {
+    test('入口是一个 hud-icon-btn（#battle-log-fab），贴左下（右下留给 dock 竖排）；内容区 #battle-log-content 默认展开（窗口本身 hidden，不再两层 hidden）', () => {
         expect(LOG).toMatch(/<button id="battle-log-fab" class="[^"]*\bhud-icon-btn\b[^"]*"/);
         expect(LOG).toMatch(/<i class="fa fa-scroll[^"]*"><\/i>/);
         const fab = slice('<button id="battle-log-fab"', '</button>');
