@@ -1,15 +1,15 @@
 # 美术资源总览
 
-**最后更新**: 2026-12-18
+**最后更新**: 2026-12-19
 **资源目录**: `Images/qstyle/`（Q 版 webp，进 git）、`assets/characters/`（剧情角色立绘 jpg）
 **处理脚本**: `scripts/art/`（抠图 / 缩放 / 转 WebP）
 **相关文档**: [地图系统](./systems/map-system.md) | [主线剧情](./systems/main-story.md) | [角色清单见下](#一剧情角色立绘)
 
-> 本文合并自原 `character-system.md`（10 个剧情角色）与 `ai-art-prompts.md`（Q 版资源提示词库）。原 `character-system.md` 中的 HTML 结构、CSS 特效、对话统计与「未来扩展」段已删除——实现以 `story-engine.js` / `index.html` 为准。
+> 本文合并自原 `character-system.md`（10 个剧情角色）与 `ai-art-prompts.md`（Q 版资源提示词库）。原 `character-system.md` 中的 HTML 结构、CSS 特效、对话统计与「未来扩展」段已删除——实现以 `story-engine.js` / `index.html` 为准。后续新增：小霜（`character_12_xiaoshuang.jpg`，已生成）与神秘旅者二阶段形象（`character_03` 初遇遮脸版、`character_11` 外传真容版，均已生成转 JPG）。
 
 ---
 
-## 一、剧情角色立绘（`assets/characters/`，10 张）
+## 一、剧情角色立绘（`assets/characters/`，12 张）
 
 全屏剧情覆盖层 `#story-overlay` 左侧显示当前说话人的立绘，`story-data.js` 每一页用 `speakerImage: 'assets/characters/character_NN_xxx.jpg'` 指定。
 
@@ -17,7 +17,7 @@
 |-----|------|------|--------|
 | 01 | 旁白 | 全程 | `character_01_narrator.jpg` |
 | 02 | 村长 | 武者境·开场 | `character_02_village_chief.jpg` |
-| 03 | 神秘旅者 | 武者境 | `character_03_mysterious_traveler.jpg` |
+| 03 | 神秘旅者（初遇·遮脸） | 武者境·开场 | `character_03_mysterious_traveler.jpg`（已重做遮脸版） |
 | 04 | 师尊 | 武者境（伴随） | `character_04_master.jpg` |
 | 05 | 师兄 | 炼气境（伴随） | `character_05_senior_brother.jpg` |
 | 06 | 弟子 | 筑基境（伴随） | `character_06_disciple.jpg` |
@@ -25,17 +25,32 @@
 | 08 | 故友 | 元婴境（伴随） | `character_08_old_friend.jpg` |
 | 09 | 天道之音 | 化神境（伴随） | `character_09_heavenly_dao.jpg` |
 | 10 | 系统 | 最终关 | `character_10_system.jpg` |
+| 11 | 神秘旅者（外传·真容） | 支线「神秘旅者之谜」 | `character_11_mysterious_traveler.jpg`（已生成） |
+| 12 | 小霜 | 好感度角色 / 小霜剧情 | `character_12_xiaoshuang.jpg`（已生成） |
 
-规格：仙侠古风 + 唯美写实，2:3 竖版，半身或四分之三身像，JPG；显示时 `max-h-[40vh] max-w-[280px]`、金色发光 `drop-shadow`、底部渐变透明。好感度角色表（`affinitySystem.js`）在这 10 个之外多一个「小霜」，她目前没有立绘。
+规格：仙侠古风 + 唯美写实，2:3 竖版，半身或四分之三身像，JPG；显示时 `max-h-[40vh] max-w-[280px]`、金色发光 `drop-shadow`、底部渐变透明。
 
-### 待补：小霜（`assets/characters/character_12_xiaoshuang.jpg`）
+### 小霜（`assets/characters/character_12_xiaoshuang.jpg`，已生成）
 
-> 世界观 / 好感度角色表里的「小霜」，目前 `story-data.js` 借用旁白立绘占位。规格同上方剧情角色立绘（仙侠古风 + 唯美写实，2:3 竖版 JPG，半身或四分之三身像）。生成后把 `story-data.js` 角色表 `小霜.image` 改为 `assets/characters/character_12_xiaoshuang.jpg`。
+> 世界观 / 好感度角色表里的「小霜」，已生成并转成 JPG；`story-data.js` 角色表 `小霜.image` 已从旁白占位改为 `assets/characters/character_12_xiaoshuang.jpg`。规格同上（仙侠古风 + 唯美写实，2:3 竖版 JPG，半身或四分之三身像）。
 
 **提示词：**
 > 仙侠古风唯美写实角色立绘，2:3竖版，四分之三身像，年轻女子，清冷英气，银白色长发高马尾配冰蓝色发带，几缕碎发垂在脸侧，身穿月白色与冰蓝色相间的劲装长裙，外披半透明霜纱披帛，腰间悬一枚冰晶玉佩和短剑，手持一柄缠着白绫的长剑，眼神坚定而略带忧伤，衣摆与发梢有细碎霜花，背景是淡青灰色的雪夜微光，光影柔和，无水印无文字。
 
-> 「神秘旅者」已经有立绘 `character_03_mysterious_traveler.jpg`（此前 `story-data.js` 误写成不存在的 `character_11`，已修正指向 03），不需要新图。
+### 神秘旅者的两阶段形象（03 初遇遮脸 / 11 外传揭晓真容）
+
+> 叙事分工：**前期保持神秘，支线揭晓时再看到真人**。
+> - `character_03_mysterious_traveler.jpg`（武者境开场 / 初遇）：蓝袍连帽、手托蓝色灵珠，**压低兜帽 + 帽檐阴影/星雾遮住上半张脸**，看不清面容，只见一截下颌线和一点淡金瞳光。
+> - `character_11_mysterious_traveler.jpg`（外传「神秘旅者之谜」/ 真容揭晓）：不戴兜帽，露出清隽冷峻、带沧桑感的青年面容，墨黑暗金星轨大氅，手托古铜星盘罗盘。
+> - 现状：两张均已生成并转为 JPG（`assets/characters/character_03_mysterious_traveler.jpg`、`character_11_mysterious_traveler.jpg`），不再需要占位或回退。
+> - 接入：入场 2 处（`0_chapter_start`）与好感度/角色表 `神秘旅者.image` 用 03；支线「神秘旅者之谜」4 页（`mysterious_traveler`）已切到 11。
+> - 规格同上方剧情角色立绘（仙侠古风 + 唯美写实，2:3 竖版 JPG，四分之三身像）。
+
+**提示词：character_03（初遇·遮脸神秘版，重新生成覆盖 `character_03_mysterious_traveler.jpg`）**
+> 仙侠古风唯美写实角色立绘，2:3竖版，四分之三身像，一位身份不明的神秘旅者，**头戴宽大的深蓝色连帽斗篷，兜帽压得很低，帽檐阴影和飘浮的淡银色星雾遮住上半张脸**，只隐约露出一截清瘦下颌线和阴影中一点淡金色瞳光，看不清完整面容；斗篷边缘绣着暗银色云纹，内搭灰蓝色交领长衫，一手在胸前托着一枚散发柔和蓝光的灵珠，另一手自然垂在身侧，腰间悬一枚旧玉佩和一册破旧竹简；周围漂浮细碎蓝色灵光与淡淡星屑，背景是寒夜山村远景与薄雾，光影清冷朦胧，人物占画面约三分之二，画面干净无杂物，无水印无文字，画面中不出现任何文字或符号。
+
+**提示词：character_11（外传·真容揭晓版，`character_11_mysterious_traveler.jpg`）**
+> 仙侠古风唯美写实角色立绘，2:3竖版，四分之三身像，一位气质沧桑神秘的青年古修者，**不戴兜帽，露出完整面容**，清隽冷峻，眉眼间带着千年守望的疲惫与释然，黑色长发半束半披、鬓边一缕银丝，眼眸泛着温和的淡金色微光；身穿墨黑色与暗金色交织的星轨大氅，内搭玄色交领长袍，衣襟与袖口绣着古老金色星轨符文，腰间悬裂纹古玉与一卷竹简，右手托着一枚缓缓旋转的古铜星盘罗盘，周围漂浮细碎银色星屑与暗金灵气；背景是寒夜云海、残月与半埋云中的古老石碑，光影清冷而柔和，人物占画面约三分之二，画面干净无杂物，无水印无文字。**不要蓝色连帽斗篷、不要手托蓝色灵珠、不要遮脸**（与 character_03 区分）。
 
 ---
 
@@ -51,13 +66,13 @@
 - 2.2 角色立绘（男女各 5 组，按境界进阶）—— ✅ 10 张全部完成（已转 webp）
 - 2.3 怪物立绘（按地图分类）—— ✅ 89/89 全部完成（含此前补齐的 9 只新名字怪物）
 - 2.4 灵宠立绘（5 种 × 3 个进化形态 = 15 张）—— ✅ 15/15 全部完成
-- 2.5 副本怪物立绘（13 张待生成 + 1 张复用）—— ⏳ 待生成
-- 2.6 装备槽位图标（8 张）—— ⏳ 待生成（替换旧黑底 jpg）
-- 2.7 药水图标（6 张）—— ⏳ 可选（背包消耗品改用 Q 版图时生成）
-- 2.8 秘境场景图（4 张）—— ⏳ 待生成（副本卡片封面 + 战斗背景）
+- 2.5 副本怪物立绘（13 张 + 1 张复用）—— ✅ 13/13 已完成并接入 `ENEMY_ART`
+- 2.6 装备槽位图标（8 张）—— ✅ 8/8 已完成（替换旧黑底 jpg，已接入 `equipmentSlotConfig.image`）
+- 2.7 药水图标（6 张）—— ✅ 6/6 已完成（已接入背包药水映射）
+- 2.8 秘境场景图（4 张）—— ✅ 4/4 已完成（已接入副本卡片封面 + 副本战斗背景）
 - 2.9 处理流程（脚本用法）
 
-**进度：角色 10/10 · 野外地图 30/30 段 · 宗门地图 3/3 段 · 怪物 89/89 · 灵宠 15/15 · 副本怪 0/13 · 装备槽 0/8 · 药水 0/6 · 秘境 0/4**
+**进度：角色 10/10 · 野外地图 30/30 段 · 宗门地图 3/3 段 · 怪物 89/89 · 灵宠 15/15 · 副本怪 13/13 · 装备槽 8/8 · 药水 6/6 · 秘境 4/4**
 
 > **已补齐（历史记录）**：此前「待重新生成」的 9 只怪物（钟乳怪 `enemy-zhongruguai`、萤石精 `enemy-yingshijing`、泥浆怪 `enemy-nijiangguai`、裂石兽 `enemy-lieshishou`、影魔仔 `enemy-yingmozai`、钻地怪 `enemy-zuandiguai`、彩羽凰 `enemy-caiyuhuang`、碧湖龙王 `enemy-bihulongwang`、风灵 `enemy-fengling`）均已生成并登记到 `qfacing.js`，提示词仍保留在下文 2.3 各表。旧的 `enemy-yanguai`（岩怪）、`enemy-shijing`（石精）、`enemy-tuyao`（土妖）保留给山峰/沙漠用。
 
@@ -560,14 +575,14 @@
 
 ---
 
-### 2.5 副本怪物立绘（13 张待生成 + 1 张复用）
+### 2.5 副本怪物立绘（13 张 + 1 张复用）✅ 已完成
 
 > 副本敌人由 `game-metadata.js` 的 `resourceDungeons` 配置，和地图怪共用 **2.3 的怪物通用前缀**（Q 版国风、2.5 头身、朝左下、纯绿背景 `#00FF00`）。
 > 文件名规则同 2.3：原图 `enemy-{拼音}.png|jpg`，抠图后 `enemy-{拼音}-cut.webp`，放 `Images/qstyle/`。
+> 现状：13 张均已生成并抠图；悟道秘境 5 个敌人已补进 `enemyTypes`（`xinmo / huanying / daozhang / miwangzhiling / xinmohuashen`），`qart.js::ENEMY_ART` 已通过 `gen_enemy_art.py` 同步（含副本怪），`qfacing.js::ART_FACING` 已登记。
 >
-> - **不用生成**：`石巨人`（`stone_giant`）、`藤蔓怪`（`vine_monster`）、`树精`（`tree_spirit`）复用已有地图图；BOSS `精英石巨人`（`elite_stone_giant`）直接复用 `enemy-shijuren`（BOSS 体型 / 光环由程序区分）。
+> - **不用生成**：`石巨人`（`stone_giant`）、`藤蔓怪`（`vine_monster`）、`树精`（`tree_spirit`）复用已有地图图；BOSS `精英石巨人`（`elite_stone_giant`）直接复用 `enemy-shijuren`（BOSS 体型 / 光环由程序区分，`ENEMY_ART` 里指向同一张）。
 > - **不补图**：`风魔`（`wind_demon`）不在任何地图 / 副本 / 图鉴中，属于死数据，建议删除而不是补图。
-> - **先建档**：悟道秘境的 5 个敌人（`心魔 / 幻影 / 道障 / 迷惘之灵 / 心魔化身`）目前不在 `enemyTypes` 里，接入前需先补 `enemyTypes` 定义，再登记 `qart.js::ENEMY_ART`。
 
 #### 灵石矿脉
 
@@ -592,7 +607,7 @@
 | 熔岩怪 | `enemy-rongyanguai` | 通用前缀 + 圆滚滚的熔岩怪，身体是半流动的橙红岩浆，头顶长着两块黑色冷却岩角，肚皮透出亮黄色岩浆，双臂是两团熔岩球，脚下滴落火星，两只黄色圆眼睛，表情凶巴巴。**不要画成史莱姆或火焰人**（火山图的熔岩史莱姆/火灵已经是了）。 |
 | 熔岩巨人 | `enemy-rongyanjuren` | 通用前缀 + 巨大的熔岩巨人 BOSS，身体由数块巨型黑曜石拼成，石缝里流淌着橙红岩浆，胸口有一个燃烧的熔炉口，双臂是粗壮的岩柱拳头，头顶冒着火焰，眼睛是炽白色光点，表情暴怒威严。**不要拿武器**（火山图的火山领主已经拿巨锤了）。 |
 
-#### 悟道秘境（需先补 `enemyTypes` 定义）
+#### 悟道秘境（已补 `enemyTypes` 定义）
 
 | 怪物 | 文件名 | 提示词 |
 |---|---|---|
@@ -604,11 +619,11 @@
 
 ---
 
-### 2.6 装备槽位图标（8 张）
+### 2.6 装备槽位图标（8 张）✅ 已完成
 
 > 替换 `Images/{weapon-sword,helmet,armor-chestplate,spirit-treasure,pants,boots,magic-artifact,amulet}.jpg` 这 8 张黑底写实旧图。品质差异继续用现有品质色描边 / 底光，**不要**按 5 品质 × 6 境界拆 1440 张。
 > 文件名：原图 `equip-{槽位type}.png|jpg`，抠图后 `equip-{槽位type}-cut.webp`，放 `Images/qstyle/`（`build_assets.py` 已把 `equip-` 加入可发现前缀）。
-> 接入：生成后把 `game-metadata.js` 的 `equipmentSlotConfig[type].image` 改为 `Images/qstyle/equip-{槽位type}-cut.webp`。
+> 接入：`game-metadata.js` 的 `equipmentSlotConfig[type].image` 已全部改为 `Images/qstyle/equip-{槽位type}-cut.webp`。
 
 **通用前缀（装备 / 药水道具图标）：**
 
@@ -627,12 +642,12 @@
 
 ---
 
-### 2.7 药水图标（6 张，可选）
+### 2.7 药水图标（6 张）✅ 已完成
 
-> 现状：商店已改为 FA 纸片圆底图标（`renderShop`），**只有背包消耗品格**仍用 `Images/*-potion.jpg` 旧黑底图。推荐补 6 张 Q 版透明底药水图统一观感；如果决定背包也改 FA 图标，则这 6 张可以不做。
+> 现状：6 张 Q 版透明底药水图均已生成并抠图；背包消耗品格和灵石商店商品卡均已切到 `Images/qstyle/potion-*-cut.webp`。仙玉商店为宝箱 / 道具，仍用 FA 纸片圆底图标（`renderVIPShopItems`）。
 > 文件名：原图 `potion-{id 后缀}.png|jpg`，抠图后 `potion-{id 后缀}-cut.webp`，放 `Images/qstyle/`（`build_assets.py` 已把 `potion-` 加入可发现前缀）。
 > 不需要 `potion-default`：未命中图片的消耗品在 `game.js::createItemElement` 已退回 FA 图标。
-> 接入：生成后把 `game.js::createItemElement` 里的 `potionImages` 映射改为 `Images/qstyle/potion-*-cut.webp`。
+> 接入：`game.js` 的 `EndlessCultivationGame.POTION_IMAGES` 统一映射到 `Images/qstyle/potion-*-cut.webp`，`createItemElement`（背包）和 `renderShop`（灵石商店）共用；无图消耗品仍退回 FA 图标。
 
 | 药水 | 文件名 | 提示词 |
 |---|---|---|
@@ -645,9 +660,9 @@
 
 ---
 
-### 2.8 秘境场景图（4 张）
+### 2.8 秘境场景图（4 张）✅ 已完成
 
-> 每个秘境 1 张 16:9 场景图，同时用于**副本卡片封面 + 进入副本后的战斗背景**（当前战斗背景还是按玩家所在地图取，`resourceDungeons[*].scene` 尚未接入）。
+> 每个秘境 1 张 16:9 场景图，同时用于**副本卡片封面 + 进入副本后的战斗背景**。4 张均已生成并转为同名 WebP。
 > **不同难度不单独出图**：简单 / 普通 / 困难共用同一张秘境图，靠难度标签颜色 + 场景轻微 tint / 暗角 + BOSS 光环区分；如后续确实想强化困难模式，最多再加 1 张 `-hard` 变体或纯程序叠层。
 > 文件名：原图 `dungeon-{秘境id}.png|jpg`，处理成同名 `.webp`（**不需要** `-cut` 后缀，也不需要绿幕），放 `Images/qstyle/`。秘境 id 同 `game-metadata.js::resourceDungeons` 的 key：`spirit_stone_mine` / `herb_garden` / `iron_mine` / `exp_dungeon`。
 
@@ -662,7 +677,7 @@
 | 玄铁矿 `iron_mine` | `dungeon-iron_mine` | 通用前缀 + 赤红色的地下玄铁矿洞，岩壁上裸露出暗红色玄铁矿脉与金属光泽，中央架着粗大的木质矿道支架，旁边有一座冒着橙红火光的石砌熔炉和铁砧，地面铺着矿渣与碎石，几盏矿灯映出暖红光影，远处矿道透出炽热红光，气氛粗犷灼热。 |
 | 悟道秘境 `exp_dungeon` | `dungeon-exp_dungeon` | 通用前缀 + 云海之上的悟道仙台，宽阔的白玉广场中央立着一座古老的太极石台，四周飘着淡紫色与金色交织的灵气云雾，广场边沿是断裂的石阶和悬浮的残破石碑，远处云海间隐约可见巨大的心魔裂隙与紫色雷光，天空一半圣洁金霞一半幽暗紫云，气氛庄严而危险。 |
 
-> 接入（待做）：在 `battle2d.js::createBattleScene` / `_b2dLoadBg` 按当前副本 id 取 `dungeon-*.webp`；在 `game.js::createDungeonCard` 顶部加封面横幅（或把 FA 圆盘换成场景缩略图）。
+> 接入（已完成）：`battle2d.js::createBattleScene` / `_b2dLoadBg` 已按当前副本 id 读取 `Images/qstyle/dungeon-{秘境id}.webp`（副本内标题也显示秘境名；简单 / 困难叠加轻微 tint）；`game.js::createDungeonCard` 顶部已增加 `.q-dungeon-cover` 场景封面。
 
 ---
 

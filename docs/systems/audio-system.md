@@ -1,7 +1,7 @@
 # 音效系统
 
-**版本**: v2.1
-**最后更新**: 2026-03-21
+**版本**: v2.2
+**最后更新**: 2026-12-19
 
 ---
 
@@ -195,6 +195,126 @@ this.audioSystem.stopBattleMusic();
 
 ---
 
+## 技能释放音效与技能名语音（设计，2026-12-19）
+
+> 状态：设计稿，尚未实现。回答「技能释放能不能播放技能释放的声音，比如读技能名称，或者特定技能声音，怎么设计」。
+> 现有 `battle:skill` 链路已能播通用技能音效；本方案在其上补**技能名语音通道**与**每技能专属音效配置**。
+
+### 现状（已具备）
+
+- `combatlogic.js::useSkill`（`_useSkillImpl`）在扣灵力、`_beginCombatTurn()` 之后、伤害计算之前发出 `battle:skill` 事件，payload：
+  `{ skillType, skillId, skillName, energyCost, soundUrl, skillTreeType, skillElement, timestamp }`。
+  `skillName` 取技能 `baseDisplayName`；`soundUrl` 取等级配置里的 `soundUrl`（没有则 `null`）。
+- `AudioManager` 监听 `battle:skill`：
+  1. payload 有 `soundUrl` → `audio.js::playSkillSound(soundUrl)`；
+  2. 否则按 `skillTreeType`（defense / heal / special / attack）和 `skillElement`（fire / ice / thunder / 默认）
+     回退到 `skill-defense-sound` / `skill-heal-sound` / `skill-special-sound` / `skill-1|2|3|0-sound`。
+- 目前**没有**朗读技能名（无 `speechSynthesis` 实现），也**没有**按 `skillId` 的每技能专属音效表。
+- 现有契约由 `tests/audio/AudioManager.test.js` 与 `tests/combat/combatlogic.test.js` 锁定，增量改动不得破坏。
+
+### 1. 两条独立通道
+
+| 通道 | 内容 | 行为 |
+|---|---|---|
+| **SFX 技能释放音效** | 技能释放声、元素爆裂、治疗/护盾声 | 短、即时，可与命中 / 暴击音效叠加 |
+| **Voice 技能语音** | 朗读技能名（TTS）或预录台词 | 独占通道，同一时间只播一条；播放时压低 BGM（如 30%），结束 / 出错 / 超时恢复 |
+
+语音不进 `playSound` 的 `<audio>` 元素池，避免自动战斗连续放技能时语音互相打断或重置 BGM。
+
+### 2. 数据配置：`game-metadata.js` 的 `realmSkills` 是唯一来源
+
+解析优先级固定为：**等级配置 > 技能树配置 > 类型 / 元素默认音效 > 静默回退**。
+
+| 字段 | 位置 | 说明 |
+|---|---|---|
+| `soundUrl` | 等级（现有） | 预录技能释放 SFX URL，优先级最高 |
+| `voiceLine` | 技能树 / 等级 | 朗读文本；缺省用 `baseDisplayName` |
+| `voiceKey` / `voiceUrl` | 技能树 / 等级 | 预录语音；约定路径 `assets/audio/voice/skills/{voiceKey}.mp3` |
+
+示例：
+
+```js
+{
+  id: 'purple_flame_palm',
+  baseDisplayName: '紫焰掌',
+  type: 'attack',
+  voiceLine: '紫焰掌',
+  voiceKey: 'purple_flame_palm',
+  levels: [
+    {
+      name: '紫焰掌 Lv1',
+      energyCost: 20,
+      soundUrl: 'assets/audio/skills/purple_flame_palm.mp3'
+    }
+  ]
+}
+```
+
+`battle:skill` payload 只需**增量**补 `voiceLine`、`voiceUrl`（或 `voiceKey`），现有字段与顺序语义保持不变。
+
+### 3. 设置项（持久化在 `persistentState.settings.audio`）
+
+```js
+audio: {
+  bgmVolume: 0.25,
+  sfxVolume: 0.8,
+  voiceVolume: 1.0,
+  voiceMode: 'tts',   // 'off' | 'tts' | 'clip' | 'both'；默认建议 'tts'，补齐预录素材后可改 'both'
+  voiceRate: 1.05
+}
+```
+
+- 老存档缺字段时由默认值合并补全（`SaveMigration` 或读档合并）。
+- 语义：`off` 完全不朗读；`clip` 只在有预录语音时播；`tts` 无预录时用 TTS；`both` 优先预录、缺失回退 TTS。
+- 设置弹窗增加：音效音量、语音开关与音量、语速。
+
+### 4. 模块划分
+
+```
+combatlogic.useSkill()
+  └─ emit('battle:skill', {...})
+       └─ AudioManager.resolveSkillAudio(payload)
+            ├─ SFX   → audioSystem.playSkillSound / playSound（现有逻辑保持）
+            └─ Voice → SkillVoicePlayer（新增 src/audio/SkillVoicePlayer.js）
+```
+
+`AudioManager` 只做事件解析与分发；语音播放抽到 `src/audio/SkillVoicePlayer.js`
+（`window.SkillVoicePlayer` + `module.exports` 双导出，登记 `eslint.config.js` 白名单）：
+
+- `speak(text, { volume, rate })`：`speechSynthesis.speak(new SpeechSynthesisUtterance(text))`，`lang='zh-CN'`；
+  播新语音前 `cancel()` 上一条
+- `playClip(url)`：播放预录语音，失败按 `voiceMode` 回退 TTS
+- `stop()` / `isPlaying()`
+- `onstart` 时通知 `AudioManager` 压低 BGM，`onend` / `onerror` 恢复；另加**超时兜底**，防止语音卡住导致 BGM 一直小声
+- 单通道策略：新语音直接覆盖旧语音（不排队），自动战斗不会积压
+
+`audio.js::AudioSystem` 继续只负责实际音频元素播放（`playSound` / `playSkillSound`），保持可被 mock 测试的结构。
+
+### 5. 触发时机与约束
+
+- 保持 `battle:skill` 现有发射时机（`_beginCombatTurn()` 之后、伤害计算之前）；
+- 语音可延迟约 100–150ms，让技能释放 SFX 先出声，再与伤害 / 命中动画叠加；
+- 多敌人模式 `useSkillMultiEnemy` 必须统一走同一个事件出口，不单独写播放逻辑；
+- 浏览器（Chrome / Safari）要求用户手势后才能播放：首次点击 / 开始游戏时做一次解锁；
+- 普通攻击不朗读（避免每次出手都读）；自动战斗限制最小间隔（如 1.5s）或默认仅手动释放朗读；
+- 没有 `speechSynthesis` 时静默降级：只播 SFX，不报错。
+
+### 6. 测试计划
+
+- `tests/audio/AudioManager.test.js`：`battle:skill` 带语音字段时调用语音通道；`voiceMode='off'` 不调用；
+  有 `soundUrl` 时优走自定义；无 `soundUrl` 时类型 / 元素回退保持现状。
+- 新增 `tests/audio/SkillVoicePlayer.test.js`：mock `speechSynthesis` 验证文本、`lang='zh-CN'`、取消上一条、
+  BGM 压低与恢复、异常 / 超时恢复、无 API 降级。
+- `tests/combat/combatlogic.test.js`：`battle:skill` payload 增量字段 `voiceLine` / `voiceUrl` 契约。
+
+### 落地顺序
+
+1. 先做 **TTS 朗读技能名 + 设置开关**（改动小、马上能听到）；
+2. 再补 `SkillVoicePlayer` 单通道、压低 BGM、超时兜底；
+3. 最后给核心技能补预录语音与 `voiceUrl` 映射，TTS 只作缺省回退。
+
+---
+
 ## 文件信息
 
 - **总文件数**: 20个 WAV 文件
@@ -215,6 +335,9 @@ this.audioSystem.stopBattleMusic();
 ---
 
 ## 更新历史
+
+### v2.2 (2026-12-19)
+- 📝 新增「技能释放音效与技能名语音」设计稿：SFX / Voice 双通道、`realmSkills` 音频字段、`voiceMode` 设置、`SkillVoicePlayer` 职责与测试计划（仅文档，未改代码）
 
 ### v2.1 (2026-03-21)
 - ✅ 新增3个技能类型专属音效：防御、恢复、特殊

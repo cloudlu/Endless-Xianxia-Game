@@ -12,6 +12,13 @@ mm = mm[:mm.index('mapEnemyZones')]
 names = []
 for m in re.finditer(r'"xianxia-[a-z]+": \[([^\]]+)\]', mm):
     names += re.findall(r'"([^"]+)"', m.group(1))
+# 副本怪（resourceDungeons.enemy_types / boss_type）也登记，和地图怪共用 ENEMY_ART；
+# boss_type 里的「精英石巨人」等特殊复用名不在 enemyTypes 里，下面按 id_of 自动跳过
+rd = meta[meta.index('resourceDungeons'):]
+for m in re.finditer(r'enemy_types:\s*\[([^\]]+)\]', rd):
+    names += re.findall(r"'([^']+)'", m.group(1))
+for m in re.finditer(r"boss_type:\s*'([^']+)'", rd):
+    names.append(m.group(1))
 names = list(dict.fromkeys(names))
 
 id_of = dict(re.findall(r'name: "([^"]+)",\s*\r?\n\s*id: "([a-z_]+)"', meta))
@@ -19,10 +26,15 @@ id_of = dict(re.findall(r'name: "([^"]+)",\s*\r?\n\s*id: "([a-z_]+)"', meta))
 doc = open('docs/art.md', encoding='utf-8').read()
 doc_map = {m.group(1): m.group(2) for m in re.finditer(r'\| (\S+) \| `enemy-([a-z]+)` \|', doc)}
 
+# 复用已有立绘的特殊 Boss（不出新图）：精英石巨人直接复用石巨人 enemy-shijuren
+ALIASES = {'精英石巨人': 'shijuren'}
+
 rows, missing = [], []
 for n in names:
-    py = doc_map.get(n)
-    if not py or n not in id_of:
+    if n not in id_of:
+        continue          # 非 enemyTypes 名，不需要独立图
+    py = ALIASES.get(n) or doc_map.get(n)
+    if not py:
         missing.append(n)
         continue
     rows.append(f"        {id_of[n]}: 'Images/qstyle/enemy-{py}-cut.webp'")

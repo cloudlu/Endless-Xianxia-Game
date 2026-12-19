@@ -30,7 +30,7 @@ describe('ConfigValidator · 真实 game-metadata.js', () => {
             '鹰妖', '峡谷巨鹰', '风灵', '鹰王', '秃鹫',
             '沙暴魔',
             // 不在地图上、只在副本里出现的
-            '风魔', '矿工幽灵', '花仙子'
+            '风魔', '矿工幽灵', '花仙子', '幻影', '迷惘之灵'
         ].sort();
         expect(flying).toEqual(expected);
         // 其余全部显式 false（ConfigValidator 另有"必须是布尔"的规则）

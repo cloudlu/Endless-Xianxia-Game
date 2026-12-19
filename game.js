@@ -1,5 +1,15 @@
 // 游戏核心数据结构和状态管理
 class EndlessCultivationGame {
+    // ========== 药水 Q 版图标（背包 / 商店共用一份）==========
+    static POTION_IMAGES = {
+        health_potion: 'Images/qstyle/potion-health-cut.webp',
+        energy_potion: 'Images/qstyle/potion-energy-cut.webp',
+        attack_potion: 'Images/qstyle/potion-attack-cut.webp',
+        defense_potion: 'Images/qstyle/potion-defense-cut.webp',
+        speed_potion: 'Images/qstyle/potion-speed-cut.webp',
+        luck_potion: 'Images/qstyle/potion-luck-cut.webp'
+    };
+
     // ========== 战力系统配置 ==========
     // 战力基数（调大此值可整体放大战力数字，提升爽感）
     static COMBAT_POWER_BASE = 100;
@@ -4213,6 +4223,8 @@ class EndlessCultivationGame {
         const ICONS = { heal: 'fa-heart-pulse', energy: 'fa-bolt', attack: 'fa-fire', defense: 'fa-shield-halved', speed: 'fa-wind', luck: 'fa-clover', box: 'fa-box-open' };
         // 图标 key：药水按 effect，装备箱按 type
         const iconKey = (item) => item.type === 'random_equipment' ? 'box' : (item.effect || 'box');
+        // 药水有 Q 版抠图时直接展示；其余商品（装备箱等）继续用 FA 语义圆盘
+        const potionArt = (item) => item.type === 'consumable' ? EndlessCultivationGame.POTION_IMAGES[item.id] : null;
 
         const balance = document.getElementById('shop-balance');
         if (balance) balance.textContent = stones;
@@ -4220,9 +4232,10 @@ class EndlessCultivationGame {
         container.innerHTML = items.map(item => {
             const key = iconKey(item);
             const canAfford = stones >= item.price;
+            const art = potionArt(item);
             return `
                 <div class="q-shop-item">
-                    <div class="q-shop-icon q-shop-icon-${key}"><i class="fa ${ICONS[key] || 'fa-box-open'}"></i></div>
+                    <div class="q-shop-icon q-shop-icon-${key}">${art ? `<img class="q-shop-icon-img" src="${art}" alt="${item.name}">` : `<i class="fa ${ICONS[key] || 'fa-box-open'}"></i>`}</div>
                     <div class="flex-1 min-w-0">
                         <h4 class="text-sm font-bold text-ink">${item.name}</h4>
                         <p class="text-xs text-ink-soft leading-snug mt-0.5">${item.description}</p>
@@ -7286,16 +7299,8 @@ class EndlessCultivationGame {
 
         // 消耗品显示图片
         if (item.type === 'consumable') {
-            // 根据药水类型获取图片
-            const potionImages = {
-                'health_potion': 'Images/health-potion.jpg',
-                'energy_potion': 'Images/energy-potion.jpg',
-                'attack_potion': 'Images/attack-potion.jpg',
-                'defense_potion': 'Images/defense-potion.jpg',
-                'speed_potion': 'Images/speed-potion.jpg',
-                'luck_potion': 'Images/lucky-potion.jpg'
-            };
-            const imagePath = potionImages[item.id];
+            // 根据药水类型获取图片（与商店共用同一份 Q 版映射）
+            const imagePath = EndlessCultivationGame.POTION_IMAGES[item.id];
 
             if (imagePath) {
                 itemElement.innerHTML = `

@@ -559,6 +559,8 @@ import gameMetadata from './game-metadata.js';
 // 游戏元数据API - 需要登录验证
 app.get('/api/metadata', verifyToken, (req, res) => {
     try {
+        // 元数据随代码更新：禁止浏览器启发式缓存，避免刷新后仍拿旧图路径
+        res.set('Cache-Control', 'no-store');
         res.json({ success: true, metadata: gameMetadata });
     } catch (error) {
         console.error('Error getting metadata:', error);

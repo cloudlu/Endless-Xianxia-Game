@@ -96,10 +96,12 @@
         if (!container) { console.error('找不到 battle-scene-container'); return; }
         while (container.firstChild) container.removeChild(container.firstChild);
 
-        // 标题：怪物所在地图名
+        // 标题：副本内显示秘境名，地图战斗显示所在地图名
         const titleEl = document.getElementById('battle-scene-title');
         const bg = this.metadata && this.metadata.mapBackgrounds ? this.metadata.mapBackgrounds[this.persistentState.currentBackgroundIndex] : null;
-        if (titleEl) titleEl.textContent = (bg && bg.name) || '战斗';
+        const dungeonId = (this.dungeon && this.dungeon.currentDungeon) || null;
+        const dungeonCfg = dungeonId && this.metadata && this.metadata.resourceDungeons ? this.metadata.resourceDungeons[dungeonId] : null;
+        if (titleEl) titleEl.textContent = (dungeonCfg && dungeonCfg.name) || (bg && bg.name) || '战斗';
 
         const eInfo = enemyInfo || this.transientState.enemy || null;
         const petInfo = (this.transientState.pets && this.transientState.pets[0]) || null;
@@ -116,6 +118,8 @@
             isAttacking: false, isPlayerHitAnimating: false, isEnemyHitAnimating: false,
             enemyDefeated: false, playerDefeated: false, enemyIsFlying: false,
             sceneType: (bg && bg.type) || null, isSceneReady: false,
+            dungeonId: dungeonId || null,
+            dungeonDifficulty: (this.dungeon && this.dungeon.currentDifficulty) || null,
             _b2dState: {
                 app: null, stage: null, root: null, bgLayer: null, actorLayer: null, fxLayer: null, flashLayer: null,
                 actors: new Map(), effects: [], rafId: 0, running: false, disposed: false, lastT: 0,
@@ -205,11 +209,15 @@
             }
         }
         st.bgSeg = seg;
-        let tex = art ? await B2D.loadTex(art.segments[seg]) : null;
+        // 副本战斗：优先用秘境场景图 dungeon-{秘境id}.webp（简单 / 普通 / 困难共用同一张，难度靠 tint 区分）
+        let tex = b3d.dungeonId ? await B2D.loadTex(`Images/qstyle/dungeon-${b3d.dungeonId}.webp`) : null;
+        if (!tex) tex = art ? await B2D.loadTex(art.segments[seg]) : null;
         if (!tex) tex = await B2D.loadTex('Images/qstyle/map-snow-1.webp');
         if (tex) {
             const sp = new PIXI.Sprite(tex);
             sp.anchor.set(0.5);
+            if (b3d.dungeonId && b3d.dungeonDifficulty === 'hard') sp.tint = 0xffd9cf;
+            else if (b3d.dungeonId && b3d.dungeonDifficulty === 'easy') sp.tint = 0xe8fff2;
             st.bgSprite = sp; st.bgLayer.addChild(sp);
         } else {
             // 断网 / 图片缺失：两张底图都没到。用按地图配色 Sky→大地的纯色底代替，战斗照常进行
