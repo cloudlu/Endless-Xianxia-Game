@@ -487,6 +487,11 @@ class DungeonSystem {
             return;
         }
 
+        // 记返回点：进副本前的地图 + 玩家位置 + 场景怪。退出 / 通关走 closeBattleModal → restoreMapScene，
+        // 恢复的就是这里存的（站在秘境门口）；不存的话恢复的是上次野外遇怪的旧 mapState（山峰的怪刷进宗门、
+        // 人站到别处）或者干脆走 generateMiniMap 回村口（2026-12-19 玩家 report）
+        if (typeof this.game.saveMapState === 'function') this.game.saveMapState();
+
         // 备份玩家状态
         this.playerStateBackup = this.backupPlayerState();
 
@@ -541,11 +546,33 @@ class DungeonSystem {
             this.game.createBattleScene(enemy);
         }
 
-        // 显示进度提示
-        this.game.showNotification(
-            `第 ${this.currentEnemyIndex + 1}/${this.enemyQueue.length} 个敌人`,
-            'info'
-        );
+        // 进度写在顶部进度贴（常驻）+ 战斗日志；不再弹「第 N/M 个敌人」模态框——打着打着要点确定，出戏（2026-12-19 玩家 report）
+        this.showDungeonProgress();
+        this.game.addBattleLog(`第 ${this.currentEnemyIndex + 1}/${this.enemyQueue.length} 个敌人`);
+    }
+
+    /**
+     * 顶部进度贴 #dungeon-progress（副本里常驻）：「副本名 · 第 N / M 个」或「副本名 · 第 N / M 轮」。
+     * 元素不在（老页面 / 单测空 DOM）时静默。
+     */
+    showDungeonProgress() {
+        const el = document.getElementById('dungeon-progress');
+        if (!el) return;
+        const cfg = this.getDungeonConfig(this.currentDungeon);
+        const name = cfg && cfg.name ? cfg.name : '副本';
+        const text = this.totalWaves > 0
+            ? `${name} · 第 ${this.currentWave} / ${this.totalWaves} 轮`
+            : `${name} · 第 ${this.currentEnemyIndex + 1} / ${this.enemyQueue.length} 个`;
+        // 文字写进 <span>（保留前面的 FA 图标）；没有 span（简化的假 DOM）时退回写整个元素
+        const span = el.querySelector ? el.querySelector('#dungeon-progress-text') : null;
+        if (span) span.textContent = text; else el.textContent = text;
+        el.classList.remove('hidden');
+    }
+
+    /** 收起进度贴（退出 / 通关时和退出按钮一起） */
+    hideDungeonProgress() {
+        const el = document.getElementById('dungeon-progress');
+        if (el) el.classList.add('hidden');
     }
 
     /**
@@ -633,6 +660,7 @@ class DungeonSystem {
         if (exitBtn) {
             exitBtn.classList.add('hidden');
         }
+        this.hideDungeonProgress();
 
         // 重置副本状态
         this.currentDungeon = null;
@@ -696,6 +724,7 @@ class DungeonSystem {
         if (exitBtn) {
             exitBtn.classList.add('hidden');
         }
+        this.hideDungeonProgress();
 
         // 显示通关界面
         this.game.showDungeonComplete(reward);
@@ -876,6 +905,9 @@ class DungeonSystem {
             return;
         }
 
+        // 记返回点（同 enterDungeon）
+        if (typeof this.game.saveMapState === 'function') this.game.saveMapState();
+
         this.playerStateBackup = this.backupPlayerState();
         this.currentDungeon = dungeonId;
         this.currentDifficulty = difficulty;
@@ -928,10 +960,9 @@ class DungeonSystem {
             this.game.uiManager.updateMultiEnemyPanel();
         }
 
-        this.game.showNotification(
-            `第 ${this.currentWave}/${this.totalWaves} 波 — ${waveEnemies.length}个敌人！`,
-            'warning'
-        );
+        // 进度写在顶部进度贴（常驻）+ 战斗日志；不再弹模态框（同 startNextBattle）
+        this.showDungeonProgress();
+        this.game.addBattleLog(`第 ${this.currentWave}/${this.totalWaves} 轮 — ${waveEnemies.length} 个敌人！`);
     }
 
     /**
@@ -1112,7 +1143,7 @@ class DungeonSystem {
         const r = this.accumulatedRewards;
         const stonesText = r.breakthroughStones > 0 ? ` 突破石:${r.breakthroughStones}` : '';
         this.game.showNotification(
-            `副本通关！共 ${this.totalWaves} 波 — 经验:${r.exp} 灵石:${r.spiritStones}${stonesText}`,
+            `副本通关！共 ${this.totalWaves} 轮 — 经验:${r.exp} 灵石:${r.spiritStones}${stonesText}`,
             'success'
         );
 
@@ -1136,6 +1167,7 @@ class DungeonSystem {
 
         const exitBtn = document.getElementById('exit-dungeon-btn');
         if (exitBtn) exitBtn.classList.add('hidden');
+        this.hideDungeonProgress();
 
         this.currentDungeon = null;
         this.currentDifficulty = null;

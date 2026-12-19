@@ -122,12 +122,18 @@ HP/攻/防 = floor( base' × difficultyMod × typeMod )     typeMod: 普通 1.0 
 
 ```
 进入副本 → 选难度 → checkLevelRequirement / hasRemainingAttempts
-→ 进入战斗弹窗（隐藏 #game-area-container，显示 #exit-dungeon-btn）
+→ saveMapState()（记返回点：进副本前的地图 + 玩家位置 + 场景怪，2026-12-19 加）
+→ 进入战斗弹窗（隐藏 #game-area-container，显示 #exit-dungeon-btn + 顶部进度贴 #dungeon-progress）
 → 第 1 个敌人：createBattleScene(enemy)
-→ 胜利 → onBattleVictory → 下一个敌人：replaceEnemyInBattle(enemy)（场景复用，只换演员）
+→ 胜利 → onBattleVictory → 下一个敌人：replaceEnemyInBattle(enemy)（场景复用，只换演员）+ 进度贴更新
 → 全部击败 → 发放奖励 + 首通奖励 → consumeAttempt → 评价 / 返回副本列表
 失败 / 手动退出 → exitDungeonManually：恢复 playerStateBackup，关闭战斗弹窗
+退出 / 通关 → closeBattleModal → restoreMapScene：按上面存的返回点恢复（人站在秘境门口，宗门里没有怪）
 ```
+
+**返回点**（2026-12-19 玩家 report「秘境退出后宗门刷出敌人、人站在宗门左边」）：`enterDungeon` / `enterWaveDungeon` 在检查通过后先 `game.saveMapState()`。以前不存——`restoreMapScene` 恢复的是**上次野外遇怪**存的旧 `mapState`（山峰的怪刷进宗门场景、人回到山峰遇怪的位置），或者 `mapState` 为空走 `generateMiniMap` 回村口 / 宗门出生点。集成用例 `tests/map/map.test.js`「从宗门进副本再退出」走真实 `enterDungeon → exitDungeon → closeBattleModal → restoreMapScene` 链路，去掉 `saveMapState` 必红（位置变成 −100 = 山峰旧位置）。
+
+**进度贴**（同日 report「弹出来第几个敌人太出戏」）：`showDungeonProgress()` / `hideDungeonProgress()`——`#battle-modal` 内顶部居中、`.hud-pill` 风格、和右上「退出副本」同排；资源副本「副本名 · 第 N / M 个」、波次副本「副本名 · 第 N / M 轮」。进副本 / 换敌人 / 换轮只写进度贴 + 战斗日志，**不再 `showNotification`**（那是 `showAlertModal` 包装，要点确定）。回归用例 `tests/dungeon/dungeon.test.js`「副本进度与返回点」。
 
 **场景复用规则**：`this.game.battleScene?.isSceneReady` 时才 `replaceEnemyInBattle`。地图壳在另一个属性 `this.game.mapScene`（2026-12 拆分前两者共用 `battle3D`，靠 `!_qmap` 排除，曾导致进副本偶次崩溃）。回归用例 `tests/regression/dungeonQmapScene.test.js`。
 
@@ -142,7 +148,8 @@ HP/攻/防 = floor( base' × difficultyMod × typeMod )     typeMod: 普通 1.0 
 | `game-metadata.js` → `resourceDungeons` | 副本 / 难度 / 奖励 / 敌人池配置 |
 | `dungeon.js` → `DungeonSystem` | 次数 / 扫荡 / 奖励 / 敌人队列 / 流程编排 |
 | `battle2d.js` → `createBattleScene` / `replaceEnemyInBattle` | 2D 战斗场景建立与复用 |
-| `tests/dungeon/dungeonCompletion.test.js`、`tests/regression/dungeon*.test.js` | 回归测试 |
+| `index.html` → `#dungeon-progress` | 副本顶部进度贴（`dungeon.js::showDungeonProgress` 写文字） |
+| `tests/dungeon/dungeon.test.js`、`tests/map/map.test.js`（restoreMapScene 段） | 回归测试（含真实链路的返回点用例） |
 
 ---
 

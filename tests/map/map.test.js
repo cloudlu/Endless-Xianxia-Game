@@ -15,6 +15,7 @@ import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
 import { createMockGame } from '../utils/TestHelper.js';
+import { loadRealGame, createGameInstance } from '../utils/loadRealGame.js';
 
 const SRC = readFileSync(new URL('../../map.js', import.meta.url), 'utf8');
 
@@ -639,6 +640,69 @@ describe('卷轴地图 · restoreMapScene（退出战斗）', () => {
         game.transientState.enemy = victim;
         P.restoreMapScene.call(game);
         expect(game.transientState.sceneMonsters.some(m => m.cellIndex === victim.cellIndex)).toBe(false);
+    });
+
+    // ---------- 2026-12-19 玩家 report：秘境退出后「宗门刷出敌人 + 人站在宗门左边」 ----------
+    // 真实链路：dungeon.enterDungeon（存返回点）→ dungeon.exitDungeon → game.closeBattleModal → map.restoreMapScene。
+    // 以前 enterDungeon 不存 mapState：restoreMapScene 恢复的是上次野外遇怪存的旧状态（山峰的怪 + 山峰位置）
+    // 或干脆 mapState 为空走 generateMiniMap 回村口。
+    it('从宗门进副本再退出：人回到秘境门口（进副本前的位置），宗门里没有怪；不依赖上次野外遇怪的旧 mapState', () => {
+        const env = loadRealGame({ files: ['map.js', 'combatlogic.js', 'dungeon.js'] });
+        const g = createGameInstance(env.Game);
+        const sbox = env.sandbox;
+        sbox.Audio = class { constructor(src) { this.src = src; } play() { return Promise.resolve(); } pause() {} };
+        vm.runInContext('this.DungeonSystem = DungeonSystem;', sbox, { filename: 'dungeon.js' });
+        const DungeonSystem = vm.runInContext('DungeonSystem', sbox);
+        sbox.document.getElementById = () => ({ classList: { add() {}, remove() {} }, textContent: '', style: {} });
+
+        // 宗门：mapBackgrounds[0].type === 'sect'；玩家站在秘境建筑（x=36）门口
+        g.metadata = {
+            mapBackgrounds: [{ type: 'sect', name: '青云宗' }, { type: 'xianxia-mountain', name: '仙侠山峰' }],
+            mapRealmRequirements: { 'xianxia-mountain': { realm: 0 } },
+            resourceDungeons: { spirit_stone_mine: { name: '灵石矿洞', minLevel: 1 } },
+            enemyTypes: ENEMY_TYPES
+        };
+        g.transientState = { battle: { inBattle: false }, sceneMonsters: [], enemy: null, pets: [], enemies: [] };
+        g.persistentState = { currentBackgroundIndex: 0, mapZone: 0, player: { hp: 100, maxHp: 100, mp: 50, maxMp: 50, energy: 50, maxEnergy: 100, level: 1, realm: { currentRealm: 0 }, buffs: {}, resourceDungeons: {} } };
+        g.calculateTotalLevel = () => 1;
+        g.calculateEnemyCombatPower = () => 1;
+        g.calculatePlayerCombatPower = () => 1;
+        g.getEnemyCategory = () => null;
+        g.updateMapBackground = () => {};
+        g.renderMiniMap = () => {};
+        g.clearEnemyInfo = () => {};
+        g.clearBattleStates = () => {};
+        g.audioSystem = { stopBattleMusic: vi.fn() };
+        g.hideBattleTooltip = vi.fn();
+        g.showNotification = vi.fn();
+        g.showDungeonList = vi.fn();
+        g.addBattleLog = vi.fn();
+        g.createBattleScene = vi.fn(() => { g.mapScene = null; });   // 真实 createBattleScene 会销毁地图壳（在 saveMapState 之后）
+        g.replaceEnemyInBattle = vi.fn();
+        // 地图壳：initMapScene 模拟 qmap 同步建 player 壳在出生点（-4）；初次建场景时人在秘境门口
+        g.initMapScene = vi.fn(() => { g.mapScene = { PLAYER_BOUNDARY: 117, SKY_SIZE: 10, player: { position: new Vec3(g.getSpawnX(117), 0, 0) }, enemies: [] }; });
+        g.initMapScene();
+        P.generateMiniMap.call(g);                                    // 宗门：不刷怪
+        expect(g.transientState.sceneMonsters).toEqual([]);
+        g.mapScene.player.position.x = 36; g.mapScene.player.position.z = -20;   // 走到秘境门口
+
+        // 上次在山峰遇怪留下的旧 mapState（bug 的源头）：山峰的怪 + 山峰位置
+        g.mapState = { playerPosition: new Vec3(-100, 0, 0), sceneMonsters: [{ id: 'e0', name: '雪原狼', zone: 0, cellIndex: 0, hp: 10 }], needsRefresh: false };
+
+        const d = new DungeonSystem(g);
+        d.checkLevelRequirement = () => true;
+        d.hasRemainingAttempts = () => true;
+        d.backupPlayerState = () => ({ hp: 100 });
+        d.generateEnemyQueue = () => [{ name: '矿洞守卫', hp: 10, maxHp: 10 }];
+        d.consumeAttempt = vi.fn(); d.restorePlayerState = vi.fn(); d.stopAllDungeonMusic = vi.fn();
+        d.enterDungeon('spirit_stone_mine', 'normal');
+
+        // 打完 / 退出 → 真实 exitDungeon → 真实 closeBattleModal → 真实 restoreMapScene
+        d.exitDungeon('主动退出', true);
+
+        expect(g.mapScene.player.position.x).toBe(36);                 // 秘境门口，不是村口 / 山峰位置
+        expect(g.mapScene.player.position.z).toBe(-20);
+        expect(g.transientState.sceneMonsters).toEqual([]);            // 宗门无怪，山峰的怪没带进来
     });
 });
 

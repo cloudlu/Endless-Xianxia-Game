@@ -455,7 +455,7 @@ EndlessCultivationGame.prototype.getSpawnX = function(boundary, zone) {
     const B = this._mapBoundary(boundary);
     const k = B / SIZES.MAP_HALF_WIDTH;
     // 宗门：出生在掌门（x=0，metadata.sect.features）左边几步——一睁眼就看见掌门和两排建筑，不用从村口走过来。
-    // 取 -4：离掌门 4（走近高亮只亮掌门）、离修炼室（-12）8 > nearRange 6，不会两个同时亮
+    // 取 -4：离掌门 4（走近高亮只亮掌门）、离修炼室（-18）14 > nearRange 8，不会两个同时亮
     if (typeof this.isSectMap === 'function' && this.isSectMap()) return -4 * k;
     if (zone === undefined || zone === null || !Number.isInteger(zone) || zone < 0 || zone > 2) return SPAWN_X * k;
     if (zone === 0) return SPAWN_X * k;

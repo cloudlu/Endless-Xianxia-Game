@@ -132,7 +132,7 @@ map.js（逻辑层，不含 PIXI）                 qmap.js（渲染层，IIFE�
 | `this.battleScene` | `battle2d.js::createBattleScene` | `combatlogic.js` / `game.js` / `petSystem.js` / `battle2d*.js` / `dungeon.js` | `battleEnemies`、`pet`、`_b2dState`、`player` / `enemy`（画布局部像素） |
 
 - **两者互斥**：任一时刻最多一个非 null。进战斗时 `createBattleScene` 先销毁地图壳；战后 `closeBattleModal` → `_disposeSceneShells()` 销毁战斗壳 → `restoreMapScene()` 重建地图壳
-- 地图状态跨战斗靠 `this.mapState`（`playerPosition` + `sceneMonsters`），不靠壳本身
+- 地图状态跨战斗靠 `this.mapState`（`playerPosition` + `sceneMonsters`），不靠壳本身。**存它的有两个入口**：野外遇怪 `encounterEnemy`、进副本 `dungeon.enterDungeon` / `enterWaveDungeon`（2026-12-19 加——以前副本不存，退出时恢复的是上次野外遇怪的旧状态：山峰的怪刷进宗门、人站错地方）
 - 销毁的唯一入口是 `map.js::_disposeSceneShells()`（粒子 + `engine.dispose()` + 置 null），`closeBattleModal` / `restoreMapScene` 共用
 - `dungeon.js` 判断「战斗场景可复用」= `this.game.battleScene?.isSceneReady`，不再需要标志
 - 源码契约由 `tests/regression/sceneShellSplit.test.js` 锁定

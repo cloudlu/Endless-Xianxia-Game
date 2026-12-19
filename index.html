@@ -1919,6 +1919,11 @@
         <button id="exit-dungeon-btn" class="hidden absolute top-3 right-3 z-50 hud-pill !h-8 !gap-2 !bg-danger !text-white !border-ink cursor-pointer hover:!bg-[#F67882]">
             <i class="fa fa-sign-out-alt"></i><span>退出副本</span>
         </button>
+        <!-- 副本进度贴（dungeon.js::showDungeonProgress）：顶部居中常驻，「副本名 · 第 N / M 个 / 轮」。
+             以前是 showNotification 弹「第 N/M 个敌人」模态框——打着打着要点确定，出戏（2026-12-19 玩家 report） -->
+        <div id="dungeon-progress" class="hidden absolute top-3 left-1/2 -translate-x-1/2 z-50 hud-pill !h-8 !gap-2 !bg-paper/95 pointer-events-none" aria-live="polite">
+            <i class="fa fa-dungeon text-gold-ink"></i><span id="dungeon-progress-text"></span>
+        </div>
         <!-- battle2d.js 写入的地图名 / 测试断言用，视觉上不显示 -->
         <span id="battle-scene-title" class="hidden">战斗</span>
         <!-- 离开按钮：只给 fleeBattle 在副本中转发用（点击 exit-dungeon-btn），不显示 -->

@@ -35,7 +35,7 @@ function loadDungeon() {
 /** 记录式 DOM：只有 classList.add / remove / firstChild / removeChild，记录每次操作。挂到 vm sandbox（源码在 sandbox 里跑，不走宿主 globalThis） */
 function fakeDom(sandbox, ids) {
     const els = Object.fromEntries(ids.map(id => {
-        const el = { id, hidden: false, ops: [], children: [], firstChild: null,
+        const el = { id, hidden: false, ops: [], children: [], firstChild: null, textContent: '',
             classList: { add: (...c) => { el.ops.push(['add', ...c]); if (c.includes('hidden')) el.hidden = true; }, remove: (...c) => { el.ops.push(['remove', ...c]); if (c.includes('hidden')) el.hidden = false; } },
             removeChild(c) { el.ops.push(['removeChild', c]); el.children = el.children.filter(x => x !== c); el.firstChild = el.children[0] || null; return c; } };
         return [id, el];
@@ -109,6 +109,7 @@ describe('副本 · 战斗场景选择（mapScene / battleScene 分离）', () =
         metadata: { resourceDungeons: { spirit_stone_mine: { name: '矿洞' } } },
         transientState: { battle: {} },
         showNotification: vi.fn(),
+        addBattleLog: vi.fn(),
         replaceEnemyInBattle: vi.fn(),
         createBattleScene: vi.fn(),
     });
@@ -240,5 +241,107 @@ describe('DungeonSystem 收尾路径必须经由 closeBattleModal（真实 dunge
         expect(d.restorePlayerState).not.toHaveBeenCalled();
         expect(g.closeBattleModal).toHaveBeenCalledTimes(1);
         expect(g.showNotification).toHaveBeenCalledWith('副本挑战失败：战斗失败', 'warning');
+    });
+});
+
+// ==================== 2026-12-19 玩家 report：秘境「退出后宗门刷怪 + 人跑到左边」「弹窗第 N 个敌人出戏」 ====================
+describe('副本进度与返回点（玩家：秘境弹窗出戏 / 退出后宗门刷怪、人站在左边）', () => {
+    let env, sandbox;
+    beforeEach(() => { env = loadDungeon(); sandbox = env.sandbox; });
+    const DOM_IDS = ['game-area-container', 'battle-modal', 'exit-dungeon-btn', 'dungeon-progress'];
+    const mkGame = (over = {}) => ({
+        mapScene: { isSceneReady: true, scene: { pick() {}, remove() {} }, engine: {}, PLAYER_BOUNDARY: 117, player: { position: { x: 36, z: 0, clone() { return { x: 36, z: 0 }; } } } },
+        battleScene: null,
+        metadata: { resourceDungeons: { spirit_stone_mine: { name: '灵石矿洞' }, exp_dungeon: { name: '悟道秘境', enemy_types: ['妖狼'] } } },
+        persistentState: { player: { hp: 100, maxHp: 100, energy: 50, maxEnergy: 100, resourceDungeons: {} }, vip: { level: 0 } },
+        transientState: { battle: {}, sceneMonsters: [] },
+        showNotification: vi.fn(), replaceEnemyInBattle: vi.fn(), createBattleScene: vi.fn(),
+        createMultiEnemyBattleScene: vi.fn(), addBattleLog: vi.fn(), calculateTotalLevel: () => 1,
+        saveMapState: vi.fn(),
+        ...over
+    });
+    const mkDungeon = (game, dungeonId = 'spirit_stone_mine') => {
+        const d = new env.DungeonSystem(game);
+        d.currentDungeon = dungeonId; d.currentDifficulty = 'normal';
+        d.enemyQueue = [{ name: 'A' }, { name: 'B' }, { name: 'C' }];
+        for (const m of ['consumeAttempt', 'calculateReward', 'giveReward', 'checkFirstClearBonus', 'markDungeonCleared', 'restorePlayerState', 'stopAllDungeonMusic']) d[m] = vi.fn();
+        d.calculateReward = vi.fn(() => ({}));
+        return d;
+    };
+
+    it('enterDungeon / enterWaveDungeon：进副本前先 saveMapState（记下进副本前的地图 + 玩家位置 + 场景怪），退出时 restoreMapScene 才能回到秘境门口而不是山峰 / 村口', () => {
+        for (const enter of ['enterDungeon', 'enterWaveDungeon']) {
+            const { DungeonSystem } = loadDungeon();
+            const game = mkGame();
+            const d = new DungeonSystem(game);
+            d.checkLevelRequirement = () => true;
+            d.hasRemainingAttempts = () => true;
+            d.backupPlayerState = () => ({ hp: 100 });
+            d.generateEnemyQueue = () => [{ name: 'A' }];
+            d.startNextBattle = vi.fn(); d.startWave = vi.fn();
+            d[enter]('spirit_stone_mine', 'normal');
+            expect(game.saveMapState, enter).toHaveBeenCalledTimes(1);
+        }
+    });
+
+    it('startNextBattle：进度贴 #dungeon-progress 显示「副本名 · 第 N / M 个」；不再弹「第 N/M 个敌人」模态框，改写战斗日志', () => {
+        const DOM = fakeDom(sandbox, DOM_IDS);
+        const game = mkGame();
+        const d = mkDungeon(game);
+        d.currentEnemyIndex = 1;                                       // 第 2 / 共 3 个
+        d.startNextBattle();
+        expect(game.showNotification).not.toHaveBeenCalled();
+        expect(game.addBattleLog).toHaveBeenCalledWith(expect.stringContaining('第 2/3 个'));
+        const el = DOM['dungeon-progress'];
+        expect(el.hidden).toBe(false);
+        expect(el.textContent).toBe('灵石矿洞 · 第 2 / 3 个');
+    });
+
+    it('startWave：进度贴显示「悟道秘境 · 第 N / M 轮」；不再弹「第 N/M 波」模态框', () => {
+        const DOM = fakeDom(sandbox, DOM_IDS);
+        const game = mkGame();
+        const d = mkDungeon(game, 'exp_dungeon');
+        d.currentWave = 2; d.totalWaves = 3;
+        d.generateWaveEnemies = () => [{ name: '妖狼', hp: 1, maxHp: 1 }];
+        d.startWave('exp_dungeon', 'normal');
+        expect(game.showNotification).not.toHaveBeenCalled();
+        expect(game.addBattleLog).toHaveBeenCalledWith(expect.stringContaining('第 2/3 轮'));
+        expect(DOM['dungeon-progress'].hidden).toBe(false);
+        expect(DOM['dungeon-progress'].textContent).toBe('悟道秘境 · 第 2 / 3 轮');
+    });
+
+    it('exitDungeon / completeDungeon / exitDungeonSuccess：进度贴和退出按钮一起收起', () => {
+        const DOM = fakeDom(sandbox, DOM_IDS);
+        const game = mkGame();
+        game.closeBattleModal = vi.fn(); game.showDungeonList = vi.fn(); game.showDungeonComplete = vi.fn();
+        const d = mkDungeon(game);
+        d.currentEnemyIndex = 1;
+        DOM['dungeon-progress'].hidden = false;
+        d.exitDungeon('主动退出', true);
+        expect(DOM['dungeon-progress'].hidden).toBe(true);
+        DOM['dungeon-progress'].hidden = false;
+        d.currentEnemyIndex = 3;
+        d.completeDungeon();
+        expect(DOM['dungeon-progress'].hidden).toBe(true);
+        DOM['dungeon-progress'].hidden = false;
+        d.exitDungeonSuccess();
+        expect(DOM['dungeon-progress'].hidden).toBe(true);
+    });
+
+    it('index.html：#dungeon-progress 在 #battle-modal 里、顶部居中、默认 hidden；没有它进度贴方法静默', () => {
+        const html = readFileSync(new URL('../../index.html', import.meta.url), 'utf8');
+        const m = html.match(/<div id="dungeon-progress"[^>]*>/);
+        expect(m).not.toBeNull();
+        expect(m[0]).toContain('hidden');
+        expect(m[0]).toContain('left-1/2');
+        const battle = html.indexOf('id="battle-modal"');
+        const prog = html.indexOf('id="dungeon-progress"');
+        expect(prog).toBeGreaterThan(battle);
+        expect(prog).toBeLessThan(html.indexOf('id="skill-tree-modal"'));
+        // 没有这个元素（老页面 / 单测空 DOM）时 startNextBattle 不抛
+        const game = mkGame();
+        fakeDom(sandbox, ['game-area-container', 'battle-modal', 'exit-dungeon-btn']);
+        const d = mkDungeon(game);
+        expect(() => d.startNextBattle()).not.toThrow();
     });
 });
