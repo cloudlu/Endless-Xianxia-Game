@@ -257,6 +257,22 @@ describe('qmap.js · initMapScene → buildScene', () => {
         g.mapScene = saved;
     });
 
+    it('animateMapScene：每 6 帧调一次 checkSceneMonsterCollision（关注目标随位置变化，2026-12-19 玩家 report：站着不动怪走开也要自动收）；战斗中不跑', async () => {
+        const { g } = await buildScene();
+        g.renderMiniMap = vi.fn();
+        g._qmapUpdateEnemyBars = vi.fn();
+        g.onPlayerZoneChanged = vi.fn(() => []);
+        g.checkSceneMonsterCollision = vi.fn();
+        const ticker = () => ({ deltaMS: 16, lastTime: 1000 });
+        for (let i = 0; i < 12; i++) g.animateMapScene(ticker());
+        expect(g.checkSceneMonsterCollision).toHaveBeenCalledTimes(2);   // 第 6、12 帧
+        g.transientState.battle.inBattle = true;
+        g.checkSceneMonsterCollision.mockClear();
+        for (let i = 0; i < 6; i++) g.animateMapScene(ticker());
+        expect(g.checkSceneMonsterCollision).not.toHaveBeenCalled();
+        g.transientState.battle.inBattle = false;
+    });
+
     it('地图缺少 Q 版资源：用 MAP_ART_FALLBACK 兜底 + console.warn，不抛', async () => {
         const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
         const errors = []; const origErr = console.error; console.error = (...a) => errors.push(a.join(' '));

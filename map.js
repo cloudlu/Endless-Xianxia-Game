@@ -295,6 +295,7 @@ EndlessCultivationGame.prototype.clearEnemyInfo = function () {
     this._enemyHover = null;
     this._enemyPin = null;
     this._enemyTarget = null;
+    this._focusEnemyInfo = null;
     this._enemyCardShown = false;
     const card = document.getElementById('enemy-hover-card');
     if (card) card.classList.add('hidden');
@@ -310,6 +311,7 @@ EndlessCultivationGame.prototype.clearEnemyInfo = function () {
 // 显示攻击确认（关注目标）：设置游戏状态中的敌人信息 + 显示悬停卡 + 攻击按钮亮起
 EndlessCultivationGame.prototype.showAttackConfirmation = function (enemyInfo) {
     this.transientState.enemy = enemyInfo;
+    this._focusEnemyInfo = enemyInfo;
     this.showEnemyInfo(enemyInfo);
 };
 
@@ -899,12 +901,14 @@ EndlessCultivationGame.prototype.checkSceneMonsterCollision = function() {
         return;
     }
 
-    // 检查场景怪物数据是否存在
+    // 检查场景怪物数据是否存在（每 6 帧也会被 qmap 帧循环调到：空场景是正常状态，不能每帧 warn / 重写 DOM）
     if (!this.transientState.sceneMonsters || this.transientState.sceneMonsters.length === 0) {
-        console.warn('checkSceneMonsterCollision: sceneMonsters 为空');
-        this.transientState.battle.inBattle = false;
-        this.clearEnemyInfo();
-        this.transientState.enemy = null;
+        if (this._focusEnemyInfo !== null) {
+            this._focusEnemyInfo = null;
+            this.transientState.battle.inBattle = false;
+            this.clearEnemyInfo();
+            this.transientState.enemy = null;
+        }
         return;
     }
 
@@ -946,11 +950,16 @@ EndlessCultivationGame.prototype.checkSceneMonsterCollision = function() {
         }
     }
 
-    // 如果最近的敌人在感知范围内，它就是关注目标（地图高亮 + 攻击按钮亮起）
+    // 关注目标没变时不重写 DOM（2026-12-19 玩家 report：站着不动 / 怪走开时关注环 + 攻击按钮也要自动收；
+    // qmap.js::animateMapScene 每 6 帧会调一次这里，不能每帧重建卡片 / 重绑 onclick）
     if (nearestDistance < DETECTION_RANGE && nearestEnemy) {
-        this.showAttackConfirmation(nearestEnemy);
-    } else {
-        // 玩家离开了所有敌人的感知范围，清除敌人信息（关注环 / 攻击按钮 / 可能还钉着的卡）
+        if (this._focusEnemyInfo !== nearestEnemy || this.transientState.enemy !== nearestEnemy) {
+            this._focusEnemyInfo = nearestEnemy;
+            this.showAttackConfirmation(nearestEnemy);
+        }
+    } else if (this._focusEnemyInfo !== null) {
+        // 玩家离开了所有敌人的感知范围（或怪走开了），清除敌人信息（关注环 / 攻击按钮 / 可能还钉着的卡）
+        this._focusEnemyInfo = null;
         this.transientState.battle.inBattle = false;
         this.clearEnemyInfo();
         this.transientState.enemy = null;

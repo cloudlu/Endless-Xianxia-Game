@@ -883,6 +883,32 @@ describe('卷轴地图 · 碰撞按屏幕距离（z 方向被压缩 14×，欧�
         expect(game._enemyTarget).toBeNull();
     });
 
+    // ---- 2026-12-19 玩家 report：站着不动怪走开，关注环 / 攻击按钮要自动收 ----
+    it('目标没变时重复 check（qmap 每 6 帧调一次）不重复 showAttackConfirmation（不重建 DOM / 不重绑 onclick）', () => {
+        const monster = { name: '雪原狼', position: { x: 0, z: 0 }, hp: 10, maxHp: 10 };
+        game.transientState.sceneMonsters = [monster];
+        P.checkSceneMonsterCollision.call(game);
+        expect(game.showAttackConfirmation).toHaveBeenCalledTimes(1);
+        game.transientState.enemy = monster;                 // 真实 showAttackConfirmation 会写 transientState.enemy（这里被 mock 了）
+        for (let i = 0; i < 10; i++) P.checkSceneMonsterCollision.call(game);
+        expect(game.showAttackConfirmation).toHaveBeenCalledTimes(1);
+    });
+
+    it('玩家站着不动、怪走开（被移出场景 / 走出感知范围）→ 自动清关注目标；之后空场景重复 check 不再反复 clearEnemyInfo', () => {
+        const monster = { name: '雪原狼', position: { x: 0, z: 0 }, hp: 10, maxHp: 10 };
+        game.transientState.sceneMonsters = [monster];
+        P.checkSceneMonsterCollision.call(game);
+        expect(game.showAttackConfirmation).toHaveBeenCalledWith(monster);
+        game.transientState.enemy = monster;
+        game.transientState.sceneMonsters = [];             // 怪走开 / 场景里没怪了
+        P.checkSceneMonsterCollision.call(game);
+        expect(game.clearEnemyInfo).toHaveBeenCalledTimes(1);
+        expect(game.transientState.enemy).toBeNull();
+        P.checkSceneMonsterCollision.call(game);
+        P.checkSceneMonsterCollision.call(game);
+        expect(game.clearEnemyInfo).toHaveBeenCalledTimes(1);
+    });
+
     it('障碍推挤 = 脚底椭圆：走进怪立绘（x 差 1 单位）被挡住；走到怪身后（z 差 30 单位 ≈ 56px，屏幕上还在立绘里，但已是"脚底之外"）能走——立绘是竖长的，身后要能站人', () => {
         game.mapScene.obstacles = [{ x: 0, z: 0, radius: 2.2, type: 'enemy', height: 0 }];   // 普通怪：10.5 × 0.6 × 0.35
         game.mapScene.player.position = { x: -10, y: 0, z: 0 };
