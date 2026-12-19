@@ -174,6 +174,7 @@ map.js（逻辑层，不含 PIXI）                 qmap.js（渲染层，IIFE�
 - **边界触发** `checkChapterEdge(playerX)`（qmap 帧循环每帧调）：`|x| ≥ B − 4` 算走到头；右边界 → `onChapterExitReached()`（首通）+ `switchChapter(+1)`；左边界（第 1 章的村口不算）→ `switchChapter(−1)`。冷却 2.5s 防刷屏
 - **首通** `clearedChapters[mapType]: number[]`：每图每章一次，经验 300 / 灵石 60 × `(1 + 章 × 0.5)` × `(1 + 境界)`，直接写 `player.exp` / `resources.spiritStones` + `checkLevelUp()`（项目惯例，没有 `addExp` 封装）
 - **存档** `SaveMigration.ensureMapState`：`mapChapter`（`{ [mapType]: 章 }`）/ `clearedChapters`（`{ [mapType]: [] }`）缺 / 非法 → `{}`；幂等。章数上界不校验（`getCurrentChapterIndex` 自己钳位，地图改章数后老存档不崩）
+- **存档 · 地图下标 v2**（2026-12-19 宗门上线）：宗门插到 `mapBackgrounds[0]`，旧档 `0 = 山峰` 整体 +1。靠 `persistentState.mapIndexVersion = 2` 保证只做一次：没有标记 = 旧方案 → **合法**下标 +1（+1 后越界钳到最后一张；+1 前就越界的不动，下面照旧回退 0 = 宗门）→ 打标记。`initializeNewPlayer` 直接带标记；缺 `SaveMigration` 的两个 `else` 兜底分支也要打（`game.js` 两处），否则下次登录会被当老档。**代价**：宗门上线当天、迁移代码上线前建的测试号没有标记，会被多 +1 落到下一张图（已和用户确认按标准做法，不特判）
 - **表现** `qchapter.js`：章节色调叠层（`PIXI.Graphics` multiply，`tint` / `tintAlpha`，盖满卷轴）、标题卡「第 N 章 · 名」（切章 / 进图亮 2.2s）、边界出口标（右「深入 →」/ 最后一章「尽头」、非第 1 章左「← 返回」，随摄像机滚动）、左上角地图名旁「· 第 N 章 名」、小地图弹窗顶部章节点条 ①②③（当前高亮 / 已通打勾）。宗门 / 单章图全部不画
 
 > 配比 / 池 / 等级 / 首通数值集中在 `mapChapter.js` 顶部常量 + `game-metadata.js::mapChapters`，调平衡不用碰逻辑。
@@ -224,7 +225,7 @@ map.js（逻辑层，不含 PIXI）                 qmap.js（渲染层，IIFE�
 - `tests/map/mapChapter.test.js`：章节表读取 / 每章分布 ≥ 1 普通 + 精英 + BOSS（含配比下限 2 / 6 和负境界保底）/ 切章 / 首通（真实字段 `player.exp` / `resources.spiritStones`）/ 边界触发（冷却 / 宗门 / 战斗中 / 最后一章）/ 真实 metadata ×10（每章三段非空、第 1 章 = `mapEnemyZones`、真实布点 24 只且 BOSS 在本章右段池）
 - `tests/regression/collectionKeyReachable.test.js`：图鉴 key 并集所有章节的池（洞穴「BOSS钻地怪」/ 仙境「BOSS天将」现在可达）；总数 235 = 地图 205 + 副本 30
 - `tests/core/ConfigValidator.test.js`：`mapChapters` 形状校验 + 真实配置 0 错误
-- `tests/core/SaveMigration.test.js`：`mapChapter` / `clearedChapters` 幂等兜底
+- `tests/core/SaveMigration.test.js`：`mapChapter` / `clearedChapters` 幂等兜底；**地图下标 v2 迁移**（老档 +1 / 越界钳最后一张 / +1 前越界回 0 / 只做一次 / 已打标记不动）；`tests/game/game.test.js` 锁新号 `initializeNewPlayer` 带标记
 - 浏览器渲染（PixiJS / 立绘加载 / 摄像机）靠 `npm run test:smoke`；宗门实机流程靠 Playwright 脚本 `sect-check.mjs`（出生 → 悬浮标 → 传送阵 → 世界地图 → 山峰 → 回宗门 → 刷新）
 - 手动：山峰 → 海滩应成功、山峰 → 沙漠应失败；首访新图得 100 exp + 50 灵石；传送到未解锁地图应失败；**野外任意位置点 🏠 应回宗门且灵力不变**
 
@@ -252,6 +253,7 @@ map.js（逻辑层，不含 PIXI）                 qmap.js（渲染层，IIFE�
 
 | 日期 | 内容 |
 |------|------|
+| 2026-12-19 | **老存档地图下标迁移 v2**：宗门插到 `mapBackgrounds[0]` 后旧档 `0 = 山峰` 落地变宗门、其余错一张——`SaveMigration.ensureMapState` 对无 `mapIndexVersion` 标记的存档做一次合法下标 +1（越界钳最后一张），新号 `initializeNewPlayer` 直接带标记 = 2。反向验证 3 处（去 +1 / 去标记 / 去新号标记）全红 |
 | 2026-12-19 | **地图章节化**（`mapChapter.js` + `qchapter.js`）：每张野外图 3 章、每章自己的三段种族池（普通 / 精英 / BOSS 齐全）+ `levelOffset` 0/2/4；走到右边界进下一章、左边界退回；每章首通经验 / 灵石；章节色调叠层 + 标题卡 + 出口标 + 小地图章节点。第 1 章 = 原 `mapEnemyZones`，老玩家进图无感；图鉴 BOSS / 精英格按所有章并集（205 地图格，洞穴 / 仙境 BOSS 格 1 → 4~5）。**场景壳契约新增 `mapScene.layer`**（mapLayer 引用，表现层叠层用；逻辑层不读）|
 | 2026-12-19 | 锁定节点写明解锁条件：`game.getMapUnlockHint` 单一真相源 → 世界地图节点金色小字「需炼气期」/ `getAvailableMaps().unlockText` / `travelToMap` 拒绝提示「需要什么 + 当前是什么」；门槛数值不动 |
 | 2026-12-19 | 宗门枢纽：`mapBackgrounds[0]` 改为无怪可行走的宗门「青云宗」，新号出生在掌门前；进出 0 灵力不限相邻不看境界；不进世界地图 / 每日任务 / 首访奖励；DOM 悬浮标 + 🏠 回宗门 + `body.in-sect` HUD；`waypoints` 永远含 `sect` |

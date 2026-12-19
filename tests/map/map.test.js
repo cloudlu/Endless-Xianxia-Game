@@ -839,8 +839,8 @@ describe('卷轴地图 · 重新登录落在上次所在段的开头（persisten
         setX(5); P._recordMapZone.call(game); expect(game.persistentState.mapZone).toBe(1);
     });
 
-    it('新存档（initNewGame）mapZone 从 0 开始（契约）', () => {
-        expect(GAME_SRC).toMatch(/this\.persistentState\.currentBackgroundIndex\s*=\s*0;\s*\r?\n\s*this\.persistentState\.mapZone\s*=\s*0;/);
+    it('新存档（initNewGame）mapZone 从 0 开始（契约；中间允许夹 mapIndexVersion 等字段）', () => {
+        expect(GAME_SRC).toMatch(/this\.persistentState\.currentBackgroundIndex\s*=\s*0;[^\n]*\n\s*(this\.persistentState\.mapIndexVersion\s*=\s*2;[^\n]*\n\s*)?this\.persistentState\.mapZone\s*=\s*0;/);
     });
 });
 

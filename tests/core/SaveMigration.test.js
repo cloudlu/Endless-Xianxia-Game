@@ -120,31 +120,66 @@ describe('SaveMigration.migrateEnemyNames() - 怪物改名迁移', () => {
 
 describe('SaveMigration.ensureMapState() - 当前地图索引迁移', () => {
     const MAPS = [{ type: 'a' }, { type: 'b' }, { type: 'c' }];
+    const V2 = 2;   // mapIndexVersion：0 = 宗门 的下标方案
 
-    it('存档缺少 currentBackgroundIndex（老账号）→ 补 0', () => {
+    it('存档缺少 currentBackgroundIndex（老账号）→ 补 0 + 打版本标记', () => {
         const ps = {};
         SaveMigration.ensureMapState(ps, MAPS);
         expect(ps.currentBackgroundIndex).toBe(0);
+        expect(ps.mapIndexVersion).toBe(V2);
     });
 
-    it('合法索引保持不变', () => {
+    it('已打标记的合法索引保持不变（新号 / 迁移过的老号）', () => {
         for (const i of [0, 1, 2]) {
-            const ps = { currentBackgroundIndex: i };
+            const ps = { currentBackgroundIndex: i, mapIndexVersion: V2 };
             SaveMigration.ensureMapState(ps, MAPS);
             expect(ps.currentBackgroundIndex).toBe(i);
         }
     });
 
+    it('老存档下标整体 +1（宗门插到 mapBackgrounds[0]，山峰 0 → 1，其余顺延）', () => {
+        for (const i of [0, 1]) {
+            const ps = { currentBackgroundIndex: i };
+            SaveMigration.ensureMapState(ps, MAPS);
+            expect(ps.currentBackgroundIndex, `old=${i}`).toBe(i + 1);
+            expect(ps.mapIndexVersion).toBe(V2);
+        }
+    });
+
+    it('老存档下标 +1 后越界 → 钳到最后一张（不是回退 0）', () => {
+        const ps = { currentBackgroundIndex: 2 };
+        SaveMigration.ensureMapState(ps, MAPS);
+        expect(ps.currentBackgroundIndex).toBe(2);
+        expect(ps.mapIndexVersion).toBe(V2);
+    });
+
+    it('迁移只执行一次：第二次加载不再 +1', () => {
+        const ps = { currentBackgroundIndex: 0 };
+        SaveMigration.ensureMapState(ps, MAPS);
+        expect(ps.currentBackgroundIndex).toBe(1);
+        SaveMigration.ensureMapState(ps, MAPS);
+        expect(ps.currentBackgroundIndex).toBe(1);
+    });
+
     it('越界 / 负数 / 非整数 / 非数字 → 回退 0（地图被删或存档损坏时不崩溃）', () => {
         for (const bad of [3, 99, -1, 1.5, NaN, '1', null, undefined]) {
-            const ps = { currentBackgroundIndex: bad };
+            const ps = { currentBackgroundIndex: bad, mapIndexVersion: V2 };
             SaveMigration.ensureMapState(ps, MAPS);
             expect(ps.currentBackgroundIndex, `bad=${String(bad)}`).toBe(0);
         }
     });
 
+    it('非法的旧档下标（+1 前就不合法）同样回退 0，不抛错', () => {
+        for (const bad of [3, 99, -1, 1.5, NaN, '1', null]) {
+            const ps = { currentBackgroundIndex: bad };
+            SaveMigration.ensureMapState(ps, MAPS);
+            expect(ps.currentBackgroundIndex, `bad=${String(bad)}`).toBe(0);
+            expect(ps.mapIndexVersion).toBe(V2);
+        }
+    });
+
     it('幂等：二次执行结果不变', () => {
-        const ps = { currentBackgroundIndex: 2 };
+        const ps = { currentBackgroundIndex: 2, mapIndexVersion: V2 };
         SaveMigration.ensureMapState(ps, MAPS);
         const snap = JSON.stringify(ps);
         SaveMigration.ensureMapState(ps, MAPS);
@@ -159,23 +194,23 @@ describe('SaveMigration.ensureMapState() - 当前地图索引迁移', () => {
 
     it('mapZone（重新登录落在哪一段）：0/1/2 保持；越界 / 非整数 / 非数字 → 删除字段（登录回村口）', () => {
         for (const ok of [0, 1, 2]) {
-            const ps = { currentBackgroundIndex: 0, mapZone: ok };
+            const ps = { currentBackgroundIndex: 0, mapIndexVersion: V2, mapZone: ok };
             SaveMigration.ensureMapState(ps, MAPS);
             expect(ps.mapZone).toBe(ok);
         }
         for (const bad of [3, 99, -1, 1.5, NaN, '1', null, {}]) {
-            const ps = { currentBackgroundIndex: 0, mapZone: bad };
+            const ps = { currentBackgroundIndex: 0, mapIndexVersion: V2, mapZone: bad };
             SaveMigration.ensureMapState(ps, MAPS);
             expect('mapZone' in ps, `bad=${String(bad)}`).toBe(false);
         }
         // 老存档没有这个字段：不补（没有 = 村口），不凭空加字段
-        const old = { currentBackgroundIndex: 1 };
+        const old = { currentBackgroundIndex: 1, mapIndexVersion: V2 };
         SaveMigration.ensureMapState(old, MAPS);
         expect('mapZone' in old).toBe(false);
     });
 
     it('mapZone 非法时不影响 currentBackgroundIndex 的校验，且幂等', () => {
-        const ps = { currentBackgroundIndex: 2, mapZone: 7 };
+        const ps = { currentBackgroundIndex: 2, mapIndexVersion: V2, mapZone: 7 };
         SaveMigration.ensureMapState(ps, MAPS);
         expect(ps.currentBackgroundIndex).toBe(2);
         const snap = JSON.stringify(ps);
@@ -185,41 +220,41 @@ describe('SaveMigration.ensureMapState() - 当前地图索引迁移', () => {
 
     // 2026-12-19 章节化（mapChapter.js）：mapChapter = { [mapType]: 当前章 }（每张图各自记）；clearedChapters = { [mapType]: number[] } 各图已首通的章
     it('mapChapter（章节化）：合法 { 图: 非负整数 } 保持；非对象 / 数组 → {}；某图的值非法 → 删该图（= 第 1 章）；老存档缺字段 → {}', () => {
-        const good = { currentBackgroundIndex: 0, mapChapter: { a: 0, b: 2, c: 5 } };
+        const good = { currentBackgroundIndex: 0, mapIndexVersion: V2, mapChapter: { a: 0, b: 2, c: 5 } };
         SaveMigration.ensureMapState(good, MAPS);
         expect(good.mapChapter).toEqual({ a: 0, b: 2, c: 5 });
         for (const bad of [null, 'x', 5, [1, 2]]) {
-            const ps = { currentBackgroundIndex: 0, mapChapter: bad };
+            const ps = { currentBackgroundIndex: 0, mapIndexVersion: V2, mapChapter: bad };
             SaveMigration.ensureMapState(ps, MAPS);
             expect(ps.mapChapter, `bad=${String(bad)}`).toEqual({});
         }
-        const dirty = { currentBackgroundIndex: 0, mapChapter: { a: 1, b: -1, c: 'x', d: 1.5, e: 0 } };
+        const dirty = { currentBackgroundIndex: 0, mapIndexVersion: V2, mapChapter: { a: 1, b: -1, c: 'x', d: 1.5, e: 0 } };
         SaveMigration.ensureMapState(dirty, MAPS);
         expect(dirty.mapChapter).toEqual({ a: 1, e: 0 });
-        const old = { currentBackgroundIndex: 1 };
+        const old = { currentBackgroundIndex: 1, mapIndexVersion: V2 };
         SaveMigration.ensureMapState(old, MAPS);
         expect(old.mapChapter).toEqual({});
     });
 
     it('clearedChapters（章节首通）：合法对象保持；非对象 / 数组 / null → {}；每图的值不是非负整数数组 → 该图重置为 []', () => {
-        const good = { currentBackgroundIndex: 0, clearedChapters: { a: [0, 2], b: [] } };
+        const good = { currentBackgroundIndex: 0, mapIndexVersion: V2, clearedChapters: { a: [0, 2], b: [] } };
         SaveMigration.ensureMapState(good, MAPS);
         expect(good.clearedChapters).toEqual({ a: [0, 2], b: [] });
         for (const bad of [null, 'x', 5, [1, 2]]) {
-            const ps = { currentBackgroundIndex: 0, clearedChapters: bad };
+            const ps = { currentBackgroundIndex: 0, mapIndexVersion: V2, clearedChapters: bad };
             SaveMigration.ensureMapState(ps, MAPS);
             expect(ps.clearedChapters, `bad=${String(bad)}`).toEqual({});
         }
-        const dirty = { currentBackgroundIndex: 0, clearedChapters: { a: [0, -1, 'x', 1.5], b: 'nope', c: [3] } };
+        const dirty = { currentBackgroundIndex: 0, mapIndexVersion: V2, clearedChapters: { a: [0, -1, 'x', 1.5], b: 'nope', c: [3] } };
         SaveMigration.ensureMapState(dirty, MAPS);
         expect(dirty.clearedChapters).toEqual({ a: [0], b: [], c: [3] });
-        const old = { currentBackgroundIndex: 1 };
+        const old = { currentBackgroundIndex: 1, mapIndexVersion: V2 };
         SaveMigration.ensureMapState(old, MAPS);
         expect(old.clearedChapters).toEqual({});
     });
 
     it('mapChapter / clearedChapters 幂等：二次执行结果不变', () => {
-        const ps = { currentBackgroundIndex: 0, mapChapter: { a: 2 }, clearedChapters: { a: [0, 1] } };
+        const ps = { currentBackgroundIndex: 0, mapIndexVersion: V2, mapChapter: { a: 2 }, clearedChapters: { a: [0, 1] } };
         SaveMigration.ensureMapState(ps, MAPS);
         const snap = JSON.stringify(ps);
         SaveMigration.ensureMapState(ps, MAPS);

@@ -11,6 +11,12 @@
  *   player.waypoints   = 已解锁传送点数组
  *
  * 迁移幂等：可安全在每次加载时执行，不会丢物品。
+ *
+ * 其它迁移（都是幂等、每次加载执行）：
+ *   migrateEnemyNames  怪物改名后的图鉴 / 剧情 key
+ *   ensureMapState     当前地图下标（含 2026-12-19 宗门插入后的一次性 +1，靠 mapIndexVersion 标记只做一次）
+ *                       + mapZone / 章节化字段兜底
+ *   sanitizeCollection / pruneTransientKeys
  */
 class SaveMigration {
     static STARTING_WAYPOINT = 'xianxia-mountain';
@@ -124,12 +130,31 @@ class SaveMigration {
      * 卷轴地图（qmap）按这个索引取地图类型来加载背景 / 怪物，缺了会在 initMapScene 崩溃。
      * 顺带校验 mapZone（重新登录落在哪一段：0 左 / 1 中 / 2 右）：非法值直接删字段（= 村口），老存档没有这个字段也不补。
      * 章节化字段（2026-12-19）：mapChapter（{ [mapType]: 章 }）/ clearedChapters（{ [mapType]: [] }）缺 / 非法 → 空对象（见方法体内注释）。
+     *
+     * 下标方案 v2（2026-12-19 宗门上线）：宗门插到 mapBackgrounds[0]，原来 0 = 山峰的旧档整体 +1。
+     * 用 mapIndexVersion 标记保证只做一次：没有标记 = 旧方案 → 合法下标 +1（越界钳到最后一张）→ 打标记 2；
+     * 新号 initializeNewPlayer 直接带标记。缺下标的老档不 +1（没有「原意」可言），照旧兜 0 = 宗门。
      * @param {Object} persistentState
-     * @param {Array} [mapBackgrounds] - metadata.mapBackgrounds；缺省时只校验是非负整数
+     * @param {Array} [mapBackgrounds] metadata.mapBackgrounds；缺省时只校验是非负整数
      * @returns {Object} 同一个 persistentState
      */
+    static MAP_INDEX_VERSION = 2;
+
     static ensureMapState(persistentState, mapBackgrounds) {
         if (!persistentState || typeof persistentState !== 'object') return persistentState;
+
+        // 旧下标方案 → v2（只做一次）。只有「旧方案下合法」的下标才 +1（越界的没有「原意」可言，下面照旧回退 0）；
+        // +1 后越界（老档停在最后一张图）钳到最后一张，不是回退 0
+        if (persistentState.mapIndexVersion !== SaveMigration.MAP_INDEX_VERSION) {
+            const old = persistentState.currentBackgroundIndex;
+            const oldValid = Number.isInteger(old) && old >= 0 && (!Array.isArray(mapBackgrounds) || mapBackgrounds.length === 0 || old < mapBackgrounds.length);
+            if (oldValid) {
+                persistentState.currentBackgroundIndex = Array.isArray(mapBackgrounds) && mapBackgrounds.length
+                    ? Math.min(old + 1, mapBackgrounds.length - 1) : old + 1;
+                console.info('[SaveMigration] currentBackgroundIndex 旧下标方案 → v2：', old, '→', persistentState.currentBackgroundIndex);
+            }
+            persistentState.mapIndexVersion = SaveMigration.MAP_INDEX_VERSION;
+        }
 
         const idx = persistentState.currentBackgroundIndex;
         const isNonNegInt = Number.isInteger(idx) && idx >= 0;

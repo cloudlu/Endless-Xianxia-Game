@@ -81,6 +81,7 @@ class EndlessCultivationGame {
                 breakthroughStones: 0
             },
             currentBackgroundIndex: 0,   // 0 = 宗门（mapBackgrounds[0]），新号出生地
+            mapIndexVersion: 2,           // 下标方案 v2（宗门插入后）；缺这个标记的存档会被 SaveMigration 当老档整体 +1
             settings: {},       // 游戏设置
             mainQuest: {},      // 主线任务
             mainStory: {},      // 主线剧情
@@ -325,6 +326,7 @@ class EndlessCultivationGame {
                 window.SaveMigration.ensureMapState(this.persistentState, this.metadata && this.metadata.mapBackgrounds);
             } else if (this.persistentState.currentBackgroundIndex === undefined) {
                 this.persistentState.currentBackgroundIndex = 0; // 默认宗门（出生地；SaveMigration 非法值也回退到这里）
+                this.persistentState.mapIndexVersion = 2;         // 没有 SaveMigration 时也要打标记，否则下次登录会被当老档 +1
             }
 
             // 只有在没有保存的场景怪物数据时才生成新的
@@ -5087,6 +5089,7 @@ class EndlessCultivationGame {
                             window.SaveMigration.pruneTransientKeys(this.persistentState);
                         } else if (this.persistentState.currentBackgroundIndex === undefined) {
                             this.persistentState.currentBackgroundIndex = 0;
+                            this.persistentState.mapIndexVersion = 2;
                         }
                         // 存档统计字段（created / playSeconds / kills）：老存档幂等补 0
                         if (typeof window !== 'undefined' && window.PlayerStats) {
@@ -5396,6 +5399,7 @@ class EndlessCultivationGame {
 
         // 8. 初始化地图状态：新号出生在宗门（mapBackgrounds[0]）；第一次去野外通过传送阵 / 世界地图
         this.persistentState.currentBackgroundIndex = 0;
+        this.persistentState.mapIndexVersion = 2;    // 下标方案 v2（宗门插入后）；没有这个标记的存档会被 SaveMigration 当老档 +1
         this.persistentState.mapZone = 0;
         this.persistentState.mapChapter = {};          // 章节化：{ [mapType]: 当前章（0 起）}，缺图 = 第 1 章
         this.persistentState.clearedChapters = {};    // 章节化：{ [mapType]: number[] } 各图已首通的章

@@ -228,6 +228,11 @@ describe('存档统计字段（真实 game.js 行为 + 源码契约）', () => {
         expect(body).toMatch(/PlayerStats\.initialize\(this\.persistentState,\s*this\.getServerNow\(\)\)/);
     });
 
+    test('新号：initializeNewPlayer 直接带 mapIndexVersion = 2（0 = 宗门 方案）——否则下次登录会被 ensureMapState 当老档 +1', () => {
+        const body = fnBody('initializeNewPlayer');
+        expect(body).toMatch(/currentBackgroundIndex\s*=\s*0;\s*\n\s*this\.persistentState\.mapIndexVersion\s*=\s*2;/);
+    });
+
     test('老存档：loadGame 的迁移段调 PlayerStats.ensure（幂等补 0）', () => {
         const body = fnBody('loadGame');
         expect(body).toMatch(/window\.SaveMigration\.ensureMapState/);
