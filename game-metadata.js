@@ -3286,7 +3286,8 @@ const gameMetadata = {
                 description: "随机获得一件对应境界的白色装备",
                 price: 100,
                 type: "random_equipment",
-                rarity: "white"
+                rarity: "white",
+                image: "Images/qstyle/shop-box-white-cut.webp"
             }
         ]
     },

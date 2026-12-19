@@ -172,7 +172,7 @@
 
     // ==================== 战斗技能按钮（HTML 层，与渲染方式无关；原 battle3d.js 内联在 createBattleScene 末尾） ====================
 
-    // 四类技能的未装备占位图：imageId 对应旧 Images/skill-N.jpg（A1 的 Q 版 skill-{imageId}-cut.webp 出一张换一张，在 qart.js::SKILL_ART 登记）
+    // 四类技能的未装备占位图：imageId = 旧 Images/skill-N.jpg 的编号（= Q 版 skill-{imageId}-cut.webp，qart.js::SKILL_ART 已登记 0..24）
     const SKILL_TYPES = [
         { type: 'attack', imageId: 1, defaultName: '攻击技能' },
         { type: 'defense', imageId: 4, defaultName: '防御技能' },
@@ -194,7 +194,9 @@
         return { skill: skillTree.levels[skillLevel - 1], skillTree: skillTree };
     };
 
-    // 技能图标 URL：收口到 QArt.skillUrl（有 Q 版图用图，否则回退旧 Images/skill-N.jpg）；QArt 没挂（单测沙箱）→ 旧路径
+    // 技能图标 URL：收口到 QArt.skillUrl（Q 版 skill-{imageId}-cut.webp，表外 id 回退旧 Images/skill-N.jpg）；QArt 没挂（单测沙箱）→ 旧路径。
+    // Q 版图是透明菱形底牌（四角透明）：按钮 class="q-skill-btn"（透明底）、<img class="q-skill-btn-img">（object-contain 不裁角，CSS 在 index.html）；
+    // 旧 jpg 是满幅黑底方图，contain 留一点透明边也无妨
     const skillImg = (imageId) => {
         const QArt = typeof window !== 'undefined' && window.QArt;
         return (QArt && typeof QArt.skillUrl === 'function') ? QArt.skillUrl(imageId) : `Images/skill-${imageId == null ? 1 : imageId}.jpg`;
@@ -215,12 +217,12 @@
         // 清空现有按钮
         attackSkillsContainer.innerHTML = '';
 
-        // 创建普通攻击按钮
+        // 创建普通攻击按钮（透明底：Q 版图是透明菱形底牌，露出 bg-primary 会变方底色块；边框 / 阴影在 .q-skill-btn）
         const attackButton = document.createElement('button');
         attackButton.id = 'attack-btn';
-        attackButton.className = 'btn-primary bg-primary hover:bg-primary/80 w-12 h-12 rounded-full flex items-center justify-center shadow-md hover:shadow-lg transition-all relative';
+        attackButton.className = 'q-skill-btn q-skill-btn-attack relative';
         attackButton.setAttribute('data-tooltip', '对敌人进行普通攻击，不消耗灵力');
-        attackButton.innerHTML = `<img src="${skillImg(0)}" alt="普通攻击" class="w-full h-full object-cover rounded-full">`;
+        attackButton.innerHTML = `<img src="${skillImg(0)}" alt="普通攻击" class="q-skill-btn-img">`;
         attackButton.addEventListener('click', () => this.attackEnemy());
         attackSkillsContainer.appendChild(attackButton);
 
@@ -231,17 +233,17 @@
             const skill = eq && eq.skill, skillTree = eq && eq.skillTree;
 
             const skillButton = document.createElement('button');
-            skillButton.className = 'btn-primary bg-accent hover:bg-accent/80 w-12 h-12 rounded-full flex items-center justify-center shadow-md hover:shadow-lg transition-all relative';
+            skillButton.className = 'q-skill-btn q-skill-btn-skill relative';
             skillButton.setAttribute('data-skill-type', skillType);
 
             if (skill && skillTree) {
                 const realmName = (this.metadata.realmConfig && this.metadata.realmConfig[skillTree.realmRequired] && this.metadata.realmConfig[skillTree.realmRequired].name) || '未知境界';
                 const skillDisplayName = skillTree.baseDisplayName || skill.displayName || skill.name;
                 skillButton.setAttribute('data-tooltip', `${skillDisplayName}: ${skill.description || ''}，消耗${skill.energyCost}灵力，${realmName} (右键切换)`);
-                skillButton.innerHTML = `<img src="${skillIcon(skill, skillTree, skillType)}" alt="${skillDisplayName}" class="w-full h-full object-cover rounded-full">`;
+                skillButton.innerHTML = `<img src="${skillIcon(skill, skillTree, skillType)}" alt="${skillDisplayName}" class="q-skill-btn-img">`;
             } else {
                 skillButton.setAttribute('data-tooltip', `${cfg.defaultName}（未装备）- 点击或右键选择技能`);
-                skillButton.innerHTML = `<img src="${skillImg(cfg.imageId)}" alt="${cfg.defaultName}" class="w-full h-full object-cover rounded-full opacity-50">`;
+                skillButton.innerHTML = `<img src="${skillImg(cfg.imageId)}" alt="${cfg.defaultName}" class="q-skill-btn-img q-skill-btn-img-off">`;
             }
 
             // 左键点击 - 使用技能（或提示选择技能）
@@ -414,12 +416,11 @@
                 const realmName = (this.metadata.realmConfig && this.metadata.realmConfig[skillTree.realmRequired] && this.metadata.realmConfig[skillTree.realmRequired].name) || '未知境界';
                 const skillDisplayName = skill.displayName || skill.name;
                 button.setAttribute('data-tooltip', `${skillDisplayName}: ${skill.description || ''}，消耗${skill.energyCost}灵力，${realmName} (右键切换)`);
-                button.innerHTML = `<img src="${skillIcon(skill, skillTree, skillType)}" alt="${skillDisplayName}" class="w-full h-full object-cover">`;
-                button.classList.remove('opacity-50');
+                button.innerHTML = `<img src="${skillIcon(skill, skillTree, skillType)}" alt="${skillDisplayName}" class="q-skill-btn-img">`;
             } else {
                 const cfg = SKILL_TYPES.find(c => c.type === skillType) || SKILL_TYPES[0];
                 button.setAttribute('data-tooltip', `${cfg.defaultName}（未装备）- 点击或右键选择技能`);
-                button.innerHTML = `<img src="${skillImg(cfg.imageId)}" alt="${cfg.defaultName}" class="w-full h-full object-cover opacity-50">`;
+                button.innerHTML = `<img src="${skillImg(cfg.imageId)}" alt="${cfg.defaultName}" class="q-skill-btn-img q-skill-btn-img-off">`;
             }
         });
     };

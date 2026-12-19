@@ -427,7 +427,10 @@ class EndlessCultivationGame {
             }
             
             // 确保使用正确的端口和路径
+            // cache: no-store —— 元数据随代码更新（图路径 / 商品 image 等字段），浏览器对无 Cache-Control 头的响应会启发式缓存，
+            // 刷新后仍拿旧表（玩家 report：宗门建筑标接上图后仍显示 FA 圆钮）；服务端 server.js 也下了 no-store，两头都堵
             const response = await fetch('/api/metadata', {
+                cache: 'no-store',
                 headers: {
                     'Authorization': `Bearer ${token}`
                 }
@@ -4212,7 +4215,7 @@ class EndlessCultivationGame {
 
     /**
      * 渲染商店商品（单一数据源：metadata.shop.items；旧 HTML 手抄了 7 张卡，描述已经和 metadata 漂移）。
-     * 外观走 CSS .q-shop-*；图标按 effect 语义映射，不再用 Images/*-potion.jpg（黑底写实图）。
+     * 外观走 CSS .q-shop-*。图标取 URL 收口到 itemArt：item.image 优先（宝箱等商品图）→ 药水表 POTION_IMAGES → 没有就走 FA 语义圆盘。
      */
     renderShop() {
         const container = document.getElementById('shop-items');
@@ -4223,8 +4226,8 @@ class EndlessCultivationGame {
         const ICONS = { heal: 'fa-heart-pulse', energy: 'fa-bolt', attack: 'fa-fire', defense: 'fa-shield-halved', speed: 'fa-wind', luck: 'fa-clover', box: 'fa-box-open' };
         // 图标 key：药水按 effect，装备箱按 type
         const iconKey = (item) => item.type === 'random_equipment' ? 'box' : (item.effect || 'box');
-        // 药水有 Q 版抠图时直接展示；其余商品（装备箱等）继续用 FA 语义圆盘
-        const potionArt = (item) => item.type === 'consumable' ? EndlessCultivationGame.POTION_IMAGES[item.id] : null;
+        // 图标 URL：商品自己登记的 image（B4 白装宝箱）> 药水 Q 版表 > null（FA）
+        const itemArt = (item) => item.image || (item.type === 'consumable' ? EndlessCultivationGame.POTION_IMAGES[item.id] : null) || null;
 
         const balance = document.getElementById('shop-balance');
         if (balance) balance.textContent = stones;
@@ -4232,10 +4235,12 @@ class EndlessCultivationGame {
         container.innerHTML = items.map(item => {
             const key = iconKey(item);
             const canAfford = stones >= item.price;
-            const art = potionArt(item);
+            const art = itemArt(item);
+            const faIcon = ICONS[key] || 'fa-box-open';
+            // 图 404 / 路径错 → onerror 把 <img> 换回 FA（data-fa 存 FA 节点、属性用单引号；和 B2 / B3 同一套写法）
             return `
                 <div class="q-shop-item">
-                    <div class="q-shop-icon q-shop-icon-${key}">${art ? `<img class="q-shop-icon-img" src="${art}" alt="${item.name}">` : `<i class="fa ${ICONS[key] || 'fa-box-open'}"></i>`}</div>
+                    <div class="q-shop-icon q-shop-icon-${key}">${art ? `<img class="q-shop-icon-img" src="${art}" alt="${item.name}" data-fa="<i class='fa ${faIcon}'></i>" onerror="this.outerHTML=this.dataset.fa">` : `<i class="fa ${faIcon}"></i>`}</div>
                     <div class="flex-1 min-w-0">
                         <h4 class="text-sm font-bold text-ink">${item.name}</h4>
                         <p class="text-xs text-ink-soft leading-snug mt-0.5">${item.description}</p>

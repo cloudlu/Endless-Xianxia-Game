@@ -230,6 +230,14 @@ describe('B2 · 宗门建筑标用建筑图（qmap.js::_qmapBuildSectLayer ← m
             expect(existsSync(new URL(f.image, ROOT)), f.image).toBe(true);
         }
     });
+
+    test('元数据不走浏览器缓存（玩家 report：图接上了宗门建筑标仍是 FA 圆钮——/api/metadata 被启发式缓存，拿到的是没有 image 字段的旧表）：客户端 fetch 带 cache: "no-store"，服务端响应带 Cache-Control: no-store', () => {
+        const body = sliceMethod(GAME_SRC, 'async fetchGameMetadata(');
+        expect(body).toMatch(/fetch\('\/api\/metadata',\s*\{[^}]*cache:\s*'no-store'/);
+        const server = norm(readFileSync(new URL('server.js', ROOT), 'utf8'));
+        const route = server.slice(server.indexOf("app.get('/api/metadata'"));
+        expect(route.slice(0, route.indexOf('});'))).toMatch(/set\('Cache-Control',\s*'no-store'\)/);
+    });
 });
 
 describe('B3 · 仙玉商店商品图（game.js::renderVIPShopItems ← JadeShop.SHOP_ITEMS[].image）', () => {
@@ -328,10 +336,84 @@ describe('A1 · 战斗技能栏图标（battle2d-ui.js::skillIcon / 普攻 → Q
         expect(QART_SRC).toMatch(/function skillUrl\(/);
         expect(QART_SRC).toMatch(/const SKILL_ART = \{/);
     });
+
+    test('真实沙箱：skillUrl(0..24) 全部指向 Images/qstyle/skill-N-cut.webp（绿幕版 2026-12-19 已出 25 张），文件在磁盘上；普攻 0 不再回退旧 jpg', () => {
+        const env = loadRealGame();
+        const QArt = env.sandbox.QArt;
+        for (let id = 0; id <= 24; id++) {
+            const url = QArt.skillUrl(id);
+            expect(url, `imageId ${id}`).toBe(`Images/qstyle/skill-${id}-cut.webp`);
+            expect(existsSync(new URL(url, ROOT)), url).toBe(true);
+        }
+        expect(QArt.skillUrl(undefined)).toBe('Images/skill-1.jpg');     // 没传 imageId 的老路径仍回退旧图，不炸
+        expect(QArt.skillUrl(99)).toBe('Images/skill-99.jpg');           // 表外 id 回退旧图
+    });
+
+    test('源码：Q 版图是透明菱形底牌（60% 不透明）→ 按钮 <img> 用 object-contain 不裁角，按钮底色改透明（否则露出 bg-primary / bg-accent 方底）', () => {
+        const body = sliceMethod(B2D_UI_SRC.replace('    P._b2dBuildSkillButtons = function () {', '    _b2dBuildSkillButtons() {'), '_b2dBuildSkillButtons(');
+        expect(body).not.toMatch(/object-cover/);
+        expect((body.match(/class="q-skill-btn-img"/g) || []).length).toBe(3);
+        expect(body).not.toMatch(/className = 'btn-primary bg-(?:primary|accent)/);
+        const css = HTML.slice(HTML.lastIndexOf('\n    <style>'));
+        expect(css).toMatch(/#attack-skills button\.q-skill-btn\s*\{[^}]*background:\s*transparent/);
+        expect(css).toMatch(/\.q-skill-btn-img\s*\{[^}]*object-fit:\s*contain/);
+    });
 });
 
-/** 最小假元素：innerHTML 存字符串，className 和 classList 同步；够 _qmapBuildSectLayer / renderVIPShopItems / _applyHudArt 用 */
-function fakeEl(tag) {
+describe('B4 · 灵石商店白装宝箱（game.js::renderShop ← metadata.shop.items[].image）', () => {
+    const renderShop = (items) => {
+        const env = loadRealGame();
+        const g = createGameInstance(env.Game);
+        const container = fakeEl('div'); container.id = 'shop-items';
+        const balance = fakeEl('div'); balance.id = 'shop-balance';
+        env.sandbox.document = { getElementById: (id) => (id === 'shop-items' ? container : id === 'shop-balance' ? balance : null) };
+        g.metadata = { shop: { items } };
+        g.persistentState = { resources: { spiritStones: 9999 } };
+        g.renderShop();
+        return container.innerHTML;
+    };
+
+    test('源码：图标取 URL 收口到 itemArt（item.image 优先 → 药水表 POTION_IMAGES → null 走 FA），不再按 type === consumable 把宝箱排除在外', () => {
+        const body = sliceMethod(GAME_SRC, 'renderShop(');
+        expect(body).toContain('const itemArt = (item) =>');
+        expect(body).toMatch(/const itemArt = \(item\) => item\.image \|\| [^;]*POTION_IMAGES/);
+        expect(body).not.toMatch(/const potionArt = /);
+        expect(body).toContain('itemArt(item)');
+        // onerror：图 404 → 换回 FA 圆钮（data-fa 内层单引号，和 B2 同一套写法）
+        expect(body).toContain(`data-fa="<i class='fa \${faIcon}'></i>" onerror="this.outerHTML=this.dataset.fa"`);
+    });
+
+    test('真实方法：真实 shop.items → 6 药水 <img>（POTION_IMAGES）+ 白装宝箱 <img src=shop-box-white-cut.webp>（item.image），0 个裸 FA（FA 只在 data-fa 兜底属性里）', () => {
+        const items = gameMetadata.shop.items;
+        expect(items).toHaveLength(7);
+        const box = items.find(i => i.id === 'white_equipment_box');
+        expect(box.type).toBe('random_equipment');
+        expect(box.image).toBe('Images/qstyle/shop-box-white-cut.webp');
+        expect(existsSync(new URL(box.image, ROOT)), box.image).toBe(true);
+        const html = renderShop(items);
+        expect((html.match(/<img class="q-shop-icon-img" src="/g) || []).length).toBe(7);
+        expect(html).toContain(`src="Images/qstyle/shop-box-white-cut.webp"`);
+        expect(html).not.toMatch(/q-shop-icon q-shop-icon-\w+"><i class="fa /);   // 外壳里直接是 FA = 没走图
+        expect((html.match(/data-fa="/g) || []).length).toBe(7);                  // 每张图都带 404 兜底
+    });
+
+    test('真实方法：item 没有 image（老 metadata）→ 宝箱回退 fa-box-open FA；药水仍走 POTION_IMAGES', () => {
+        const items = gameMetadata.shop.items.map(({ image, ...rest }) => rest);
+        const html = renderShop(items);
+        expect(html).toMatch(/q-shop-icon-box"><i class="fa fa-box-open"><\/i><\/div>/);
+        expect((html.match(/<img class="q-shop-icon-img"/g) || []).length).toBe(6);
+    });
+
+    test('真实方法：item.image 指向不存在的路径 → onerror 把 <img> 换回该商品 key 的 FA', () => {
+        const items = gameMetadata.shop.items.map(i => ({ ...i, image: i.id === 'white_equipment_box' ? 'Images/qstyle/nope.webp' : undefined }));
+        const html = renderShop(items);
+        expect(html).toMatch(/<img class="q-shop-icon-img" src="Images\/qstyle\/nope\.webp" alt="白色装备箱" data-fa="<i class='fa fa-box-open'><\/i>" onerror="this\.outerHTML=this\.dataset\.fa"/);
+        // 药水没登记 image → 仍走 POTION_IMAGES（item.image 优先，不是「只认 image」）
+        expect((html.match(/src="Images\/qstyle\/potion-/g) || []).length).toBe(6);
+    });
+});
+
+/** 最小假元素：innerHTML 存字符串，className 和 classList 同步；够 _qmapBuildSectLayer / renderVIPShopItems / _applyHudArt 用 */function fakeEl(tag) {
     const el = { tag, children: [], dataset: {}, style: {}, _html: '', _attrs: {}, _cls: new Set(),
         get className() { return [...el._cls].join(' '); },
         set className(v) { el._cls = new Set(String(v).split(/\s+/).filter(Boolean)); } };

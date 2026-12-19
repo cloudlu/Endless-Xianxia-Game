@@ -267,10 +267,35 @@
         return (id && t && t[id]) || null;
     }
 
-    // 战斗技能栏图标（A1）：旧 3D 黑底 `Images/skill-N.jpg` 还在线上；Q 版图按 imageId 登记，没登记的回退旧图（25 张出图前 / 出图中都不炸）
+    // 战斗技能栏图标（A1）：Q 版绿幕抠图 skill-{imageId}-cut.webp ×25（2026-12-19）。
+    // imageId = realmSkills[].baseImageId（1..24，四系：攻红 1/5/9/…、防蓝 4/8/…、回绿 3/7/…、特紫 2/6/…），0 = 普攻。
+    // 没登记的回退旧 Images/skill-N.jpg（黑底水印，全部登记后可删）
     const SKILL_ART = {
-        // 0: 'Images/qstyle/skill-0-cut.webp',   // 普攻
-        // 1..24: 按需登记
+        0: 'Images/qstyle/skill-0-cut.webp',      // 普攻（白色圆牌 + 横剑）
+        1: 'Images/qstyle/skill-1-cut.webp',      // 攻击 · 青铜飞剑剑气
+        2: 'Images/qstyle/skill-2-cut.webp',      // 特殊 · 火符火球
+        3: 'Images/qstyle/skill-3-cut.webp',      // 恢复 · 葫芦清泉
+        4: 'Images/qstyle/skill-4-cut.webp',      // 防御 · 龟甲护盾
+        5: 'Images/qstyle/skill-5-cut.webp',      // 攻击 · 燃烧大刀
+        6: 'Images/qstyle/skill-6-cut.webp',      // 特殊 · 闪电符
+        7: 'Images/qstyle/skill-7-cut.webp',      // 恢复 · 灵泉
+        8: 'Images/qstyle/skill-8-cut.webp',      // 防御 · 金钟罩
+        9: 'Images/qstyle/skill-9-cut.webp',      // 攻击 · 三柄飞剑
+        10: 'Images/qstyle/skill-10-cut.webp',    // 特殊 · 冰符
+        11: 'Images/qstyle/skill-11-cut.webp',    // 恢复 · 金丹
+        12: 'Images/qstyle/skill-12-cut.webp',    // 防御 · 镜面光壁
+        13: 'Images/qstyle/skill-13-cut.webp',    // 攻击 · 破甲长枪
+        14: 'Images/qstyle/skill-14-cut.webp',    // 特殊 · 毒符
+        15: 'Images/qstyle/skill-15-cut.webp',    // 恢复 · 清心莲
+        16: 'Images/qstyle/skill-16-cut.webp',    // 防御 · 八卦阵盘
+        17: 'Images/qstyle/skill-17-cut.webp',    // 攻击 · 雷剑
+        18: 'Images/qstyle/skill-18-cut.webp',    // 特殊 · 血符
+        19: 'Images/qstyle/skill-19-cut.webp',    // 恢复 · 九转金丹
+        20: 'Images/qstyle/skill-20-cut.webp',    // 防御 · 龙鳞甲
+        21: 'Images/qstyle/skill-21-cut.webp',    // 攻击 · 万剑归宗
+        22: 'Images/qstyle/skill-22-cut.webp',    // 特殊 · 噬魂幡
+        23: 'Images/qstyle/skill-23-cut.webp',    // 恢复 · 不坏金身
+        24: 'Images/qstyle/skill-24-cut.webp'     // 防御 · 太极图
     };
     function skillUrl(imageId) {
         return (imageId != null && SKILL_ART[imageId]) || `Images/skill-${imageId == null ? 1 : imageId}.jpg`;

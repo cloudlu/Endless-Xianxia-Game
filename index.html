@@ -563,6 +563,12 @@
         .q-menu-item-danger:hover { background: #FFE3E6; }
         /* 战斗画面不显示的元素：JS 会 toggle hidden，这里兜底强制隐藏 */
         .battle-hidden { display: none !important; }
+        /* 战斗技能栏按钮（A1）：Q 版技能图是透明菱形底牌 → 按钮透明底 + 图 object-contain（旧 bg-primary / bg-accent 圆底会从透明处露出来）。
+           普攻 / 已装备：满亮；未装备 .q-skill-btn-img-off：半透明 + 灰度。旧 jpg 满幅方图走同一套也不裁 */
+        #attack-skills button.q-skill-btn { width: 48px; height: 48px; padding: 0; background: transparent; border: 0; box-shadow: none; border-radius: 50%; flex-shrink: 0; }
+        #attack-skills button.q-skill-btn:hover { background: transparent; transform: translateY(-2px); }
+        .q-skill-btn-img { width: 100%; height: 100%; object-fit: contain; display: block; pointer-events: none; }
+        .q-skill-btn-img-off { opacity: 0.5; filter: grayscale(0.6); }
         /* 右下技能栏最后一个按钮（逃跑）贴视口右缘：tooltip 默认居中会被截断，改为右对齐，箭头跟着右移 */
         #attack-skills > button:last-child[data-tooltip]::after { left: auto; right: 0; transform: none; }
         #attack-skills > button:last-child[data-tooltip]::before { left: auto; right: 18px; transform: none; }
