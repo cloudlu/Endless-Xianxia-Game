@@ -1,6 +1,6 @@
 # 🗺️ 地图系统设计文档
 
-**最后更新**: 2026-12-16
+**最后更新**: 2026-12-19
 **版本**: v2.0（2D 卷轴）
 **实现文件**: `map.js`（逻辑层：分布 / 寻路 / 碰撞 / 场景生命周期，~1470 行）、`qmap.js`（2D 卷轴渲染层，PixiJS，~1200 行，覆盖 `map.js` 的呈现方法）、`game.js`（地图切换 / 传送 / 首访）、`sizes.js`（坐标基准）
 **相关文档**: [副本系统](./dungeon.md) | [平衡性](./balance.md) | [UI 设计](../ui/design.md) | [美术资源](../art.md)
@@ -71,6 +71,16 @@
 | `xianxia-heaven` | 仙境 | 化神 | heaven | 晶尘 `spark` |
 
 金丹 2 张、元婴 3 张，其余各 1 张。资源表在 `qart.js::MAP_ART`（`window.QArt`，按 `mapBackgrounds[i].type` 索引，11 条全部登记（10 野外 + 宗门）；`MAP_ART_FALLBACK` 指向雪景，仅供将来新增地图未配资源时兜底 + `console.warn`）。每张野外地图还登记 `walk`（可行走带）、`heroH`（远/近立绘高度）、`seam`（接缝雾色）、`minimap`（三段主题色）、`fx`（BOSS 粒子）；宗门条目没有 `fx`（无 BOSS），`placeholder: 'xianxia-mountain'` 标记当前是借图。
+
+**门槛文案单一真相源**：`game.getMapUnlockHint(mapType)` → `{ ok, text, realmRequired, realmName }`，锁定时 `text` =「需炼气期」（和顶栏 `${name}期` 同款），已解锁 / 宗门 / 无配置为 `''`。三个出口都从这里取，不各拼各的：
+
+| 出口 | 用法 |
+|------|------|
+| 世界地图节点（`showMapSelectionPanel`） | `getAvailableMaps()[].unlockText` → 锁定节点圆下方挂金色小字 `.req`「需炼气期」；2026-12-19 前只有「🔒名字」不写条件（玩家 report「不知道第二张图怎么解锁」） |
+| `travelToMap` 拒绝提示 | 「境界不足！仙侠海滩 需炼气期（当前 武者初期）才能进入。」（原来「需要达到 炼气 期」：中间多个空格、不说当前是什么） |
+| 以后传送点列表 / 任务目标 | 直接读 `unlockText` |
+
+门槛数值本身不动。
 
 ---
 
@@ -180,7 +190,7 @@ map.js（逻辑层，不含 PIXI）                 qmap.js（渲染层，IIFE�
 
 ## 🎮 UI
 
-- 世界地图面板：显示连接线、可到达地图、境界需求、传送点解锁状态；**不含宗门**（宗门有自己的 🏠 入口）；从宗门打开时图例写「传送阵出发：不耗灵力、不限相邻」
+- 世界地图面板：显示连接线、可到达地图、境界需求、传送点解锁状态；**不含宗门**（宗门有自己的 🏠 入口）；从宗门打开时图例写「传送阵出发：不耗灵力、不限相邻」。**锁定节点写明条件**：🔒名字 + 圆下方金色小字「需炼气期」（`.map-node-abs.locked .req`，2026-12-19），境界够了小字消失、节点变蓝可点
 - 探索区域：PixiJS 画布 + 底部卷轴长条小地图（三段主题色 + 视野框 + 白点玩家 / 红点怪）
 - 点击怪 → 头顶敌人详情卡；靠近自动进入战斗（弹窗见 [UI 设计](../ui/design.md)）
 - 宗门：`#sect-feature-layer` DOM 悬浮层（9 个 `.q-sect-node` 建筑标 + 顶部说明纸贴），`body.in-sect` 切换 🏠 回宗门 / 刷新敌人 / 召唤 BOSS / 攻击按钮的显隐（见 [UI 设计 · 宗门枢纽](../ui/design.md#宗门枢纽v221mapbackgrounds0type--sect可行走无怪)）
@@ -217,6 +227,7 @@ map.js（逻辑层，不含 PIXI）                 qmap.js（渲染层，IIFE�
 
 | 日期 | 内容 |
 |------|------|
+| 2026-12-19 | 锁定节点写明解锁条件：`game.getMapUnlockHint` 单一真相源 → 世界地图节点金色小字「需炼气期」/ `getAvailableMaps().unlockText` / `travelToMap` 拒绝提示「需要什么 + 当前是什么」；门槛数值不动 |
 | 2026-12-19 | 宗门枢纽：`mapBackgrounds[0]` 改为无怪可行走的宗门「青云宗」，新号出生在掌门前；进出 0 灵力不限相邻不看境界；不进世界地图 / 每日任务 / 首访奖励；DOM 悬浮标 + 🏠 回宗门 + `body.in-sect` HUD；`waypoints` 永远含 `sect` |
 | 2026-12 | 探险地图改为 2D Q 版卷轴（PixiJS），三段式布局 + 出生点 / 入口带 + 卷轴长条小地图；移除 Babylon 3D 地图 |
 | 2026-03-22 | v1.17 文档整理 |

@@ -837,8 +837,6 @@ class EndlessCultivationGame {
             fromSect = false              // 从宗门出发（传送阵）：不限相邻 + 0 灵力；境界门槛照旧
         } = options;
 
-        const playerRealm = this.persistentState.player.realm.currentRealm;
-        const realmRequirement = this.metadata.mapRealmRequirements[targetMapType];
         const currentMapType = this.metadata.mapBackgrounds[
             this.persistentState.currentBackgroundIndex
         ]?.type;
@@ -847,13 +845,18 @@ class EndlessCultivationGame {
 
         // 检查1：境界限制（宗门没有门槛——它是家；回宗门是任何境界、任何位置的保底出口）
         if (!toSect) {
-            if (!realmRequirement) {
+            if (!this.metadata.mapRealmRequirements[targetMapType]) {
                 this.addBattleLog('找不到目标地图的境界需求配置！');
                 return false;
             }
-
-            if (playerRealm < realmRequirement.realm) {
-                this.addBattleLog(`境界不足！需要达到 ${realmRequirement.name} 期才能进入该地图。`);
+            const hint = this.getMapUnlockHint(targetMapType);
+            if (!hint.ok) {
+                // 「需要什么 + 当前是什么」：玩家看一眼就知道该突破到哪
+                const targetName = this.metadata.mapBackgrounds.find(bg => bg.type === targetMapType)?.name || targetMapType;
+                const realm = this.persistentState.player.realm;
+                const curRealm = this.metadata.realmConfig?.[realm.currentRealm];
+                const curStage = curRealm?.stages?.[realm.currentStage - 1]?.name || '';
+                this.addBattleLog(`境界不足！${targetName} ${hint.text}（当前 ${curRealm?.name || '?'}${curStage}）才能进入。`);
                 return false;
             }
         }
@@ -953,26 +956,40 @@ class EndlessCultivationGame {
         return true;
     }
 
+    /**
+     * 某张地图的境界门槛（单一真相源：世界地图节点 / travelToMap 拒绝提示 / 以后传送点列表都从这里取文案）。
+     * 2026-12-19 玩家 report「不知道第二张图怎么解锁」：原来锁定的世界地图节点只有「🔒名字」，不写条件。
+     * 门槛本身不动（metadata.mapRealmRequirements）；宗门没有门槛（不在表里 → ok）。
+     * @returns {{ ok: boolean, text: string, realmRequired: number, realmName: string }}
+     *   text：锁定时「需炼气期」（和顶栏 `${name}期` 同款），已解锁 / 无配置为 ''
+     */
+    getMapUnlockHint(mapType) {
+        const req = this.metadata.mapRealmRequirements?.[mapType];
+        if (!req) return { ok: true, text: '', realmRequired: 0, realmName: '' };
+        const playerRealm = this.persistentState.player.realm.currentRealm;
+        const ok = playerRealm >= req.realm;
+        return { ok, text: ok ? '' : `需${req.name}期`, realmRequired: req.realm, realmName: req.name };
+    }
+
     // 获取当前可进入的地图列表（宗门不是"可进入的野外图"，不在这里——它有自己的入口：#return-sect-btn）
     getAvailableMaps() {
-        const playerRealm = this.persistentState.player.realm.currentRealm;
         const currentMapType = this.metadata.mapBackgrounds[this.persistentState.currentBackgroundIndex]?.type;
 
         return this.metadata.mapBackgrounds
             .map((mapBg, index) => ({ mapBg, index }))
             .filter(({ mapBg }) => mapBg.type !== 'sect')
             .map(({ mapBg, index }) => {
-                const realmReq = this.metadata.mapRealmRequirements[mapBg.type] || { realm: 0, name: "武者" };
-                const isUnlocked = playerRealm >= realmReq.realm;
+                const hint = this.getMapUnlockHint(mapBg.type);
                 const isCurrent = mapBg.type === currentMapType;
 
                 return {
                     index,
                     type: mapBg.type,
                     name: mapBg.name,
-                    realmRequired: realmReq.realm,
-                    realmName: realmReq.name,
-                    isUnlocked,
+                    realmRequired: hint.realmRequired,
+                    realmName: hint.realmName,
+                    isUnlocked: hint.ok,
+                    unlockText: hint.text,       // 锁定时的条件文案（「需炼气期」），面板直接显示
                     isCurrent
                 };
             });
@@ -1138,6 +1155,24 @@ class EndlessCultivationGame {
                 color: #9ca3af;
                 cursor: not-allowed;
             }
+            /* 锁定节点的解锁条件小字：挂在圆下方（65px 圆放不下两行），金色调 + 深底，和地图底图分离 */
+            .map-node-abs.locked .req {
+                position: absolute;
+                top: calc(100% + 2px);
+                left: 50%;
+                transform: translateX(-50%);
+                white-space: nowrap;
+                font-size: 10px;
+                font-weight: bold;
+                line-height: 1.3;
+                padding: 1px 6px;
+                border-radius: 999px;
+                color: #fde68a;
+                background: rgba(20, 18, 30, 0.85);
+                border: 1px solid rgba(253, 230, 138, 0.35);
+                text-shadow: none;
+                pointer-events: none;
+            }
             /* 宗门：不受境界解锁影响，永远是「家」——暖青色 + 🏠，hover 放大 */
             .map-node-abs.sect-home {
                 background: linear-gradient(135deg, rgba(110, 231, 183, 0.95), rgba(45, 212, 191, 0.95));
@@ -1225,9 +1260,11 @@ class EndlessCultivationGame {
                     <span class="name">${pos.name}</span>
                 </div>`;
             } else {
+                // 锁定的节点写明条件（「需炼气期」）；当前节点 isUnlocked → unlockText 为空，不显示
+                const req = map.unlockText ? `<span class="req">${map.unlockText}</span>` : '';
                 html += `<div class="map-node-abs ${nodeClass}"
                     style="left: ${pos.x}%; top: ${pos.y}%;">
-                    <span class="name">${prefix}${pos.name}</span>
+                    <span class="name">${prefix}${pos.name}</span>${req}
                 </div>`;
             }
         });

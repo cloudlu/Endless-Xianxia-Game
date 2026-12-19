@@ -70,6 +70,7 @@
 - [x] ~~**图鉴 · 玩家 report「有怪物没有办法获取图鉴」**（严重）~~ 2026-12-19 走**方案 2「保留 3 条 key，按实际生成表生成」**：`getEnemyCategories()` 只列真能生成的 key（普通 = mapping 全集 / 精英 = 左 ∪ 中段池 / BOSS = 右段池；分段取法和 `map.js::getEnemyZonePool` 同一规则），副本精英改成从 `enemy_types` 整池随机。总数 297 → 208，老存档 key 全部仍合法。顺带：面板精英 / BOSS 格标签加前缀（原来和普通格同名同图）、`ConfigValidator` 补上从未生效的 `resourceDungeons` 校验、新文件 `tests/ui/CollectionPanel.test.js`。契约 `tests/regression/collectionKeyReachable.test.js`；实机 `ck-check.mjs` 6/6。**方案 1（物种制 1 物种 3 星，key 去后缀 + 老存档迁移 + 面板重做）没做**——如果要改成那种，再开一项。
   - 原分析：根因 = `建议.md` §3.2 的规则 bug——`collectionSystem.js:70-71` 给每个 baseName 生成普通 / `_elite` / `BOSS` 三条 key，但精英只在左 / 中段出、BOSS 只在右段池随机，约 68 个 BOSS key 数学上永远点不亮；副本精英固定 `enemy_types[0]`（`dungeon.js:315/997`）。
 - [x] ~~**存档 · 补统计字段（创建时间 / 累计在线秒 / 累计击杀）→ 才能「跑存档漏斗」代替整晚模拟**~~ 2026-12-19：`src/core/PlayerStats.js` + `game.js` 三个钩子（新号写 `created`、`saveGameState` / `beforeunload` 累加在线秒、`battle:victory` 计击杀）+ 只读脚本 `scripts/analysis/funnel.mjs`。老存档补 0 = 未知，不拿 mtime 冒充。实机 `ps-check.mjs` 8/8。**注意**：本地 4 个老存档都没有统计字段，漏斗数据要等玩家登录新版后才有意义；顺手修了升级纸贴 `Lv.N` 还是阶段内等级的漏网之鱼。
+- [x] ~~**世界地图 · 锁定节点不写解锁条件（玩家不知道第二张图怎么解锁）**~~ 2026-12-19：节点只有「🔒海滩」，没有条件；`travelToMap` 的拒绝提示「需要达到 炼气 期」中间多个空格、也不说当前是什么境界。新增 `game.getMapUnlockHint(mapType)` 单一真相源（`{ ok, text: '需炼气期', realmRequired, realmName }`），三个出口都从它取：世界地图锁定节点圆下方挂金色小字 `.req`、`getAvailableMaps()[].unlockText`、拒绝提示「境界不足！仙侠海滩 需炼气期（当前 武者初期）才能进入。」。**门槛数值不动**（海滩仍炼气）。`game.test.js` +7（hint / unlockText / 节点渲染 / 锁定不可点 / 境界够了小字消失 / 拒绝文案 / 三出口走同一函数）。实机 `wm-check.mjs` 5/5。
 
 ---
 

@@ -7,6 +7,7 @@
 import { describe, test, expect, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { loadRealGame, createGameInstance } from '../utils/loadRealGame.js';
+import gameMetadata from '../../game-metadata.js';
 
 const SRC = readFileSync(new URL('../../game.js', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
 const MQ = readFileSync(new URL('../../mainQuest.js', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
@@ -244,5 +245,94 @@ describe('存档统计字段（真实 game.js 行为 + 源码契约）', () => {
         const flush = fnBody('_flushPlayTime');
         expect(flush).toMatch(/PlayerStats\.addPlaySeconds\(this\.persistentState,\s*\(now\s*-\s*this\._playSince\)\s*\/\s*1000\)/);
         expect(fnBody('bindEvents')).toMatch(/beforeunload[\s\S]*?this\._flushPlayTime\(\)[\s\S]*?saveGameState\(\{ keepalive: true \}\)/);
+    });
+});
+
+// ---------- 世界地图：锁定的节点显示解锁条件（2026-12-19 玩家 report「不知道第二张图怎么解锁」） ----------
+// 背景：世界地图上未解锁的节点只显示「🔒仙侠海滩」，没有任何条件说明；玩家只能瞎猜（升级？做任务？找入口？）。
+// travelToMap 的拒绝提示也不说当前是什么境界。境界门槛本身不动（mapRealmRequirements 维持）。
+describe('世界地图解锁条件可见（真实 game.js 行为）', () => {
+    const REQ = gameMetadata.mapRealmRequirements;
+    const BGS = gameMetadata.mapBackgrounds;
+    const REALMS = gameMetadata.realmConfig;
+    function mkMapGame(currentRealm = 0) {
+        const env = loadRealGame();
+        const g = createGameInstance(env.Game);
+        g.metadata = { ...gameMetadata, realmConfig: REALMS, mapBackgrounds: BGS, mapRealmRequirements: REQ };
+        g.persistentState = {
+            currentBackgroundIndex: 1, mapZone: 0,
+            player: { energy: 50, maxEnergy: 100, realm: { currentRealm, currentStage: 1, currentLevel: 1 }, waypoints: ['xianxia-mountain'] },
+            resources: { spiritStones: 0 }
+        };
+        g.transientState = { battle: { inBattle: false }, sceneMonsters: [], enemy: null };
+        g.addBattleLog = vi.fn();
+        g.showSimpleMapModal = vi.fn();
+        g.isSectMap = () => false;
+        return g;
+    }
+
+    test('getMapUnlockHint：锁定 → { ok: false, text: "需炼气期" }；已解锁 → { ok: true, text: "" }；无配置 → ok（不拦）', () => {
+        const g = mkMapGame(0);
+        expect(g.getMapUnlockHint('xianxia-beach')).toEqual({ ok: false, text: '需炼气期', realmRequired: 1, realmName: '炼气' });
+        expect(g.getMapUnlockHint('xianxia-mountain')).toEqual({ ok: true, text: '', realmRequired: 0, realmName: '武者' });
+        expect(g.getMapUnlockHint('xianxia-heaven')).toMatchObject({ ok: false, text: '需化神期' });
+        expect(g.getMapUnlockHint('sect')).toMatchObject({ ok: true, text: '' });          // 宗门没有门槛
+        expect(g.getMapUnlockHint('no-such-map')).toMatchObject({ ok: true, text: '' });
+    });
+
+    test('getAvailableMaps() 每张图带 unlockText（锁定 = 条件文案，已解锁 = 空串），面板 / 传送点列表都从这里取', () => {
+        const maps = mkMapGame(0).getAvailableMaps();
+        const beach = maps.find(m => m.type === 'xianxia-beach');
+        expect(beach).toMatchObject({ isUnlocked: false, unlockText: '需炼气期' });
+        expect(maps.find(m => m.type === 'xianxia-mountain')).toMatchObject({ isUnlocked: true, unlockText: '' });
+    });
+
+    test('世界地图：锁定节点显示「🔒名字」+ 条件小字「需炼气期」；已解锁 / 当前节点不带条件', () => {
+        const g = mkMapGame(0);
+        g.showMapSelectionPanel();
+        const html = g.showSimpleMapModal.mock.calls[0][0];
+        const beachNode = html.match(/<div class="map-node-abs locked"[^>]*>[\s\S]*?<\/div>/)?.[0] || '';
+        expect(beachNode).toContain('🔒海滩');
+        expect(beachNode).toMatch(/<span class="req">需炼气期<\/span>/);
+        expect(html).toMatch(/<span class="req">需化神期<\/span>/);
+        // 已解锁（当前图）和未解锁但 realm 0 的图不带条件
+        const unlockedNodes = html.match(/<div class="map-node-abs (unlocked|current)"[^>]*>[\s\S]*?<\/div>/g) || [];
+        expect(unlockedNodes.length).toBeGreaterThan(0);
+        for (const n of unlockedNodes) expect(n).not.toContain('class="req"');
+    });
+
+    test('世界地图：锁定节点不可点（没有 onclick）', () => {
+        const g = mkMapGame(0);
+        g.showMapSelectionPanel();
+        const html = g.showSimpleMapModal.mock.calls[0][0];
+        const beachNode = html.match(/<div class="map-node-abs locked"[^>]*>[\s\S]*?<\/div>/)?.[0] || '';
+        expect(beachNode).not.toContain('onclick');
+    });
+
+    test('境界够时节点不带条件（炼气玩家看海滩是可点的，没有 req）', () => {
+        const g = mkMapGame(1);
+        g.showMapSelectionPanel();
+        const html = g.showSimpleMapModal.mock.calls[0][0];
+        expect(html).not.toContain('需炼气期');        // 海滩已解锁
+        expect(html).toContain('需筑基期');            // 平原仍锁
+        expect(html).toContain('需化神期');            // 仙境仍锁
+        // 海滩节点可点
+        expect(html).toMatch(/map-node-abs unlocked"[^>]*onclick="game\.travelToMap\('xianxia-beach'/);
+    });
+
+    test('travelToMap 境界不足的拒绝提示说清「需要什么 + 当前是什么」', () => {
+        const g = mkMapGame(0);
+        expect(g.travelToMap('xianxia-beach')).toBe(false);
+        const msg = g.addBattleLog.mock.calls.map(c => c[0]).find(s => /境界不足/.test(s));
+        expect(msg).toBe('境界不足！仙侠海滩 需炼气期（当前 武者初期）才能进入。');
+    });
+
+    test('源码契约：travelToMap / getAvailableMaps / showMapSelectionPanel 都走 getMapUnlockHint，不各拼各的', () => {
+        const src = readFileSync(new URL('../../game.js', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
+        const travel = fnBody('travelToMap');
+        expect(travel).toContain('this.getMapUnlockHint(targetMapType)');
+        expect(fnBody('getAvailableMaps')).toContain('this.getMapUnlockHint(');
+        expect(fnBody('showMapSelectionPanel')).toContain('map.unlockText');
+        expect(src).not.toMatch(/需要到达 \$\{realmRequirement\.name\}/);
     });
 });
