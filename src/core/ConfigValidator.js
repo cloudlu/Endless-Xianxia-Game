@@ -77,15 +77,19 @@ class ConfigValidator {
                 });
             }
         }
-        // 3. dungeons.enemy_types（普通敌人必须存在）；boss_type 可能是特殊 Boss 名，缺失只告警
-        if (metadata.dungeons && typeof metadata.dungeons === 'object') {
-            for (const [did, d] of Object.entries(metadata.dungeons)) {
+        // 3. dungeons / resourceDungeons 的 enemy_types（普通敌人必须存在）；boss_type 可能是特殊 Boss 名，缺失只告警
+        //    （2026-12-19：真实 game-metadata.js 里的键是 resourceDungeons，原来只查 dungeons → 从未对线上配置生效）
+        for (const table of ['dungeons', 'resourceDungeons']) {
+            const all = metadata[table];
+            if (!all || typeof all !== 'object') continue;
+            for (const [did, d] of Object.entries(all)) {
                 if (!d) continue;
+                const where = `${table}["${did}"]`;
                 if (Array.isArray(d.enemy_types)) {
-                    for (const n of d.enemy_types) checkNameRef(n, `dungeons["${did}"].enemy_types`);
+                    for (const n of d.enemy_types) checkNameRef(n, `${where}.enemy_types`);
                 }
                 if (d.boss_type && !enemyNameSet.has(d.boss_type)) {
-                    warnings.push(`dungeons["${did}"].boss_type "${d.boss_type}" 不在 enemyTypes 中（可能是特殊 Boss，确认是否有意）`);
+                    warnings.push(`${where}.boss_type "${d.boss_type}" 不在 enemyTypes 中（可能是特殊 Boss，确认是否有意）`);
                 }
             }
         }

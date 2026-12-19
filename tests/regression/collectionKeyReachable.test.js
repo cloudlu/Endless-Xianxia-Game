@@ -1,0 +1,141 @@
+/**
+ * 跨文件契约：图鉴里列出的每个 key，都能被真实生成逻辑生成出来。
+ *
+ * 玩家 report「有怪物没有办法获取图鉴」+ 建议.md §3.2（🔴 P0）。
+ * 2026-12-19 之前：collectionSystem.js 给每个 baseName 生成 普通 / _elite / BOSS 三格，
+ * 但 map.js 精英只在左 / 中段出、BOSS 只在右段出，dungeon.js 精英固定 enemy_types[0]——
+ * 约 68 个 BOSS key + 9 个副本精英 key 数学上永远点不亮，「全图鉴奖励」不可达。
+ *
+ * 这里用**真实 game-metadata.js**跑真实 CollectionSystem + 真实 map.js::getEnemyZonePool + 真实 dungeon.js，
+ * 锁的是「两边不会再次各改各的」——任何一边改了生成规则 / 分区表 / 图鉴推导，这里立刻红。
+ */
+import { describe, it, expect } from 'vitest';
+import { readFileSync } from 'node:fs';
+import vm from 'node:vm';
+import metadata from '../../game-metadata.js';
+import { CollectionSystem } from '../../collectionSystem.js';
+import { loadRealGame, createGameInstance } from '../utils/loadRealGame.js';
+
+const DUNGEON_SRC = readFileSync(new URL('../../dungeon.js', import.meta.url), 'utf8');
+
+/** 真实 map.js 的分段池（含未配 mapEnemyZones 时的三等分兜底） */
+function zonePools(mapType) {
+    const env = loadRealGame({ files: ['map.js'] });
+    const g = createGameInstance(env.Game);
+    g.metadata = metadata;
+    return [0, 1, 2].map(z => g.getEnemyZonePool(mapType, z));
+}
+
+/** 真实 createEnemyDistribution：每段的 'normal' / 'elite' / 'boss' 槽位种类 */
+function zoneSlots() {
+    const env = loadRealGame({ files: ['map.js'] });
+    const g = createGameInstance(env.Game);
+    g.metadata = metadata;
+    g.persistentState = { currentBackgroundIndex: 0 };
+    g.isSectMap = () => false;
+    return g.createEnemyDistribution().zones;
+}
+
+function cs() {
+    const game = { metadata, persistentState: { collection: { enemies: [] } } };
+    return new CollectionSystem(game);
+}
+
+describe('图鉴 key ⊆ 实际可生成集合（真实 game-metadata.js）', () => {
+    const categories = cs().getEnemyCategories();
+
+    it('每张地图的图鉴 key 都能由 map.js 的分段池 + 段位类型生成', () => {
+        const slots = zoneSlots();
+        const canBeElite = slots[0].includes('elite') || slots[1].includes('elite');   // 精英只在左 / 中段
+        expect(canBeElite).toBe(true);
+        for (const cat of categories.filter(c => c.realmName !== '副本')) {
+            const pools = zonePools(cat.mapId);
+            const all = metadata.mapEnemyMapping[cat.mapId];
+            const reachable = new Set();
+            for (const name of all) reachable.add(name);                                   // 普通：三段并集
+            if (canBeElite) for (const n of [...pools[0], ...pools[1]]) reachable.add(n + '_elite');
+            for (const n of pools[2]) reachable.add('BOSS' + n);
+            for (const key of cat.enemyKeys) {
+                expect(reachable.has(key), `${cat.name} 列出了生成不出来的 key「${key}」（右段池：${pools[2].join('/')}）`).toBe(true);
+            }
+        }
+    });
+
+    it('每张地图的右段池 BOSS 都有图鉴格（不会漏掉能生成的）', () => {
+        for (const cat of categories.filter(c => c.realmName !== '副本')) {
+            const keys = new Set(cat.enemyKeys);
+            for (const n of zonePools(cat.mapId)[2]) {
+                expect(keys.has('BOSS' + n), `${cat.name} 右段「${n}」能当 BOSS 但图鉴没这格`).toBe(true);
+            }
+        }
+    });
+
+    it('副本：真实 dungeon.js 生成队列里的每个敌人，按 recordEnemy 规则推出来的 key 都在图鉴里', () => {
+        const env = loadRealGame({ files: ['map.js', 'combatlogic.js'] });
+        env.sandbox.window = env.sandbox;
+        env.sandbox.Audio = class { play() { return Promise.resolve(); } pause() {} };
+        vm.runInContext(DUNGEON_SRC + '\nthis.DungeonSystem = DungeonSystem;', env.sandbox, { filename: 'dungeon.js' });
+        const DungeonSystem = vm.runInContext('DungeonSystem', env.sandbox);
+        const g = createGameInstance(env.Game);
+        g.calculateTotalLevel = () => 30;
+        g.metadata = metadata;
+        const d = new DungeonSystem(g);
+        const keysByDungeon = new Map(categories.filter(c => c.realmName === '副本').map(c => [c.mapId, new Set(c.enemyKeys)]));
+        const keyOf = (e) => e.isBoss ? 'BOSS' + e.baseName : e.isElite ? e.baseName + '_elite' : e.baseName;
+
+        for (const dungeonId of Object.keys(metadata.resourceDungeons)) {
+            const keys = keysByDungeon.get(dungeonId);
+            expect(keys, `图鉴没有副本 ${dungeonId} 的分类`).toBeDefined();
+            for (const difficulty of ['easy', 'medium', 'hard']) {
+                if (!metadata.resourceDungeons[dungeonId].difficulties?.[difficulty]) continue;
+                // 每个难度跑几次（精英 / 普通随机）
+                for (let round = 0; round < 6; round++) {
+                    const queue = d.generateEnemyQueue(dungeonId, difficulty);
+                    for (const e of queue) {
+                        // generateEnemyQueue 返回的是完整敌人对象（isElite / isBoss / baseName）
+                        expect(e.baseName, `${dungeonId} ${difficulty}：敌人没有 baseName`).toBeTruthy();
+                        expect(keys.has(keyOf(e)), `${dungeonId} ${difficulty} 生成了图鉴没有的 key「${keyOf(e)}」`).toBe(true);
+                    }
+                }
+            }
+        }
+    });
+
+    it('副本：图鉴列出的精英 key 都真的能被 dungeon.js 生成（整池随机）', () => {
+        const env = loadRealGame({ files: ['map.js', 'combatlogic.js'] });
+        env.sandbox.window = env.sandbox;
+        env.sandbox.Audio = class { play() { return Promise.resolve(); } pause() {} };
+        vm.runInContext(DUNGEON_SRC + '\nthis.DungeonSystem = DungeonSystem;', env.sandbox, { filename: 'dungeon.js' });
+        const DungeonSystem = vm.runInContext('DungeonSystem', env.sandbox);
+        const g = createGameInstance(env.Game);
+        g.calculateTotalLevel = () => 30;
+        g.metadata = metadata;
+        const d = new DungeonSystem(g);
+        for (const cat of categories.filter(c => c.realmName === '副本')) {
+            const types = metadata.resourceDungeons[cat.mapId].enemy_types;
+            for (const t of types) {
+                expect(cat.enemyKeys, `${cat.name} 缺「${t}_elite」`).toContain(t + '_elite');
+            }
+            // 不该有 enemy_types 之外的精英 key
+            for (const k of cat.enemyKeys.filter(k => k.endsWith('_elite'))) {
+                expect(types, `${cat.name} 列了「${k}」但 enemy_types 里没有`).toContain(k.replace('_elite', ''));
+            }
+        }
+    });
+
+    it('总数：山峰（首图）图鉴格数 = 10 普通 + 7 精英 + 3 BOSS = 20（原来 30，其中 10 格永远点不亮）', () => {
+        const mountain = categories.find(c => c.mapId === 'xianxia-mountain');
+        expect(mountain.enemyKeys).toHaveLength(20);
+        // 顺序跟 mapEnemyMapping（按怪分组），不是 mapEnemyZones 右段的顺序
+        expect(mountain.enemyKeys.filter(k => k.startsWith('BOSS'))).toEqual(['BOSS神雕', 'BOSS冰霜巨人', 'BOSS麒麟']);
+    });
+
+    it('全图鉴合计条目数减少（不可达格清零）：记录当前值，以后加怪 / 调池时这个数字要有意识地改', () => {
+        const total = cs().getEnemyTotal();
+        const breakdown = categories.map(c => `${c.mapId}:${c.enemyKeys.length}`).join(' ');
+        // 地图：Σ(mapping 数 + 左中段数 + 右段数)；副本：Σ(enemy_types × 2 + 1)
+        const expected = categories.reduce((s, c) => s + c.enemyKeys.length, 0);
+        expect(total, breakdown).toBe(expected);
+        expect(total, breakdown).toBe(208);
+    });
+});

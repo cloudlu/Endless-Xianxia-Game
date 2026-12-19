@@ -308,11 +308,12 @@ class DungeonSystem {
                     scale: 3.0
                 };
             }
-            // 倒数第二个是精英（普通和困难）
+            // 倒数第二个是精英（普通和困难）——从 enemy_types 整池随机（2026-12-19：原来固定 enemy_types[0]，
+            // 其余敌种的「xxx_elite」图鉴格永远点不亮，见建议.md §3.2；随机后每次精英也不一样）
             else if ((difficulty === 'medium' || difficulty === 'hard') && i === config.enemies - 2) {
                 enemyType = {
                     type: 'elite',
-                    name: '精英' + dungeon.enemy_types[0],
+                    name: '精英' + dungeon.enemy_types[Math.floor(Math.random() * dungeon.enemy_types.length)],
                     level: difficulty === 'hard' ? playerLevel + 2 : playerLevel,
                     scale: 2.0
                 };
@@ -990,11 +991,11 @@ class DungeonSystem {
                     scale: 3.0
                 };
             }
-            // 最后一波的倒数第二个可能是精英
+            // 最后一波的倒数第二个可能是精英——从 enemy_types 整池随机（同 generateEnemyQueue）
             else if (isLastWave && difficulty !== 'easy' && i === count - 2) {
                 enemyType = {
                     type: 'elite',
-                    name: '精英' + dungeon.enemy_types[0],
+                    name: '精英' + dungeon.enemy_types[Math.floor(Math.random() * dungeon.enemy_types.length)],
                     level: difficulty === 'hard' ? playerLevel + 2 : playerLevel,
                     scale: 2.0
                 };

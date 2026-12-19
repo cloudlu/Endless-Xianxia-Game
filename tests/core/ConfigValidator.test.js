@@ -134,6 +134,28 @@ describe('ConfigValidator', () => {
     });
 
     it('dungeons.enemy_types 引用不存在报错；boss_type 不存在仅告警', () => {
+        const md = goodMetadata();
+        md.dungeons.d1.enemy_types = ['不存在的怪'];
+        md.dungeons.d1.boss_type = '不存在的Boss';
+        const { errors, warnings } = ConfigValidator.validate(md, {});
+        expect(errors.some(e => e.includes('dungeons["d1"].enemy_types'))).toBe(true);
+        expect(errors.some(e => e.includes('boss_type'))).toBe(false);
+        expect(warnings.some(w => w.includes('boss_type'))).toBe(true);
+    });
+
+    // 2026-12-19：validator 原来只查 metadata.dungeons，但真实 game-metadata.js 里的键是 resourceDungeons——
+    // 这条校验从未对线上配置生效（死契约）。图鉴 key 可达（collectionKeyReachable）依赖 enemy_types 名字真实存在。
+    it('resourceDungeons.enemy_types 引用不存在报错（真实 metadata 的键是 resourceDungeons，不是 dungeons）', () => {
+        const md = goodMetadata();
+        delete md.dungeons;
+        md.resourceDungeons = { spirit_stone_mine: { name: '灵石矿脉', enemy_types: ['雪原狼', '不存在的怪'], boss_type: '不存在的Boss' } };
+        const { errors, warnings } = ConfigValidator.validate(md, {});
+        expect(errors.some(e => e.includes('resourceDungeons["spirit_stone_mine"].enemy_types') && e.includes('不存在的怪'))).toBe(true);
+        expect(errors.some(e => e.includes('boss_type'))).toBe(false);
+        expect(warnings.some(w => w.includes('resourceDungeons["spirit_stone_mine"].boss_type'))).toBe(true);
+    });
+
+    it('dungeons.enemy_types 引用不存在报错；boss_type 不存在仅告警（第二个副本）', () => {
         const m = goodMetadata();
         m.dungeons['d2'] = { enemy_types: ['雪原狼', '幽灵怪'], boss_type: '特殊大魔王' };
         const { errors, warnings } = ConfigValidator.validate(m, {});

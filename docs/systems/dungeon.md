@@ -1,6 +1,6 @@
 # 副本系统设计文档
 
-**最后更新**: 2026-12-16
+**最后更新**: 2026-12-19
 **实现文件**: `dungeon.js`（DungeonSystem，~1150 行）、配置在 `game-metadata.js` 的 `resourceDungeons`
 **相关系统**: [VIP 与充值](./vip-system.md) | [平衡性](./balance.md) | [战斗架构](../guides/combat-architecture.md)
 
@@ -35,7 +35,7 @@
 | 精英 / BOSS 等级 | — | 精英 = 玩家等级 | 精英 / BOSS = 玩家等级 + 2 |
 | 难度倍率 `difficultyMod` | ×0.8 | ×1.0 | ×1.5 |
 
-- 普通怪类型从 `enemy_types` 随机抽取；精英固定为 `'精英' + enemy_types[0]`；BOSS 取 `boss_type`
+- 普通怪类型从 `enemy_types` 随机抽取；精英也从 `enemy_types` **整池随机**（2026-12-19 前固定 `'精英' + enemy_types[0]`，其余敌种的精英图鉴格永远点不亮，见 `collection-system.md` §2.3）；BOSS 取 `boss_type`
 - 「玩家等级」用的是 `calculateTotalLevel()`（境界 × 阶段折算的总等级），不是 `player.level`
 - 等级门槛 `level_req`：资源副本三个难度为 1 / 10 / 20，悟道秘境为 1 / 15 / 30
 

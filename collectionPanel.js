@@ -131,13 +131,16 @@ class CollectionPanel {
         const rewarded = collection.rewardedCategories.includes(`enemy_${cat.mapId}`);
         const cells = cat.enemyKeys.map(key => {
             const on = collection.enemies.includes(key);
-            let name = key, fallback = 'fa-user';
-            if (key.startsWith('BOSS')) { fallback = 'fa-crown'; name = key.replace('BOSS', ''); }
-            else if (key.endsWith('_elite')) { fallback = 'fa-star'; name = key.replace('_elite', ''); }
+            // 标签带变体前缀（「精英xxx」/「BOSSxxx」），和战斗里看到的名字一致；
+            // 2026-12-19 图鉴改成「按实际可生成集合」后每个怪的格数不同（左段怪只有普通+精英、右段怪只有普通+BOSS），
+            // 剥掉后缀会让精英格和普通格同名同图，玩家分不清哪格是哪格。
+            let name = key, artName = key, fallback = 'fa-user';
+            if (key.startsWith('BOSS')) { fallback = 'fa-crown'; artName = key.slice(4); }
+            else if (key.endsWith('_elite')) { fallback = 'fa-star'; name = '精英' + key.slice(0, -6); artName = key.slice(0, -6); }
             // 立绘：有图用图（未解锁的由 CSS 剪影，不露脸）；没图 → 回退 FA
             const art = this._enemyArtUrl(key);
             const icon = art
-                ? `<img class="q-cg-img" src="${art}" alt="${name}" loading="lazy">`
+                ? `<img class="q-cg-img" src="${art}" alt="${artName}" loading="lazy">`
                 : `<i class="fa ${fallback}"></i>`;
             return `<div class="q-cg-cell${on ? ' q-cg-on' : ' q-cg-cell-off'}" title="${name}${on ? '' : '（未解锁）'}">
                         <div class="q-cg-icon">${icon}</div><span>${name}</span></div>`;

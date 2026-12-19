@@ -126,6 +126,66 @@ describe('CollectionSystem', () => {
             });
         });
 
+        // 2026-12-19 玩家 report「有怪物没有办法获取图鉴」+ 建议.md §3.2：
+        // 原来给每个 baseName 生成 普通 / _elite / BOSS 三条 key，但精英只在左 / 中段出、BOSS 只在右段出，
+        // 不在右段池的怪永远点不亮 BOSS 格 → 「全图鉴奖励」数学上不可达。
+        // 修法（方案 2「按实际生成表生成 key」）：图鉴只列真能生成的 key。
+        describe('getEnemyCategories() - key ⊆ 实际可生成集合（建议.md §3.2 规则 bug）', () => {
+            const ZONES = { map1: [['enemy1'], ['enemy2'], ['enemy3']] };
+
+            it('配了 mapEnemyZones：普通 = 三段并集，精英 = 左 + 中段，BOSS = 右段', () => {
+                game.metadata.mapEnemyMapping = { map1: ['enemy1', 'enemy2', 'enemy3'] };
+                game.metadata.mapEnemyZones = ZONES;
+                const keys = collectionSystem.getEnemyCategories().find(c => c.mapId === 'map1').enemyKeys;
+                expect(keys).toEqual([
+                    'enemy1', 'enemy1_elite',            // 左段：普通 + 精英
+                    'enemy2', 'enemy2_elite',            // 中段：普通 + 精英
+                    'enemy3', 'BOSSenemy3'               // 右段：普通 + BOSS（右段的怪不会是精英）
+                ]);
+            });
+
+            it('不在右段池的怪不再有 BOSS 格（原来 map1 三个怪各有 BOSS 格，其中 2 个永远点不亮）', () => {
+                game.metadata.mapEnemyMapping = { map1: ['enemy1', 'enemy2', 'enemy3'] };
+                game.metadata.mapEnemyZones = ZONES;
+                const keys = collectionSystem.getEnemyCategories().find(c => c.mapId === 'map1').enemyKeys;
+                expect(keys).not.toContain('BOSSenemy1');
+                expect(keys).not.toContain('BOSSenemy2');
+                expect(keys).not.toContain('enemy3_elite');
+            });
+
+            it('未配 mapEnemyZones：按 mapEnemyMapping 顺序三等分（和 map.js::getEnemyZonePool 兜底同一规则）', () => {
+                game.metadata.mapEnemyMapping = { map1: ['enemy1', 'enemy2', 'enemy3', 'enemy4', 'enemy5', 'enemy6'] };
+                delete game.metadata.mapEnemyZones;
+                const keys = collectionSystem.getEnemyCategories().find(c => c.mapId === 'map1').enemyKeys;
+                // size = ceil(6/3) = 2 → 左 [enemy1, enemy2] / 中 [enemy3, enemy4] / 右 [enemy5, enemy6]
+                expect(keys.filter(k => k.startsWith('BOSS'))).toEqual(['BOSSenemy5', 'BOSSenemy6']);
+                expect(keys.filter(k => k.endsWith('_elite'))).toEqual(['enemy1_elite', 'enemy2_elite', 'enemy3_elite', 'enemy4_elite']);
+            });
+
+            it('怪物分散在多段（同一 baseName 既在左段也在右段）时 普通 / 精英 / BOSS 三格都保留，且不重复', () => {
+                game.metadata.mapEnemyMapping = { map1: ['enemy1', 'enemy2'] };
+                game.metadata.mapEnemyZones = { map1: [['enemy1'], ['enemy2'], ['enemy1', 'enemy2']] };
+                const keys = collectionSystem.getEnemyCategories().find(c => c.mapId === 'map1').enemyKeys;
+                expect(keys).toEqual(['enemy1', 'enemy1_elite', 'BOSSenemy1', 'enemy2', 'enemy2_elite', 'BOSSenemy2']);
+                expect(new Set(keys).size).toBe(keys.length);
+            });
+
+            it('副本：普通 = enemy_types，精英 = 整池（精英改成随机后 enemy_types[1..] 的精英也可达），BOSS = boss_type', () => {
+                game.metadata.resourceDungeons = { d1: { name: '矿洞', enemy_types: ['矿石怪', '石巨人'], boss_type: '熔岩巨人' } };
+                const keys = collectionSystem.getEnemyCategories().find(c => c.mapId === 'd1').enemyKeys;
+                expect(keys).toEqual(['矿石怪', '矿石怪_elite', '石巨人', '石巨人_elite', 'BOSS熔岩巨人']);
+            });
+
+            it('老存档里已有的 key 全部仍合法（不丢进度）：map1 原 3 怪 × 3 = 9 格，新版是它的子集', () => {
+                game.metadata.mapEnemyMapping = { map1: ['enemy1', 'enemy2', 'enemy3'] };
+                game.metadata.mapEnemyZones = ZONES;
+                const keys = new Set(collectionSystem.getEnemyCategories().find(c => c.mapId === 'map1').enemyKeys);
+                const oldKeys = ['enemy1', 'enemy1_elite', 'BOSSenemy1', 'enemy2', 'enemy2_elite', 'BOSSenemy2', 'enemy3', 'enemy3_elite', 'BOSSenemy3'];
+                for (const k of keys) expect(oldKeys).toContain(k);
+                expect(keys.size).toBeLessThan(oldKeys.length);
+            });
+        });
+
         describe('getEnemyProgress() - 获取敌人图鉴进度', () => {
             it('应该返回正确的进度统计', () => {
                 game.persistentState.collection.enemies = ['enemy1', 'enemy2', 'enemy3'];

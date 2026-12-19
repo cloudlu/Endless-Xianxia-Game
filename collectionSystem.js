@@ -56,46 +56,77 @@ class CollectionSystem {
     // ==================== 敌人图鉴 ====================
 
     // 获取所有地图及其敌人列表（从元数据构建）
+    // 2026-12-19（玩家 report「有怪物没有办法获取图鉴」+ 建议.md §3.2）：图鉴只列**真能生成**的 key。
+    // 生成规则（map.js）：普通怪 = 三段池并集；精英只在左 / 中段；BOSS 只在右段。
+    // 原来给每个 baseName 都生成 3 格 → 不在右段池的怪的 BOSS 格永远点不亮，约 68 格，「全图鉴奖励」数学上不可达。
+    // 这里按同一规则推导（分段池取法 = map.js::getEnemyZonePool，未配 mapEnemyZones 时按 mapEnemyMapping 顺序三等分）。
+    static zonePoolOf(mapEnemyMapping, mapEnemyZones, mapId, zone) {
+        const all = (mapEnemyMapping && mapEnemyMapping[mapId]) || [];
+        const zones = mapEnemyZones && mapEnemyZones[mapId];
+        if (zones && zones[zone] && zones[zone].length) return zones[zone];
+        if (!all.length) return all;
+        const size = Math.ceil(all.length / 3);
+        return all.slice(zone * size, (zone + 1) * size);
+    }
+
+    /**
+     * 某张地图实际可生成的图鉴 key。按 mapEnemyMapping 顺序，每个 baseName 挨着列它的 普通 / 精英 / BOSS 格
+     * （和旧版顺序一致，面板里同一个怪的几格挨着）；只在对应池里的才列：
+     *   普通 = mapEnemyMapping 全集；精英 = 左 + 中段池；BOSS = 右段池
+     */
+    static reachableMapKeys(mapEnemyMapping, mapEnemyZones, mapId) {
+        const left = CollectionSystem.zonePoolOf(mapEnemyMapping, mapEnemyZones, mapId, 0);
+        const mid = CollectionSystem.zonePoolOf(mapEnemyMapping, mapEnemyZones, mapId, 1);
+        const right = CollectionSystem.zonePoolOf(mapEnemyMapping, mapEnemyZones, mapId, 2);
+        const eliteSet = new Set([...left, ...mid]);
+        const bossSet = new Set(right);
+        const all = (mapEnemyMapping && mapEnemyMapping[mapId]) || [];
+        // 未配 mapEnemyMapping 时（不应发生）退化为三段并集
+        const normal = all.length ? all : [...new Set([...left, ...mid, ...right])];
+        const out = [];
+        const push = (k) => { if (!out.includes(k)) out.push(k); };
+        for (const n of normal) {
+            push(n);
+            if (eliteSet.has(n)) push(n + '_elite');
+            if (bossSet.has(n)) push('BOSS' + n);
+        }
+        return out;
+    }
+
+    /** 某个副本实际可生成的图鉴 key：普通 = enemy_types，精英 = 整池（dungeon.js 精英从整池随机），BOSS = boss_type */
+    static reachableDungeonKeys(dungeon) {
+        const out = [];
+        for (const n of (dungeon.enemy_types || [])) { out.push(n); out.push(n + '_elite'); }
+        if (dungeon.boss_type) out.push('BOSS' + dungeon.boss_type);
+        return out;
+    }
+
     getEnemyCategories() {
         // 地图名在 questTemplateConfig.mapNames（game-metadata.js 里它嵌在 questTemplateConfig 内）；兼容旧 mock 的顶层 mapNames
         const mapNames = this.game.metadata.questTemplateConfig?.mapNames || this.game.metadata.mapNames || {};
         const mapEnemyMapping = this.game.metadata.mapEnemyMapping || {};
+        const mapEnemyZones = this.game.metadata.mapEnemyZones || {};
         const mapRealmReq = this.game.metadata.mapRealmRequirements || {};
         const categories = [];
-        for (const [mapId, enemies] of Object.entries(mapEnemyMapping)) {
-            // 每个baseName有3种变体：普通、精英、Boss
-            const allKeys = [];
-            for (const baseName of enemies) {
-                allKeys.push(baseName);            // 普通
-                allKeys.push(baseName + '_elite'); // 精英
-                allKeys.push('BOSS' + baseName);   // Boss
-            }
+        for (const mapId of Object.keys(mapEnemyMapping)) {
             categories.push({
                 mapId,
                 name: mapNames[mapId] || mapId,
                 realm: mapRealmReq[mapId]?.realm ?? 0,
                 realmName: mapRealmReq[mapId]?.name || '',
-                enemyKeys: allKeys
+                enemyKeys: CollectionSystem.reachableMapKeys(mapEnemyMapping, mapEnemyZones, mapId)
             });
         }
 
         // 副本敌人分类
         const resourceDungeons = this.game.metadata.resourceDungeons || {};
         for (const [dungeonId, dungeon] of Object.entries(resourceDungeons)) {
-            const allKeys = [];
-            for (const enemyName of (dungeon.enemy_types || [])) {
-                allKeys.push(enemyName);            // 普通
-                allKeys.push(enemyName + '_elite'); // 精英
-            }
-            if (dungeon.boss_type) {
-                allKeys.push('BOSS' + dungeon.boss_type); // Boss
-            }
             categories.push({
                 mapId: dungeonId,
                 name: dungeon.name || dungeonId,
                 realm: -1,
                 realmName: '副本',
-                enemyKeys: allKeys
+                enemyKeys: CollectionSystem.reachableDungeonKeys(dungeon)
             });
         }
 

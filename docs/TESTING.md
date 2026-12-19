@@ -45,13 +45,13 @@ tests/
 │   └── battle2d-ui.test.js      # battle2d-ui.js（飘字 / tooltip / 技能按钮 / PetPreview2D）；fixture 见 utils/loadBattle2d.js
 ├── core/                        # EventManager、Progression、SaveMigration、PlayerStats（存档统计字段）、ConfigValidator、AuthPolicy（同名）
 ├── equipment/equipment.test.js  # equipment.js（生成 / 穿脱 / 属性公式）+ game.js 里经 equipmentSystem 的 equipItem
-├── dungeon/dungeon.test.js      # dungeon.js（次数 / VIP / 完成奖励 / 难度）
+├── dungeon/dungeon.test.js      # dungeon.js（次数 / VIP / 完成奖励 / 难度 / 精英整池随机）
 ├── shop/jadeShop.test.js        # jadeShop.js（购买、重铸、装备箱、守卫不吞仙玉）
 ├── quest/dailyQuest.test.js     # dailyQuest.js
 ├── map/                         # map.js（卷轴布局 / 碰撞 / 寻路）、qmap.js（真实 initMapScene → buildScene 沙箱）
-├── collection/                  # CollectionSystem（图鉴 + 副本敌人收集）
+├── collection/                  # CollectionSystem（图鉴 + 副本敌人收集 + key 按可达集合推导）
 ├── server/                      # RechargeCodes（卡密）
-├── ui/                          # UIManager
+├── ui/                          # UIManager、Toast、CollectionPanel（图鉴面板标签 / 立绘 / 计数）
 ├── audio/                       # AudioManager
 │
 └── regression/                  # 只放**跨文件契约**（单文件的回归并入同名测试文件）：attackEnemyNoFallback、combatRng、

@@ -74,6 +74,70 @@ function mkDungeon(DungeonSystem, game) {
     return d;
 }
 
+// ==================== 副本精英从整个 enemy_types 随机（2026-12-19 图鉴 key 可达 · 建议.md §3.2）====================
+// 原来 精英 固定 = enemy_types[0]：每个副本 enemy_types[1..] 的「xxx_elite」图鉴格永远点不亮（4 个副本共 9 条）。
+// 改成随机后每个敌种都能当精英；同时副本体验变好（每次精英不一样）。
+describe('副本 · 精英从 enemy_types 整池随机（图鉴精英 key 可达）', () => {
+    const TYPES = ['矿石怪', '石巨人', '矿工幽灵'];
+    const mkDungeonForGen = (Game, DungeonSystem) => {
+        const g = createGameInstance(Game);
+        g.calculateTotalLevel = () => 20;
+        g.metadata = { enemyTypes: [], resourceDungeons: { spirit_stone_mine: { name: '灵石矿洞', enemy_types: TYPES, boss_type: '精英石巨人' } } };
+        const d = new DungeonSystem(g);
+        d.getDungeonConfig = () => ({ enemy_types: TYPES, boss_type: '精英石巨人' });
+        d.getDifficultyConfig = () => ({ enemies: 3 });
+        return d;
+    };
+
+    // generateEnemyQueue 返回完整敌人对象（isElite / baseName）；精英的 baseName = 去「精英」前缀
+    const eliteBaseNames = (queue) => queue.filter(e => e.isElite).map(e => e.baseName);
+
+    it('generateEnemyQueue：中等 / 困难的精英 baseName 可能是 enemy_types 里的任意一个（不再是固定的 [0]）', () => {
+        const { Game, DungeonSystem } = loadDungeon();
+        const d = mkDungeonForGen(Game, DungeonSystem);
+        const seen = new Set();
+        for (let i = 0; i < 40; i++) {
+            const q = d.generateEnemyQueue('spirit_stone_mine', 'medium');
+            const elites = eliteBaseNames(q);
+            expect(elites).toHaveLength(1);
+            seen.add(elites[0]);
+        }
+        expect([...seen].sort()).toEqual([...TYPES].sort());   // 40 次至少每个都出现过一次（3 选 1，概率 (1-(2/3)^40)^3 ≈ 1）
+    });
+
+    it('generateWaveEnemies：最后一波的精英也从整池随机（返回完整敌人对象）', () => {
+        const { Game, DungeonSystem } = loadDungeon();
+        const d = mkDungeonForGen(Game, DungeonSystem);
+        const seen = new Set();
+        for (let i = 0; i < 40; i++) {
+            const q = d.generateWaveEnemies('spirit_stone_mine', 'hard', true);
+            const elites = eliteBaseNames(q);
+            expect(elites).toHaveLength(1);
+            seen.add(elites[0]);
+        }
+        expect([...seen].sort()).toEqual([...TYPES].sort());
+    });
+
+    it('精英的 name 带前缀、baseName 是去前缀的名字（图鉴 key = baseName + "_elite"）', () => {
+        const { Game, DungeonSystem } = loadDungeon();
+        const d = mkDungeonForGen(Game, DungeonSystem);
+        const q = d.generateEnemyQueue('spirit_stone_mine', 'hard');
+        for (const e of q) {
+            if (e.isElite) {
+                expect(e.name.startsWith('精英')).toBe(true);
+                expect(TYPES).toContain(e.baseName);
+                expect(e.baseName).not.toMatch(/^精英/);
+            }
+        }
+    });
+
+    it('简单难度没有精英（不变）', () => {
+        const { Game, DungeonSystem } = loadDungeon();
+        const d = mkDungeonForGen(Game, DungeonSystem);
+        expect(eliteBaseNames(d.generateEnemyQueue('spirit_stone_mine', 'easy'))).toHaveLength(0);
+    });
+});
+
 // ==================== 来源：regression/dungeonVipAttempts.test.js ====================
 describe('DungeonSystem.getMaxAttempts', () => {
     const { DungeonSystem } = loadDungeon();
