@@ -1517,19 +1517,9 @@ class EndlessCultivationGame {
         const finalMaxHp = stats.maxHp;
 
         // 更新玩家属性显示
-        const levelElement = document.getElementById('level');
-        if (levelElement) {
-            if (this.metadata.realmConfig) {
-                const realm = this.persistentState.player.realm;
-                const realmName = this.metadata.realmConfig[realm.currentRealm].name;
-                const stageConfig = this.metadata.realmConfig[realm.currentRealm].stages[realm.currentStage - 1];
-                const stageName = stageConfig.name;
-                levelElement.textContent = `${realmName} ${stageName} ${realm.currentStage}阶 ${realm.currentLevel}级`;
-            } else {
-                levelElement.textContent = this.calculateTotalLevel();
-            }
-        }
-            const expElement = document.getElementById('exp');
+        // （旧版这里还写 #level「境界 阶段名 N阶 X级」——index.html 没有这个元素，死代码；2026-12-19 删。
+        //   可见等级由 updateCharacterModal（#level-modal）/ UIManager.updateRealmInfo（顶栏）从 getLevelDisplay 取）
+        const expElement = document.getElementById('exp');
             if (expElement) {
                 expElement.textContent = this.persistentState.player.exp;
             }
@@ -2589,7 +2579,7 @@ class EndlessCultivationGame {
                 this.audioSystem.playSound('levelup-sound', 1, 2000);
             }
 
-            this.addBattleLog(`恭喜你升级到${realm.currentLevel}级！灵力上限提升了${bonus.energy}点！`);
+            this.addBattleLog(`恭喜你升级到${this.getLevelDisplay().total}级！灵力上限提升了${bonus.energy}点！`);
 
             // ✅ 触发升级事件
             if (typeof window !== 'undefined' && window.eventManager) {
@@ -3335,6 +3325,66 @@ class EndlessCultivationGame {
         return totalLevel;
     }
 
+    /**
+     * 玩家可见等级的唯一真相源（2026-12-19）。
+     * 突破时 realm.currentLevel 重置为 1，但怪物等级 / 经验 / 难度锁都按 calculateTotalLevel() 算——
+     * 面板「3阶 · Lv.6」和怪「雪原狼 Lv.57」同屏两套数字。可见出口（人物面板 / 顶栏 / 升级日志 /
+     * 突破提示 / 主线）全部从这里取 total；阶段内进度（inStage / cap）只在需要时当后缀。
+     * 内部公式（经验 / 属性 / 上限 / 突破判定）不动。
+     * @returns {{ total: number, inStage: number, cap: number, stageName: string }}
+     */
+    getLevelDisplay() {
+        const realm = this.persistentState?.player?.realm;
+        const inStage = realm?.currentLevel || 1;
+        const stageConfig = realm && this.metadata?.realmConfig?.[realm.currentRealm]?.stages?.[realm.currentStage - 1];
+        return {
+            total: this.metadata?.realmConfig && realm ? this.calculateTotalLevel() : inStage,
+            inStage,
+            cap: stageConfig?.levelCap || 0,
+            stageName: stageConfig?.name || ''
+        };
+    }
+
+    /**
+     * 阶段内等级 → 总等级（主线「达到 N 级」目标 / 任务面板头换算到玩家看到的数字）
+     * @param {number} inStageLevel 阶段内等级（1..levelCap）
+     * @param {{ currentRealm?: number, currentStage?: number }} [at] 以哪个境界 / 阶段为基准（缺省 = 玩家当前）
+     */
+    getTotalLevelAt(inStageLevel, at = {}) {
+        const realm = this.persistentState?.player?.realm;
+        const currentRealm = at.currentRealm ?? realm?.currentRealm ?? 0;
+        const currentStage = at.currentStage ?? realm?.currentStage ?? 1;
+        // 之前所有境界的等级 + 本境界之前阶段 + 本阶段内等级
+        let total = inStageLevel;
+        const cfg = this.metadata?.realmConfig;
+        if (!cfg) return inStageLevel;
+        for (let i = 0; i < currentRealm; i++) {
+            for (const s of (cfg[i]?.stages || [])) total += s.levelCap || 0;
+        }
+        for (let i = 0; i < currentStage - 1; i++) {
+            total += cfg[currentRealm]?.stages?.[i]?.levelCap || 0;
+        }
+        return total;
+    }
+
+    /**
+     * 突破门槛的显示文本：「Lv.70（圆满 20/20）」= 总等级 + 阶段内进度
+     * @returns {string}
+     */
+    getBreakthroughTargetText() {
+        const realm = this.persistentState?.player?.realm;
+        const stageConfig = realm && this.metadata?.realmConfig?.[realm.currentRealm]?.stages?.[realm.currentStage - 1];
+        const cap = stageConfig?.levelCap || 0;
+        return `Lv.${this.getTotalLevelAt(cap)}（${stageConfig?.name || ''} ${cap}/${cap}）`;
+    }
+
+    /**
+     * 突破按钮 tooltip / 面板提示的完整句（updateBreakthroughState 两处共用）
+     */
+    getBreakthroughHint() {
+        return `需要达到 ${this.getBreakthroughTargetText()}才能突破`;
+    }
+
 
 
     // 清理装备的colorClass属性
@@ -3406,9 +3456,9 @@ class EndlessCultivationGame {
         const currentRealmConfig = this.metadata.realmConfig[realm.currentRealm];
         const currentStageConfig = currentRealmConfig.stages[realm.currentStage - 1];
         
-        // 检查等级是否达到上限
+        // 检查等级是否达到上限（提示用总等级门槛 + 阶段内进度，和面板 / 顶栏的数字对得上）
         if (realm.currentLevel < currentStageConfig.levelCap) {
-            this.showNotification(`等级未达到当前阶段上限（Lv.${currentStageConfig.levelCap}），无法突破！`, 'warning');
+            this.showNotification(`等级未达到当前阶段上限（${this.getBreakthroughTargetText()}），无法突破！`, 'warning');
             return false;
         }
         
@@ -3466,9 +3516,12 @@ class EndlessCultivationGame {
 
         // 成功弹窗（阻断式）：面板本身变化很小（1 阶 → 2 阶只是两个数字），
         // 战斗日志又默认收起，没有这个弹窗玩家会以为点击没生效
+        // 文案：2026-12-19 起可见等级是总等级（突破后不降反升），不再写旧版那句「归 1」；
+        // 阶段内进度用「初期 1/10」表达，和突破提示 / 主线面板同一套
         const realmName = this.metadata.realmConfig[realm.currentRealm].name;
         const stageName = this.metadata.realmConfig[realm.currentRealm].stages[realm.currentStage - 1].name;
-        this.showAlertModal('突破成功', `你突破到了【${realmName}${stageName}】！\n等级重置为 1，继续修炼解锁新的主线任务。`, 'success');
+        const d = this.getLevelDisplay();
+        this.showAlertModal('突破成功', `你突破到了【${realmName}${stageName}】！当前 Lv.${d.total}（${stageName} ${d.inStage}/${d.cap}），继续修炼解锁新的主线任务。`, 'success');
 
         // 主线任务 - 境界提升时启动下一境任务
         if (realm.currentStage === 1 && this.mainQuestSystem) {
@@ -3505,7 +3558,7 @@ class EndlessCultivationGame {
         if (breakthroughBtnElement) {
             breakthroughBtnElement.disabled = !canBreakthrough;
             if (!hasEnoughLevel) {
-                breakthroughBtnElement.setAttribute('data-tooltip', `需要达到 Lv.${levelCap} 才能突破`);
+                breakthroughBtnElement.setAttribute('data-tooltip', this.getBreakthroughHint());
             } else if (!hasEnoughStones) {
                 breakthroughBtnElement.setAttribute('data-tooltip', `需要 ${requiredStones} 个突破石才能突破`);
             } else {
@@ -3525,7 +3578,7 @@ class EndlessCultivationGame {
                 breakthroughRequirement.textContent = '✓ 已满足突破条件，点击突破';
                 breakthroughRequirement.className = 'text-center text-xs text-green-400';
             } else if (!hasEnoughLevel) {
-                breakthroughRequirement.textContent = `需要达到 Lv.${levelCap} 才能突破`;
+                breakthroughRequirement.textContent = this.getBreakthroughHint();
                 breakthroughRequirement.className = 'text-center text-xs text-light/50';
             } else {
                 breakthroughRequirement.textContent = `突破需要 ${requiredStones} 个突破石（当前 ${currentStones}）`;
@@ -3619,10 +3672,10 @@ class EndlessCultivationGame {
             // 突破需求提示已由 updateBreakthroughState() 统一处理
         }
 
-        // 更新等级（使用境界等级）
+        // 更新等级（玩家可见 = 总等级，阶段内进度看旁边的「N阶」和突破提示；见 getLevelDisplay）
         const levelModal = document.getElementById('level-modal');
         if (levelModal && this.persistentState.player.realm) {
-            levelModal.textContent = this.persistentState.player.realm.currentLevel || 1;
+            levelModal.textContent = this.getLevelDisplay().total;
         }
 
         // 更新经验

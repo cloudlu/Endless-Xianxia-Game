@@ -108,7 +108,7 @@ kill_elite 目标 = max(1, floor(2 × stageMult × (1 + level × 0.05)))
 
 ```javascript
 persistentState.mainQuest = {                 // 任务进度（与剧情状态分开存）
-  currentRealm, currentStage, currentLevel,
+  currentRealm, currentStage, currentLevel,    // 任务所在的境界 / 阶段 / 阶段内等级（mq 视角，面板头显示时用 game.getTotalLevelAt(currentLevel, { currentRealm, currentStage }) 换算成总等级）
   currentLevelQuestIndex,                     // 当前等级内做到第几个任务
   completedQuests: [],
   questData: { [questId]: { progress, completed, … } }

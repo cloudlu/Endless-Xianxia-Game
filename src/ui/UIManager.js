@@ -367,10 +367,10 @@ class UIManager {
         const stageConfig = this.game.metadata.realmConfig[realm.currentRealm].stages[realm.currentStage - 1];
         const stageName = stageConfig.name;
 
-        // 更新导航栏
+        // 更新导航栏（等级 = 总等级，和人物面板 / 怪物名字牌同一套数字；见 game.getLevelDisplay）
         this.updateElement('nav-realm-name', `${realmName}期`);
         this.updateElement('nav-realm-stage', `· ${stageName}`);
-        this.updateElement('nav-realm-level', `（${realm.currentStage}阶）`);
+        this.updateElement('nav-realm-level', `（${realm.currentStage}阶 · Lv.${this.game.getLevelDisplay().total}）`);
 
         // 更新人物面板
         this.updateElement('realm-display', `${realmName}期 · ${stageName}`);

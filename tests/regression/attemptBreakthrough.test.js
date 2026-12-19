@@ -97,7 +97,8 @@ describe('attemptBreakthrough（真实 game.js）', () => {
         expect(g.attemptBreakthrough()).toBe(false);
         const [title, message, type] = g.showAlertModal.mock.calls[0];
         expect(type).toBe('warning');
-        expect(message).toMatch(/Lv\.20/);
+        // 2026-12-19 起提示用总等级门槛：阶段 4 上限 20 = 10+10+10+20 = Lv.50（旧版写阶段内「Lv.20」，和面板数字对不上）
+        expect(message).toMatch(/Lv\.50（中期 20\/20）/);
         expect(g.persistentState.player.realm).toEqual({ currentRealm: 0, currentStage: 4, currentLevel: 19 });
         expect(g.persistentState.resources.breakthroughStones).toBe(220);
         expect(env.sandbox.__emitted).toHaveLength(0);

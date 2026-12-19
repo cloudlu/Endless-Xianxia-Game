@@ -1107,7 +1107,10 @@ class MainQuestSystem {
             } else if (obj.type === 'reach_level') {
                 const currentLevel = this.game.persistentState.player.realm?.currentLevel || 1;
                 const stageLabel = this.getStageDisplay();
-                progressText = currentLevel >= target ? `${stageLabel} 已达到 ${target} 级` : `${stageLabel} 达到 ${target} 级 (当前: ${currentLevel}级)`;
+                // 目标 / 当前都换算成总等级（玩家可见数字）；进度百分比仍按阶段内算
+                const targetTotal = this.game.getTotalLevelAt(target);
+                const currentTotal = this.game.getLevelDisplay().total;
+                progressText = currentLevel >= target ? `${stageLabel} 已达到 Lv.${targetTotal}` : `${stageLabel} 达到 Lv.${targetTotal} (当前: ${currentTotal}级)`;
                 progressPercent = Math.min(100, (currentLevel / target) * 100);
             } else if (obj.type === 'reach_stage') {
                 const currentStage = this.game.persistentState.player.realm?.currentStage || 1;
@@ -1135,6 +1138,11 @@ class MainQuestSystem {
         if (rewards.spiritStones) rewardsHtml += `<span class="q-tag q-tag-yellow">+${rewards.spiritStones} 灵石</span>`;
         if (rewards.skillPoints) rewardsHtml += `<span class="q-tag q-tag-purple">+${rewards.skillPoints} 技能点</span>`;
 
+        // 面板头等级行：总等级 + 阶段内进度「Lv.26（6/10）」。
+        // 两个数同源 = mq 视角（任务所在的阶段 / 等级）：用 getTotalLevelAt(mq.currentLevel) 而不是玩家当前总等级，
+        // 否则玩家通过任务奖励升级 / 突破后 mq 落后时，会出现「Lv.27（6/10）」这种自相矛盾的行
+        const levelLine = `Lv.${this.game.getTotalLevelAt(currentLevel, { currentRealm, currentStage })}（${currentLevel}/${levelCap}）`;
+
         // 同阶段多任务：分段进度条（已完成绿 / 当前青 / 未开始淡墨）
         let levelQuestProgressHtml = '';
         if (totalQuestsInLevel > 1) {
@@ -1155,7 +1163,7 @@ class MainQuestSystem {
                 第${currentRealm + 1}卷 · ${realmName}之路
             </div>
             <div class="text-xs text-ink-soft mb-3">
-                ${stageDisplay} · 第${currentStage}阶 · Lv.${currentLevel}/${levelCap}
+                ${stageDisplay} · 第${currentStage}阶 · ${levelLine}
                 <span class="ml-2">任务 ${questInLevel}/${totalQuestsInLevel}</span>
             </div>
 

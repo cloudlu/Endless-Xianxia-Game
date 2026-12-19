@@ -2,11 +2,15 @@
  * game.js 顶层契约测试（真实源码）
  *
  * 这里放「跨面板的 UI 基础件」在 game.js 里的契约。面板自身的 DOM 契约在各自模块的测试里。
+ * 2026-12-19 起也放「玩家可见等级」的行为测试（真实 game.js，loadRealGame 沙箱）。
  */
-import { describe, test, expect } from 'vitest';
+import { describe, test, expect, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
+import { loadRealGame, createGameInstance } from '../utils/loadRealGame.js';
 
-const SRC = readFileSync(new URL('../../game.js', import.meta.url), 'utf8');
+const SRC = readFileSync(new URL('../../game.js', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
+const MQ = readFileSync(new URL('../../mainQuest.js', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
+const UI = readFileSync(new URL('../../src/ui/UIManager.js', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
 const fnBody = (name) => {
     const i = SRC.indexOf(`\n    ${name}(`);
     if (i < 0) return '';
@@ -27,5 +31,179 @@ describe('game.js · 悬停提示只由 CSS 伪元素负责（L3）', () => {
 
     test('bindEvents 仍调用 initTooltips（保留调用点，方法本身可以退化为空操作或只做初始化标记）', () => {
         expect(SRC).toMatch(/this\.initTooltips\(\);/);
+    });
+});
+
+// ---------- 玩家可见等级统一用「总等级」（2026-12-19 设计决定） ----------
+// 背景：突破时 realm.currentLevel 重置为 1，但怪物等级 / 经验 / 难度锁都按 calculateTotalLevel() 算。
+// 玩家面板「3阶 · Lv.6」和怪「雪原狼 Lv.57」同屏两套数字；突破完自己还「掉回 1 级」。
+// 决定：内部公式全部不动，只改可见出口，全部从 game.getLevelDisplay() / getTotalLevelAt() 取值。
+//   - 人物面板 #level-modal：总等级（阶段内进度由旁边的「N阶」+ 突破提示承担）
+//   - 顶栏徽章 nav-realm-level：「（3阶 · Lv.26）」
+//   - 升级日志：「恭喜你升级到27级」
+//   - 突破提示：「需要达到 Lv.70（圆满 20/20）才能突破」= 总等级门槛 + 阶段内进度
+//   - 主线 reach_level：「达到 Lv.28（当前: 26级）」；面板头「Lv.26（初期 6/10）」
+const REALM_CONFIG = [
+    { name: '武者', stages: [
+        { name: '初期', levelCap: 10 }, { name: '中期', levelCap: 10 }, { name: '后期', levelCap: 10 },
+        { name: '圆满', levelCap: 20 }, { name: '大圆满', levelCap: 20 }
+    ] },
+    { name: '炼气', stages: [{ name: '初期', levelCap: 20 }, { name: '中期', levelCap: 30 }] }
+];
+
+function mkLevelGame(realm = { currentRealm: 0, currentStage: 3, currentLevel: 6 }) {
+    const env = loadRealGame();
+    const g = createGameInstance(env.Game);
+    g.metadata = { realmConfig: REALM_CONFIG };
+    g.persistentState = {
+        player: { realm, exp: 0, maxExp: 100, hp: 100, maxHp: 100, attack: 10, defense: 5, luck: 1, energy: 50, maxEnergy: 50 },
+        resources: { breakthroughStones: 999, spiritStones: 0, jade: 0, herbs: 0, iron: 0 }
+    };
+    g.addBattleLog = vi.fn();
+    g.getActualStats = () => ({ maxHp: 100, maxEnergy: 50, attack: 10, defense: 5, luck: 1, speed: 10 });
+    g._computedCache = { equipmentEffects: null, questCache: null };
+    g.equipmentSystem = {
+        calculateEquipmentEffects: () => ({}), cleanupEquipmentColorClass: vi.fn(),
+        updateCharacterEquipmentDisplayModal: vi.fn(), updateRefineInfoModal: vi.fn()
+    };
+    g.updateCharacterBodyImageModal = vi.fn();
+    g.uiManager = { updatePlayerStats: vi.fn(), updateExpAndLevel: vi.fn(), updateRealmInfo: vi.fn() };
+    g.__sandbox = env.sandbox;
+    return g;
+}
+
+/** 沙箱里的 document：game.js 跑在 vm context，vi.stubGlobal 改不到它，要直接改沙箱的 document */
+const stubDom = (g) => {
+    const els = {};
+    g.__sandbox.document = {
+        getElementById: (id) => els[id] ??= { textContent: '', innerHTML: '', className: '', dataset: {}, classList: { add: vi.fn(), remove: vi.fn() }, style: {}, disabled: false, setAttribute: vi.fn(), removeAttribute: vi.fn(), addEventListener: vi.fn() },
+        querySelector: () => null, querySelectorAll: () => []
+    };
+    return els;
+};
+
+describe('getLevelDisplay / getTotalLevelAt（玩家可见等级的唯一真相源）', () => {
+    test('武者三阶 Lv.6 → 总等级 26（10 + 10 + 6），阶段内 6 / 10', () => {
+        expect(mkLevelGame().getLevelDisplay()).toEqual({ total: 26, inStage: 6, cap: 10, stageName: '后期' });
+    });
+
+    test('突破后 currentLevel 重置为 1，总等级不降反升：三阶 10/10 → 四阶 1/20 是 30 → 31', () => {
+        const g = mkLevelGame({ currentRealm: 0, currentStage: 3, currentLevel: 10 });
+        expect(g.getLevelDisplay().total).toBe(30);
+        g.persistentState.player.realm = { currentRealm: 0, currentStage: 4, currentLevel: 1 };
+        expect(g.getLevelDisplay().total).toBe(31);
+    });
+
+    test('跨大境界：炼气一阶 Lv.1 = 武者 70 级 + 1 = 71', () => {
+        const d = mkLevelGame({ currentRealm: 1, currentStage: 1, currentLevel: 1 }).getLevelDisplay();
+        expect(d.total).toBe(71);
+        expect(d.stageName).toBe('初期');
+    });
+
+    test('getTotalLevelAt(阶段内等级) = 总等级 − 阶段内 + 目标：三阶 Lv.6 时「达到 8 级」= 28', () => {
+        const g = mkLevelGame();
+        expect(g.getTotalLevelAt(8)).toBe(28);
+        expect(g.getTotalLevelAt(1)).toBe(21);
+        expect(g.getTotalLevelAt(10)).toBe(30);
+    });
+
+    test('getTotalLevelAt 可指定基准境界 / 阶段（主线面板头用 mq 视角，不跟玩家当前 realm 走）', () => {
+        const g = mkLevelGame({ currentRealm: 0, currentStage: 3, currentLevel: 6 });
+        expect(g.getTotalLevelAt(1, { currentRealm: 0, currentStage: 1 })).toBe(1);
+        expect(g.getTotalLevelAt(3, { currentRealm: 0, currentStage: 2 })).toBe(13);
+        expect(g.getTotalLevelAt(5, { currentRealm: 1, currentStage: 2 })).toBe(95);   // 武者 70 + 炼气初期 20 + 5
+    });
+
+    test('realmConfig 缺失 / realm 缺失不抛：退回 currentLevel / 1', () => {
+        const g = mkLevelGame();
+        g.metadata = {};
+        expect(g.getLevelDisplay().total).toBe(6);
+        delete g.persistentState.player.realm;
+        expect(g.getLevelDisplay()).toEqual({ total: 1, inStage: 1, cap: 0, stageName: '' });
+    });
+});
+
+describe('玩家可见出口都走总等级（真实 game.js 行为）', () => {
+    test('人物面板 #level-modal 显示总等级（updateCharacterModal）；升级动画仍能找到元素；updateUI 不再写不存在的 #level', () => {
+        const g = mkLevelGame();
+        const els = stubDom(g);
+        g.updateCharacterModal();
+        expect(els['level-modal'].textContent).toBe(26);
+        g.triggerLevelUpAnimation();
+        expect(els['level-modal'].classList.add).toHaveBeenCalledWith('level-up-animation');
+        delete els['level'];
+        expect(fnBody('updateUI')).not.toMatch(/getElementById\('level'\)/);   // 死代码已删，行为由下面的源码契约锁
+    });
+
+    test('升级日志写总等级：「恭喜你升级到27级！」', () => {
+        const g = mkLevelGame();
+        // 刚好升 1 级：Lv.6 的需求（_migratePlayerProgress 会把 maxExp 重算成这个值）
+        g.persistentState.player.exp = 100 * Math.pow(6, 1.35);
+        g.audioSystem = {};
+        g.mainQuestSystem = { initLevelQuests: vi.fn(), trackMainQuestProgress: vi.fn() };
+        stubDom(g);
+        g.checkLevelUp();
+        expect(g.persistentState.player.realm.currentLevel).toBe(7);
+        const msg = g.addBattleLog.mock.calls.map(c => c[0]).find(t => /恭喜你升级/.test(t));
+        expect(msg).toMatch(/^恭喜你升级到27级/);
+    });
+
+    test('突破提示 = 总等级门槛 + 阶段内进度：「需要达到 Lv.50（圆满 20/20）才能突破」', () => {
+        const g = mkLevelGame({ currentRealm: 0, currentStage: 4, currentLevel: 7 });
+        const els = stubDom(g);
+        g.updateBreakthroughState();
+        expect(els['breakthrough-requirement-modal'].textContent).toBe('需要达到 Lv.50（圆满 20/20）才能突破');
+        expect(els['breakthrough-btn'].setAttribute).toHaveBeenCalledWith('data-tooltip', '需要达到 Lv.50（圆满 20/20）才能突破');
+    });
+
+    test('等级不够时 attemptBreakthrough 的 warning 也带总等级门槛（旧版「Lv.20」是阶段内数字）', () => {
+        const g = mkLevelGame({ currentRealm: 0, currentStage: 4, currentLevel: 19 });
+        g.showAlertModal = vi.fn();
+        stubDom(g);
+        expect(g.attemptBreakthrough()).toBe(false);
+        expect(g.showAlertModal.mock.calls[0][1]).toBe('等级未达到当前阶段上限（Lv.50（圆满 20/20）），无法突破！');
+    });
+});
+
+describe('源码契约：可见出口不再把 realm.currentLevel 当显示值', () => {
+    test('updateCharacterModal 的 #level-modal 用 getLevelDisplay().total；updateUI 不再拼「境界 N阶 X级」', () => {
+        const body = fnBody('updateCharacterModal');
+        expect(body).toMatch(/getElementById\('level-modal'\)/);
+        expect(body).toMatch(/getLevelDisplay\(\)\.total/);
+        expect(body).not.toMatch(/realm\.currentLevel \|\| 1/);
+        const ui = fnBody('updateUI');
+        expect(ui).not.toMatch(/getElementById\('level'\)/);
+        expect(ui).not.toMatch(/\$\{realm\.currentLevel\}级/);
+    });
+
+    test('checkLevelUp 升级日志用 getLevelDisplay().total', () => {
+        const body = fnBody('checkLevelUp');
+        expect(body).toMatch(/恭喜你升级到\$\{this\.getLevelDisplay\(\)\.total\}级/);
+        expect(body).not.toMatch(/恭喜你升级到\$\{realm\.currentLevel\}级/);
+    });
+
+    test('updateBreakthroughState 两处提示都走 getBreakthroughHint()', () => {
+        const body = fnBody('updateBreakthroughState');
+        expect((body.match(/this\.getBreakthroughHint\(\)/g) || []).length).toBe(2);
+        expect(body).not.toMatch(/需要达到 Lv\.\$\{levelCap\}/);
+    });
+
+    test('attemptBreakthrough：等级不够的 warning 用总等级门槛；成功弹窗不再写「等级重置为 1」', () => {
+        const body = fnBody('attemptBreakthrough');
+        expect(body).toMatch(/\$\{this\.getBreakthroughTargetText\(\)\}\uFF09，无法突破/);
+        expect(body).not.toMatch(/Lv\.\$\{currentStageConfig\.levelCap\}/);
+        expect(body).not.toMatch(/等级重置为 1/);
+        expect(body).toMatch(/当前 Lv\.\$\{d\.total\}（\$\{stageName\} \$\{d\.inStage\}\/\$\{d\.cap\}）/);
+    });
+
+    test('mainQuest.js：reach_level 目标用玩家当前 realm 换算；面板头用 mq 视角换算（两个数同源）', () => {
+        expect(MQ).toMatch(/game\.getTotalLevelAt\(target\)/);
+        expect(MQ).toMatch(/game\.getTotalLevelAt\(currentLevel, \{ currentRealm, currentStage \}\)/);
+        expect(MQ).not.toMatch(/Lv\.\$\{currentLevel\}\/\$\{levelCap\}/);
+        expect(MQ).not.toMatch(/达到 \$\{target\} 级 \(当前: \$\{currentLevel\}级\)/);
+    });
+
+    test('UIManager.updateRealmInfo 顶栏徽章带总等级', () => {
+        expect(UI).toMatch(/nav-realm-level', `（\$\{realm\.currentStage\}阶 · Lv\.\$\{this\.game\.getLevelDisplay\(\)\.total\}）`/);
     });
 });
