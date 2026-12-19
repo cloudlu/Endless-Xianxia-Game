@@ -412,6 +412,34 @@ describe('battle2d · 血条 / 灵宠 / 多敌人', () => {
         expect(a.sprite.scale.x).toBeGreaterThan(0);
     });
 
+    it('真实朝向表：左向原图的敌人（神雕 / 凤灵 / 凤神 / 火凤凰）战斗里不镜像、正面朝玩家；男号 3-5 档 / 火鸦 2 阶灵宠不被镜像成背对敌人', async () => {
+        // 不走 seedArt 的自定义表：用 qfacing.js 里的真实表 + 对应真实立绘 URL
+        for (const id of ['fengling', 'fengshen', 'huofenghuang', 'shendiao', 'juren']) {
+            const env = load();
+            env.sandbox.QArt.ENEMY_ART['real_' + id] = `Images/qstyle/enemy-${id}-cut.webp`;
+            const game = mkGame(env.Game, {
+                enemy: { name: id, id: 'real_' + id, hp: 30, maxHp: 30, isBoss: false, isElite: false, isFlying: false, position: { x: 10, z: 0, y: 0 }, level: 1 }
+            });
+            const { b3d, st } = await setupScene(env, game);
+            expect(st.actors.get(b3d.enemy).sprite.scale.x, id).toBeGreaterThan(0);
+        }
+        // 男号 3/4/5 档（realm 4 / 6 / 8）原图朝右 → 玩家朝右不镜像
+        for (const realm of [4, 6, 8]) {
+            const env = load();
+            seedArt(env);
+            const game = mkGame(env.Game, { realm, gender: '男' });
+            const { b3d, st } = await setupScene(env, game);
+            expect(st.actors.get(b3d.player).sprite.scale.x, 'realm ' + realm).toBeGreaterThan(0);
+        }
+        // 火鸦 2 阶（level 15）原图朝右 → 灵宠朝右不镜像
+        const env = load();
+        seedArt(env);
+        const pet = { typeId: 'fire_crow', level: 15, name: '火鸦', quality: 1, hp: 30, maxHp: 30 };
+        const game = mkGame(env.Game, { pets: [pet] });
+        const { b3d, st } = await setupScene(env, game);
+        expect(st.actors.get(b3d.pet).sprite.scale.x).toBeGreaterThan(0);
+    });
+
     it('qfacing.js 的 ART_FACING（114 张立绘的朝向表，L/R/F）覆盖 qart.js 全部 ENEMY_ART；artScaleX 规则；表与磁盘一致', () => {
         const { sandbox } = loadBattle2d();                 // 加载了真实 qart.js / qfacing.js / qbar.js
         const Q = sandbox.QArt, QF = sandbox.QFacing;
@@ -426,10 +454,10 @@ describe('battle2d · 血条 / 灵宠 / 多敌人', () => {
         const scaleX = QF.artScaleX;
         expect(scaleX('Images/qstyle/enemy-xuelang-cut.webp', -1)).toBe(1);     // 原图朝左，想朝左 → 不镜像
         expect(scaleX('Images/qstyle/enemy-xuelang-cut.webp', 1)).toBe(-1);     // 想朝右 → 镜像
-        expect(scaleX('Images/qstyle/enemy-shendiao-cut.webp', -1)).toBe(-1);   // 原图朝右（神雕），想朝左 → 镜像
+        expect(scaleX('Images/qstyle/enemy-shendiao-cut.webp', -1)).toBe(1);    // 原图朝左（神雕），想朝左 → 不镜像
         expect(scaleX('Images/qstyle/female-1-cut.webp', -1)).toBe(1);          // 正面 → 永不镜像
         expect(scaleX('Images/qstyle/unknown-cut.webp', -1)).toBe(-1);          // 表里没有 → 按 'R'
-        expect(scaleX('Images/qstyle/male-3-cut.webp', 1)).toBe(-1);            // 男 3 档朝左，玩家要朝右 → 镜像
+        expect(scaleX('Images/qstyle/male-3-cut.webp', 1)).toBe(1);             // 男 3 档朝右，玩家要朝右 → 不镜像
         expect(scaleX('Images/qstyle/male-1-cut.webp', 1)).toBe(1);             // 男 1 档朝右 → 不镜像
         // 表与磁盘上的文件一致：每个 key 都有对应的 webp，磁盘上的每张立绘都在表里
         const files = readdirSync(new URL('../../Images/qstyle/', import.meta.url)).filter(f => /^(enemy|pet|male|female)-.*-cut\.webp$/.test(f)).sort();

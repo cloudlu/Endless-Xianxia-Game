@@ -12,39 +12,47 @@
 
     const ART_FACING = {
         // 敌人（89 张）
-        // 2026-12-18 复核：之前 37 张登记 F，但其中 29 张是侧面 / 3/4 侧面（两只眼睛都看得见就被当成正面了），登记 F 后永远不跟玩家转向。
-        //   F 只留真正左右对称的 8 张：beikejing shijing shuiguai yanguai shanjing shujing zhongruguai rongyanshilaimu
+        // 2026-12-19 按原图逐张重看（上一版把「身体朝哪边 / 尾巴甩向哪边」当成了脸朝向，8 张 R 全登记反了）：
+        //   敌人立绘实际全部朝左或正面 —— 无 R。F 是左右对称的正面图 12 张：beikejing juren senlinzhizhu shanxiao shanjing
+        //   shijing shuiguai shujing yanguai youxia zhongruguai rongyanshilaimu；其余全部 L（原图朝左，战斗 / 地图往左看时不镜像）
+        //   灵宠原图全部朝右 / 正面（仅 spirit_fox-3、ice_butterfly-1 为正面 F），男号 3-5 档原图朝右（朝右看时不镜像）
         'enemy-baihuaxianzi-cut.webp': 'L', 'enemy-beikejing-cut.webp': 'F', 'enemy-bihulongwang-cut.webp': 'L', 'enemy-bingxiong-cut.webp': 'L',
         'enemy-caiyuhuang-cut.webp': 'L', 'enemy-caoyuanjushou-cut.webp': 'L', 'enemy-caoyuanlang-cut.webp': 'L', 'enemy-caoyuanshi-cut.webp': 'L',
         'enemy-caoyuanzhiwang-cut.webp': 'L', 'enemy-danshuijiaoren-cut.webp': 'L', 'enemy-dongxuebianfu-cut.webp': 'L', 'enemy-dongxueyouling-cut.webp': 'L',
-        'enemy-fenglang-cut.webp': 'L', 'enemy-fengling-cut.webp': 'R', 'enemy-fengshen-cut.webp': 'R', 'enemy-guiyao-cut.webp': 'L',
+        'enemy-fenglang-cut.webp': 'L', 'enemy-fengling-cut.webp': 'L', 'enemy-fengshen-cut.webp': 'L', 'enemy-guiyao-cut.webp': 'L',
         'enemy-haiguai-cut.webp': 'L', 'enemy-haimajing-cut.webp': 'L', 'enemy-haiyao-cut.webp': 'L', 'enemy-huabao-cut.webp': 'L',
-        'enemy-huayao-cut.webp': 'L', 'enemy-huguai-cut.webp': 'L', 'enemy-huofenghuang-cut.webp': 'R', 'enemy-huoling-cut.webp': 'L',
+        'enemy-huayao-cut.webp': 'L', 'enemy-huguai-cut.webp': 'L', 'enemy-huofenghuang-cut.webp': 'L', 'enemy-huoling-cut.webp': 'L',
         'enemy-huoshanlingzhu-cut.webp': 'L', 'enemy-huoyanjing-cut.webp': 'L', 'enemy-huxian-cut.webp': 'L', 'enemy-huyao-cut.webp': 'L',
-        'enemy-jiaoren-cut.webp': 'L', 'enemy-jiaoshe-cut.webp': 'L', 'enemy-juren-cut.webp': 'R', 'enemy-leishou-cut.webp': 'L',
+        'enemy-jiaoren-cut.webp': 'L', 'enemy-jiaoshe-cut.webp': 'L', 'enemy-juren-cut.webp': 'F', 'enemy-leishou-cut.webp': 'L',
         'enemy-lieshishou-cut.webp': 'L', 'enemy-liyujing-cut.webp': 'L', 'enemy-longwang-cut.webp': 'L', 'enemy-luling-cut.webp': 'L',
         'enemy-muguai-cut.webp': 'L', 'enemy-nijiangguai-cut.webp': 'L', 'enemy-qilin-cut.webp': 'L', 'enemy-qiuyinguai-cut.webp': 'L',
-        'enemy-rongyanjushou-cut.webp': 'L', 'enemy-rongyanshilaimu-cut.webp': 'F', 'enemy-senlinshouhu-cut.webp': 'L', 'enemy-senlinzhizhu-cut.webp': 'R',
+        'enemy-rongyanjushou-cut.webp': 'L', 'enemy-rongyanshilaimu-cut.webp': 'F', 'enemy-senlinshouhu-cut.webp': 'L', 'enemy-senlinzhizhu-cut.webp': 'F',
         'enemy-shabaomo-cut.webp': 'L', 'enemy-shachong-cut.webp': 'L', 'enemy-shamoluxi-cut.webp': 'L', 'enemy-shamozhiwang-cut.webp': 'L',
-        'enemy-shanjing-cut.webp': 'F', 'enemy-shanxiao-cut.webp': 'R', 'enemy-shanyao-cut.webp': 'L', 'enemy-shayao-cut.webp': 'L',
-        'enemy-sheguai-cut.webp': 'L', 'enemy-shendiao-cut.webp': 'R', 'enemy-shijing-cut.webp': 'F', 'enemy-shijuren-cut.webp': 'L',
+        'enemy-shanjing-cut.webp': 'F', 'enemy-shanxiao-cut.webp': 'F', 'enemy-shanyao-cut.webp': 'L', 'enemy-shayao-cut.webp': 'L',
+        'enemy-sheguai-cut.webp': 'L', 'enemy-shendiao-cut.webp': 'L', 'enemy-shijing-cut.webp': 'F', 'enemy-shijuren-cut.webp': 'L',
         'enemy-shuiguai-cut.webp': 'F', 'enemy-shuixian-cut.webp': 'L', 'enemy-shujing-cut.webp': 'F', 'enemy-tengmanguai-cut.webp': 'L',
         'enemy-tianjiang-cut.webp': 'L', 'enemy-tiannv-cut.webp': 'L', 'enemy-tujiu-cut.webp': 'L', 'enemy-tuyao-cut.webp': 'L',
         'enemy-xiabing-cut.webp': 'L', 'enemy-xiagujuying-cut.webp': 'L', 'enemy-xiagulingzhu-cut.webp': 'L', 'enemy-xiaguluxi-cut.webp': 'L',
         'enemy-xianhe-cut.webp': 'L', 'enemy-xianren-cut.webp': 'L', 'enemy-xianrenzhangjing-cut.webp': 'L', 'enemy-xiejiang-cut.webp': 'L',
         'enemy-xiejing-cut.webp': 'L', 'enemy-xuelang-cut.webp': 'L', 'enemy-yanguai-cut.webp': 'F', 'enemy-yanshe-cut.webp': 'L',
         'enemy-yaohuwang-cut.webp': 'L', 'enemy-yeniujing-cut.webp': 'L', 'enemy-yingmozai-cut.webp': 'L', 'enemy-yingshijing-cut.webp': 'L',
-        'enemy-yingwang-cut.webp': 'L', 'enemy-yingyao-cut.webp': 'L', 'enemy-youxia-cut.webp': 'R', 'enemy-yuanshitianzun-cut.webp': 'L',
+        'enemy-yingwang-cut.webp': 'L', 'enemy-yingyao-cut.webp': 'L', 'enemy-youxia-cut.webp': 'F', 'enemy-yuanshitianzun-cut.webp': 'L',
         'enemy-yujing-cut.webp': 'L', 'enemy-yunshou-cut.webp': 'L', 'enemy-zhizhujing-cut.webp': 'L', 'enemy-zhongruguai-cut.webp': 'F',
         'enemy-zuandiguai-cut.webp': 'L',
-        // 灵宠（15 张，3 进化形态 × 5）
-        'pet-fire_crow-1-cut.webp': 'R', 'pet-fire_crow-2-cut.webp': 'L', 'pet-fire_crow-3-cut.webp': 'L',
+        // 副本怪（13 张，2.5 提示词统一朝左）
+        'enemy-kuangshiguai-cut.webp': 'L', 'enemy-kuanggongyouling-cut.webp': 'L', 'enemy-huaxianzi-cut.webp': 'L',
+        'enemy-qiannianshuyao-cut.webp': 'L', 'enemy-tiejiashou-cut.webp': 'L', 'enemy-kuangshimo-cut.webp': 'L',
+        'enemy-rongyanguai-cut.webp': 'L', 'enemy-rongyanjuren-cut.webp': 'L', 'enemy-xinmo-cut.webp': 'L',
+        'enemy-huanying-cut.webp': 'L', 'enemy-daozhang-cut.webp': 'L', 'enemy-miwangzhiling-cut.webp': 'L',
+        'enemy-xinmohuashen-cut.webp': 'L',
+        // 灵宠（15 张，3 进化形态 × 5）：原图全部朝右 / 正面（2026-12-19 复核：之前 2、3 阶多登记成朝左，变身后会背对敌人）
+        'pet-fire_crow-1-cut.webp': 'R', 'pet-fire_crow-2-cut.webp': 'R', 'pet-fire_crow-3-cut.webp': 'R',
         'pet-ice_butterfly-1-cut.webp': 'F', 'pet-ice_butterfly-2-cut.webp': 'R', 'pet-ice_butterfly-3-cut.webp': 'R',
-        'pet-mystic_turtle-1-cut.webp': 'R', 'pet-mystic_turtle-2-cut.webp': 'R', 'pet-mystic_turtle-3-cut.webp': 'L',
-        'pet-spirit_fox-1-cut.webp': 'L', 'pet-spirit_fox-2-cut.webp': 'L', 'pet-spirit_fox-3-cut.webp': 'F',
-        'pet-thunder_eagle-1-cut.webp': 'R', 'pet-thunder_eagle-2-cut.webp': 'L', 'pet-thunder_eagle-3-cut.webp': 'L',
-        // 玩家（10 张，男 5 档 + 女 5 档；女号基本正面）
-        'male-1-cut.webp': 'R', 'male-2-cut.webp': 'R', 'male-3-cut.webp': 'L', 'male-4-cut.webp': 'L', 'male-5-cut.webp': 'L',
+        'pet-mystic_turtle-1-cut.webp': 'R', 'pet-mystic_turtle-2-cut.webp': 'R', 'pet-mystic_turtle-3-cut.webp': 'R',
+        'pet-spirit_fox-1-cut.webp': 'R', 'pet-spirit_fox-2-cut.webp': 'R', 'pet-spirit_fox-3-cut.webp': 'F',
+        'pet-thunder_eagle-1-cut.webp': 'R', 'pet-thunder_eagle-2-cut.webp': 'R', 'pet-thunder_eagle-3-cut.webp': 'R',
+        // 玩家（10 张，男 5 档 + 女 5 档）：男号全部朝右（3-5 档之前错登记成 L，高境界男号战斗里背对敌人）；女号正面
+        'male-1-cut.webp': 'R', 'male-2-cut.webp': 'R', 'male-3-cut.webp': 'R', 'male-4-cut.webp': 'R', 'male-5-cut.webp': 'R',
         'female-1-cut.webp': 'F', 'female-2-cut.webp': 'F', 'female-3-cut.webp': 'F', 'female-4-cut.webp': 'F', 'female-5-cut.webp': 'F'
     };
 

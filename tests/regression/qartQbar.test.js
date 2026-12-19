@@ -90,7 +90,7 @@ describe('qart.js · 立绘 URL', () => {
 describe('qfacing.js · 朝向与纹理缓存', () => {
     it('artScaleX：原图朝向 L/R/F 与目标 dir 的组合；表里没有按 R', () => {
         const { QFacing } = loadQ();
-        const L = 'Images/qstyle/enemy-xuelang-cut.webp', R = 'Images/qstyle/enemy-shendiao-cut.webp', F = 'Images/qstyle/female-1-cut.webp';
+        const L = 'Images/qstyle/enemy-xuelang-cut.webp', R = 'Images/qstyle/pet-fire_crow-1-cut.webp', F = 'Images/qstyle/female-1-cut.webp';
         expect([QFacing.artFacing(L), QFacing.artFacing(R), QFacing.artFacing(F)]).toEqual(['L', 'R', 'F']);
         expect(QFacing.artScaleX(L, -1)).toBe(1);      expect(QFacing.artScaleX(L, 1)).toBe(-1);
         expect(QFacing.artScaleX(R, -1)).toBe(-1);     expect(QFacing.artScaleX(R, 1)).toBe(1);
@@ -107,20 +107,28 @@ describe('qfacing.js · 朝向与纹理缓存', () => {
         expect(QFacing.artScaleX(url, -1)).toBe(-1);                    // 空表 → 按 R
     });
 
-    it('敌人朝向表（2026-12-18 逐张复核）：F 只允许真正左右对称的 8 张，其余全部跟玩家转向；之前登记错的典型怪现在会转', () => {
+    it('朝向表（2026-12-19 按原图逐张复核）：F 只允许左右对称的 12 张；敌人全部左向 / 正面（无 R）；灵宠和男号 3-5 档原图朝右', () => {
         const { QFacing } = loadQ();
         const enemyF = Object.entries(QFacing.ART_FACING).filter(([k, v]) => k.startsWith('enemy-') && v === 'F').map(([k]) => k).sort();
-        // 之前 37 张 F 里 29 张其实是侧面 / 3/4 侧面（玩家反馈「有些怪不跟着转向」）。新增敌人登记 F 必须改这里 = 强迫人工确认对称
+        // 新增敌人登记 F 必须改这里 = 强迫人工确认对称
         expect(enemyF).toEqual([
-            'enemy-beikejing-cut.webp', 'enemy-rongyanshilaimu-cut.webp', 'enemy-shanjing-cut.webp', 'enemy-shijing-cut.webp',
-            'enemy-shuiguai-cut.webp', 'enemy-shujing-cut.webp', 'enemy-yanguai-cut.webp', 'enemy-zhongruguai-cut.webp',
+            'enemy-beikejing-cut.webp', 'enemy-juren-cut.webp', 'enemy-rongyanshilaimu-cut.webp', 'enemy-senlinzhizhu-cut.webp',
+            'enemy-shanjing-cut.webp', 'enemy-shanxiao-cut.webp', 'enemy-shijing-cut.webp', 'enemy-shuiguai-cut.webp',
+            'enemy-shujing-cut.webp', 'enemy-yanguai-cut.webp', 'enemy-youxia-cut.webp', 'enemy-zhongruguai-cut.webp',
         ]);
-        // 玩家在左 → 怪脸朝左（scale.x 符号按原图朝向算）；这几张以前是 F 永远 +1
-        for (const [file, dir] of [['enemy-juren-cut.webp', 'R'], ['enemy-dongxueyouling-cut.webp', 'L'], ['enemy-shabaomo-cut.webp', 'L'], ['enemy-fengshen-cut.webp', 'R']]) {
-            expect(QFacing.artFacing('Images/qstyle/' + file), file).toBe(dir);
+        // 敌人立绘全部朝左 / 正面：没有任何一张登记 R（登记 R 的后果：战斗里被镜像成背对玩家）
+        const enemyR = Object.entries(QFacing.ART_FACING).filter(([k, v]) => k.startsWith('enemy-') && v === 'R').map(([k]) => k);
+        expect(enemyR).toEqual([]);
+        // 上一版把这几张左向原图登记成了 R → 战斗里被镜像成朝右（玩家 feedback「有时不面向玩家」）
+        for (const file of ['enemy-fengling-cut.webp', 'enemy-fengshen-cut.webp', 'enemy-huofenghuang-cut.webp', 'enemy-shendiao-cut.webp']) {
+            expect(QFacing.artFacing('Images/qstyle/' + file), file).toBe('L');
+            expect(QFacing.artScaleX('Images/qstyle/' + file, -1), file).toBe(1);
         }
-        expect(QFacing.artScaleX('Images/qstyle/enemy-juren-cut.webp', -1)).toBe(-1);         // 冰精原图朝右，玩家在左 → 镜像
-        expect(QFacing.artScaleX('Images/qstyle/enemy-dongxueyouling-cut.webp', -1)).toBe(1);  // 冬雪幽灵原图朝左，玩家在左 → 不镜像
+        // 原图朝右的灵宠 / 男号 3-5 档必须登记 R（否则玩家 / 灵宠要朝右时被镜像成背对敌人）
+        for (const file of ['pet-fire_crow-2', 'pet-fire_crow-3', 'pet-mystic_turtle-3', 'pet-spirit_fox-1', 'pet-spirit_fox-2', 'pet-thunder_eagle-2', 'pet-thunder_eagle-3', 'male-3', 'male-4', 'male-5']) {
+            expect(QFacing.artFacing('Images/qstyle/' + file + '-cut.webp'), file).toBe('R');
+            expect(QFacing.artScaleX('Images/qstyle/' + file + '-cut.webp', 1), file).toBe(1);
+        }
     });
 
     it('loadTex：同一 URL 只调一次 PIXI.Assets.load（Promise 复用）；失败返回 null 不抛', async () => {
