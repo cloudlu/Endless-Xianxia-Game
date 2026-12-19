@@ -14,6 +14,8 @@
  */
 class SaveMigration {
     static STARTING_WAYPOINT = 'xianxia-mountain';
+    /** 宗门（mapBackgrounds[0]）：玩家的家，永远有传送点 */
+    static SECT_WAYPOINT = 'sect';
 
     /**
      * @param {Object} player - persistentState.player
@@ -45,6 +47,10 @@ class SaveMigration {
         player.consumables = consumables;
         player.waypoints = waypoints;
 
+        // 宗门排最前（家的位置），山峰兜底——两者幂等补齐
+        if (!waypoints.includes(SaveMigration.SECT_WAYPOINT)) {
+            waypoints.unshift(SaveMigration.SECT_WAYPOINT);
+        }
         if (!waypoints.includes(SaveMigration.STARTING_WAYPOINT)) {
             waypoints.push(SaveMigration.STARTING_WAYPOINT);
         }

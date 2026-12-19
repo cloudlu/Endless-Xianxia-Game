@@ -70,7 +70,7 @@ class EndlessCultivationGame {
                 iron: 0,
                 breakthroughStones: 0
             },
-            currentBackgroundIndex: 0,
+            currentBackgroundIndex: 0,   // 0 = 宗门（mapBackgrounds[0]），新号出生地
             settings: {},       // 游戏设置
             mainQuest: {},      // 主线任务
             mainStory: {},      // 主线剧情
@@ -312,7 +312,7 @@ class EndlessCultivationGame {
             if (typeof window !== 'undefined' && window.SaveMigration) {
                 window.SaveMigration.ensureMapState(this.persistentState, this.metadata && this.metadata.mapBackgrounds);
             } else if (this.persistentState.currentBackgroundIndex === undefined) {
-                this.persistentState.currentBackgroundIndex = 0; // 默认山峰（武者起始地图）
+                this.persistentState.currentBackgroundIndex = 0; // 默认宗门（出生地；SaveMigration 非法值也回退到这里）
             }
 
             // 只有在没有保存的场景怪物数据时才生成新的
@@ -327,6 +327,7 @@ class EndlessCultivationGame {
             
             // 更新 UI 和绑定事件
             this.updateMapBackground(); // 设置初始地图背景
+            this._syncSectHud();        // 宗门 / 野外的 HUD 差异（登录时按存档所在图）
             this.updateCharacterBodyImage();
             this.updateUI();
             this.updateAdminControls(); // 根据用户角色更新管理控制按钮
@@ -673,12 +674,67 @@ class EndlessCultivationGame {
         return adjacentMaps.includes(targetMapType);
     }
 
-    // 移动到指定地图
+    // 宗门（mapBackgrounds[0].type === 'sect'）：可行走、无怪的枢纽。不传参看当前图；传 type 按类型判断
+    isSectMap(type) {
+        if (type !== undefined) return type === 'sect';
+        return this.metadata.mapBackgrounds?.[this.persistentState.currentBackgroundIndex]?.type === 'sect';
+    }
+
+    /**
+     * 宗门交互物分发（qmap.js::_qmapSyncSectLayer 建 DOM 节点，点击调这里）
+     * @param {string} featureId  metadata.sect.features[].id
+     */
+    _interactSectFeature(featureId) {
+        if (!this.isSectMap()) return false;
+        const f = (this.metadata.sect?.features || []).find(x => x.id === featureId);
+        if (!f) return false;
+
+        if (f.kind === 'panel') {
+            // 走真实 dock 按钮的 click：和玩家点 dock 完全同一条路径，不复制绑定逻辑
+            const btn = document.getElementById(f.panel);
+            if (btn) { btn.click(); return true; }
+            return false;
+        }
+        if (f.kind === 'teleport') {
+            this.showMapSelectionPanel();          // 在宗门里打开 → 节点 onclick 自带 fromSect
+            return true;
+        }
+        if (f.kind === 'npc') {
+            // 掌门 = 主线剧情入口。剧情是任务驱动的（接任务时触发），所以这里打开主线面板；
+            // 正在播的剧情不重入（storyEngine 自己有 currentScene 守卫）
+            if (this.persistentState.mainStory?.currentScene) {
+                const overlay = document.getElementById('story-overlay');
+                if (overlay) overlay.classList.remove('hidden');
+                return true;
+            }
+            const btn = document.getElementById('main-quest-btn');
+            if (btn) { btn.click(); return true; }
+            return false;
+        }
+        return false;
+    }
+
+    /**
+     * 切图后同步「宗门 / 野外」的 HUD 差异：只切 body.in-sect，显隐全在 CSS。
+     * 由 onMapChanged / initMapScene 之后的 qmap 建场景调用；测试里可直接调。
+     */
+    _syncSectHud() {
+        if (typeof document === 'undefined' || !document.body) return;
+        const inSect = this.isSectMap();
+        document.body.classList.toggle('in-sect', inSect);
+        // 攻击按钮：宗门里永远灭（没怪可打）；回野外由 map.js::showEnemyInfo 按距离重新点亮（切图后 enemy 本来就清空）
+        if (inSect) {
+            const atk = document.getElementById('dock-attack-btn');
+            if (atk) atk.classList.add('attack-ready-off');
+        }
+    }
+
     travelToMap(targetMapType, options = {}) {
         // 解构选项参数
         const {
             bypassAdjacentCheck = false,  // 允许传送绕过
-            teleportType = null           // 'waypoint', 'item', 'admin', null
+            teleportType = null,          // 'waypoint', 'item', 'admin', null
+            fromSect = false              // 从宗门出发（传送阵）：不限相邻 + 0 灵力；境界门槛照旧
         } = options;
 
         const playerRealm = this.persistentState.player.realm.currentRealm;
@@ -686,20 +742,24 @@ class EndlessCultivationGame {
         const currentMapType = this.metadata.mapBackgrounds[
             this.persistentState.currentBackgroundIndex
         ]?.type;
+        const toSect = targetMapType === 'sect';
+        const leaveSect = fromSect || currentMapType === 'sect';
 
-        // 检查1：境界限制
-        if (!realmRequirement) {
-            this.addBattleLog('找不到目标地图的境界需求配置！');
-            return false;
+        // 检查1：境界限制（宗门没有门槛——它是家；回宗门是任何境界、任何位置的保底出口）
+        if (!toSect) {
+            if (!realmRequirement) {
+                this.addBattleLog('找不到目标地图的境界需求配置！');
+                return false;
+            }
+
+            if (playerRealm < realmRequirement.realm) {
+                this.addBattleLog(`境界不足！需要达到 ${realmRequirement.name} 期才能进入该地图。`);
+                return false;
+            }
         }
 
-        if (playerRealm < realmRequirement.realm) {
-            this.addBattleLog(`境界不足！需要达到 ${realmRequirement.name} 期才能进入该地图。`);
-            return false;
-        }
-
-        // 检查2：相邻地图限制（可被传送绕过）
-        if (!bypassAdjacentCheck && currentMapType !== targetMapType) {
+        // 检查2：相邻地图限制（可被传送绕过；宗门是枢纽——进出宗门都不限相邻）
+        if (!bypassAdjacentCheck && !toSect && !leaveSect && currentMapType !== targetMapType) {
             if (!this.isAdjacentMap(currentMapType, targetMapType)) {
                 // 获取相邻地图列表用于友好提示
                 if (!this.adjacencyMap) {
@@ -717,8 +777,8 @@ class EndlessCultivationGame {
             }
         }
 
-        // 检查3：能量消耗（传送点免费，正常移动消耗10点）
-        const energyCost = teleportType === 'waypoint' ? 0 : 10;
+        // 检查3：能量消耗（传送点免费，进出宗门免费，正常移动消耗10点）
+        const energyCost = (teleportType === 'waypoint' || toSect || leaveSect) ? 0 : 10;
 
         if (this.persistentState.player.energy < energyCost) {
             this.addBattleLog(`灵力不足！需要 ${energyCost} 点灵力才能移动。`);
@@ -740,15 +800,24 @@ class EndlessCultivationGame {
         this.persistentState.currentBackgroundIndex = targetIndex;
         // 新地图从村口（左段入口）开始：不带着旧地图的"上次所在段"
         this.persistentState.mapZone = 0;
+        // 世界地图面板（临时 DOM）是这次传送的入口：成功后关掉，失败时留着让玩家换目标
+        const mapModal = typeof document !== 'undefined' && document.getElementById('temp-map-modal');
+        if (mapModal) mapModal.remove();
         this.updateMapBackground();
         this.generateMiniMap();
         // 卷轴场景（背景/怪物立绘/镜头）按地图类型加载，切图后要重建；玩家回到新地图出生点
         if (typeof this.onMapChanged === 'function') this.onMapChanged();
+        // 宗门 / 野外的 HUD 差异（回宗门按钮、刷怪按钮、攻击按钮）
+        this._syncSectHud();
 
         const mapInfo = this.metadata.mapBackgrounds[targetIndex];
 
         // 根据移动类型显示不同消息
-        if (teleportType === 'waypoint') {
+        if (toSect) {
+            this.addBattleLog(`回到 ${mapInfo.name}。`);
+        } else if (leaveSect && teleportType !== 'waypoint') {
+            this.addBattleLog(`从宗门出发，前往 ${mapInfo.name}。`);
+        } else if (teleportType === 'waypoint') {
             this.addBattleLog(`通过传送点，瞬间到达 ${mapInfo.name}！`);
         } else if (teleportType === 'item') {
             this.addBattleLog(`使用传送符，传送到了 ${mapInfo.name}！`);
@@ -756,17 +825,18 @@ class EndlessCultivationGame {
             this.addBattleLog(`消耗 ${energyCost} 灵力，移动到了 ${mapInfo.name}！`);
         }
 
-        // 首次访问处理
-        this.onMapVisit(targetMapType);
+        // 首次访问处理（宗门没有"首次探索"——它是出生地，不走 onMapVisit 的 100 exp / 50 灵石）
+        if (!toSect) this.onMapVisit(targetMapType);
 
-        // 主线任务进度追踪 - 地图访问
-        if (this.mainQuestSystem) {
-            this.mainQuestSystem.trackMainQuestProgress('map_visited', { mapType: targetMapType });
-        }
+        // 主线 / 每日任务进度追踪 - 地图访问（宗门不计入"去过某地图"）
+        if (!toSect) {
+            if (this.mainQuestSystem) {
+                this.mainQuestSystem.trackMainQuestProgress('map_visited', { mapType: targetMapType });
+            }
 
-        // 每日任务进度追踪 - 地图访问
-        if (this.dailyQuestSystem) {
-            this.dailyQuestSystem.trackDailyQuestProgress('map_visited', { mapType: targetMapType });
+            if (this.dailyQuestSystem) {
+                this.dailyQuestSystem.trackDailyQuestProgress('map_visited', { mapType: targetMapType });
+            }
         }
 
         // ✅ 触发地图切换事件
@@ -783,26 +853,29 @@ class EndlessCultivationGame {
         return true;
     }
 
-    // 获取当前可进入的地图列表
+    // 获取当前可进入的地图列表（宗门不是"可进入的野外图"，不在这里——它有自己的入口：#return-sect-btn）
     getAvailableMaps() {
         const playerRealm = this.persistentState.player.realm.currentRealm;
         const currentMapType = this.metadata.mapBackgrounds[this.persistentState.currentBackgroundIndex]?.type;
 
-        return this.metadata.mapBackgrounds.map((mapBg, index) => {
-            const realmReq = this.metadata.mapRealmRequirements[mapBg.type] || { realm: 0, name: "武者" };
-            const isUnlocked = playerRealm >= realmReq.realm;
-            const isCurrent = mapBg.type === currentMapType;
+        return this.metadata.mapBackgrounds
+            .map((mapBg, index) => ({ mapBg, index }))
+            .filter(({ mapBg }) => mapBg.type !== 'sect')
+            .map(({ mapBg, index }) => {
+                const realmReq = this.metadata.mapRealmRequirements[mapBg.type] || { realm: 0, name: "武者" };
+                const isUnlocked = playerRealm >= realmReq.realm;
+                const isCurrent = mapBg.type === currentMapType;
 
-            return {
-                index,
-                type: mapBg.type,
-                name: mapBg.name,
-                realmRequired: realmReq.realm,
-                realmName: realmReq.name,
-                isUnlocked,
-                isCurrent
-            };
-        });
+                return {
+                    index,
+                    type: mapBg.type,
+                    name: mapBg.name,
+                    realmRequired: realmReq.realm,
+                    realmName: realmReq.name,
+                    isUnlocked,
+                    isCurrent
+                };
+            });
     }
 
     // 地图首次访问处理
@@ -1009,9 +1082,11 @@ class EndlessCultivationGame {
             }
 
             if (map.isUnlocked && !map.isCurrent) {
+                // 从宗门打开（传送阵）：不限相邻 + 0 灵力；野外打开：老规则（相邻 + 10 灵力）
+                const travelOpts = this.isSectMap() ? ", { fromSect: true }" : '';
                 html += `<div class="map-node-abs ${nodeClass}"
                     style="left: ${pos.x}%; top: ${pos.y}%;"
-                    onclick="game.travelToMap('${mapType}')">
+                    onclick="game.travelToMap('${mapType}'${travelOpts})">
                     <span class="name">${pos.name}</span>
                 </div>`;
             } else {
@@ -1033,7 +1108,7 @@ class EndlessCultivationGame {
                 <span class="w-px h-4 bg-primary/30"></span>
                 <span class="flex items-center gap-1.5">
                     <i class="fa fa-bolt text-spirit text-xs"></i>
-                    <span>消耗 10 灵力</span>
+                    <span>${this.isSectMap() ? '传送阵出发：不耗灵力、不限相邻' : '消耗 10 灵力 · 仅相邻地图'}</span>
                 </span>
                 <span class="w-px h-4 bg-primary/30"></span>
                 <span class="flex items-center gap-1.5">
@@ -2214,6 +2289,12 @@ class EndlessCultivationGame {
         // 地图移动按钮
         bindEvent('#travel-map-btn', 'click', () => {
             this.showMapSelectionPanel();
+        });
+
+        // 回宗门（野外显示；宗门里 CSS body.in-sect 隐藏）：0 灵力、不限相邻、不看境界
+        bindEvent('#return-sect-btn', 'click', () => {
+            if (this.isSectMap()) return;
+            this.travelToMap('sect');
         });
         
         // 初始化所有按钮的tooltip
@@ -5061,9 +5142,9 @@ class EndlessCultivationGame {
         // 7. 计算初始装备效果
         this.equipmentSystem.calculateEquipmentEffects();
 
-        // 8. 初始化地图状态
+        // 8. 初始化地图状态：新号出生在宗门（mapBackgrounds[0]）；第一次去野外通过传送阵 / 世界地图
         this.persistentState.currentBackgroundIndex = 0;
-        this.persistentState.mapZone = 0;   // 从左段村口开始
+        this.persistentState.mapZone = 0;
         this.transientState.sceneMonsters = [];
 
         // 9. 初始化主线任务系统
@@ -5170,6 +5251,10 @@ class EndlessCultivationGame {
         player.consumables = consumables;
         player.waypoints = waypoints;
 
+        // 宗门是家、山峰是新手图：永远有传送点（老存档只有山峰，这里幂等补上宗门）
+        if (!player.waypoints.includes('sect')) {
+            player.waypoints.unshift('sect');
+        }
         if (!player.waypoints.includes('xianxia-mountain')) {
             player.waypoints.push('xianxia-mountain');
         }
@@ -7502,6 +7587,10 @@ class EndlessCultivationGame {
         card.className = 'q-dungeon-card';
 
         card.innerHTML = `
+            <div class="q-dungeon-cover">
+                <img src="Images/qstyle/dungeon-${dungeon.id}.webp" alt="${dungeon.name}" loading="lazy">
+            </div>
+
             <div class="dungeon-header flex items-center gap-3">
                 <div class="q-dungeon-icon q-dungeon-icon-${dungeon.type}"><i class="fa ${dungeon.icon}"></i></div>
                 <div class="min-w-0">

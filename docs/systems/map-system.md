@@ -14,10 +14,27 @@
 1. **线性递进**：玩家按固定路线推进，地图按境界解锁（境界是下限，高境界可回低图刷材料）
 2. **相邻限制**：只能走到相邻地图，传送点可绕过
 3. **横版卷轴**：每张地图是一条 3 段的横向长卷，出生点在最左（村口），越往右越强，BOSS 在最右段
+4. **宗门是家**（2026-12-19）：`mapBackgrounds[0]` 是无怪的宗门「青云宗」，新号出生在这里；进出 0 灵力、不限相邻、不看境界，它是任何玩家的保底出口。详见 [宗门枢纽](#-宗门枢纽mapbackgrounds0--sect)
 
 ---
 
 ## 🏔️ 地图配置
+
+### 宗门枢纽（`mapBackgrounds[0]` = `sect`）
+
+| 项 | 规则 |
+|---|---|
+| 数据 | `{ type: 'sect', name: '青云宗' }`；`metadata.sect = { type, nearRange: 5, features: [9 条] }`，每条 `{ id, kind: 'panel' \| 'teleport' \| 'npc', panel / npc, x, label, icon }` |
+| 不参与 | 不在 `mapRealmRequirements` / `mapEnemyMapping` / `mapEnemyZones` / `mapConnections` / `mapRewardMultipliers` 里；`getAvailableMaps()` 过滤它（世界地图只有 10 张野外图）；`dailyQuest visit_map` 不选它；`onMapVisit` 首访奖励不给它（出生地没有「首访」） |
+| 进出 | `travelToMap('sect')` 永远 `true`（0 灵力、不看境界、不看相邻）；`travelToMap(type, { fromSect: true })` 从宗门出发：跳相邻 + 0 灵力，**境界门槛照旧**；野外 → 野外老规则不变 |
+| 刷怪 | `createEnemyDistribution()` 在宗门短路返回 `{ boss: 0, elite: 0, zones: [[], [], []] }`——`generateMiniMap` / `refreshZoneIfEmpty` 都从这个分布拿怪，自然什么都不放；`forceSpawnQuestBoss` 在宗门提示「请先前往野外地图」 |
+| 出生点 | `getSpawnX()` 在宗门返回 **−4**（掌门 x = 0 前 4 单位）；野外仍是 `SPAWN_X = −108` |
+| 传送点 | `waypoints` 永远含 `'sect'`（`SaveMigration.normalizePlayerInventory` 和 `game._normalizePlayerInventory` 幂等补齐，排最前）；`teleportToWaypoint('sect')` 永远成功 |
+| 入口 | 野外右上角 🏠 `#return-sect-btn`（`bindEvent`）；宗门里的传送阵 feature → `showMapSelectionPanel()`（节点 onclick 自带 `fromSect`） |
+
+判断一处：`game.isSectMap(type?)`——不传参看当前图，传 type 按类型判断。`map.js` / `dailyQuest.js` 调它时用 `typeof this.isSectMap === 'function'` 守卫（单测的 mock game 可能没挂这个方法）。
+
+交互物的呈现（DOM 悬浮层、走近高亮、点击分发、HUD 显隐）见 [UI 设计 · 宗门枢纽](../ui/design.md#宗门枢纽v221mapbackgrounds0type--sect可行走无怪)。
 
 ### 境界
 
@@ -41,6 +58,7 @@
 
 | 地图 id | 名称 | 境界需求 | Q 版资源（`Images/qstyle/map-*-{1,2,3}.webp`） | 氛围粒子 |
 |---------|------|---------|------|------|
+| `sect` | 青云宗（宗门） | **无**（永远可进） | **借 snow**（真图待出，`docs/art.md` §2.9） | 无（无 BOSS） |
 | `xianxia-mountain` | 山峰 | 武者 | snow | 雪 `snow` |
 | `xianxia-beach` | 海滩 | 炼气 | beach | 水泡 `bubble` |
 | `xianxia-plains` | 平原 | 筑基 | plains | 落叶 `leaf` |
@@ -52,7 +70,7 @@
 | `xianxia-cave` | 洞穴 | 化神 | cave | 闪烁 `spark` |
 | `xianxia-heaven` | 仙境 | 化神 | heaven | 晶尘 `spark` |
 
-金丹 2 张、元婴 3 张，其余各 1 张。资源表在 `qart.js::MAP_ART`（`window.QArt`，按 `mapBackgrounds[i].type` 索引，10 张全部登记；`MAP_ART_FALLBACK` 指向雪景，仅供将来新增地图未配资源时兜底 + `console.warn`）。每张地图还登记 `walk`（可行走带）、`heroH`（远/近立绘高度）、`seam`（接缝雾色）、`minimap`（三段主题色）。
+金丹 2 张、元婴 3 张，其余各 1 张。资源表在 `qart.js::MAP_ART`（`window.QArt`，按 `mapBackgrounds[i].type` 索引，11 条全部登记（10 野外 + 宗门）；`MAP_ART_FALLBACK` 指向雪景，仅供将来新增地图未配资源时兜底 + `console.warn`）。每张野外地图还登记 `walk`（可行走带）、`heroH`（远/近立绘高度）、`seam`（接缝雾色）、`minimap`（三段主题色）、`fx`（BOSS 粒子）；宗门条目没有 `fx`（无 BOSS），`placeholder: 'xianxia-mountain'` 标记当前是借图。
 
 ---
 
@@ -60,23 +78,27 @@
 
 ### 相邻限制
 
-- `getConnections()`：线性连接（见上图）
+- `getConnections()`：线性连接（见上图）；**宗门不在链上**——它和任何野外图都不相邻，进出都绕过相邻检查
 - `buildAdjacencyMap()` → `isAdjacentMap(current, target)`
-- `travelToMap(target, { bypassAdjacentCheck, teleportType })`：不相邻则提示「只能移动到相邻的地图！当前可到达: …」
+- `travelToMap(target, { bypassAdjacentCheck, teleportType, fromSect })`：不相邻则提示「只能移动到相邻的地图！当前可到达: …」
 
 ### 移动成本
 
 | 方式 | 灵力 | 说明 |
 |------|------|------|
 | 正常移动 | 10 | 受相邻限制 |
+| 回宗门 `travelToMap('sect')` | 0 | 永远可进（不看境界 / 不看相邻） |
+| 从宗门出发 `{ fromSect: true }` | 0 | 跳相邻限制；**境界门槛照旧**（世界地图上锁住的节点照旧点不了）。宗门里打开世界地图时节点的 onclick 自动带这个参数 |
 | 传送点 `teleportType: 'waypoint'` | 0 | 需已解锁；绕过相邻限制 |
 | 道具 `teleportType: 'item'` | 0 | 传送符（**未实现**，入口预留） |
 | 管理员 `teleportType: 'admin'` | 0 | 测试用 |
 
+传送成功后 `#temp-map-modal`（世界地图面板）自动关闭；失败时留着让玩家换目标。
+
 ### 传送点与首访奖励
 
-- 首次进入地图：`onMapVisit(mapType)` → 解锁 `player.inventory.waypoints`，奖励 **100 经验 + 50 灵石**
-- `teleportToWaypoint(mapType)`：目标在 `waypoints` 里才能传送
+- 首次进入**野外**地图：`onMapVisit(mapType)` → 解锁 `player.inventory.waypoints`，奖励 **100 经验 + 50 灵石**；宗门不走这里（它是出生地）
+- `teleportToWaypoint(mapType)`：目标在 `waypoints` 里才能传送（宗门永远在）
 - 同时调用 `mainQuestSystem.trackMainQuestProgress('map_visited', …)` 和 `dailyQuestSystem.trackDailyQuestProgress('map_visited', …)`（直接调用，不走事件；见 [事件系统](../guides/event-system.md)）
 
 ---
@@ -121,11 +143,11 @@ map.js（逻辑层，不含 PIXI）                 qmap.js（渲染层，IIFE�
 - 逻辑坐标：`x ∈ [−117, 117]` 横向、`z` 纵深（可行走带）、`y` 高度（飞行）。渲染层把 `(x, z)` 映射到卷轴像素
 - **三等分段**：左 `[−B, −B/3)`、中 `[−B/3, B/3)`、右 `[B/3, B]`。`map.js::getZoneBounds`、`map.js` 的玩家段判定、`qmap.js` 的跨段检测三处必须用同一套边界（注释已互相锁定）；`battle2d.js::_b2dLoadBg` 选战斗底图时优先读怪物对象的 `zone` 字段，没有时按同一分界三分
 - 每张地图 3 张 2048×1152 的段图拼接，相邻段重叠 `SEAM_OVERLAP = 240px`（`qmap.js` 顶层常量，交叉淡化 + 雾带遮盖；`tests/map/qmap.test.js` 锁拼接坐标）
-- 出生点 `SPAWN_X = −108`（左段村口，离左边界 9 单位），出生点右侧 `SPAWN_CLEAR_X = 12` 内不放怪；中/右段入口带 `ZONE_ENTRY_CLEAR_X = 17`
+- 出生点 `SPAWN_X = −108`（左段村口，离左边界 9 单位），出生点右侧 `SPAWN_CLEAR_X = 12` 内不放怪；中/右段入口带 `ZONE_ENTRY_CLEAR_X = 17`。**宗门例外**：`getSpawnX()` 返回 −4（掌门 x = 0 前），所有「回到出生点」的地方（`initMapScene` / `onMapChanged`）都经它，不用在别处硬编码
 
 ### 怪物分布
 
-- 每段 `ZONE_ENEMY_COUNT = [8, 8, 8]`，按境界从 `mapEnemyZones` 取池；精英 / BOSS 在右段
+- 每段 `ZONE_ENEMY_COUNT = [8, 8, 8]`，按境界从 `mapEnemyZones` 取池；精英 / BOSS 在右段。**宗门 0 只**：`createEnemyDistribution` 对 `isSectMap()` 短路返回全空分布
 - 立绘：资源表在 `qart.js`（与战斗场景共用）——`ENEMY_ART`（`Images/qstyle/enemy-*.webp`，89 种，由 `scripts/art/gen_enemy_art.py` 生成）、`HERO_TIERS = [2, 4, 6, 8]` 按境界选玩家立绘档、`heroUrl` / `enemyUrl` / `petUrl`；朝向表 `ART_FACING` 和镜像计算 `artScaleX` 在 `qfacing.js`，决定是否镜像
 - 立绘按 `z` 做 zIndex 排序（近大远小），脚底三层椭圆软阴影，BOSS 双环法阵 + 主题粒子
 
@@ -133,9 +155,10 @@ map.js（逻辑层，不含 PIXI）                 qmap.js（渲染层，IIFE�
 
 1. 玩家移动 / 飞行 / 待机动画，怪物呼吸 + 摇摆
 2. **跨段检测**：`zone = p.x < −B/3 ? 0 : p.x < B/3 ? 1 : 2`，变化时调 `refreshZoneIfEmpty(zone)`，打空则只为该段建渲染体并写一条日志
-3. 摄像机：跟随 `x`，指数平滑（`1 − e^(−6dt)`），钳制在地图总宽内
+3. 摄像机：跟随 `x`，指数平滑（`1 − e^(−6dt)`），钳制在地图总宽内；玩家在屏幕上的水平锚点野外 0.42（前方留多一点看怪）、**宗门 0.5**（建筑左右对称，居中）
 4. 小地图每 6 帧刷新一次（弹窗隐藏时跳过）
 5. `updateHealthBars()`
+6. 敌人详情卡跟怪走；**宗门悬浮标跟地图滚动 + 走近高亮**（`_qmapSyncSectLayer`，野外层隐藏时零开销）
 
 > ⚠️ 第 2 步是渲染层直接调用逻辑层方法并写战斗日志——**表现层越界**，应移回 `map.js`（帧循环只发「跨段」信号）。已记入 TODO。
 
@@ -157,18 +180,20 @@ map.js（逻辑层，不含 PIXI）                 qmap.js（渲染层，IIFE�
 
 ## 🎮 UI
 
-- 世界地图面板：显示连接线、可到达地图、境界需求、传送点解锁状态
+- 世界地图面板：显示连接线、可到达地图、境界需求、传送点解锁状态；**不含宗门**（宗门有自己的 🏠 入口）；从宗门打开时图例写「传送阵出发：不耗灵力、不限相邻」
 - 探索区域：PixiJS 画布 + 底部卷轴长条小地图（三段主题色 + 视野框 + 白点玩家 / 红点怪）
-- 点击怪 → 左下角敌人信息面板；靠近自动进入战斗（弹窗见 [UI 设计](../ui/design.md)）
+- 点击怪 → 头顶敌人详情卡；靠近自动进入战斗（弹窗见 [UI 设计](../ui/design.md)）
+- 宗门：`#sect-feature-layer` DOM 悬浮层（9 个 `.q-sect-node` 建筑标 + 顶部说明纸贴），`body.in-sect` 切换 🏠 回宗门 / 刷新敌人 / 召唤 BOSS / 攻击按钮的显隐（见 [UI 设计 · 宗门枢纽](../ui/design.md#宗门枢纽v221mapbackgrounds0type--sect可行走无怪)）
 
 ---
 
 ## 🧪 测试
 
-- `tests/map/map.test.js`：三段边界 / 出生点 / 入口带 / 玩家边界（`SIZES.GROUND_Y`、`PLAYER_BOUNDARY`）纯函数断言
+- `tests/map/map.test.js`：三段边界 / 出生点 / 入口带 / 玩家边界（`SIZES.GROUND_Y`、`PLAYER_BOUNDARY`）纯函数断言；真实 metadata 遍历含宗门（断言 0 只）
+- `tests/regression/sectMap.test.js`：宗门跨文件契约 22 条——metadata 形状 / `travelToMap` 四条路径（进宗门 / 出宗门 / 野外老规则 / 境界门槛）真实方法 / `getAvailableMaps` 过滤 / 世界地图 onclick 带 `fromSect` / `getSpawnX` / `createEnemyDistribution` 短路 / `forceSpawnQuestBoss` / `dailyQuest visit_map` / `MAP_ART.sect` / `index.html` 层 + 按钮 + CSS
 - `tests/regression/dungeonQmapScene.test.js`：副本不得复用 `_qmap` 地图壳
-- 浏览器渲染（PixiJS / 立绘加载 / 摄像机）靠 `npm run test:smoke`
-- 手动：山峰 → 海滩应成功、山峰 → 沙漠应失败；首访新图得 100 exp + 50 灵石；传送到未解锁地图应失败
+- 浏览器渲染（PixiJS / 立绘加载 / 摄像机）靠 `npm run test:smoke`；宗门实机流程靠 Playwright 脚本 `sect-check.mjs`（出生 → 悬浮标 → 传送阵 → 世界地图 → 山峰 → 回宗门 → 刷新）
+- 手动：山峰 → 海滩应成功、山峰 → 沙漠应失败；首访新图得 100 exp + 50 灵石；传送到未解锁地图应失败；**野外任意位置点 🏠 应回宗门且灵力不变**
 
 ---
 
@@ -180,10 +205,10 @@ map.js（逻辑层，不含 PIXI）                 qmap.js（渲染层，IIFE�
 
 | 位置 | 内容 |
 |------|------|
-| `game-metadata.js` → `mapRealmRequirements` / `mapConnections` / `mapEnemyZones` / `mapBackgrounds` | 配置 |
-| `game.js` → `getConnections` / `isAdjacentMap` / `travelToMap` / `onMapVisit` / `teleportToWaypoint` / `showMapSelectionPanel` | 地图切换 |
-| `map.js` → `createEnemyDistribution` / `createEnemy` / `getZoneBounds` / `refreshZoneIfEmpty` / `encounterEnemy` | 逻辑层 |
-| `qmap.js` → `MAP_ART` / `ENEMY_ART` / `ART_FACING` / `initMapScene` / `animateMapScene` | 渲染层 |
+| `game-metadata.js` → `mapRealmRequirements` / `mapConnections` / `mapEnemyZones` / `mapBackgrounds` / `sect` | 配置 |
+| `game.js` → `getConnections` / `isAdjacentMap` / `isSectMap` / `travelToMap` / `onMapVisit` / `teleportToWaypoint` / `showMapSelectionPanel` / `_interactSectFeature` / `_syncSectHud` | 地图切换 + 宗门 |
+| `map.js` → `createEnemyDistribution` / `createEnemy` / `getZoneBounds` / `getSpawnX` / `refreshZoneIfEmpty` / `encounterEnemy` | 逻辑层 |
+| `qmap.js` → `MAP_ART` / `ENEMY_ART` / `ART_FACING` / `initMapScene` / `animateMapScene` / `_qmapBuildSectLayer` / `_qmapSyncSectLayer` | 渲染层 |
 | `sizes.js` → `MAP_HALF_WIDTH` / `GROUND_Y` / `PLAYER_BOUNDARY`（别名） | 坐标基准 |
 
 ---
@@ -192,6 +217,7 @@ map.js（逻辑层，不含 PIXI）                 qmap.js（渲染层，IIFE�
 
 | 日期 | 内容 |
 |------|------|
+| 2026-12-19 | 宗门枢纽：`mapBackgrounds[0]` 改为无怪可行走的宗门「青云宗」，新号出生在掌门前；进出 0 灵力不限相邻不看境界；不进世界地图 / 每日任务 / 首访奖励；DOM 悬浮标 + 🏠 回宗门 + `body.in-sect` HUD；`waypoints` 永远含 `sect` |
 | 2026-12 | 探险地图改为 2D Q 版卷轴（PixiJS），三段式布局 + 出生点 / 入口带 + 卷轴长条小地图；移除 Babylon 3D 地图 |
 | 2026-03-22 | v1.17 文档整理 |
 | 2026-03-08 | v1.15：境界需求改线性递进；相邻地图限制；传送点 + 首访奖励 |

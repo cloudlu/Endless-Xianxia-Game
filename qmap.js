@@ -529,6 +529,8 @@
 
         // 敌人
         this.createPreGeneratedEnemies();
+        // 宗门交互物悬浮层（野外：清空 + 隐藏）
+        this._qmapBuildSectLayer();
 
         // 摄像机：立即定位到角色（不做平滑，避免开场滑动）
         const m = state.mapper;
@@ -536,7 +538,7 @@
         const px = m.toPx(p.x, p.z);
         const sw = pixiApp.screen.width;
         const camScale = Math.max(pixiApp.screen.height / m.segH, 0.5);
-        state.cam = Math.max(0, Math.min(m.totalW - sw / camScale, px.x - sw / camScale * 0.42));
+        state.cam = Math.max(0, Math.min(m.totalW - sw / camScale, px.x - sw / camScale * camAnchorX(this)));
         this._lastMapZone = undefined;   // 逻辑层的跨段基准：下帧按当前位置重新记录（刚建场景不触发刷新）
 
         // 渲染循环
@@ -629,6 +631,82 @@
             x: rect.left + (e.cardAX * mapLayer.scale.x + mapLayer.position.x) * kx,
             y: rect.top + (e.cardAY * mapLayer.scale.y + mapLayer.position.y) * ky,
         };
+    };
+
+    // ==================== 宗门交互物（DOM 悬浮层） ====================
+    // 宗门无怪，把 dock 面板 / 传送阵 / 掌门"摆"在地上：每个 feature 一个 <button class="q-sect-node">，
+    // 样式全在 index.html 的 .q-*；这里只建 DOM + 每帧把逻辑 x 换算成层内坐标 + 走近高亮。
+    // 用 DOM 而不是 Pixi：图标 / 字体 / hover 全部复用现有 CSS，点击不进 _qmapPickEnemy 的拾取逻辑。
+
+    /** 玩家在屏幕上的水平锚点（0..1）：野外 0.42（前方留多一点，看怪）；宗门 0.5（建筑左右对称，居中） */
+    function camAnchorX(game) {
+        return typeof game.isSectMap === 'function' && game.isSectMap() ? 0.5 : 0.42;
+    }
+
+    /** 世界 x（逻辑单位）→ #sect-feature-layer 内的像素坐标。layer 和 canvas 同一原点（都 absolute inset-0 在 game-area-container 里） */
+    function sectWorldToLayer(x) {
+        const m = state.mapper;
+        if (!m || !mapLayer) return null;
+        // canvas 可能被 CSS 缩放（client 尺寸 ≠ 渲染尺寸）：层 → canvas 像素 → client；没布局时（0）按 1:1
+        const canvasRect = pixiApp.canvas.getBoundingClientRect ? pixiApp.canvas.getBoundingClientRect() : { width: 0, height: 0 };
+        const kx = (canvasRect.width || pixiApp.screen.width) / pixiApp.screen.width;
+        const ky = (canvasRect.height || pixiApp.screen.height) / pixiApp.screen.height;
+        // 脚踩在可行走带中线；标从脚底往上长（transform-origin 50% 100%）
+        const px = m.toPx(x, 0);
+        return {
+            x: (px.x * mapLayer.scale.x + mapLayer.position.x) * kx,
+            y: (px.y * mapLayer.scale.y + mapLayer.position.y) * ky,
+        };
+    }
+
+    P._qmapBuildSectLayer = function () {
+        const layer = document.getElementById('sect-feature-layer');
+        if (!layer) return;
+        const isSect = typeof this.isSectMap === 'function' && this.isSectMap();
+        const features = (this.metadata && this.metadata.sect && this.metadata.sect.features) || [];
+        if (!isSect || !features.length) {
+            layer.classList.add('hidden');
+            layer.innerHTML = '';
+            return;
+        }
+        layer.innerHTML = '';
+        // 顶部说明纸贴（纯提示，不挡点击）
+        const banner = document.createElement('div');
+        banner.className = 'q-sect-banner';
+        banner.textContent = '青云宗 · 点击建筑打开面板，传送阵可前往已解锁的野外地图';
+        layer.appendChild(banner);
+        for (const f of features) {
+            const btn = document.createElement('button');
+            btn.type = 'button';
+            btn.className = `q-sect-node q-sect-node-${f.kind}`;
+            btn.dataset.feature = f.id;
+            btn.setAttribute('aria-label', f.label);
+            btn.innerHTML = `<span class="q-sect-node-icon"><i class="fa ${f.icon}"></i></span><span class="q-sect-node-label">${f.label}</span>`;
+            btn.addEventListener('click', (ev) => {
+                ev.stopPropagation();
+                this._interactSectFeature(f.id);
+            });
+            layer.appendChild(btn);
+        }
+        layer.classList.remove('hidden');
+    };
+
+    // 每帧：悬浮标跟地图滚动；走近（|dx| ≤ nearR）高亮。nearR 按 metadata.sect.nearRange（< 间距一半，
+    // 保证任何时刻最多亮一个；别用身高——Q 版角色 ~20 单位高，0.9 身高会同时亮三个）
+    P._qmapSyncSectLayer = function () {
+        const layer = document.getElementById('sect-feature-layer');
+        if (!layer || layer.classList.contains('hidden') || !state.mapper || !mapLayer) return;
+        const px = this.mapScene && this.mapScene.player ? this.mapScene.player.position.x : 0;
+        const nearR = (this.metadata.sect && this.metadata.sect.nearRange) || 5;
+        for (const btn of layer.querySelectorAll('.q-sect-node')) {
+            const f = this.metadata.sect.features.find(x => x.id === btn.dataset.feature);
+            if (!f) continue;
+            const p = sectWorldToLayer(f.x);
+            if (!p) continue;
+            btn.style.left = p.x + 'px';
+            btn.style.top = p.y + 'px';
+            btn.classList.toggle('q-sect-node-near', Math.abs(f.x - px) <= nearR);
+        }
     };
 
     // ==================== 每帧更新 ====================
@@ -777,7 +855,7 @@
         const sw2 = pixiApp.screen.width, sh2 = pixiApp.screen.height;
         const camScale = Math.max(sh2 / m.segH, 0.5);
         mapLayer.scale.set(camScale);
-        let cx = px.x - sw2 / camScale * 0.42;
+        let cx = px.x - sw2 / camScale * camAnchorX(this);
         cx = Math.max(0, Math.min(m.totalW - sw2 / camScale, cx));
         s.cam += (cx - s.cam) * (1 - Math.exp(-dt * 6));
         mapLayer.position.set(-s.cam * camScale, 0);
@@ -785,11 +863,20 @@
         // 小地图长条：视野框 + 玩家点每 6 帧刷新一次（弹窗隐藏时 renderMiniMap 自己会跳过）
         if (this.mapScene) this.mapScene.minimapCamera = { x: s.cam, viewW: sw2 / camScale, totalW: m.totalW };
         if ((s.mmTick = (s.mmTick || 0) + 1) % 6 === 0) this.renderMiniMap();
+        // 关注目标随位置自动更新（2026-12-19 玩家 report：玩家站着不动 / 怪走开时，关注环和攻击按钮不会自己收）：
+        // 每 6 帧重算一次（和迷你地图同频）；map.js::checkSceneMonsterCollision 在目标没变时不写 DOM，每帧成本只有 O(怪数) 距离计算
+        if ((s.focusTick = (s.focusTick || 0) + 1) % 6 === 0
+            && typeof this.checkSceneMonsterCollision === 'function'
+            && !(this.transientState && this.transientState.battle && this.transientState.battle.inBattle)) {
+            this.checkSceneMonsterCollision();
+        }
 
         // ---- 地图敌人血条（不是 battle2d 的 updateHealthBars：那个刷的是战斗壳） ----
         this._qmapUpdateEnemyBars();
         // 敌人详情卡贴在怪的头顶：卡显示期间每帧跟一次（摄像机滚动 / 怪呼吸浮动都要跟）
         if (this._enemyCardShown && typeof this._positionEnemyCard === 'function') this._positionEnemyCard();
+        // 宗门悬浮标跟地图滚动 + 走近高亮
+        this._qmapSyncSectLayer();
     };
 
     // ==================== 敌人 ====================

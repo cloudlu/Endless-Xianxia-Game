@@ -48,6 +48,15 @@
     // minimap 小地图长条的三段主题色（取该段地面平均色压暗到 78%，保证白点/红点有对比）
     // fx BOSS 周身飘浮粒子的主题（kind 决定运动方式：snow 飘落 / ember 升腾 / bubble 上升 / spark 闪烁 / leaf 飘落打转 / sand 横飞）
     const MAP_ART = {
+        // 宗门（可行走枢纽，无怪）：背景待出（docs/art.md 2.9），先借山峰的三段图顶上——换图时只改这里三行
+        'sect': {
+            segments: ['Images/qstyle/map-snow-1.webp', 'Images/qstyle/map-snow-2.webp', 'Images/qstyle/map-snow-3.webp'],
+            walk: { yMin: 0.58, yMax: 0.96 },
+            heroH: { far: 0.13, near: 0.24 },
+            seam: { color: 0xffffff },
+            minimap: ['#b4b5b1', '#acafac', '#b6b7b3'],
+            placeholder: 'xianxia-mountain'         // 标记：当前是借图，art.md 的进度表据此显示"待出"
+        },
         'xianxia-mountain': {
             // 寒雪山脉：出生点（石桥）→ 中段（石板路+瀑布）→ BOSS 区（山门）
             segments: ['Images/qstyle/map-snow-1.webp', 'Images/qstyle/map-snow-2.webp', 'Images/qstyle/map-snow-3.webp'],

@@ -452,6 +452,9 @@ EndlessCultivationGame.prototype._mapBoundary = function(boundary) {
 EndlessCultivationGame.prototype.getSpawnX = function(boundary, zone) {
     const B = this._mapBoundary(boundary);
     const k = B / SIZES.MAP_HALF_WIDTH;
+    // 宗门：出生在掌门（x=0，metadata.sect.features）左边几步——一睁眼就看见掌门和两排建筑，不用从村口走过来。
+    // 取 -4：离掌门 4（走近高亮只亮掌门）、离修炼室（-12）8 > nearRange 6，不会两个同时亮
+    if (typeof this.isSectMap === 'function' && this.isSectMap()) return -4 * k;
     if (zone === undefined || zone === null || !Number.isInteger(zone) || zone < 0 || zone > 2) return SPAWN_X * k;
     if (zone === 0) return SPAWN_X * k;
     return this.getZoneBounds(zone, B)[0] + ZONE_ENTRY_X * k;
@@ -591,6 +594,11 @@ const ZONE_ENEMY_COUNT = [8, 8, 8];
 // 根据境界生成敌人分布（根据地图境界调整难度）
 // 返回按段分好的分布：{ normal: ['normal', ...], elite: [...], boss: [...], zones: [[type,...]×3] }
 EndlessCultivationGame.prototype.createEnemyDistribution = function() {
+    // 宗门：不刷怪（可行走枢纽）。返回全空分布，generateMiniMap / refreshZoneIfEmpty 自然什么都不放
+    if (typeof this.isSectMap === 'function' && this.isSectMap()) {
+        return { boss: 0, elite: 0, zones: [[], [], []] };
+    }
+
     // 获取当前地图的境界需求
     const mapType = this.metadata.mapBackgrounds[this.persistentState.currentBackgroundIndex]?.type;
     const realmReq = this.metadata.mapRealmRequirements[mapType];
@@ -1180,6 +1188,11 @@ EndlessCultivationGame.prototype.onMapChanged = function () {
 
 // 强制刷出当前主线任务需要的Boss并高亮显示
 EndlessCultivationGame.prototype.forceSpawnQuestBoss = function() {
+    // 宗门没有怪：任务 BOSS 也不在这里出（玩家在宗门点"挑战 BOSS"会先被引导去野外图）
+    if (typeof this.isSectMap === 'function' && this.isSectMap()) {
+        this.addBattleLog('宗门内不可挑战妖兽，请先前往野外地图。');
+        return false;
+    }
     if (!this.mainQuestSystem) {
         this.addBattleLog('主线任务系统未初始化！');
         return false;

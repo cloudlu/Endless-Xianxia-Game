@@ -24,7 +24,7 @@ describe('SaveMigration.normalizePlayerInventory() - 背包结构统一', () => 
 
         expect(player.inventory).toBe(items);
         expect(player.consumables).toEqual({});
-        expect(player.waypoints).toEqual(['xianxia-mountain']);
+        expect(player.waypoints).toEqual(['sect', 'xianxia-mountain']);   // 宗门（家）排最前 + 山峰兜底
     });
 
     it('inventory 缺失 → 初始化为空数组', () => {
@@ -32,7 +32,7 @@ describe('SaveMigration.normalizePlayerInventory() - 背包结构统一', () => 
         SaveMigration.normalizePlayerInventory(player);
         expect(player.inventory).toEqual([]);
         expect(player.consumables).toEqual({});
-        expect(player.waypoints).toEqual(['xianxia-mountain']);
+        expect(player.waypoints).toEqual(['sect', 'xianxia-mountain']);   // 宗门（家）排最前 + 山峰兜底
     });
 
     it('幂等：重复迁移不改变结果、不丢失物品', () => {
@@ -58,7 +58,15 @@ describe('SaveMigration.normalizePlayerInventory() - 背包结构统一', () => 
         SaveMigration.normalizePlayerInventory(player);
 
         expect(player.consumables).toEqual({ fusion_stone: 3 });
-        expect(player.waypoints).toEqual(['m1', 'xianxia-mountain']);
+        expect(player.waypoints).toEqual(['sect', 'm1', 'xianxia-mountain']);
+    });
+
+    it('老存档（已有山峰传送点、没有宗门）→ 幂等补宗门到最前，不重复', () => {
+        const player = { inventory: [], waypoints: ['xianxia-mountain', 'xianxia-forest'] };
+        SaveMigration.normalizePlayerInventory(player);
+        expect(player.waypoints).toEqual(['sect', 'xianxia-mountain', 'xianxia-forest']);
+        SaveMigration.normalizePlayerInventory(player);
+        expect(player.waypoints).toEqual(['sect', 'xianxia-mountain', 'xianxia-forest']);
     });
 
     it('异常输入不抛错', () => {

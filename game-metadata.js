@@ -1811,6 +1811,29 @@ const gameMetadata = {
         "xianxia-heaven":    { exp: 4.0, dropRate: 2.2 },
         "xianxia-volcano":   { exp: 4.0, dropRate: 2.2 }
     },
+
+    // 宗门场景里的交互物（可行走枢纽，mapBackgrounds[0]）。渲染：qmap.js 建 DOM 悬浮标 #sect-feature-layer
+    // （复用 .q-* 纸片圆标 + FA 图标）；交互：game.js::_interactSectFeature 按 kind 分发。
+    //   panel   → 点对应 dock 按钮（和玩家点 dock 完全同一条路径，不重复绑定逻辑）
+    //   teleport→ 打开世界地图面板，节点 onclick 带 fromSect（不限相邻 + 0 灵力）
+    //   npc     → storyEngine 播放剧情（掌门 = 主线剧情入口），没有可播的剧情时一句对话
+    // x 是逻辑单位（-117..117，MAP_HALF_WIDTH），三段背景图：左段 -117..-39 / 中段 -39..39 / 右段 39..117。
+    // 掌门在正中（x=0，玩家出生点前面）；间距 12 ≈ 1.7 个玩家身宽，一屏能看全 9 个，走近只高亮一个（nearR = 0.9 身高）
+    sect: {
+        type: 'sect',
+        nearRange: 5,     // 走近高亮半径（逻辑单位）< 间距 12 的一半，任何时刻最多亮一个
+        features: [
+            { id: 'shop',         kind: 'panel',    panel: 'shop-btn',            x: -48, label: '坊市',    icon: 'fa-store' },
+            { id: 'daily-board',  kind: 'panel',    panel: 'daily-quest-btn',     x: -36, label: '日常',    icon: 'fa-calendar-check' },
+            { id: 'task-board',   kind: 'panel',    panel: 'main-quest-btn',      x: -24, label: '任务榜',  icon: 'fa-book-open' },
+            { id: 'forge',        kind: 'panel',    panel: 'skill-tree-btn',      x: -12, label: '修炼室',  icon: 'fa-star' },
+            { id: 'master',       kind: 'npc',      npc: 'sect-master',          x:   0, label: '掌门',    icon: 'fa-user-tie' },
+            { id: 'teleporter',   kind: 'teleport',                               x:  12, label: '传送阵', icon: 'fa-door-open' },
+            { id: 'dungeon-gate', kind: 'panel',    panel: 'dungeon-btn',         x:  24, label: '秘境',    icon: 'fa-dungeon' },
+            { id: 'pets',         kind: 'panel',    panel: 'pet-manage-btn',      x:  36, label: '灵兽园',  icon: 'fa-paw' },
+            { id: 'codex',        kind: 'panel',    panel: 'collection-btn',      x:  48, label: '图鉴阁',  icon: 'fa-book' }
+        ]
+    },
     
     // 技能树系统（新的升级系统）
     realmSkills: [
@@ -3352,8 +3375,14 @@ const gameMetadata = {
         }
     ],
 
-    // 地图背景
+    // 地图背景。[0] 是宗门（可行走、无怪的枢纽场景，玩家出生地；见下方 sect 配置）。
+    // 宗门不进 mapRealmRequirements / mapEnemyMapping / mapEnemyZones / mapConnections / mapRewardMultipliers——
+    // 它不是野外图：永远解锁、不刷怪、进出 0 灵力、从宗门出发不限相邻（game.js::travelToMap 的 fromSect 分支）。
     mapBackgrounds: [
+        {
+            "type": "sect",
+            "name": "青云宗"
+        },
         {
             "type": "xianxia-mountain",
             "name": "仙侠山峰"

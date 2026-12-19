@@ -202,9 +202,10 @@ class DailyQuestSystem {
                 description = template.descTemplate;
                 break;
             case 'visit_map': {
-                // 从玩家当前可进入的地图中随机选择一个
+                // 从玩家当前可进入的地图中随机选择一个（宗门不是"探索目标"，排除）
                 const availableMaps = this.game.getAvailableMaps();
-                const unlockedMaps = availableMaps.filter(m => m.isUnlocked && !m.isCurrent);
+                const isSect = (t) => typeof this.game.isSectMap === 'function' && this.game.isSectMap(t);
+                const unlockedMaps = availableMaps.filter(m => m.isUnlocked && !m.isCurrent && !isSect(m.type));
                 if (unlockedMaps.length > 0) {
                     const randomMap = unlockedMaps[Math.floor(Math.random() * unlockedMaps.length)];
                     target = 1;

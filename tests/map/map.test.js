@@ -324,7 +324,7 @@ describe('卷轴地图 · mapEnemyZones（真实 metadata）', () => {
         expect(seen.size).toBe(89);
     });
 
-    it('真实数据：10 张图 × 6 个境界，每段相邻怪 x 间距 ≥ 6.2、两排 z 差 ≥ 55、出生点缓冲带内无怪', async () => {
+    it('真实数据：10 张野外图 × 6 个境界，每段相邻怪 x 间距 ≥ 6.2、两排 z 差 ≥ 55、出生点缓冲带内无怪；宗门 0 只', async () => {
         const md = (await import('../../game-metadata.js')).default;
         for (const realm of [0, 3, 5]) {   // 武者 / 金丹（BOSS 开始占位多）/ 化神（BOSS 最多）
             for (const bg of md.mapBackgrounds) {
@@ -336,10 +336,13 @@ describe('卷轴地图 · mapEnemyZones（真实 metadata）', () => {
                 g.persistentState = { currentBackgroundIndex: 0, player: { level: 1, realm: { currentRealm: realm } } };
                 g.calculateTotalLevel = () => 1; g.calculateEnemyCombatPower = () => 1; g.calculatePlayerCombatPower = () => 1; g.getEnemyCategory = () => null;
                 g.updateMapBackground = () => {}; g.renderMiniMap = () => {};
+                // 宗门（无怪枢纽）：mock 没挂 game.js 的 isSectMap，这里按 type 补一个，走 createEnemyDistribution 的短路分支
+                if (bg.type === 'sect') g.isSectMap = () => true;
                 P.generateMiniMap.call(g);
                 const tag = `${bg.type}/r${realm}`;
                 const ms = g.transientState.sceneMonsters;
-                expect(ms.length, tag).toBe(24);
+                expect(ms.length, tag).toBe(bg.type === 'sect' ? 0 : 24);
+                if (bg.type === 'sect') continue;
                 const spawnX = P.getSpawnX.call(g);
                 expect(ms.every(m => m.position.x >= spawnX + 12), `${tag} 出生点缓冲带`).toBe(true);
                 for (let z = 0; z < 3; z++) {

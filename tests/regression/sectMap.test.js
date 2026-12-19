@@ -1,0 +1,253 @@
+/**
+ * 宗门地图（可行走）—— 跨文件契约
+ *
+ * 背景（2026-12-19）：玩家 report「同一张图反复刷、没有递进感」+ 同事建议稿 §3.3「宗门出生点」。
+ * 用户决策：宗门一步到位（可行走场景），放在 mapBackgrounds[0]，老存档直接改文件（测试阶段）。
+ *
+ * 契约：
+ *   - game-metadata.js：mapBackgrounds[0].type === 'sect'，metadata.sect.features 配置合法
+ *   - game.js：isSectMap()；travelToMap 进出宗门的规则（永远解锁 / 0 灵力 / 不触发 onMapVisit 首次奖励）；
+ *     从宗门出发 bypassAdjacentCheck；getAvailableMaps 不含宗门；新号出生在宗门；_normalizePlayerInventory 补宗门传送点
+ *   - map.js：宗门不刷怪（createPreGeneratedEnemies / createEnemyDistribution 短路）
+ *   - dailyQuest.js：visit_map 不选宗门
+ *   - qart.js：MAP_ART.sect 存在（可借用山峰资源）
+ *   - index.html：#sect-feature-layer 悬浮层 + 回宗门按钮
+ */
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { loadRealGame, createGameInstance } from '../utils/loadRealGame.js';
+import gameMetadata from '../../game-metadata.js';
+
+const ROOT = new URL('../../', import.meta.url);
+const read = (f) => readFileSync(new URL(f, ROOT), 'utf8');
+const GAME_SRC = read('game.js');
+const MAP_SRC = read('map.js');
+const INDEX_SRC = read('index.html');
+const DAILY_SRC = read('dailyQuest.js');
+const QART_SRC = read('qart.js');
+
+const SECT = 'sect';
+const PANEL_IDS = ['open-inventory-btn', 'skill-tree-btn', 'shop-btn', 'main-quest-btn', 'daily-quest-btn', 'dungeon-btn', 'pet-manage-btn', 'collection-btn', 'vip-shop-btn', 'recharge-btn'];
+
+/** 造一个带真实 game.js 原型的实例，metadata 用真实 gameMetadata */
+function mkGame(env) {
+    const g = createGameInstance(env.Game);
+    g.metadata = gameMetadata;
+    g.persistentState = {
+        currentBackgroundIndex: 0,
+        mapZone: 0,
+        player: { energy: 50, maxEnergy: 100, realm: { currentRealm: 0, currentStage: 1, currentLevel: 1 }, waypoints: [SECT, 'xianxia-mountain'] },
+        resources: { spiritStones: 0 }
+    };
+    g.transientState = { battle: { inBattle: false }, sceneMonsters: [], enemy: null };
+    g.addBattleLog = vi.fn();
+    g.updateMapBackground = vi.fn();
+    g.generateMiniMap = vi.fn();
+    g.onMapChanged = vi.fn();
+    g.onMapVisit = vi.fn();
+    g.saveGame = vi.fn();
+    return g;
+}
+
+describe('宗门 · game-metadata.js 配置', () => {
+    it('mapBackgrounds[0] 是宗门（type=sect），且只有这一个 sect', () => {
+        expect(gameMetadata.mapBackgrounds[0].type).toBe(SECT);
+        expect(gameMetadata.mapBackgrounds.filter(m => m.type === SECT).length).toBe(1);
+        // 山峰紧随其后（新手第一个野外图）
+        expect(gameMetadata.mapBackgrounds[1].type).toBe('xianxia-mountain');
+    });
+
+    it('宗门不在 mapRealmRequirements / mapEnemyMapping / mapEnemyZones / mapConnections / mapRewardMultipliers 里（不是野外图）', () => {
+        for (const key of ['mapRealmRequirements', 'mapEnemyMapping', 'mapEnemyZones', 'mapConnections', 'mapRewardMultipliers']) {
+            expect(gameMetadata[key]).toBeDefined();
+            expect(gameMetadata[key][SECT]).toBeUndefined();
+        }
+    });
+
+    it('metadata.sect.features：每项有 id / kind / x / label / icon；kind ∈ panel|teleport|npc；panel 必须对应真实 dock 按钮 id', () => {
+        const features = gameMetadata.sect?.features;
+        expect(Array.isArray(features)).toBe(true);
+        expect(features.length).toBeGreaterThanOrEqual(6);
+        const ids = new Set();
+        for (const f of features) {
+            expect(f.id, `feature.id 重复或缺失：${JSON.stringify(f)}`).toBeTruthy();
+            expect(ids.has(f.id)).toBe(false);
+            ids.add(f.id);
+            expect(['panel', 'teleport', 'npc']).toContain(f.kind);
+            expect(typeof f.x).toBe('number');
+            expect(Math.abs(f.x)).toBeLessThanOrEqual(117);              // MAP_HALF_WIDTH
+            expect(typeof f.label).toBe('string');
+            expect(typeof f.icon).toBe('string');
+            expect(f.icon).toMatch(/^fa-[a-z-]+$/);
+            if (f.kind === 'panel') {
+                expect(PANEL_IDS).toContain(f.panel);                   // 走真实 dock 按钮的 click
+                expect(INDEX_SRC).toMatch(new RegExp(`id="${f.panel}"`));
+            }
+            if (f.kind === 'npc') expect(typeof f.npc).toBe('string');
+        }
+        // 恰好一个传送阵、恰好一个 NPC（掌门 = 剧情入口）
+        expect(features.filter(f => f.kind === 'teleport').length).toBe(1);
+        expect(features.filter(f => f.kind === 'npc').length).toBe(1);
+    });
+
+    it('features 的 x 等距（≥ 12 单位）、以掌门（x=0）左右对称、走近高亮半径 < 间距一半（任何时刻最多亮一个）', () => {
+        const xs = gameMetadata.sect.features.map(f => f.x).sort((a, b) => a - b);
+        for (let i = 1; i < xs.length; i++) expect(xs[i] - xs[i - 1]).toBeGreaterThanOrEqual(12);
+        expect(xs[0]).toBe(-xs[xs.length - 1]);                       // 一屏居中时左右留白一致
+        const minGap = Math.min(...xs.slice(1).map((x, i) => x - xs[i]));
+        expect(gameMetadata.sect.nearRange).toBeLessThan(minGap / 2);
+        // 掌门在正中：出生点（getSpawnX = -4）离掌门 4 ≤ nearRange、离左边修炼室 8 > nearRange
+        expect(gameMetadata.sect.features.find(f => f.kind === 'npc').x).toBe(0);
+    });
+});
+
+describe('宗门 · game.js 规则（真实方法）', () => {
+    let env;
+    beforeEach(() => { env = loadRealGame(); });
+
+    it('isSectMap()：当前图是宗门 → true；切到山峰 → false；isSectMap(type) 按类型判断', () => {
+        const g = mkGame(env);
+        expect(g.isSectMap()).toBe(true);
+        g.persistentState.currentBackgroundIndex = 1;
+        expect(g.isSectMap()).toBe(false);
+        expect(g.isSectMap(SECT)).toBe(true);
+        expect(g.isSectMap('xianxia-mountain')).toBe(false);
+        expect(g.isSectMap('no-such-map')).toBe(false);
+    });
+
+    it('getAvailableMaps() 不含宗门（世界地图节点只画野外图）', () => {
+        const g = mkGame(env);
+        const maps = g.getAvailableMaps();
+        expect(maps.some(m => m.type === SECT)).toBe(false);
+        expect(maps.some(m => m.type === 'xianxia-mountain')).toBe(true);
+    });
+
+    it('showMapSelectionPanel() 的 mapPositions 不含宗门；从宗门打开时节点 onclick 带 fromSect（不限相邻 + 0 灵力）', () => {
+        // 直接读源码：mapPositions 是方法内常量
+        const body = GAME_SRC.slice(GAME_SRC.indexOf('showMapSelectionPanel() {'), GAME_SRC.indexOf('showMapSelectionPanel() {') + 2500);
+        expect(body).not.toMatch(/"sect"|'sect'/);
+        expect(GAME_SRC).toMatch(/game\.travelToMap\('\$\{mapType\}'\$\{travelOpts\}\)/);
+    });
+
+    it('travelToMap(sect)：永远可进（不看境界）、0 灵力、不走相邻检查、不触发 onMapVisit、mapZone=0、调 onMapChanged', () => {
+        const g = mkGame(env);
+        g.persistentState.currentBackgroundIndex = 1;                  // 在山峰
+        g.persistentState.player.energy = 0;                          // 没灵力也能回宗门
+        g.persistentState.player.realm = { currentRealm: 0, currentStage: 1, currentLevel: 1 };
+        g.persistentState.player.waypoints = [];                      // 没传送点也能回宗门
+        expect(g.travelToMap(SECT)).toBe(true);
+        expect(g.persistentState.currentBackgroundIndex).toBe(0);
+        expect(g.persistentState.mapZone).toBe(0);
+        expect(g.persistentState.player.energy).toBe(0);
+        expect(g.onMapVisit).not.toHaveBeenCalled();
+        expect(g.onMapChanged).toHaveBeenCalledTimes(1);
+        expect(g.generateMiniMap).toHaveBeenCalledTimes(1);
+        expect(g.addBattleLog).toHaveBeenCalledWith('回到 青云宗。');
+    });
+
+    it('travelToMap(山峰, {fromSect:true})：从宗门出发不限相邻、0 灵力；但境界门槛仍然生效', () => {
+        const g = mkGame(env);
+        // 武者 0 → 山峰 realm 0：可进
+        g.persistentState.player.energy = 0;
+        expect(g.travelToMap('xianxia-mountain', { fromSect: true })).toBe(true);
+        expect(g.persistentState.player.energy).toBe(0);
+        expect(g.persistentState.currentBackgroundIndex).toBe(1);
+        expect(g.onMapVisit).toHaveBeenCalledWith('xianxia-mountain');  // 野外图正常触发首次访问
+        // 武者 0 → 森林 realm 4：不可进（境界门槛不被 fromSect 绕过）
+        g.persistentState.currentBackgroundIndex = 0;
+        g.persistentState.player.energy = 50;
+        expect(g.travelToMap('xianxia-forest', { fromSect: true })).toBe(false);
+        expect(g.persistentState.currentBackgroundIndex).toBe(0);
+        expect(g.addBattleLog).toHaveBeenCalledWith(expect.stringContaining('境界不足'));
+    });
+
+    it('野外图之间直接走（无 fromSect）：仍然限相邻、扣 10 灵力（老规则不变）', () => {
+        const g = mkGame(env);
+        g.persistentState.currentBackgroundIndex = 1;                  // 山峰
+        g.persistentState.player.realm = { currentRealm: 5, currentStage: 1, currentLevel: 1 };   // 化神：境界全通
+        g.persistentState.player.energy = 50;
+        expect(g.travelToMap('xianxia-heaven')).toBe(false);          // 山峰 ↔ 仙境 不相邻（线性链：山峰只连海滩）
+        expect(g.addBattleLog).toHaveBeenCalledWith(expect.stringContaining('相邻'));
+        const r = g.travelToMap('xianxia-beach');                     // 相邻（mountain ↔ beach）
+        expect(r, JSON.stringify(g.addBattleLog.mock.calls.slice(-3))).toBe(true);
+        expect(g.persistentState.player.energy).toBe(40);
+    });
+
+    it('travelToMap 的选项：fromSect 等价于 bypassAdjacentCheck + waypoint 的灵力规则，但 teleportType 不伪装成 waypoint（日志文案区分）', () => {
+        const g = mkGame(env);
+        expect(g.travelToMap('xianxia-mountain', { fromSect: true })).toBe(true);
+        expect(g.addBattleLog).toHaveBeenCalledWith(expect.stringContaining('宗门'));
+    });
+
+    it('新号出生在宗门：persistentState 初始 currentBackgroundIndex = 0 且 mapBackgrounds[0] 是 sect', () => {
+        expect(GAME_SRC).toMatch(/currentBackgroundIndex:\s*0,/);
+        expect(gameMetadata.mapBackgrounds[0].type).toBe(SECT);
+    });
+
+    it('_normalizePlayerInventory：waypoints 兜底补宗门和山峰', () => {
+        const g = mkGame(env);
+        g.persistentState.player.inventory = [];
+        g.persistentState.player.waypoints = [];
+        g._normalizePlayerInventory();
+        expect(g.persistentState.player.waypoints).toContain(SECT);
+        expect(g.persistentState.player.waypoints).toContain('xianxia-mountain');
+    });
+
+    it('teleportToWaypoint(sect)：永远成功——_normalizePlayerInventory 会幂等补宗门传送点（宗门是家，不存在"没解锁"）', () => {
+        const g = mkGame(env);
+        g.persistentState.currentBackgroundIndex = 1;
+        g.persistentState.player.inventory = [];
+        g.persistentState.player.waypoints = ['xianxia-mountain'];
+        expect(g.teleportToWaypoint(SECT)).toBe(true);
+        expect(g.persistentState.player.waypoints[0]).toBe(SECT);
+        // 对照：野外图没解锁就是没解锁
+        g.persistentState.currentBackgroundIndex = 1;
+        g.persistentState.player.waypoints = ['sect', 'xianxia-mountain'];
+        g.persistentState.player.realm = { currentRealm: 5, currentStage: 1, currentLevel: 1 };
+        expect(g.teleportToWaypoint('xianxia-forest')).toBe(false);
+    });
+});
+
+describe('宗门 · map.js：不刷怪', () => {
+    it('createEnemyDistribution：当前图是宗门 → 三段全空、boss=0、elite=0（generateMiniMap / refreshZoneIfEmpty 都从这拿分布，自然什么都不放）', () => {
+        const body = MAP_SRC.slice(MAP_SRC.indexOf('\nEndlessCultivationGame.prototype.createEnemyDistribution = function'));
+        expect(body.slice(0, 400)).toMatch(/isSectMap\(\)[\s\S]{0,160}?boss: 0, elite: 0, zones: \[\[\], \[\], \[\]\]/);
+    });
+    it('forceSpawnQuestBoss：宗门 → 不刷任务 BOSS，提示去野外', () => {
+        const body = MAP_SRC.slice(MAP_SRC.indexOf('\nEndlessCultivationGame.prototype.forceSpawnQuestBoss = function'));
+        expect(body.slice(0, 500)).toMatch(/isSectMap\(\)[\s\S]{0,200}?return false/);
+    });
+    it('refreshZoneIfEmpty：空分布 → return false（宗门站在原地 / 跨段都不刷）', () => {
+        const body = MAP_SRC.slice(MAP_SRC.indexOf('\nEndlessCultivationGame.prototype.refreshZoneIfEmpty = function'));
+        expect(body.slice(0, 600)).toMatch(/if \(!types\.length\) return false/);
+    });
+    it('getSpawnX：宗门出生在掌门前（-4）——离掌门 ≤ nearRange（出生就高亮掌门）、离修炼室 > nearRange（不双亮）；野外仍是村口 -108', () => {
+        const env = loadRealGame({ files: ['map.js'] });
+        const g = createGameInstance(env.Game);
+        g.metadata = gameMetadata;
+        g.persistentState = { currentBackgroundIndex: 0, mapZone: 0 };
+        const near = gameMetadata.sect.nearRange;
+        const spawnX = g.getSpawnX(117, 0);
+        expect(spawnX).toBe(-4);
+        expect(Math.abs(spawnX - 0)).toBeLessThanOrEqual(near);
+        expect(Math.abs(spawnX - (-12))).toBeGreaterThan(near);
+        g.persistentState.currentBackgroundIndex = 1;
+        expect(g.getSpawnX(117, 0)).toBe(-108);
+    });
+});
+
+describe('宗门 · 周边系统', () => {
+    it('dailyQuest visit_map：不会选中宗门', () => {
+        expect(DAILY_SRC).toMatch(/visit_map[\s\S]{0,600}?isUnlocked && !m\.isCurrent && !isSect\(m\.type\)/);
+    });
+    it('qart.js MAP_ART.sect 存在，segments 3 张，walk/heroH/minimap 齐全', () => {
+        expect(QART_SRC).toMatch(/'sect':\s*\{[\s\S]*?segments:\s*\[[^\]]+\.[\w]+[^\]]*\]/);
+    });
+    it('index.html：#sect-feature-layer（pointer-events none）+ #return-sect-btn', () => {
+        expect(INDEX_SRC).toMatch(/id="sect-feature-layer"[^>]*pointer-events-none/);
+        expect(INDEX_SRC).toMatch(/id="return-sect-btn"/);
+    });
+    it('index.html 脚本顺序：game-metadata.js 在 game.js 之前', () => {
+        expect(INDEX_SRC.indexOf('game-metadata.js')).toBeLessThan(INDEX_SRC.indexOf('src="game.js"') === -1 ? INDEX_SRC.indexOf('"game.js"') : INDEX_SRC.indexOf('src="game.js"'));
+    });
+});

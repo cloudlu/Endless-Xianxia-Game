@@ -799,7 +799,25 @@
         .q-shop-item { display: flex; align-items: center; gap: 12px; padding: 12px; border-radius: 14px; background: #FFFFFF; border: 2px solid #3D2B2B; box-shadow: 0 3px 0 0 #3D2B2B; transition: transform 0.15s, box-shadow 0.15s; }
         .q-shop-item:hover { transform: translateY(-2px); box-shadow: 0 5px 0 0 #3D2B2B; }
         /* 圆盘：纸黄底 + 墨描边，图标颜色按 effect 语义（CSS 负责外观，JS 只写 q-shop-icon-<effect>） */
+        /* 宗门交互物（#sect-feature-layer 里的按钮）：纸片圆标 + 名字贴，复用 Q 版词汇。
+           走近（.q-sect-node-near）放大 1.18 + 青环；focus-visible 青描边（键盘可达） */
+        .q-sect-node { position: absolute; transform: translate(-50%, -100%); display: flex; flex-direction: column; align-items: center; gap: 2px;
+                       background: none; border: none; padding: 0; cursor: pointer; pointer-events: auto; transition: transform 0.15s ease-out; transform-origin: 50% 100%; }
+        .q-sect-node-icon { width: 44px; height: 44px; border-radius: 50%; background: #FDF1DC; border: 2px solid #3D2B2B; display: flex; align-items: center; justify-content: center;
+                            font-size: 18px; color: #15736E; box-shadow: 0 4px 0 0 rgba(61, 43, 43, 0.35), inset 0 -3px 0 0 rgba(61, 43, 43, 0.12); }
+        .q-sect-node-label { font-size: 12px; font-weight: 700; color: #3D2B2B; background: #FFF8EC; border: 2px solid #3D2B2B; border-radius: 999px; padding: 1px 8px; white-space: nowrap; box-shadow: 0 2px 0 0 rgba(61, 43, 43, 0.25); }
+        .q-sect-node-teleport .q-sect-node-icon { color: #5B4BC4; }
+        .q-sect-node-npc .q-sect-node-icon { color: #8A5A0B; background: #FFF3D6; }
+        .q-sect-node-near { transform: translate(-50%, -100%) scale(1.18); }
+        .q-sect-node-near .q-sect-node-icon { box-shadow: 0 4px 0 0 rgba(61, 43, 43, 0.35), inset 0 -3px 0 0 rgba(61, 43, 43, 0.12), 0 0 0 4px rgba(21, 115, 110, 0.35); }
+        .q-sect-node:focus-visible { outline: 3px solid #15736E; outline-offset: 3px; }
+        /* 宗门里隐藏和"野外"绑定的 HUD（JS 只切 hidden，不写 style） */
+        body.in-sect #refresh-enemy-btn, body.in-sect #spawn-quest-boss-btn, body.in-sect #return-sect-btn { display: none; }
+        /* 宗门顶部说明纸贴 */
+        .q-sect-banner { position: absolute; top: 12px; left: 50%; transform: translateX(-50%); z-index: 10; padding: 4px 14px; font-size: 13px; font-weight: 700; color: #3D2B2B;
+                         background: #FFF8EC; border: 2px solid #3D2B2B; border-radius: 999px; box-shadow: 0 3px 0 0 rgba(61, 43, 43, 0.3); pointer-events: none; }
         .q-shop-icon { width: 48px; height: 48px; border-radius: 50%; background: #FDF1DC; border: 2px solid #3D2B2B; display: flex; align-items: center; justify-content: center; font-size: 20px; flex-shrink: 0; box-shadow: inset 0 -3px 0 0 rgba(61, 43, 43, 0.12); }
+        .q-shop-icon-img { width: 100%; height: 100%; object-fit: contain; display: block; }
         .q-shop-icon-heal    { color: #D93025; }
         .q-shop-icon-energy  { color: #5B4BC4; }
         .q-shop-icon-attack  { color: #D9540F; }
@@ -1074,6 +1092,10 @@
                     <canvas id="map-canvas" style="width: 100%; height: 100%; display: block;"></canvas>
                 </div>
 
+                <!-- 宗门交互物悬浮层（qmap.js::_qmapSyncSectLayer 每帧把逻辑 x 换算成屏幕坐标）：
+                     容器 pointer-events none 不挡地图点击；每个节点自己开 pointer-events -->
+                <div id="sect-feature-layer" class="absolute inset-0 z-10 pointer-events-none hidden"></div>
+
                 <!-- 当前地图名称标签 - 左上角 -->
                 <div id="current-map-label" class="absolute top-3 left-3 z-10 bg-paper/95 backdrop-blur-sm px-3 py-1.5 rounded-full text-sm border-2 border-ink/80 shadow-q-sm">
                     <i class="fa fa-map-marker-alt text-accent mr-1"></i>
@@ -1082,7 +1104,11 @@
 
                 <!-- 右上角控制按钮组 -->
                 <div class="absolute top-3 right-3 z-10 flex items-center gap-2">
-                    <!-- 刷新敌人 -->
+                    <!-- 回宗门：野外显示、宗门里由 body.in-sect 隐藏（CSS 负责） -->
+                    <button id="return-sect-btn" class="hud-icon-btn" data-tooltip="回宗门">
+                        <i class="fa fa-home"></i>
+                    </button>
+                    <!-- 刷新敌人 / 召唤任务 BOSS：宗门里由 body.in-sect 隐藏 -->
                     <button id="refresh-enemy-btn" class="hud-icon-btn" data-tooltip="刷新敌人">
                         <i class="fa fa-refresh"></i>
                     </button>
