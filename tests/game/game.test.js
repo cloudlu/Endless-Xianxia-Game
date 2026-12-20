@@ -138,8 +138,8 @@ describe('玩家可见出口都走总等级（真实 game.js 行为）', () => {
 
     test('升级日志写总等级：「恭喜你升级到27级！」', () => {
         const g = mkLevelGame();
-        // 刚好升 1 级：Lv.6 的需求（_migratePlayerProgress 会把 maxExp 重算成这个值）
-        g.persistentState.player.exp = 100 * Math.pow(6, 1.35);
+        // 刚好升 1 级：总等级 26 的需求（_migratePlayerProgress 会把 maxExp 重算成这个值）
+        g.persistentState.player.exp = 40 * Math.pow(26, 1.35);
         g.audioSystem = {};
         g.mainQuestSystem = { initLevelQuests: vi.fn(), trackMainQuestProgress: vi.fn() };
         stubDom(g);
@@ -163,6 +163,97 @@ describe('玩家可见出口都走总等级（真实 game.js 行为）', () => {
         stubDom(g);
         expect(g.attemptBreakthrough()).toBe(false);
         expect(g.showAlertModal.mock.calls[0][1]).toBe('等级未达到当前阶段上限（Lv.50（圆满 20/20）），无法突破！');
+    });
+});
+
+describe('经验曲线按总等级算（玩家 report：「打一两个怪就能升级」，2026-12-19）', () => {
+    // 真实 realmConfig 的武者 cap：10×3 + 20×3 + 30×4 = 210；炼气前期 cap 10
+    const WARRIOR = [10, 10, 10, 20, 20, 20, 30, 30, 30, 30].map((cap, i) => ({ name: 's' + i, levelCap: cap }));
+    const QI = [10, 10, 10, 15, 15, 15, 20, 20, 20, 25].map((cap, i) => ({ name: 'q' + i, levelCap: cap }));
+    const mkAtQi = () => mkLevelGame({ currentRealm: 1, currentStage: 1, currentLevel: 1 });
+    const qiGame = () => {
+        const g = mkAtQi();
+        g.metadata = { realmConfig: [{ name: '武者', stages: WARRIOR }, { name: '炼气', stages: QI }] };
+        return g;
+    };
+
+    test('跨大境界后一只同等级怪不再升多级：炼气前期 1 级、总等级 211、一杀 4220 经验 → 还是 1 级（旧曲线升 6 级）', () => {
+        const g = qiGame();
+        g.audioSystem = {};
+        g.mainQuestSystem = { initLevelQuests: vi.fn(), trackMainQuestProgress: vi.fn() };
+        stubDom(g);
+        g.persistentState.player.exp = 4220;
+        g.checkLevelUp();
+        expect(g.persistentState.player.realm.currentLevel).toBe(1);
+        expect(g.persistentState.player.maxExp).toBe(Math.floor(40 * Math.pow(211, 1.35)));
+    });
+
+    test('炼气前期 1 → 2 要 14 杀（需求 54934 / 单杀 4220）：需求随总等级涨、不再每次突破归 100', () => {
+        const g = qiGame();
+        g.audioSystem = {};
+        g.mainQuestSystem = { initLevelQuests: vi.fn(), trackMainQuestProgress: vi.fn() };
+        stubDom(g);
+        g.persistentState.player.exp = 13 * 4220;
+        g.checkLevelUp();
+        expect(g.persistentState.player.realm.currentLevel).toBe(1);
+        g.persistentState.player.exp += 4220;
+        g.checkLevelUp();
+        expect(g.persistentState.player.realm.currentLevel).toBe(2);
+        expect(g.persistentState.player.maxExp).toBe(Math.floor(40 * Math.pow(212, 1.35)));
+    });
+
+    test('突破后 maxExp 按新阶段的总等级算，不是 1 级的 40', () => {
+        const g = mkLevelGame({ currentRealm: 0, currentStage: 1, currentLevel: 10 });
+        g.metadata = { realmConfig: [{ name: '武者', stages: WARRIOR }], breakthroughStoneRequirementScale: 1 };
+        g.persistentState.resources.breakthroughStones = 99;
+        g.addBattleLog = vi.fn();
+        g.updateCharacterBodyImage = vi.fn();
+        g.updateCharacterModal = vi.fn();
+        g.showAlertModal = vi.fn();
+        stubDom(g);
+        expect(g.attemptBreakthrough()).toBe(true);
+        expect(g.persistentState.player.realm).toEqual({ currentRealm: 0, currentStage: 2, currentLevel: 1 });
+        expect(g.persistentState.player.maxExp).toBe(Math.floor(40 * Math.pow(11, 1.35)));   // 总等级 11
+    });
+
+    test('_migratePlayerProgress：老存档 maxExp 还是旧曲线值 → 重算成总等级曲线；exp 夹到 maxExp（不送级）', () => {
+        const g = qiGame();
+        g.persistentState.player.maxExp = 100;       // 旧曲线 1 级
+        g.persistentState.player.exp = 99999999;    // 异常溢出
+        g._migratePlayerProgress(true);
+        expect(g.persistentState.player.maxExp).toBe(Math.floor(40 * Math.pow(211, 1.35)));
+        expect(g.persistentState.player.exp).toBe(g.persistentState.player.maxExp);
+    });
+
+    test('老存档：loadGame 在 fetchGameMetadata 之前就调 _migratePlayerProgress——没有 realmConfig 时不崩、不夹经验（实机 2026-12-20 抓到两个：登录即「加载游戏失败」；4220 exp 被近似曲线夹成 40）', () => {
+        const g = mkLevelGame({ currentRealm: 1, currentStage: 1, currentLevel: 5 });
+        delete g.metadata;                       // loadGame 第一次调用时 metadata 还没到
+        g.persistentState.player.exp = 4220;     // 玩家攒的经验
+        g.persistentState.player.maxExp = 2238;  // 旧曲线残留
+        expect(() => g._migratePlayerProgress(true)).not.toThrow();
+        expect(g.persistentState.player.exp).toBe(4220);      // 不夹
+        expect(g.persistentState.player.maxExp).toBe(2238);   // 不动
+        g.persistentState.player.maxExp = NaN;
+        g._migratePlayerProgress(true);
+        expect(g.persistentState.player.maxExp).toBe(Math.floor(40 * Math.pow(5, 1.35)));   // 非有限值 → 阶段内等级兜底
+        g.metadata = { realmConfig: [{ name: '武者', stages: WARRIOR }, { name: '炼气', stages: QI }] };
+        g.persistentState.player.maxExp = 2238;
+        g._migratePlayerProgress(true);
+        expect(g.persistentState.player.maxExp).toBe(Math.floor(40 * Math.pow(215, 1.35))); // metadata 到了 → 总等级 215
+        expect(g.persistentState.player.exp).toBe(4220);      // 215 级需求 58k，4220 不用夹
+    });
+
+    test('源码契约：checkLevelUp / attemptBreakthrough 都传总等级；_migratePlayerProgress 有 metadata 时传总等级、loadGame 在 metadata 之后会再调一次', () => {
+        expect(fnBody('getExpRequiredForLevel')).toMatch(/calculateTotalLevel\(\)/);
+        expect(fnBody('_migratePlayerProgress')).toMatch(/hasMeta \? this\.calculateTotalLevel\(\)|if \(!hasMeta\) return;/);
+        expect(fnBody('_migratePlayerProgress')).toMatch(/getExpRequiredForLevel\(this\.calculateTotalLevel\(\)\)/);
+        const up = fnBody('checkLevelUp');
+        expect(up).toMatch(/getExpRequiredForLevel\(this\.calculateTotalLevel\(\)\)/);
+        expect(up).not.toMatch(/getExpRequiredForLevel\(realm\.currentLevel\)/);
+        expect(fnBody('attemptBreakthrough')).toMatch(/getExpRequiredForLevel\(this\.calculateTotalLevel\(\)\)/);
+        const load = fnBody('loadGame');
+        expect((load.match(/this\._migratePlayerProgress\(\)/g) || []).length).toBe(2);
+        expect(load).toMatch(/fetchGameMetadata\(\)[\s\S]*this\._migratePlayerProgress\(\)/);   // 第二次在 metadata 之后
     });
 });
 
@@ -231,6 +322,11 @@ describe('存档统计字段（真实 game.js 行为 + 源码契约）', () => {
     test('新号：initializeNewPlayer 直接带 mapIndexVersion = 2（0 = 宗门 方案）——否则下次登录会被 ensureMapState 当老档 +1', () => {
         const body = fnBody('initializeNewPlayer');
         expect(body).toMatch(/currentBackgroundIndex\s*=\s*0;\s*\n\s*this\.persistentState\.mapIndexVersion\s*=\s*2;/);
+    });
+
+    test('新号：initializeNewPlayer 末尾 _migratePlayerProgress → maxExp = 曲线(总等级 1) = 40，不是 initialStats 的残留值', () => {
+        const body = fnBody('initializeNewPlayer');
+        expect(body).toMatch(/this\._migratePlayerProgress\(true\);[\s\S]*?\/\/ 9\. 初始化主线任务系统/);
     });
 
     test('老存档：loadGame 的迁移段调 PlayerStats.ensure（幂等补 0）', () => {

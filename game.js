@@ -2565,16 +2565,16 @@ class EndlessCultivationGame {
     }
 
     /**
-     * 升到指定等级所需经验。
+     * 升到指定等级所需经验（按【总等级】，2026-12-19 起；传 realm.currentLevel 会跨大境界后一杀多级）。
      * 旧实现按 maxExp *= 1.5 指数增长（100 → 2.5M 只需 24 级），后期必然卡死。
-     * 改为多项式曲线：100 * level^1.35，早期节奏接近原版，后期增长可控。
+     * 改为多项式曲线：EXP_BASE × 总等级^1.35，早期节奏接近原版，后期增长可控。
      */
-    getExpRequiredForLevel(level) {
+    getExpRequiredForLevel(level = this.calculateTotalLevel()) {
         if (typeof window !== 'undefined' && window.Progression) {
             return window.Progression.expRequiredForLevel(level);
         }
         const lv = Math.max(1, Math.floor(Number(level) || 1));
-        return Math.floor(100 * Math.pow(lv, 1.35));
+        return Math.floor(40 * Math.pow(lv, 1.35));
     }
 
     // 检查升级（支持一次获得大量经验连升多级）
@@ -2609,7 +2609,7 @@ class EndlessCultivationGame {
             const oldLevel = realm.currentLevel;
             realm.currentLevel++;
             player.exp -= player.maxExp;
-            player.maxExp = this.getExpRequiredForLevel(realm.currentLevel);
+            player.maxExp = this.getExpRequiredForLevel(this.calculateTotalLevel());
 
             // 提升属性
             player.attack += bonus.atk;
@@ -3541,10 +3541,10 @@ class EndlessCultivationGame {
             realm.currentLevel = 1;
         }
 
-        // 突破后等级回到 1，经验条按新等级的曲线重置（maxExp 仍是上一级封顶时的旧值，经验条会显示错）
+        // 突破后阶段内等级回到 1，经验条按新阶段的总等级曲线重置（曲线按总等级算，突破不再「变快」）
         const player = this.persistentState.player;
         player.exp = 0;
-        player.maxExp = this.getExpRequiredForLevel(1);
+        player.maxExp = this.getExpRequiredForLevel(this.calculateTotalLevel());
 
         // 发放突破奖励
         this.addBattleLog('突破成功！');
@@ -5095,6 +5095,8 @@ class EndlessCultivationGame {
                         if (typeof window !== 'undefined' && window.PlayerStats) {
                             window.PlayerStats.ensure(this.persistentState);
                         }
+                        // 进度曲线再归一一次：上面第一次调时 metadata 还没到（只能按阶段内等级近似），现在 realmConfig 有了 → 按总等级算
+                        this._migratePlayerProgress();
                         // 从这一刻起计在线时长（下一次保存时累加进去）
                         this._playSince = Date.now();
 
@@ -5405,6 +5407,9 @@ class EndlessCultivationGame {
         this.persistentState.clearedChapters = {};    // 章节化：{ [mapType]: number[] } 各图已首通的章
         this.transientState.sceneMonsters = [];
 
+        // 8b. 经验条按曲线归一：initialStats.maxExp 只是初始值，真相源是 Progression（否则新号首屏 0/100、首杀后才变 0/40）
+        this._migratePlayerProgress(true);
+
         // 9. 初始化主线任务系统
         this.persistentState.mainQuest = {
             currentRealm: 0,
@@ -5525,22 +5530,25 @@ class EndlessCultivationGame {
 
     /**
      * 进度曲线迁移（幂等）
-     * 旧版 maxExp 按 1.5^(level-1) 指数增长，真实存档已出现 25 万~250 万的天文数字。
-     * 这里将 maxExp 归一到新曲线（100 × level^1.35）。
+     * 旧版 maxExp 按 1.5^(level-1) 指数增长，真实存档已出现 25 万~250 万的天文数字；
+     * 2026-12-19 之前又按阶段内等级算 100 × lv^1.35。这里将 maxExp 归一到当前曲线（EXP_BASE × 总等级^1.35）。
      * @param {boolean} clampExp - true：同时把 exp 截断到 maxExp（加载时用，最多保留一整级经验）；
      *                             false：保留溢出经验，交给 checkLevelUp 循环结算多级。
      */
     _migratePlayerProgress(clampExp = true) {
         const player = this.persistentState?.player;
         if (!player || !player.realm) return;
+        // loadGame 在 fetchGameMetadata 之前就调这里；曲线按总等级算需要 realmConfig，metadata 没到时只能按阶段内等级近似。
+        // 近似值偏小（总等级 ≥ 阶段内等级），拿它夹 exp 会把玩家攒的经验夹没（实机 2026-12-20 抓到：4220 → 40），
+        // 所以第一次只做防御性清理（非有限 / 负数），真正的归一 + 夹在 metadata 到了之后 loadGame 的第二次调用
+        const hasMeta = !!this.metadata?.realmConfig;
+        if (!Number.isFinite(player.exp) || player.exp < 0) player.exp = 0;
+        if (!Number.isFinite(player.maxExp)) player.maxExp = this.getExpRequiredForLevel(Math.max(1, player.realm.currentLevel || 1));
+        if (!hasMeta) return;
 
-        const expectedMaxExp = this.getExpRequiredForLevel(player.realm.currentLevel);
-        if (!Number.isFinite(player.maxExp) || player.maxExp !== expectedMaxExp) {
+        const expectedMaxExp = this.getExpRequiredForLevel(this.calculateTotalLevel());
+        if (player.maxExp !== expectedMaxExp) {
             player.maxExp = expectedMaxExp;
-        }
-
-        if (!Number.isFinite(player.exp) || player.exp < 0) {
-            player.exp = 0;
         }
         if (clampExp && player.exp > player.maxExp) {
             player.exp = player.maxExp;

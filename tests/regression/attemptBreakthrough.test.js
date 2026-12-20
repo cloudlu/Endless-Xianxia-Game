@@ -75,11 +75,11 @@ describe('attemptBreakthrough（真实 game.js）', () => {
         expect(h.mainQuestSystem.initMainQuest).toHaveBeenCalledWith(1);
     });
 
-    it('bug 3：突破后 exp / maxExp 重置为 1 级曲线（旧版保留上一级封顶值，新阶段经验条一上来就是满的）', () => {
+    it('bug 3：突破后 exp / maxExp 重置为新阶段的曲线（旧版保留上一级封顶值，新阶段经验条一上来就是满的）；2026-12-19 起曲线按总等级算——武者 stage1 cap 10 → stage2 的 1 级 = 总等级 11', () => {
         const g = mkGame(env.Game, env.sandbox, { exp: 2238 });
         g.attemptBreakthrough();
         expect(g.persistentState.player.exp).toBe(0);
-        expect(g.persistentState.player.maxExp).toBe(Progression.expRequiredForLevel(1));
+        expect(g.persistentState.player.maxExp).toBe(Progression.expRequiredForLevel(11));
     });
 
     it('成功：发 player:breakthrough，payload 是突破后的新境界 / 阶段 / 等级', () => {

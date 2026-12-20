@@ -6,9 +6,13 @@ afterEach(() => {
     vi.restoreAllMocks();
 });
 
-describe('Progression - 经验曲线', () => {
-    it('1 级需求为 100（与旧版起始节奏一致）', () => {
-        expect(Progression.expRequiredForLevel(1)).toBe(100);
+describe('Progression - 经验曲线（2026-12-19 起按【总等级】算）', () => {
+    // 背景：升级需求原来按「阶段内等级」（突破归 1）算 100 × lv^1.35，而杀怪经验按「怪等级 = 玩家总等级 × 20」给——
+    // 武者巅峰 → 炼气那一刻需求 100 / 供给 4220，一只怪 = 42 级，炼气 10 个阶段总共只要 55 杀（武者要 407）。
+    // 修法：需求侧也用总等级，EXP_BASE 100 → 40（满级 ≈ 3 万杀，一个月左右的养成期；用户定「业界标准 / 中档」）。
+    it('1 级需求 = EXP_BASE（40）', () => {
+        expect(Progression.EXP_BASE).toBe(40);
+        expect(Progression.expRequiredForLevel(1)).toBe(40);
     });
 
     it('等级越高需求越高（单调递增）', () => {
@@ -26,10 +30,25 @@ describe('Progression - 经验曲线', () => {
     });
 
     it('非法等级按 1 级处理', () => {
-        expect(Progression.expRequiredForLevel(0)).toBe(100);
-        expect(Progression.expRequiredForLevel(-5)).toBe(100);
-        expect(Progression.expRequiredForLevel(NaN)).toBe(100);
-        expect(Progression.expRequiredForLevel('abc')).toBe(100);
+        expect(Progression.expRequiredForLevel(0)).toBe(40);
+        expect(Progression.expRequiredForLevel(-5)).toBe(40);
+        expect(Progression.expRequiredForLevel(NaN)).toBe(40);
+        expect(Progression.expRequiredForLevel('abc')).toBe(40);
+    });
+
+    it('平衡契约：「每级击杀数」单调不降、全程 1 ~ 30 杀、满级总击杀在 2 万 ~ 6 万之间（怪经验 = 总等级 × 20，普通怪）', () => {
+        // 每级击杀 = ceil(EXP_BASE × T^1.35 / (20T)) = ceil(2 × T^0.35)：T=1 → 2，T=210 → 13，T=2010 → 28
+        let prevKillsPerLevel = 0, total = 0, maxKills = 0;
+        for (let T = 1; T <= 2010; T++) {
+            const kills = Math.ceil(Progression.expRequiredForLevel(T) / Math.floor(T * 20));
+            expect(kills, `T=${T}`).toBeGreaterThanOrEqual(prevKillsPerLevel);
+            prevKillsPerLevel = kills;
+            maxKills = Math.max(maxKills, kills);
+            total += kills;
+        }
+        expect(maxKills).toBeLessThanOrEqual(30);   // 满级前一级也只要 ~28 杀
+        expect(total).toBeGreaterThan(20000);
+        expect(total).toBeLessThan(60000);
     });
 });
 

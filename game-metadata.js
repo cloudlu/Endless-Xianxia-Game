@@ -3369,7 +3369,7 @@ const gameMetadata = {
         // 初始属性
         initialStats: {
             exp: 0,
-            maxExp: 100,
+            maxExp: 40,   // = Progression.expRequiredForLevel(1)；initializeNewPlayer 末尾 _migratePlayerProgress 再按曲线归一，这里只是初始值
             attack: 10,
             defense: 5,
             hp: 100,

@@ -10,13 +10,19 @@ class Progression {
     /** 暴击伤害加成上限（倍率 = 1.5 + value / 100 → 最大 3.0 倍） */
     static MAX_CRIT_DAMAGE = 150;
 
-    /** 经验曲线参数：100 * level^1.35（多项式，避免旧版 1.5^level 指数爆炸） */
-    static EXP_BASE = 100;
+    /**
+     * 经验曲线参数：EXP_BASE × 总等级^1.35
+     * 2026-12-19 起按【总等级】算（之前按阶段内等级，每次突破归 1 → 需求 100 / 供给 = 总等级 × 20，
+     * 跨大境界后一杀升 6 级，炼气 10 个阶段总共只要 55 杀）。怪经验 = 怪等级 × 20 = 玩家总等级 × 20，
+     * 所以每级击杀数 ≈ EXP_BASE / 20 × 总等级^0.35，全程单调递增、无锯齿。
+     * EXP_BASE 100 → 40：满级（总等级 2010）≈ 4.4 万杀（精英 / BOSS 倍率后 ≈ 3 万多），自动战斗 10 秒/只 ≈ 100 小时（用户定「业界标准 / 中档」）。
+     */
+    static EXP_BASE = 40;
     static EXP_EXPONENT = 1.35;
 
     /**
      * 升到指定等级所需经验。
-     * @param {number} level 当前等级（从 1 开始）
+     * @param {number} level 玩家【总等级】（game.calculateTotalLevel()，从 1 开始；各境界阶段 cap 累加，突破不归 1）
      * @returns {number}
      */
     static expRequiredForLevel(level) {
