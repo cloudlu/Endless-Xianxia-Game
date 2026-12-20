@@ -1,0 +1,295 @@
+# 战斗表现设计：技能语音 · 每技能音效 · 每技能特效
+
+**最后更新**: 2026-12-20
+**状态**: 设计稿（方向已评审，未实现）。回答玩家反馈「战斗场景太简单了，技能释放能不能播放技能的声音（读技能名 / 特定技能声音），能不能多做一些攻击特效，不要只是直来直去」。
+**数字来源**: 本文所有计数均由 `node .oc-tmp/fx-design-facts.mjs` 产出（项目根目录运行）。数字以脚本输出为准，不手算。
+**相关文档**: [音效系统](./audio-system.md)（SFX 清单 / 语音通道设计稿）| [技能系统](./skill-system.md) | [美术资源](../art.md) | [战斗架构](../guides/combat-architecture.md) | [UI 设计](../ui/design.md) 战斗弹窗
+
+---
+
+## 〇、一页结论
+
+| 问题 | 结论 |
+|---|---|
+| 有没有设计原稿？ | **音效有一份**：`audio-system.md` §「技能释放音效与技能名语音」（2026-12-19，明确标注未实现）。**特效没有**：`design.md` 战斗弹窗一节只写了氛围层与飘字，技能特效只存在于 `battle2d-fx.js` 的注释里。3D 时代的 Babylon 粒子实现已在 `bae3171`（2026-12-16）删除，**只剩接口签名**，可作效果类型对照（§六） |
+| 为什么「直来直去」 | 6 个伤害技能**全部**走同一条 `rushTimeline`（冲到敌人 72% 处 → 撞击 → 回位），`playSkillAttackAnimation` 只收 `effectColor` 一个表现参数，技能树 `type` / `id` 从未传到动画层。`battle2d-fx.js` 的 10 个方法全是 `PIXI.Graphics` 程序化圆环 / 粒子（Graphics 9 处 / Sprite 0 处），无贴图、无序列帧。**另一半问题**：18 个非伤害技能没有出手动画，万象归一（全等级）和分身术 / 丹火焚天（lv1）释放时零表现（§一） |
+| 音效有什么问题 | ① `recovery` 类型在 `AudioManager.skillSoundMap` 里没有键（只有 `heal`）→ **6 个恢复技能没有一个播 `skill-heal-sound`**（3 个播雷 `skill-3`、3 个播攻击 `skill-0`）；② 元素由 `effectColor` **反推**（紫焰掌金色 → 「雷」、寂灭一击紫色 → 「雷」）；③ mixkit 外链是**死配置**：`useSkill` 直接取 `levels[]`，`soundUrl` 恒 null，外链从未在释放路径上播出；④ 6 个本地 wav 有文件但零引用（`hit-impact` / `critical-explosion` / `dodge` / `shield-break` / `enemy-death` / `battle-end`），恰好是「命中 / 暴击 / 闪避 / 护盾破 / 击杀 / 战斗结束」六个视觉已有、声音缺位的表现点 |
+
+> **路线已定（2026-12-20 评审）**：按设计稿分两步落地；语音 **TTS 先行、预录可替换**；特效走**贴图资产路线**——**单帧光效贴图 + 程序运动**，**不做序列帧**（`art.md` §2.0「怪物活起来」已踩过「生成多帧图会闪烁不一致」的坑，不重蹈）。
+
+---
+
+## 一、技能身份表（本文档的核心数据）
+
+技能现在没有自己的「身份」：表现全靠 `type`（4 种）+ `effectColor`（反推 4 种元素）猜，所以 24 个技能只能有 4 × 4 种表现。解法是给每棵树一个**显式的表现配置** `SKILL_FX[imageId]`，与数值配置（`realmSkills[].levels[]`）分离——调平衡不碰表现，换表现不碰数值。
+
+### 1. 六种运动模式（按效果结构分组，与技能图标语义对齐）
+
+| 运动模式 | 技能（`imageId 名`） | 数量 | 画面 |
+|---|---|---|---|
+| **projectile** 投射物 | 1 重击 · 5 气刃斩 · 9 玄剑诀 | 3 | 玩家原地起手（蓄力 400ms）→ 技能图标贴图从玩家飞向敌人，飞行中旋转 / 拖尾 → 命中爆点 |
+| **rush-multi** 多段突进 | 13 紫焰掌 · 17 寂灭一击 | 2 | 冲到敌人身前 → 三连斩（每次 120ms，屏幕斜切线 + 抖屏）→ 回位 |
+| **sword-rain** 万剑归宗 | 21 鸿蒙紫气 | 1 | 玩家原地举剑蓄力 → 满屏小飞剑从上方落向所有敌人 → 全屏闪白 |
+| **cast-aura** 自身起阵 | 2 铁布衫 · 6 真气护盾 · 10 灵甲术 · 14 金光护体 · 18 五行神护 · 22 混沌神盾 | 6 | 玩家**不出手**：脚下法阵展开 + 护罩贴图从脚下升起包住身体 + 光点上升 |
+| **cast-heal** 自身回血 | 3 耐力恢复 · 7 回春术 · 11 春风化雨 · 15 涅槃之光 · 19 彩羽凰涅槃 · 23 天道神佑 | 6 | 玩家**不出手**：头顶贴图（葫芦 / 灵泉 / 莲花 / 金丹…）浮现 → 光点从头顶洒落到全身 → 绿色飘字 |
+| **cast-self** 自身增益 | 4 武者直觉 · 8 追风步 · 12 分身术 · 16 丹火焚天 · 20 神识感应 · 24 万象归一 | 6 | 玩家**不出手**：脚下符咒贴图旋转升起 → 环绕光带 → 全身闪一下技能色 |
+
+> 分组依据（脚本 §1 / §2 输出）：6 个伤害技能满级全是 `count=all aoe=y`，走同一条冲刺；18 个非伤害技能的 `targeting.side` 是 `ally`（50 级）或 `self`（15 级），`useSkill` 对它们**不播任何出手动画**——只有 `defenseBonus` 走 `playDefenseAnimation`（原地举盾），`healPercentage` / `dodgeBonus` 各有一个结果特效。**零表现**的有：万象归一（4 级都只有 `damageBuff / allStatsBonus / energyRecover`）、分身术 / 丹火焚天的 lv1（只有 `damageBuff`）——释放时没有前摇、动画、特效，只有一行战斗日志。
+>
+> ⚠️ 顺带发现的**逻辑层 bug（不在本文档范围，单独立项）**：`handleSkillEffect` 是 `if (defenseBonus) … else if (healPercentage) … else if (dodgeBonus)`，**15 个技能等级配了 2 种效果但只结算第一种**（如春风化雨 lv4 `defenseBonus + healPercentage` → 治疗永远不生效；追风步 lv2 以上 `dodgeBonus` 永远不生效）。表现为「技能说明写了、实际没发生」，比缺特效更伤玩家信任，建议在 S1 之前先修。
+
+### 2. 配置表 `SKILL_FX`（新文件 `src/combat/SkillFx.js`，纯数据 + 纯函数，不碰 PIXI）
+
+```js
+// 节选。完整 24 条见 §1 表 + §二.2 贴图清单；key = realmSkills[].baseImageId（与 qart.js::SKILL_ART 同一坐标系）
+// fxKey = §二.2 清单里的键（去掉 fx- 前缀）；null = 该技能不需要主体贴图
+export const SKILL_FX = {
+    0:  { motion: 'melee',        fxKey: null,          element: null,       soundId: 'attack-sound',          voice: false }, // 普攻：不朗读
+    1:  { motion: 'projectile',   fxKey: 'slash',       element: 'fire',     soundId: 'skill-1-sound',          voice: true },
+    2:  { motion: 'cast-aura',    fxKey: 'aura',        element: 'metal',    soundId: 'skill-defense-sound',    voice: true },
+    3:  { motion: 'cast-heal',    fxKey: 'sparkle',     element: 'wood',     soundId: 'skill-heal-sound',       voice: true },
+    13: { motion: 'rush-multi',   fxKey: 'slash',       element: 'fire',     soundId: 'skill-1-sound',          voice: true }, // 紫焰掌：显式 fire，不再被判雷
+    16: { motion: 'cast-self',    fxKey: 'fire-pillar', element: 'fire',     soundId: 'skill-special-sound',    voice: true },
+    21: { motion: 'sword-rain',   fxKey: 'pillar',      element: 'thunder',  soundId: 'skill-3-sound',          voice: true, voiceLine: '万剑归宗——起！' },
+    // … 24 棵全表见 §二.2 的「使用者」列 + §三.3 音效矩阵
+};
+export const MOTIONS = ['melee', 'projectile', 'rush-multi', 'sword-rain', 'cast-aura', 'cast-heal', 'cast-self'];
+export function getSkillFx(imageId) { return SKILL_FX[imageId] || SKILL_FX[0]; }
+```
+
+字段说明：
+
+| 字段 | 类型 | 说明 |
+|---|---|---|
+| `motion` | `MOTIONS` 之一 | 运动模式，决定玩家动不动、贴图怎么飞、命中点在哪 |
+| `fxKey` | string \| null | 主体光效贴图键 → `qart.js::FX_ART['fx-' + fxKey]`（§二.2 清单）；`null` = 不需要贴图，纯 Graphics |
+| `element` | string \| null | 显式元素（`fire/ice/thunder/wind/metal/wood…`），**不再从颜色反推**；用于爆点着色 / `createSkillBurstEffect` |
+| `soundId` | `<audio id>` | 该技能的**释放**音效（本地 wav，替代今天的 type/element 猜测） |
+| `sfxHit` | `<audio id>` \| 可选 | 该技能**命中**时叠加的音效（缺省 `hit-impact-sound`，暴击固定叠 `critical-explosion-sound`） |
+| `voice` | boolean | 是否朗读技能名（普攻 false） |
+| `voiceLine` | string \| 可选 | 朗读文本，缺省 `baseDisplayName`；台词版（「万剑归宗——起！」）在这里写 |
+| `voiceUrl` | string \| 可选 | 预录语音（S5），有则不走 TTS |
+
+解析优先级：`SKILL_FX[imageId]` → 缺项回落到按 `type` 的默认项 → 再回落 `SKILL_FX[0]`（永不 undefined）。
+
+### 3. 时间轴（以 projectile 为例，其余模式见 §二）
+
+```
+t=0      battle:skill 事件 → SFX 释放音 + 技能名语音（语音延迟 120ms，让 SFX 先出声）
+t=0~400  createSkillChargeEffect（现有蓄力：光点向玩家聚拢）        玩家不动
+t=400    lightFlash + 技能图标 Sprite 从玩家躯干出发，400ms 飞向敌人（缓动 easeIn，旋转 2 圈，_b2dTrail 拖尾）
+t=800    hit 回调（与现在 800ms 冲刺的 45% 对齐，伤害结算 / 飘字 / 血条归位的回调时序不变）
+         → 命中爆点：fxKey 贴图从 0.6× 弹到 1.3× 再收 1.0×，300ms 淡出；叠 hit-impact-sound
+t=1100   end 回调 → 敌人反击（现有流程）
+```
+
+回调契约不变：`onHit` / `onComplete` 两个回调，`hit` 时写回 hp，`end` 时触发反击——`combatlogic.js` 零改动即可切到新模式。
+
+---
+
+## 二、特效贴图资产（路线：单帧光效 + 程序运动）
+
+### 1. 为什么不做序列帧
+
+`art.md` §2.0「怪物活起来」记录的结论：AI 生成的多帧图之间**闪烁不一致**（笔触 / 颜色 / 光晕每帧不同），所以怪物动画用的是「一张立绘 + 运行时程序动画」。技能特效同理：**一张高质量的光效贴图**（爆炸 / 斩击 / 护罩 / 法阵）+ PixiJS 的位移 / 缩放 / 旋转 / 淡出 / 拖尾，比 8 帧序列帧稳定且体积小 8 倍。
+
+### 2. 贴图清单（`Images/qstyle/fx-{key}.png` → `-cut.webp`，绿幕 1:1，共 13 张：A 4 + B 3 + C 6）
+
+分三层，**可以分批出图**，没出的自动退回现有 Graphics（`loadTex` 失败返回 null → 走旧路径）：
+
+| 层 | key | 用途 | 使用者 | 数量 |
+|---|---|---|---|---|
+| **A 命中爆点**（第一批） | `fx-slash` | 斜切斩击（三道平行刀光，可 tint） | 重击 / 气刃斩 / 玄剑诀 / 紫焰掌 / 寂灭一击 的命中 | 4 |
+| | `fx-burst` | 径向爆炸（光球 + 冲击环） | 通用技能命中（替代 Graphics 版 `createSkillBurstEffect`） | |
+| | `fx-pillar` | 竖直光柱 | 万剑归宗 / 暴击 | |
+| | `fx-ring` | 地面冲击环 | 普攻命中 / 击杀 | |
+| **B 自身施法**（第一批） | `fx-aura` | 椭圆护罩（半透明，可染色 tint） | 6 个防御技能 | 3 |
+| | `fx-array` | 地面法阵（圆环 + 符文刻度） | 防御 / 特殊技能起手 | |
+| | `fx-sparkle` | 上升光点簇 | 治疗 / 增益 | |
+| **C 专属主体**（第二批） | `fx-fire-pillar` | 火柱 | 丹火焚天（16） | |
+| | `fx-thunder` | 落雷（竖直锯齿闪电） | 紫焰掌（13，显式 element=thunder）/ 神识感应（20） | |
+| | `fx-lotus` | 金色莲花 | 春风化雨（11）/ 彩羽凰涅槃（19） | |
+| | `fx-clone` | 半透明残影 | 分身术（12） | |
+| | `fx-wing` | 光翼 | 追风步（8） | |
+| | `fx-taiji` | 旋转太极 | 万象归一（24） | 6 |
+| **D 复用** | — | **投射物本体直接用技能图标** `skill-{imageId}-cut.webp`（已有 25 张，900px 透明菱形） | projectile 模式的飞行物；cast 模式头顶浮现的图标 | 0（已有） |
+
+> 层 D 是零出图的关键：技能图标本身就是「青铜飞剑剑气 / 燃烧大刀 / 三柄飞剑 / 破甲长枪」，放大后当飞行物语义完全对。
+
+**通用要素**（每张都要）：Q版国风卡通游戏特效、粗描边平涂、**主体居中占 70%、四周留 15% 空白让拖尾 / 缩放不裁边**、纯绿色背景 `#00FF00`（走绿幕抠图，**不要写「透明背景」**——元宝会出灰白棋盘格）、光晕用半透明渐变（`chroma_green.py` 解混合可还原）、**无水印无文字、无角色、无武器独立主体**（武器来自技能图标）。
+
+### 3. 分层数据怎么挂
+
+`SKILL_FX[imageId].fxKey` 只挂**一张主体贴图**（命中爆点或施法主体），其余由运动模式隐含：
+
+| 模式 | 贴图组合 |
+|---|---|
+| `projectile` | 飞行物 = `skill-{imageId}-cut.webp`；爆点 = `fx-{fxKey}`（缺省 `fx-slash`）；蓄力 = Graphics（现有） |
+| `rush-multi` | 每段斩击 = `fx-slash`（tint 技能色，三段交替 ±25° 旋转）；终段爆点 = `fx-{fxKey}` |
+| `sword-rain` | 飞剑 = `skill-21-cut.webp` 缩 0.25× 分 12 把落下；地面 = `fx-ring` ×N；全屏 `fx-pillar` |
+| `cast-aura` | 脚下 = `fx-array`；护罩 = `fx-aura`（tint 技能色）；持续期护罩复用现有 `createDefenseEffect` 的呼吸 |
+| `cast-heal` | 头顶浮现 `skill-{imageId}-cut.webp`（上浮 + 淡出）；光点 = `fx-sparkle`；第二层专属 `fx-lotus` 等（有则叠） |
+| `cast-self` | 脚下 `fx-array` 旋转升起；专属 `fx-{fxKey}`；结束全身闪技能色（现有 `lightFlash` 降到 1.5） |
+
+### 4. 代码接入点（全部在表现层，逻辑层零改动）
+
+| 位置 | 改动 |
+|---|---|
+| `qart.js` | 新增 `FX_ART` 资源表（**静态字符串逐条登记**，像 `SKILL_ART`——`audit-images.mjs` 对非 `DYNAMIC_PREFIX` 的前缀按静态引用审计，用模板串会被判 missing）+ `fxUrl(key)` |
+| `build_assets.py` | `PREFIXES` 加 `"fx-"`；`art.md` §2.9 命名表加一行 |
+| `audit-images.mjs` | 不改。`fx-` 贴图未出图期间在 `FX_ART` 行尾加 `// 图待出`（已支持的豁免标记） |
+| `battle2d.js` | `_b2dState.effects` 驱动器**不改**——`{ g, t0, dur, update(p) }` 的 `g` 可以是任何 `DisplayObject`（Sprite / Container） |
+| `battle2d.js` | 新增 `P.playSkillAnimationByMotion(motion, fx, isCrit, color, onHit, onComplete)`：按 `motion` 分发到各时间轴；现有 `playSkillAttackAnimation` 保留为 `rush` 的实现 |
+| `battle2d-fx.js` | 新增 `createSpriteFx(key, position, opts)`：`B2D.loadTex(QArt.fxUrl(key))` → 有纹理建 Sprite、无纹理回退同名 Graphics 版。各 `create*Effect` 改为先查贴图 |
+| `combatlogic.js` | `useSkill` 里 `playSkillAttackAnimation(isLuckyStrike, color, …)` 改为 `playSkillAnimationByMotion(fx.motion, fx, …)`；非伤害技能按 `motion` 调对应的 cast 动画；`battle:skill` payload 加 `imageId` / `motion` / `soundId` |
+| `index.html` | 脚本顺序：`SkillFx.js` 是 ESM 纯数据，逻辑层通过 `game.combatEngine` 或直接 `window.SkillFx` 读——与 `EnemyScaling.js` 同一位置 |
+
+---
+
+## 三、技能音效：修 fallback + 每技能专属
+
+### 1. 现状问题（脚本 §3 / §4 / §5 输出）
+
+| # | 问题 | 证据 | 影响 |
+|---|---|---|---|
+| ① | `AudioManager.skillSoundMap` 没有 `recovery` 键（写的是 `heal`），而 `realmSkills[].type` 是 `recovery` | `skill-heal-sound` 被播次数 **0** | 6 个恢复技能：耐力恢复 / 回春术 / 春风化雨 播**攻击**音 `skill-0`；涅槃之光 / 彩羽凰涅槃 / 天道神佑（紫）播**雷**音 `skill-3` |
+| ② | 元素由 `effectColor` 反推，无显式字段 | `CombatEngine.getSkillElementType` | 紫焰掌（金）、寂灭一击（紫）判成「雷」；气刃斩（青蓝）判成「冰」 |
+| ③ | `baseSoundUrl` 24 处 mixkit 外链是死配置 | 89 个 level 无一带 `soundUrl`；`useSkill` 直接取 `levels[]` → emit 的 `soundUrl` 恒 null | 释放路径从未播过外链；但 `realmSkillSystem.getCurrentSkill` 返回的对象带它，是「零外网依赖」承诺的漏洞 |
+| ④ | 6 个 wav 零引用 | `hit-impact` / `critical-explosion` / `dodge` / `shield-break` / `enemy-death` / `battle-end` | 命中 / 暴击 / 闪避 / 护盾破 / 击杀 / 结束六个视觉都有的点**没有声音** |
+| ⑤ | `battle:damage` / `battle:dodge` 监听器是空壳 | `AudioManager.js:118-128` | 挂点已存在但没接 |
+
+### 2. 方案
+
+**(a) 每技能显式音效**：`SKILL_FX[imageId].soundId` 直接指定本地 `<audio id>`，`battle:skill` payload 新增 `soundId`，`AudioManager` 优先用它；payload 没带（旧调用方 / 测试）才走 type/element fallback。fallback 的 `heal` → 补 `recovery`。
+
+**(b) 命中音效接 `battle:damage`**：`showDamage` 已在每次飘字时发 `{ type, amount }`。监听器改为：`type === 'crit'` → `critical-explosion-sound`，其余红 / 白 → `hit-impact-sound`（音量 0.5）。多敌人 AOE 一回合会有多次飘字 → 同一帧内只触发一次（按 `timestamp` 去重，窗口值实施时按实测定，不预设）。逻辑层零改动。
+
+**(c) 补三个事件**（表现层发、表现层收）：`battle:dodge`（`createDodgeEffect` 处）、`battle:shield-break`（`combatlogic.js:461` 现有的 `createShieldBreakEffect` 调用点旁）、`battle:kill`（`createKillEffect` 处）→ 对应 `dodge` / `shield-break` / `enemy-death` 三个零引用 wav。`battle-end-sound` 在战斗结束时叠在 victory / defeat 前 150ms。
+
+**(d) 清理 mixkit**：`realmSkills[].baseSoundUrl` 24 处删除，`realmSkillSystem.js` L158 / L196 的 `soundUrl` 继承改为从 `SKILL_FX` 取本地 `soundId`；`docs/systems/skill-system.md` 示例同步。`audio.js::playSkillSound(url)` 保留（预录技能音效 / 语音 clip 要用）。
+
+### 3. 音效矩阵（24 棵树，实施后）
+
+| 系 | imageId | 释放音（`soundId`） | 命中音 | 说明 |
+|---|---|---|---|---|
+| 攻击 | 1 重击 | `skill-1-sound`（火） | `hit-impact` | 剑气 / 重斩 |
+| | 5 气刃斩 | `skill-2-sound`（冰） | `hit-impact` | 青蓝刀气 |
+| | 9 玄剑诀 | `skill-0-sound` | `hit-impact` | 飞剑 |
+| | 13 紫焰掌 | `skill-1-sound` | `hit-impact` | 紫焰显式 element=fire（**不再被判雷**） |
+| | 17 寂灭一击 | `skill-3-sound`（雷） | `hit-impact` | 雷电长剑，显式 thunder |
+| | 21 鸿蒙紫气 | `skill-3-sound` | `critical-explosion` | 万剑归宗，命中音加重 |
+| 防御 | 2/6/10/14/18/22 | `skill-defense-sound` | — | 不变 |
+| 恢复 | 3/7/11/15/19/23 | `skill-heal-sound` | — | **修复后才会播到** |
+| 特殊 | 4/8/12/16/20/24 | `skill-special-sound` | — | 不变 |
+| 普攻 | 0 | `attack-sound`（现有，`battle2d.js` 直播） | `hit-impact` | 新增命中音 |
+
+> 现有本地 7 个技能 wav 是按「元素 / 系」合成的（`skill_cast` / `element_burst` / `skill_ice` / `skill_thunder` / `skill_defense` / `skill_heal` / `skill_special`），**没有按技能的**。每技能专属音效（第二阶段）用 `audio-system.md` 的 Web Audio 合成法另出 24 条，文件名 `assets/audio/skills/{imageId}.wav`，`SKILL_FX[imageId].soundUrl` 指向；没出的继续用上表。
+
+---
+
+## 四、技能名语音（Voice 通道，TTS 先行）
+
+### 1. 行为
+
+| 项 | 规定 |
+|---|---|
+| 触发 | `battle:skill` 事件（与 SFX 同源），**延迟 120ms** 让释放音先出声 |
+| 朗读文本 | `SKILL_FX[imageId].voiceLine`，缺省 `baseDisplayName`（「重击」「万剑归宗」）；可写台词版（「万剑归宗——起！」） |
+| 语言 / 音色 | `lang='zh-CN'`；优先 `voices` 里 `lang` 以 `zh` 开头的条目；没有中文音色 → **静默跳过**（不读拼音、不读英文） |
+| 单通道 | 新语音直接 `cancel()` 旧的，不排队；自动战斗连续放技能时不会堆叠 |
+| BGM 压低 | `onstart` 把 `battle-music` 音量压到 30%，`onend` / `onerror` / 超时（`max(1200, 字数 × 260ms)`）恢复；`battle:skill` 没有语音可播时不压 |
+| 普攻 | **不朗读** |
+| 自动战斗 | 最小间隔 1.5s：距上次朗读 < 1.5s 的跳过（避免刷屏） |
+| 预录覆盖 | `SKILL_FX[imageId].voiceUrl`（或 `voiceKey` → `assets/audio/voice/skills/{key}.mp3`）存在文件 → 用 `<audio>` 播 clip，不走 TTS；`voiceMode` 控制来源。注意 `audio.js::playSkillSound` 把 `<source type>` 写死为 `audio/mpeg`，clip 统一用 **mp3**（或实施时改为按扩展名给 type） |
+| 不可用降级 | 无 `speechSynthesis` / 无中文音色 / `voiceMode === 'off'` → 静默，SFX 不受影响 |
+
+### 2. 设置项（`persistentState.settings.audio`，`defaultSettings` 新增）
+
+```js
+audio: { bgmVolume: 0.25, sfxVolume: 0.8, voiceVolume: 1.0, voiceMode: 'tts', voiceRate: 1.05 }
+// voiceMode: 'off' | 'tts' | 'clip' | 'both'（both = 有 clip 用 clip、没有回落 TTS）
+```
+
+UI：设置面板加「技能语音」下拉（关 / 朗读 / 仅预录 / 全部）+ 音量滑条。老存档没有 `settings.audio` → 启动时 `Object.assign(defaults, saved)` 补默认（不动其它设置）。
+
+### 3. 已知的 TTS 现实约束（设计时就要接受）
+
+- **Chrome 有「无用户手势不发声」策略**：首句必须在用户点击之后（进入战斗 / 点技能都算），进入战斗后的首次朗读没问题；页面加载后自动战斗直接开打的第一句可能被吞——接受。
+- **国内 Chromium 内核浏览器 / 部分手机**：`speechSynthesis` 存在但 `getVoices()` 为空或没有 zh 音色。按上表「静默跳过」处理，**不做英文兜底**。
+- **音色不一致**：Windows（Huihui）、macOS（Tingting）、Android、iOS 各不同，机械感程度也不同——这是选「TTS 先行」时已接受的代价；`voiceUrl` 预录是正解。
+- **`getVoices()` 异步**：首次调用可能为空，要监听 `voiceschanged`。实现时 `SkillVoicePlayer` 构造即 `getVoices()` 并挂一次性监听。
+- **iOS 静音键**：TTS 走系统音频通道，静音键可能静掉 TTS 但不影响 `<audio>`。接受。
+
+### 4. 模块
+
+`src/audio/SkillVoicePlayer.js`（纯 JS，可测；不 import PIXI）：
+
+```js
+class SkillVoicePlayer {
+    constructor({ synth, audioEl, bgmEl, settings })   // 依赖注入，测试传假对象
+    speak(text, { volume, rate, clipUrl })
+    stop()
+    get isPlaying()
+}
+```
+
+- `synth` 缺省 `window.speechSynthesis`；`bgmEl` 是 `#battle-music` `<audio>`，压低 = 记录原音量 → 设 30% → 恢复。
+- 超时兜底用 `setTimeout`，`onend` 里 `clearTimeout`；测试用 `vi.useFakeTimers()` 推进。
+- `AudioManager` 持有它：`battle:skill` 监听里 `this.voicePlayer.speak(voiceLine || skillName, …)`。
+
+---
+
+## 五、技能名横幅（Skill Callout）
+
+语音配一个视觉锚点：释放瞬间画布上方中位弹出技能名（`baseDisplayName`），技能色描边，从 1.3× 缩到 1.0× 停 600ms 后上浮淡出。实现放 `battle2d-ui.js`（和飘字同层，HTML 元素叠画布），由 `battle:skill` 事件驱动，**只手动释放显示**（`payload.manual !== false`；自动战斗默认关，可在设置里打开）。普攻不显示。
+
+---
+
+## 六、分步落地
+
+每步独立可上线、TDD 红→绿、文档同 commit。
+
+| 步 | 内容 | 改动面 | 验收 |
+|---|---|---|---|
+| **S1 音效修复**（无新资产） | ① `recovery` 补键；② `battle:skill` payload 加 `imageId` + `soundId`（从 `SKILL_FX`），`AudioManager` 优先 `soundId`；③ `battle:damage` 接 `hit-impact` / `critical-explosion`；④ 补 `battle:dodge` / `shield-break` / `kill` 事件 + 监听；⑤ 删 mixkit 24 处 | `SkillFx.js`（新）、`combatlogic.js`、`battle2d-fx.js`、`battle2d-ui.js`、`AudioManager.js`、`game-metadata.js`、`realmSkillSystem.js` | 6 个恢复技能播 `skill-heal-sound`；6 个零引用 wav 全部有触发点；`audit` 无 mixkit |
+| **S2 语音 TTS** | `SkillVoicePlayer.js` + `settings.audio` + 设置面板 UI + 技能名横幅 | `src/audio/SkillVoicePlayer.js`（新）、`AudioManager.js`、`game-metadata.js`（defaultSettings）、`index.html`（设置面板）、`game.js`（启动合并默认） | 手动释放技能能听到技能名；`voiceMode='off'` 静默；自动战斗 1.5s 节流 |
+| **S3 运动模式（纯程序，无新资产）** | `playSkillAnimationByMotion`：projectile（图标当飞行物）/ rush-multi / sword-rain / cast-aura / cast-heal / cast-self；`useSkill` 改调它；非伤害技能有起手动画 | `battle2d.js`、`battle2d-fx.js`、`combatlogic.js` | 24 个技能 6 种运动模式各不相同；回调时序（hit / end）不变，`combatlogic.test.js` 全绿 |
+| **S4 光效贴图（出图后）** | A + B 层 7 张 → `FX_ART` 登记 → `createSpriteFx` 叠在 Graphics 上；C 层 6 张专属 | `qart.js`、`build_assets.py`、`art.md`、`battle2d-fx.js`、`Images/qstyle/fx-*-cut.webp` | `audit-images --missing` 0；贴图缺失时自动退回 Graphics（S3 行为） |
+| **S5 预录语音 + 每技能音效**（可选） | 24 条 AI 语音 + 24 条合成音效 | `assets/audio/voice/skills/`、`assets/audio/skills/`、`SKILL_FX` | `voiceMode='clip'` 能播；`both` 模式有 clip 用 clip |
+
+S1 和 S2 对应玩家诉求的前半句（声音），S3 + S4 对应后半句（特效）。**S3 是「不再直来直去」的最小闭环**——不等出图就能让 24 个技能动起来。
+
+---
+
+## 七、测试计划（文件名 = 被测源码名）
+
+| 测试文件 | 锁的契约 |
+|---|---|
+| `tests/combat/SkillFx.test.js`（新） | 24 棵树每个 `imageId` 都有 `SKILL_FX` 条目；`motion ∈ MOTIONS`；`soundId` 对应的 `<audio id>` 在 `index.html` 里存在；`fxKey` 若非 null 则在 `qart.js::FX_ART` 里登记（或行尾带 `图待出`）；`getSkillFx(未知)` 返回 `SKILL_FX[0]` |
+| `tests/audio/AudioManager.test.js`（扩） | `soundId` 优先于 type fallback；`recovery` → `skill-heal-sound`；`battle:damage` crit → `critical-explosion`、其它 → `hit-impact`；`battle:dodge` / `shield-break` / `kill` 各播对应音 |
+| `tests/audio/SkillVoicePlayer.test.js`（新） | 假 `speechSynthesis`：`speak` 调 `SpeechSynthesisUtterance(lang='zh-CN')`；无 zh 音色不发声；新 speak 先 `cancel`；`onstart` 压 BGM、`onend` 恢复；超时恢复（fake timers）；`stop()`；`clipUrl` 有值走 `<audio>` 不走 synth；`voiceMode='off'` 不发声 |
+| `tests/combat/combatlogic.test.js`（扩） | `battle:skill` payload 新增 `imageId` / `soundId` / `motion`（`toMatchObject`，旧断言不破坏）；非伤害技能调 `playCastAnimation(motion, …)` |
+| `tests/combat/battle2d.test.js`（扩） | 每个 motion 的 `onHit` / `onComplete` 调用次数与时序（`_b2dTick` 推帧）；projectile 的 Sprite 从玩家位置到敌人位置；`cast-*` 不移动玩家 |
+| `tests/combat/battle2d-fx.test.js`（扩） | `createSpriteFx` 有纹理建 Sprite、无纹理回退 Graphics；每个进 `st.effects` 并在时长后销毁 |
+| `tests/art/artSlots.test.js`（现有） | `audit-images --missing` 为 0（`FX_ART` 的 `图待出` 豁免生效） |
+
+---
+
+## 八、附：3D 时代的效果类型对照（`git show bae3171^:battle3d.js`）
+
+Babylon `ParticleSystem` 实现，贴图统一 `assets/textures/flare.png`（已删）。只作**效果语汇**参考，不恢复代码：
+
+| 旧方法 | 效果 | 本方案的对应 |
+|---|---|---|
+| `createSwordQiEffect` | 剑气飞行 | `projectile` 模式 |
+| `playAOEAnimation` | 范围攻击演出 | `sword-rain` / 多敌人逐个飞抵 |
+| `playHitReaction` / `_animateKnockback` / `_animateStagger` | 受击后退 / 踉跄 | 现有 `playEnemyHitAnimation`（后退 + 闪红）；可加踉跄 |
+| `createHealingEffect`（与 `createHealEffect` 并存过） | 持续回血 | `cast-heal` + `hot` 技能的持续光点 |
+| 场景装饰：`createFireSparkParticles` / `createSnowflakeParticles` / `createLavaGeyser` / `createNebulaVortexParticles` / `createWaterRippleParticles` | 火星 / 雪花 / 熔岩泉 / 星云 / 水波 | 已由 `battle2d.js::PARTICLE_KIND`（6 种环境粒子）替代 |
+
+---
+
+## 更新历史
+
+- **v1.0（2026-12-20）** — 初稿。现状审计（脚本 `.oc-tmp/fx-design-facts.mjs`）：24 棵树同一条冲刺、`recovery` 音效键缺失、元素颜色反推、mixkit 死配置、6 个 wav 零引用、特效零贴图。路线评审：分两步落地 / TTS 先行 / 贴图资产（单帧光效 + 程序运动，不做序列帧）。提出 `SKILL_FX` 表、六种运动模式、13 张光效贴图清单、S1~S5 分步、测试计划。
+
