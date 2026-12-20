@@ -943,20 +943,22 @@ EndlessCultivationGame.prototype.createEnemy = function(enemyDistribution, enemy
         return null;
     }
 
-    // 从敌人类型获取基础属性
-    const baseHp = selectedEnemyType.baseHp || 30;
-    const baseAttack = selectedEnemyType.baseAttack || 8;
-    const baseDefense = selectedEnemyType.baseDefense || 2;
-    const baseSpeed = selectedEnemyType.baseSpeed || 5;
-    const baseLuck = selectedEnemyType.baseLuck || 1;
-
-    // 线性成长公式（与 BALANCE_DESIGN.md 一致）
-    // 成长率：HP +50%基础值/级，Attack/Defense +30%基础值/级，Speed/Luck +20%基础值/级
-    const finalHp = Math.floor((baseHp + (enemyLevel - 1) * baseHp * 0.5) * (1 + bonus));
-    const finalAttack = Math.floor((baseAttack + (enemyLevel - 1) * baseAttack * 0.3) * (1 + bonus));
-    const finalDefense = Math.floor((baseDefense + (enemyLevel - 1) * baseDefense * 0.3) * (1 + bonus));
-    const finalSpeed = Math.floor((baseSpeed + (enemyLevel - 1) * baseSpeed * 0.2) * (1 + bonus));
-    const finalLuck = Math.floor((baseLuck + (enemyLevel - 1) * baseLuck * 0.2) * (1 + bonus));
+    // 属性（2026-12-20 平衡重构 §3.2）：怪 = 同级标准玩家 × 系数[kind] × 种族档，走 EnemyScaling（唯一真相源）。
+    // 旧的「base × (1 + g·(L−1))」百分比直线已删：104 个种族各一条线，同 Lv 最强/最弱攻差 7 倍、血差 40 倍，
+    // 海妖 Lv80 防 271 > T80 玩家攻 243 → 减法公式下免疫（玩家 report「120 级打不过 80 级怪」）。
+    // baseHp / baseAttack / baseDefense 仍留在 enemyTypes 里，只作图鉴展示。
+    // 种族档按【本地图种族池】分位（不是全 enemyTypes：baseAttack 本质是地图进度编码，全局分位会让前期图全 weak、后期图全 strong）。
+    const kind = isBoss ? 'boss' : (isElite ? 'elite' : 'normal');
+    const mapPool = (this.metadata.mapEnemyMapping[mapType] || [])
+        .map(n => this.metadata.enemyTypes.find(e => e.name === n)).filter(Boolean);
+    const scaled = window.EnemyScaling.scaleEnemy(
+        selectedEnemyType, enemyLevel, kind, mapPool, this.metadata.realmConfig
+    );
+    const finalHp = scaled.hp;
+    const finalAttack = scaled.attack;
+    const finalDefense = scaled.defense;
+    const finalSpeed = scaled.speed;
+    const finalLuck = scaled.luck;
 
     // 飞行怪：数据驱动（enemyTypes[].flying）。飞行怪有悬浮高度、不挡路（玩家飞起来才能撞到）、2D 战斗里悬浮。
     const isFlyingEnemy = selectedEnemyType.flying === true;
@@ -1370,19 +1372,19 @@ EndlessCultivationGame.prototype.forceSpawnQuestBoss = function() {
     // 创建Boss数据（参考createEnemy逻辑）
     const playerLevel = this.calculateTotalLevel(this.persistentState.player);
     const enemyLevel = Math.max(1, playerLevel + 2);
+    const bonus = 1.0; // Boss 倍率（掉落 / 显示用；属性走 EnemyScaling）
 
-    const baseHp = selectedEnemyType.baseHp || 30;
-    const baseAttack = selectedEnemyType.baseAttack || 8;
-    const baseDefense = selectedEnemyType.baseDefense || 2;
-    const baseSpeed = selectedEnemyType.baseSpeed || 5;
-    const baseLuck = selectedEnemyType.baseLuck || 1;
-    const bonus = 1.0; // Boss倍率
-
-    const finalHp = Math.floor((baseHp + (enemyLevel - 1) * baseHp * 0.5) * (1 + bonus));
-    const finalAttack = Math.floor((baseAttack + (enemyLevel - 1) * baseAttack * 0.3) * (1 + bonus));
-    const finalDefense = Math.floor((baseDefense + (enemyLevel - 1) * baseDefense * 0.3) * (1 + bonus));
-    const finalSpeed = Math.floor((baseSpeed + (enemyLevel - 1) * baseSpeed * 0.2) * (1 + bonus));
-    const finalLuck = Math.floor((baseLuck + (enemyLevel - 1) * baseLuck * 0.2) * (1 + bonus));
+    // 主线 BOSS：和地图 BOSS 同一标尺（EnemyScaling，kind = boss），不再单独一条百分比直线；种族档按它所属地图的种族池分位
+    const scaled = window.EnemyScaling.scaleEnemy(
+        selectedEnemyType, enemyLevel, 'boss',
+        window.EnemyScaling.poolFor(selectedEnemyType, this.metadata.mapEnemyMapping, this.metadata.enemyTypes),
+        this.metadata.realmConfig
+    );
+    const finalHp = scaled.hp;
+    const finalAttack = scaled.attack;
+    const finalDefense = scaled.defense;
+    const finalSpeed = scaled.speed;
+    const finalLuck = scaled.luck;
 
     // 飞行怪：数据驱动（enemyTypes[].flying），BOSS 也不特殊对待（按种族）
     const isFlyingEnemy = selectedEnemyType.flying === true;

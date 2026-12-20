@@ -196,10 +196,21 @@ class JadeShop {
         const statCount = rarityInfo.statCount;
         const allStatNames = Object.keys(template.baseStats);
         const selectedStats = this.game.equipmentSystem.shuffle(allStatNames).slice(0, Math.min(statCount, allStatNames.length));
-        const stats = this.game.equipmentSystem.calculateStatsFromTemplate(template, selectedStats, equipment.level, equipment.rarity);
+        // 重铸用装备自己的 itemLevel：重铸是「重新随机属性」，不是「按当前等级重新掉落」——
+        // 否则 T2010 玩家重铸一件 T500 的老装备等于白捡 1500 级。老存档没 itemLevel → resolveItemLevel 回退玩家当前等级
+        const stats = this.game.equipmentSystem.calculateStatsFromTemplate(
+            template, selectedStats, equipment.level, equipment.rarity, null,
+            this.game.equipmentSystem.resolveItemLevel(equipment.itemLevel)
+        );
 
-        // 更新装备属性
+        // 更新装备属性；不经迁移的老装备（没 itemLevel）顺手补上，下次重铸 / 刷新就用它自己的
         equipment.stats = stats;
+        if (!(Number(equipment.itemLevel) >= 1)) {
+            equipment.itemLevel = this.game.equipmentSystem.resolveItemLevel(equipment.itemLevel);
+            if (Number.isInteger(equipment.level) && equipment.level >= 1 && !Number.isInteger(equipment.realm)) {
+                equipment.realm = Math.min(5, equipment.level - 1);
+            }
+        }
 
         // 保存
         if (this.game.saveGameState) {

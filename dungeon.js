@@ -332,7 +332,7 @@ class DungeonSystem {
             }
 
             // 生成敌人数据
-            const enemy = this.generateDungeonEnemy(enemyType, difficulty);
+            const enemy = this.generateDungeonEnemy(enemyType, difficulty, dungeon.enemy_types);
             enemies.push(enemy);
         }
 
@@ -342,7 +342,7 @@ class DungeonSystem {
     /**
      * 生成副本敌人 - 完整复用探险场景的敌人属性计算逻辑
      */
-    generateDungeonEnemy(enemyType, difficulty) {
+    generateDungeonEnemy(enemyType, difficulty, poolNames) {
         // 从 enemyTypes 中查找敌人基础属性。注意调用方传进来的 name 规则（generateEnemyQueue / generateWaveEnemies）：
         //   elite  → 「精英」+ enemy_types 里的名字（前缀是调用方拼的，enemyTypes 里没有带前缀的行）
         //   boss   → boss_type 原名（可能本身就叫「精英石巨人」——那是 enemyTypes 里独立的一行 elite_stone_giant，不能剥！）
@@ -361,17 +361,10 @@ class DungeonSystem {
             console.warn(`副本敌人 ${rawName} 未在enemyTypes中定义，使用默认属性`);
         }
 
-        // 获取基础属性（优先使用定义的，否则使用默认值）
-        const baseHp = selectedEnemyType?.baseHp || 50;
-        const baseAttack = selectedEnemyType?.baseAttack || 10;
-        const baseDefense = selectedEnemyType?.baseDefense || 5;
-        const baseSpeed = selectedEnemyType?.baseSpeed || 8;
-        const baseLuck = selectedEnemyType?.baseLuck || 5;
-
         // 计算敌人等级（与探险场景一致）
-        const enemyLevel = enemyType.level;
+        const enemyLevel = Math.max(1, enemyType.level || 1);
 
-        // 类型加成（与探险场景一致）
+        // 类型加成（与探险场景一致）—— 只剩掉落 / 显示用；属性走 EnemyScaling 的 kind 系数
         let bonus = 0;
         if (enemyType.type === 'boss') {
             bonus = 1.0;
@@ -379,27 +372,24 @@ class DungeonSystem {
             bonus = 0.5;
         }
 
-        // 副本难度加成
+        // 副本难度倍率：三维同乘（简单 0.8 / 普通 1 / 困难 1.5）。玩家先手 + 击杀回血下，困难 ≈ 多损 1/3 血。
         const difficultyMod = {
             'easy': 0.8,
             'medium': 1.0,
             'hard': 1.5
-        }[difficulty];
+        }[difficulty] ?? 1.0;
 
-        // 类型倍率（与探险场景一致）
-        const typeMod = {
-            'normal': 1.0,
-            'elite': 2.5,
-            'boss': 5.0
-        }[enemyType.type];
-
-        // 计算最终属性（使用探险场景的线性成长公式）
-        // 成长率：HP +50%基础值/级，Attack/Defense +30%基础值/级，Speed/Luck +20%基础值/级
-        const finalHp = Math.floor((baseHp + (enemyLevel - 1) * baseHp * 0.5) * (1 + bonus) * difficultyMod * typeMod / (1 + bonus));
-        const finalAttack = Math.floor((baseAttack + (enemyLevel - 1) * baseAttack * 0.3) * (1 + bonus) * difficultyMod * typeMod / (1 + bonus));
-        const finalDefense = Math.floor((baseDefense + (enemyLevel - 1) * baseDefense * 0.3) * (1 + bonus) * difficultyMod * typeMod / (1 + bonus));
-        const finalSpeed = Math.floor((baseSpeed + (enemyLevel - 1) * baseSpeed * 0.2) * (1 + bonus));
-        const finalLuck = Math.floor((baseLuck + (enemyLevel - 1) * baseLuck * 0.2) * (1 + bonus));
+        // 属性（2026-12-20 平衡重构 §3.2）：与探险场景同一标尺 EnemyScaling.scaleEnemy(kind)。
+        // 旧的 typeMod（精英 ×2.5 / BOSS ×5）已删：kind 系数里已经含精英 / BOSS 的差异，再乘 5 会出 6 倍攻的 BOSS。
+        // 查不到 enemyTypes 行时给一个 mid 档的空壳（属性按同级标准玩家算，只是没立绘）。种族档按本副本的 enemy_types 池分位（第 3 参）。
+        const row = selectedEnemyType || { name: rawName, baseSpeed: 8 };
+        const dungeonPool = (poolNames || []).map(n => this.game.metadata.enemyTypes.find(e => e.name === n)).filter(Boolean);
+        const scaled = window.EnemyScaling.scaleEnemy(row, enemyLevel, enemyType.type, dungeonPool, this.game.metadata.realmConfig);
+        const finalHp = Math.max(1, Math.floor(scaled.hp * difficultyMod));
+        const finalAttack = Math.max(1, Math.floor(scaled.attack * difficultyMod));
+        const finalDefense = Math.max(1, Math.floor(scaled.defense * difficultyMod));
+        const finalSpeed = scaled.speed;
+        const finalLuck = scaled.luck;
 
         // 构造完整的敌人数据（与探险场景一致）
         const enemyData = {
@@ -1019,7 +1009,7 @@ class DungeonSystem {
                 };
             }
 
-            const enemy = this.generateDungeonEnemy(enemyType, difficulty);
+            const enemy = this.generateDungeonEnemy(enemyType, difficulty, dungeon.enemy_types);
 
             // 为Boss/精英分配技能
             if (enemy.isBoss && this.game.metadata.bossSkills) {

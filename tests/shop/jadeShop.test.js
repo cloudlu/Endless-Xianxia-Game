@@ -12,15 +12,16 @@
  * 分块：
  *   · buyItem 扣费顺序 / 各类型商品发放位置 / 升级回调
  *   · reforgeEquipment 扣费顺序
- *   · reforgeEquipment 属性公式与 equipment.js 一致（真实 EquipmentSystem）
+ *   · reforgeEquipment 属性公式与 equipment.js 一致（真实 EquipmentSystem）；2026-12-20 起重铸保留装备自己的 itemLevel（§3.3）
  *   · generateEquipmentBox 随机源
  */
-import { describe, it, expect, vi, afterEach } from 'vitest';
+import { describe, it, expect, vi, afterEach, beforeAll } from 'vitest';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
 import { JadeShop } from '../../jadeShop.js';
 import EquipmentSystem from '../../equipment.js';
 import { CombatEngine } from '../../src/combat/CombatEngine.js';
+import gameMetadata from '../../game-metadata.js';
 
 function makeGame({ stones = 1, equipment = null, templates = [], rarities = [] } = {}) {
     return {
@@ -195,7 +196,10 @@ globalThis.CombatEngine = CombatEngine;
 describe('JadeShop.reforgeEquipment 属性公式与 equipment.js 一致（真实 EquipmentSystem）', () => {
     const templates = [{ type: 'weapon', baseStats: { attack: 10, speed: 2, criticalRate: 0.05, critDamage: 10 } }];
     const rarities = [{ name: 'gold', statCount: 4, multiplier: 3.2, pctMultiplier: 1.6 }];
-    const realmConfig = [{ name: '炼气', pctFactor: 1.0 }, { name: '筑基', pctFactor: 1.1 }];
+    // pctFactor 保持本文件原值（1.0 / 1.1）；stages 用真实的——growth(T) 要 locate(T)
+    const realmConfig = gameMetadata.realmConfig.map((r, i) => ({ ...r, pctFactor: i === 0 ? 1.0 : 1.1 }));
+    const ES = (() => { const s = { window: {}, Math, Number, Object, Array }; vm.createContext(s); vm.runInContext(readFileSync(new URL('../../src/combat/EnemyScaling.js', import.meta.url), 'utf8'), s); return s.window.EnemyScaling; })();
+    beforeAll(() => { globalThis.window = { EnemyScaling: ES }; });
 
     function makeGame(level) {
         const game = {
@@ -223,8 +227,29 @@ describe('JadeShop.reforgeEquipment 属性公式与 equipment.js 一致（真实
         // pctFactor：level 1 → 1.0；level 10 → 超出 realmConfig 回退 1.0。criticalRate = 0.05 × 1.6 = 0.08
         expect(a.criticalRate).toBeCloseTo(0.08, 9);
         expect(a.critDamage).toBeCloseTo(16, 9);
-        // 整数属性放大 10 倍
-        expect(b.attack / a.attack).toBeCloseTo(10, 6);
+        // 2026-12-20 起 level（境界档）不是缩放因子：整数属性按 itemLevel（这里装备没 itemLevel、game 没 calculateTotalLevel → 1）→ 两者相同
+        expect(b.attack).toBe(a.attack);
+    });
+
+    it('重铸保留装备自己的 itemLevel（不按玩家当前等级重算）：T80 装备在 T500 重铸后攻仍在 T80 曲线上；并顺手补 realm', () => {
+        CombatEngine.rng = () => 0.999999;
+        const g = makeGame(3);
+        g.calculateTotalLevel = () => 500;
+        const w = g.persistentState.player.equipment.weapon;
+        w.itemLevel = 80;
+        w.stats = {};
+        const r = new JadeShop(g).reforgeEquipment('weapon');
+        expect(r.success).toBe(true);
+        const g80 = ES.equipmentGrowth(80, 'attack', realmConfig);
+        expect(r.equipment.stats.attack).toBe(Math.floor(10 * 3.2 * g80));
+        expect(r.equipment.itemLevel).toBe(80);
+        expect(r.equipment.realm).toBeUndefined();           // 已有 itemLevel → 不碰其它字段
+        // 没有 itemLevel 的老装备（没经过迁移）→ 回退玩家当前等级并写回
+        const g2 = makeGame(3);
+        g2.calculateTotalLevel = () => 500;
+        const r2 = new JadeShop(g2).reforgeEquipment('weapon');
+        expect(r2.equipment.itemLevel).toBe(500);
+        expect(r2.equipment.realm).toBe(2);
     });
 
     it('level 2 用 realmConfig[1].pctFactor 1.1', () => {

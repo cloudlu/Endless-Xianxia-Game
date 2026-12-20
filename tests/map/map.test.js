@@ -16,6 +16,7 @@ import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
 import { createMockGame } from '../utils/TestHelper.js';
 import { loadRealGame, createGameInstance } from '../utils/loadRealGame.js';
+import gameMetadata from '../../game-metadata.js';
 
 const SRC = readFileSync(new URL('../../map.js', import.meta.url), 'utf8');
 
@@ -62,6 +63,14 @@ function loadMap() {
         // 直接加载真实 sizes.js（不手抄常量）：MAP_HALF_WIDTH / GROUND_Y / 碰撞阈值只有一份真相源
         SIZES: loadRealSizes(),
     };
+    // 真实 EnemyScaling.js（createEnemy 的怪物标尺，浏览器里由 index.html 挂到 window；和源码一致走 window.X 取）
+    const ES = (() => {
+        const s = { window: {}, Math, Number, Object, Array };
+        vm.createContext(s);
+        vm.runInContext(readFileSync(new URL('../../src/combat/EnemyScaling.js', import.meta.url), 'utf8'), s, { filename: 'EnemyScaling.js' });
+        return s.window.EnemyScaling;
+    })();
+    ctx.window = { EnemyScaling: ES };
     vm.createContext(ctx);
     vm.runInContext(SRC, ctx, { filename: 'map.js' });
     const P = ctx.EndlessCultivationGame.prototype;
@@ -70,6 +79,7 @@ function loadMap() {
     P.__popup = popup;
     P.__pendingTimers = pendingTimers;
     P.__attackBtn = attackBtn;
+    P.__EnemyScaling = ES;
     return P;
 }
 
@@ -1666,5 +1676,117 @@ describe('飞行怪判定：数据驱动 enemyTypes.flying（不再按名字猜 
         game.mainQuestSystem = mk('岩鹰');
         expect(P.forceSpawnQuestBoss.call(game)).toBe(true);
         expect(game.transientState.sceneMonsters[0].isFlying).toBe(false);
+    });
+});
+
+// ==================== createEnemy 走 EnemyScaling（2026-12-20 平衡重构 §3.2）====================
+// 玩家 report「120 多级打不过 80 级的普通怪」：旧公式 base × (1 + g·(L−1)) 下海妖 Lv80 def 271 > T80 玩家 atk 243 → 免疫。
+// 契约：地图怪 = EnemyScaling.scaleEnemy(种族, 等级, kind, 本地图种族池, realmConfig)——与 baseHp/baseAttack/baseDefense 无关；
+//       种族档按【本地图】池分位（全局分位会让山峰全 weak、天界全 strong）。
+describe('createEnemy · 怪物属性走 EnemyScaling 标尺（玩家 report：等级战斗力和怪物战斗力不匹配）', () => {
+    const P = loadMap();
+    const meta = gameMetadata;
+    let game;
+    beforeEach(() => {
+        game = withMapMethods(createMockGame(), P);
+        game.metadata = {
+            enemyTypes: meta.enemyTypes,
+            realmConfig: meta.realmConfig,
+            mapEnemyMapping: { 'xianxia-mountain': ['海妖', '山精', '冰原熊'] },
+            mapBackgrounds: [{ type: 'xianxia-mountain' }]
+        };
+        game.persistentState.currentBackgroundIndex = 0;
+        game.rollEnemyLevel = () => 80;
+    });
+    const E = P.__EnemyScaling;
+
+    it('普通怪：hp / atk / def = scaleEnemy(种族, Lv, normal, 本地图池)，不再读 baseHp / baseAttack / baseDefense', () => {
+        const e = P.createEnemy.call(game, ['normal', 'normal'], 0, 0, 0, 0);
+        const row = meta.enemyTypes.find(t => t.name === e.baseName);
+        // 沙箱里的 game 用 ['海妖', '山精', '冰原熊'] 当 xianxia-mountain 的池（上面 beforeEach）
+        const pool = ['海妖', '山精', '冰原熊'].map(n => meta.enemyTypes.find(t => t.name === n));
+        const s = E.scaleEnemy(row, 80, 'normal', pool, meta.realmConfig);
+        expect(e.level).toBe(80);
+        expect(e.hp).toBe(s.hp);
+        expect(e.attack).toBe(s.attack);
+        expect(e.defense).toBe(s.defense);
+        expect(e.maxHp).toBe(s.hp);
+        expect(e.speed).toBe(row.baseSpeed);
+    });
+
+    it('种族档按本地图池分位（不是全局）：这张图里冰原熊（11）weak、山精（12）mid、海妖（25）strong', () => {
+        const shanjing = meta.enemyTypes.find(t => t.name === '山精');
+        const haiyao = meta.enemyTypes.find(t => t.name === '海妖');
+        const xiong = meta.enemyTypes.find(t => t.name === '冰原熊');
+        const pool = [haiyao, shanjing, xiong];
+        expect(E.raceTier(xiong, pool)).toBe(0.9);
+        expect(E.raceTier(shanjing, pool)).toBe(1.0);
+        expect(E.raceTier(haiyao, pool)).toBe(1.1);
+        // 同 Lv 同 kind：属性只差 tier 倍（pool 直接指定种族，不走随机）
+        const atk = (name) => P.createEnemy.call(game, ['normal'], 0, 0, 0, 0, undefined, [name]);
+        const weak = atk('冰原熊');
+        const strong = atk('海妖');
+        expect(weak.baseName).toBe('冰原熊');
+        expect(strong.baseName).toBe('海妖');
+        expect(strong.hp / weak.hp).toBeCloseTo(1.1 / 0.9, 0);
+        expect(strong.attack).toBeGreaterThan(weak.attack);
+        // 全局分位下海妖（25）在 104 个种族里只是 p50 → mid；地图内分位才有 strong
+        expect(E.raceTier(haiyao, meta.enemyTypes)).toBe(1.0);
+    });
+
+    it('投诉现场不复现：海妖 Lv80 的防 < T80 裸装玩家的攻（旧：271 > 243 → 每击 1 点）', () => {
+        game.metadata.mapEnemyMapping['xianxia-mountain'] = ['海妖'];
+        const e = P.createEnemy.call(game, ['normal'], 0, 0, 0, 0);
+        expect(e.baseName).toBe('海妖');
+        const P80 = E.standardPlayerStats(80, meta.realmConfig);
+        expect(e.defense).toBeLessThan(P80.attack);
+        // 旧值 hp 4860 / atk 617 / def 271（baseHp 120 / baseAttack 25 / baseDefense 11 按 ×0.5 / ×0.3 每级涨）
+        expect(e.hp).toBeLessThan(1000);
+        expect(e.attack).toBeLessThan(P80.attack * 2);
+    });
+
+    it('精英 / BOSS 用 kind 系数：精英血 = 普通 ×2、BOSS 血 ≈ 普通 ×3.8（同种族同等级）；旧 (1+bonus) 已删', () => {
+        game.metadata.mapEnemyMapping['xianxia-mountain'] = ['海妖'];
+        const n = P.createEnemy.call(game, ['normal'], 0, 0, 0, 0);
+        const el = P.createEnemy.call(game, ['elite'], 0, 0, 0, 0);
+        const b = P.createEnemy.call(game, ['boss'], 0, 0, 0, 0);
+        expect(el.hp).toBeCloseTo(n.hp * 2, -1);
+        expect(b.hp).toBeCloseTo(n.hp * 3.8, -1);
+        expect(el.isElite).toBe(true);
+        expect(b.isBoss).toBe(true);
+        expect(b.bonus).toBe(1.0);
+        // 精英攻反而略低于普通（拉长战斗，不是每击更疼）
+        expect(el.attack).toBeLessThan(n.attack);
+        expect(b.defense).toBeGreaterThan(n.defense);
+    });
+
+    it('speed / luck 不随等级涨（旧 +20%/级 → L80 闪避顶满）：任意等级都是种族 baseSpeed / luck 1', () => {
+        game.metadata.mapEnemyMapping['xianxia-mountain'] = ['海妖'];
+        for (const L of [1, 50, 80, 500, 2010]) {
+            game.rollEnemyLevel = () => L;
+            const e = P.createEnemy.call(game, ['normal'], 0, 0, 0, 0);
+            expect(e.speed).toBe(meta.enemyTypes.find(t => t.name === '海妖').baseSpeed);
+            expect(e.luck).toBe(1);
+        }
+    });
+
+    it('主线 BOSS（forceSpawnQuestBoss）也走 EnemyScaling(kind=boss)，等级 = 玩家 + 2', () => {
+        game.mapScene = { _qmap: true, scene: {}, PLAYER_BOUNDARY: 117, player: { position: { x: 0, y: 0, z: 0 } }, enemies: [], obstacles: [] };
+        game.createEnemyGroup = vi.fn(() => ({}));
+        game.calculateTotalLevel = () => 118;
+        game.mainQuestSystem = {
+            getCurrentQuestDef: () => ({ id: 'q1', name: '测试' }),
+            getCurrentQuestState: () => ({ completed: false, objectives: [{ type: 'kill_boss', targetBoss: '海妖', current: 0 }] })
+        };
+        expect(P.forceSpawnQuestBoss.call(game)).toBe(true);
+        const boss = game.transientState.sceneMonsters[0];
+        const row = meta.enemyTypes.find(t => t.name === '海妖');
+        // 沙箱 mapping 里只有 mountain（池 ['海妖','山精','冰原熊']）→ 海妖 strong；poolFor 用沙箱的 mapping 保持一致
+        const s = E.scaleEnemy(row, 120, 'boss', E.poolFor(row, game.metadata.mapEnemyMapping, meta.enemyTypes), meta.realmConfig);
+        expect(s.tier).toBe(1.1);
+        expect(boss.level).toBe(120);
+        expect([boss.hp, boss.maxHp]).toEqual([s.hp, s.hp]);
+        expect(boss.attack).toBe(s.attack);
+        expect(boss.defense).toBe(s.defense);
     });
 });

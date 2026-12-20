@@ -1686,3 +1686,154 @@ describe('多敌人战斗系统测试', () => {
         });
     });
 });
+
+// ==================== 伤害公式（2026-12-20 平衡重构 §3.1）====================
+// 旧公式 max(1, atk − def) 在 def ≥ atk 时伤害 = 1（免疫）；怪侧 max(atk×0.2, atk − def) 有保底而玩家侧没有。
+// 新公式 atk² / (atk + K·def)：分子分母同次 → atk/def 同比放大时伤害同比放大，回合数不变（Lv1 和 Lv2010 一个手感）。
+describe('CombatEngine.damage() - 尺度无关伤害公式', () => {
+    describe('基础性质', () => {
+        it('def = 0 → 伤害 = atk（无减免）', () => {
+            expect(CombatEngine.damage(100, 0)).toBe(100);
+            expect(CombatEngine.damage(7, 0)).toBe(7);
+        });
+
+        it('def ≥ atk 不免疫：def 是 atk 的 10 倍仍有可观伤害（旧公式这里是 1）', () => {
+            // 旧：max(1, 367 − 2710) = 1  新：367² / (367 + 2×2710) = 23
+            expect(CombatEngine.damage(367, 2710)).toBe(23);
+            expect(CombatEngine.damage(250, 271)).toBe(78);   // 投诉现场：T80 atk 250 vs 海妖 def 271，旧公式 = 1
+        });
+
+        it('减伤比例 = K·def / (atk + K·def)，防御收益边际递减', () => {
+            // atk 100, K 2：def 25 → 减 1/3（66）；def 50 → 减 1/2（50）；def 100 → 减 2/3（33）；def 150 → 减 3/4（25）
+            expect(CombatEngine.damage(100, 25)).toBe(66);
+            expect(CombatEngine.damage(100, 50)).toBe(50);
+            expect(CombatEngine.damage(100, 100)).toBe(33);
+            expect(CombatEngine.damage(100, 150)).toBe(25);
+            // 每 25 点防御的减伤量：66−50=16 > 50−40=10 > 40−33=7 > 33−28=5 > 28−25=3 —— 第一点防御最值钱
+            const drops = [25, 50, 75, 100, 125, 150].map(d => CombatEngine.damage(100, d));
+            expect(drops).toEqual([66, 50, 40, 33, 28, 25]);
+            for (let i = 1; i < drops.length - 1; i++) {
+                expect(drops[i - 1] - drops[i]).toBeGreaterThan(drops[i] - drops[i + 1]);
+            }
+        });
+
+        it('永远是正数且 ≤ atk', () => {
+            for (const atk of [1, 7, 250, 367, 72000]) {
+                for (const def of [0, 1, 5, 271, 52000, 1e9]) {
+                    const d = CombatEngine.damage(atk, def);
+                    expect(d).toBeGreaterThan(0);
+                    expect(d).toBeLessThanOrEqual(atk);
+                }
+            }
+        });
+    });
+
+    describe('尺度不变性（核心契约）', () => {
+        it('atk 和 def 同比放大 → 减伤比例不变（容差 = floor 取整误差 1/atk）', () => {
+            const ratio = (a, d) => CombatEngine.damage(a, d) / a;
+            const base = ratio(367, 183);   // T120 玩家 vs 同级怪 def
+            for (const s of [2.7, 36.5, 196]) {   // ×36.5 ≈ T120→T800，×196 ≈ T120→T2010
+                expect(Math.abs(ratio(367 * s, 183 * s) - base)).toBeLessThan(1 / 367);
+            }
+        });
+
+        it('Lv1 和 Lv2010 的减伤比例完全相同（旧公式在 Lv2010 会把怪打到只剩 1 点）', () => {
+            // Lv1：atk 10 vs def 5；Lv2010：atk 72000 vs def 36000（同比 7200 倍，整除无取整误差）
+            expect(CombatEngine.damage(72000, 36000)).toBe(CombatEngine.damage(10, 5) * 7200);
+        });
+
+        it('区分减法公式：atk 越过 def 阈值时没有跳变（减法公式 d(100,100)=1 → d(101,100)=1 → d(200,100)=100）', () => {
+            // 本公式：33 → 33 → 100，平滑
+            expect(CombatEngine.damage(100, 100)).toBe(33);
+            expect(CombatEngine.damage(101, 100)).toBe(33);
+            expect(CombatEngine.damage(200, 100)).toBe(100);
+            // atk 每 +1，伤害增量 ≤ 2（减法公式在跨过 def 的那一步增量 = 1 → 然后 a+1，之后每步 +1 但在阈值处从 1 跳到 2 再到 3……看似平滑，所以用上面的绝对值区分）
+            let prev = CombatEngine.damage(100, 100);
+            for (let a = 101; a <= 200; a++) {
+                const cur = CombatEngine.damage(a, 100);
+                expect(cur - prev).toBeGreaterThanOrEqual(0);
+                expect(cur - prev).toBeLessThanOrEqual(2);
+                prev = cur;
+            }
+        });
+    });
+
+    describe('K 的取值（静态常量 DEFENSE_COEFFICIENT）', () => {
+        it('K = 2：def = atk/4 减 1/3、def = atk/2 减 1/2、def = atk 减 2/3', () => {
+            expect(CombatEngine.DEFENSE_COEFFICIENT).toBe(2);
+            expect(CombatEngine.damage(300, 75)).toBe(200);
+            expect(CombatEngine.damage(300, 150)).toBe(150);
+            expect(CombatEngine.damage(300, 300)).toBe(100);
+        });
+
+        it('返回整数（向下取整）', () => {
+            for (let i = 0; i < 50; i++) {
+                const d = CombatEngine.damage(10 + i * 7, 3 + i * 13);
+                expect(Number.isInteger(d)).toBe(true);
+            }
+        });
+    });
+});
+
+describe('伤害公式接入：四处调用点都走 damage()', () => {
+    const hitCtx = (player, enemy) => ({
+        player: { hp: 1000, maxHp: 1000, accuracy: 1.0, criticalRate: 0, critDamage: 0, dodgeRate: 0, tenacity: 0, ...player },
+        enemy: { hp: 100000, maxHp: 100000, name: '测试怪', accuracy: 1.0, criticalRate: 0, critDamage: 0, dodgeRate: 0, ...enemy },
+        config: {}
+    });
+
+    beforeEach(() => { CombatEngine.rng = () => 0.5; });   // 命中（0.5 < 100）、不暴击（0.5 ≥ 0）
+    afterEach(() => { CombatEngine.resetRng(); });
+
+    it('玩家普攻：def ≥ atk 时伤害不再是 1（旧公式 max(1, atk − def) 的免疫点）', () => {
+        const r = CombatEngine.calculatePlayerAttack(hitCtx({ attack: 250 }, { defense: 271 }));
+        expect(r.data.damage).toBe(78);   // = damage(250, 271)；旧公式 = 1
+        expect(r.data.damage).toBe(CombatEngine.damage(250, 271));
+    });
+
+    it('玩家暴击：伤害 = damage() × 暴击倍率（减防在前、乘暴击在后）', () => {
+        CombatEngine.rng = () => 0.001;   // 命中 + 暴击
+        const base = CombatEngine.damage(250, 271);
+        const r = CombatEngine.calculatePlayerAttack(hitCtx({ attack: 250, criticalRate: 1, critDamage: 100 }, { defense: 271 }));
+        expect(r.data.isCrit).toBe(true);
+        expect(r.data.damage).toBe(Math.floor(base * r.data.critResult.multiplier));
+    });
+
+    it('怪打玩家：不再有 20% 保底——高防真实有效，但不免疫', () => {
+        const r = CombatEngine.calculateEnemyAttack(hitCtx({ defense: 5000 }, { attack: 100 }));
+        expect(r.data.damage).toBe(CombatEngine.damage(100, 5000));   // ≈ 1（100²/10100），不是旧的 20
+        expect(r.data.damage).toBeGreaterThan(0);
+    });
+
+    it('怪打玩家：def = 0 时伤害 = atk', () => {
+        const r = CombatEngine.calculateEnemyAttack(hitCtx({ defense: 0 }, { attack: 617 }));
+        expect(r.data.damage).toBe(617);
+    });
+
+    it('技能伤害：走 damage(atk × 倍率, def)，不再减法', () => {
+        const ctx = { ...hitCtx({ attack: 250, energy: 100 }, { defense: 271 }), skillType: 'attack' };
+        const expected = CombatEngine.damage(250 * 2.0, 271);
+        const r = CombatEngine.calculateSkillDamage(ctx, 'attack', { damageMultiplier: 2.0, energyCost: 10 }, 1);
+        expect(r.success).toBe(true);
+        expect(r.data.damage).toBe(expected);
+    });
+
+    it('技能 ignoreDefense：def × (1 − ignore) 后再进公式（乘法减防，不再是加回 def×ignore）', () => {
+        const ctx = { ...hitCtx({ attack: 250, energy: 100 }, { defense: 271 }), skillType: 'attack' };
+        const half = CombatEngine.calculateSkillDamage(ctx, 'attack', { damageMultiplier: 1.0, ignoreDefense: 0.5, energyCost: 10 }, 1);
+        const full = CombatEngine.calculateSkillDamage(ctx, 'attack', { damageMultiplier: 1.0, ignoreDefense: 1.0, energyCost: 10 }, 1);
+        expect(half.data.damage).toBe(CombatEngine.damage(250, 271 * 0.5));
+        expect(full.data.damage).toBe(250);
+    });
+
+    it('灵兽攻击：damage(pet.attack, enemy.defense × 0.5)', () => {
+        const petCtx = {
+            player: { hp: 1000, maxHp: 1000, accuracy: 1, dodgeRate: 0, tenacity: 0 },
+            enemies: [{ hp: 100000, maxHp: 100000, defense: 271, accuracy: 1, criticalRate: 0, dodgeRate: 0 }],
+            pets: [{ hp: 100, attack: 120, criticalRate: 0, critDamage: 1.5, name: '测试宠' }]
+        };
+        CombatEngine.rng = () => 0.5;   // 不暴击
+        const r = CombatEngine.calculatePetAttack(petCtx, 0, 0);
+        expect(r.data.damage).toBe(CombatEngine.damage(120, 271 * 0.5));
+    });
+});

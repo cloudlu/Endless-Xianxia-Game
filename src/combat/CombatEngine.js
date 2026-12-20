@@ -42,6 +42,38 @@ class CombatEngine {
         return a;
     }
 
+    // ==================== 伤害公式（2026-12-20 平衡重构 §3.1）====================
+    /**
+     * 防御系数 K。减伤比例 = K·def / (atk + K·def)，只看 def/atk 比：
+     *   def = atk/4 → 减 1/3 ｜ def = atk/2 → 减 1/2 ｜ def = atk → 减 2/3
+     * 唯一的防御旋钮。调大 → 防御更值钱（战斗更长）；调小 → 攻击更值钱。
+     * 模型（docs/systems/balance-redesign-2026-12.md §3.2）的怪系数按 K = 2 反推，改 K 必须重跑 balance-v3。
+     */
+    static DEFENSE_COEFFICIENT = 2;
+
+    /**
+     * 尺度无关的伤害：atk² / (atk + K·def)。
+     *
+     * 为什么不是 max(1, atk − def)：减法公式在 def ≥ atk 时伤害 = 1 → 「免疫」。
+     * 2026-12-20 玩家投诉「120 级打不过 80 级普通怪」的现场：海妖 Lv80 def 271，T80 玩家 atk 250 → 每击 1 点，4860 刀。
+     * 本公式分子分母同次：atk 和 def 同比放大 s 倍 → 伤害放大 s 倍，减伤比例只看 def/atk 比，
+     * 所以 Lv1 和 Lv2010 的手感完全一致（旧公式在 Lv2010：怪 atk 7208 vs 玩家 def 52000 → 1 点）。
+     * - def = 0 → atk（无减免）
+     * - def → ∞ → 趋近 0 但永远 > 0（不免疫）
+     * - 防御收益边际递减（每 +1 点 def 的减伤比上一点少）
+     * 玩家打怪 / 怪打玩家 / 技能 / 灵兽 全部走这里，不再有「怪侧 20% 保底、玩家侧无保底」的不对称。
+     *
+     * @param {number} atk
+     * @param {number} def
+     * @returns {number} 整数伤害（向下取整），> 0（atk > 0 时）
+     */
+    static damage(atk, def) {
+        const a = Math.max(0, atk || 0);
+        const d = Math.max(0, def || 0);
+        if (a <= 0) return 0;
+        return Math.max(1, Math.floor(a * a / (a + CombatEngine.DEFENSE_COEFFICIENT * d)));
+    }
+
     /**
      * 计算玩家攻击
      * 纯函数：输入上下文 → 输出结果
@@ -66,9 +98,10 @@ class CombatEngine {
         if (isHit) {
             if (isCrit) {
                 critResult = this.rollCritDamage(player.critDamage);
-                damage = Math.max(1, Math.floor(player.attack * critResult.multiplier) - enemy.defense);
+                // 先按 damage() 减防，再乘暴击倍率（减防在前，暴击看的是「这一击本该打多少」）
+                damage = Math.max(1, Math.floor(this.damage(player.attack, enemy.defense) * critResult.multiplier));
             } else {
-                damage = Math.max(1, player.attack - enemy.defense);
+                damage = this.damage(player.attack, enemy.defense);
             }
         }
 
@@ -128,9 +161,9 @@ class CombatEngine {
         // 2. 暴击判定
         const isCrit = isHit && CombatEngine.rand() * 100 < enemy.criticalRate * 100;
 
-        // 3. 基础伤害计算
-        const minDamage = Math.floor(enemy.attack * 0.2);
-        const baseDamage = Math.max(minDamage, enemy.attack - player.defense);
+        // 3. 基础伤害计算（2026-12-20 起与玩家侧同一个公式；旧的「max(atk×0.2, atk − def)」怪侧 20% 保底已删——
+        //    那个保底让玩家堆防御永远不能超过 80% 减伤，而玩家侧没有对应保底，公式本身偏向怪物）
+        const baseDamage = this.damage(enemy.attack, player.defense);
 
         // 4. 韧性减伤（只对暴击有效）
         let damage = 0;
@@ -468,13 +501,13 @@ class CombatEngine {
 
             if (hit) {
                 if (skillData.damageMultiplier) {
-                    // 计算技能基础伤害
-                    let baseSkillDamage = Math.floor(player.attack * skillData.damageMultiplier) - enemy.defense;
+                    // 技能伤害（2026-12-20）：先按 damage(atk × 倍率, def × (1 − ignore)) 减防，再加按目标血量的额外伤害，
+                    // 最后（下方）乘暴击。ignoreDefense 是乘法减防（0.5 = 无视一半防御），不再是旧写法的「减完再加回 def×ignore」
+                    // ——旧写法在 def ≥ atk×倍率 时会把负数加回正数，语义和「无视防御」相反。
+                    const effDef = enemy.defense * (1 - Math.min(1, Math.max(0, skillData.ignoreDefense || 0)));
+                    let baseSkillDamage = this.damage(player.attack * skillData.damageMultiplier, effDef);
                     if (skillData.extraDamagePercent) {
                         baseSkillDamage += Math.floor(enemy.maxHp * skillData.extraDamagePercent);
-                    }
-                    if (skillData.ignoreDefense) {
-                        baseSkillDamage += Math.floor(enemy.defense * skillData.ignoreDefense);
                     }
 
                     // 暴击判定
@@ -489,8 +522,8 @@ class CombatEngine {
                 } else if (skillData.criticalMultiplier) {
                     isLuckyStrike = CombatEngine.rand() < skillData.criticalChance;
                     playerDamage = isLuckyStrike
-                        ? Math.max(1, Math.floor(player.attack * skillData.criticalMultiplier) - enemy.defense)
-                        : Math.max(1, player.attack - enemy.defense);
+                        ? this.damage(player.attack * skillData.criticalMultiplier, enemy.defense)
+                        : this.damage(player.attack, enemy.defense);
                 }
             }
         }
@@ -1507,8 +1540,8 @@ class CombatEngine {
             return { success: false, error: '无效攻击', logs: [] };
         }
 
-        // 宠物攻击公式（简化版）
-        const baseDamage = Math.max(1, pet.attack - enemy.defense * 0.5);
+        // 宠物攻击公式（简化版）：与玩家同一伤害公式，防御按一半计（宠物不破防，但也不被免疫）
+        const baseDamage = this.damage(pet.attack, enemy.defense * 0.5);
         const isCrit = CombatEngine.rand() * 100 < (pet.criticalRate || 5);
         const damage = isCrit
             ? Math.floor(baseDamage * (pet.critDamage || 1.5))

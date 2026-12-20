@@ -5,9 +5,17 @@ import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
 import { createMockGame } from '../utils/TestHelper.js';
 
+// 真实 EnemyScaling.js（map.js::createEnemy 的怪物标尺；浏览器里由 index.html 挂到 window）
+const ENEMY_SCALING = (() => {
+    const s = { window: {}, Math, Number, Object, Array };
+    vm.createContext(s);
+    vm.runInContext(readFileSync(new URL('../../src/combat/EnemyScaling.js', import.meta.url), 'utf8'), s, { filename: 'EnemyScaling.js' });
+    return s.window.EnemyScaling;
+})();
+
 // 在沙箱里跑一个浏览器全局脚本，返回 EndlessCultivationGame.prototype（方法都挂在上面）
 function loadPrototype(file, extra = {}) {
-    const sandbox = { console, Math, Date, performance, SIZES: { MAP_HALF_WIDTH: 117, PLAYER_BOUNDARY: 117 }, EndlessCultivationGame: function () {}, ...extra };
+    const sandbox = { console, Math, Date, performance, SIZES: { MAP_HALF_WIDTH: 117, PLAYER_BOUNDARY: 117 }, EndlessCultivationGame: function () {}, window: { EnemyScaling: ENEMY_SCALING }, ...extra };
     vm.createContext(sandbox);
     vm.runInContext(readFileSync(new URL('../../' + file, import.meta.url), 'utf8'), sandbox, { filename: file });
     return sandbox.EndlessCultivationGame.prototype;

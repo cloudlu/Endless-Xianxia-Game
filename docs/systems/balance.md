@@ -4,8 +4,8 @@
 
 本文档详细记录了《无尽修仙》游戏的平衡性设计，包括玩家属性成长、敌人属性生成、战斗伤害计算、战力系统。
 
-**最后更新**: 2026-12-19
-**版本**: v2.7
+**最后更新**: 2026-12-20
+**版本**: v2.8
 **维护者**: 游戏平衡团队
 
 > 本文只保留**现行公式与配置**和**调整历史摘要**。2026-03-17 的平衡分析报告、装备需求修改提案、v2.4 暴击实施过程记录已删除（结论均已落地，见「调整历史」节）；已知未修复的平衡问题见 [balance-review-2026-07.md](./balance-review-2026-07.md)。
@@ -20,10 +20,13 @@
 3. **随机趣味**: 适度的随机性提高游戏趣味性，但不应影响整体平衡
 4. **整数属性**: 所有可见的属性值都应该是整数
 
-### 平衡目标
-- 普通怪物：玩家损失 15-25% 最大HP
-- 精英怪物：玩家损失 25-35% 最大HP
-- 连续战斗：击败2-3个敌人后才需要回复
+### 平衡目标（2026-12-20 平衡重构后，`analyze_balance.js` 全程验证）
+- 普通怪物：3~5 刀，玩家损失 ≤30% 最大HP（mid 档实测 17~26%）
+- 精英怪物：6~11 刀，玩家损失 ≤40%（mid 档实测 32~37%）
+- BOSS：≥13 刀，玩家损失 ≤65%（mid 档实测 36~57%；strong 种族 BOSS 75~82%，需要装备 / 药）
+- 连续战斗：击败 2~3 个普通怪后才需要回复（击杀回血 35%）
+- 越级：+30 级普通怪 = 「真的打不过」而不是旧的「打 1 点」（武者段 7 刀全挨打、损 100%；高境界每级增量占比小，越级惩罚自然变弱）；同级 mid 档损血全程在契约内
+- 装备：单件武器占裸身攻 白 ~4~6% / 紫 ~9~13% / 彩 ~18~27%；全套紫 vs 同级 BOSS 损 28~39%（裸装 56~57%）
 
 ---
 
@@ -132,32 +135,27 @@
 
 #### 敌人生成流程
 
-来源：[map.js:683-773](map.js#L683-L773)
+来源：[`map.js::createEnemy`](../../map.js)（2026-12-20 起属性走 `EnemyScaling.scaleEnemy`）
 
 ```javascript
 // 1. 确定敌人类型（普通/精英/BOSS）
 const enemyType = enemyDistribution[enemyIndex]; // 从分布数组中获取
-let bonus = enemyType === 'boss' ? 1.0 : (enemyType === 'elite' ? 0.5 : 0);
+const kind = isBoss ? 'boss' : (isElite ? 'elite' : 'normal');
 
-// 2. 获取当前地图类型
+// 2. 获取当前地图类型 + 本地图种族池（解析成 enemyTypes 行）
 const mapType = this.metadata.mapBackgrounds[this.gameState.currentBackgroundIndex].type;
 // 例如: "xianxia-desert"
+const mapPool = (this.metadata.mapEnemyMapping[mapType] || [])
+    .map(n => this.metadata.enemyTypes.find(e => e.name === n)).filter(Boolean);
 
 // 3. 从地图敌人列表中随机选择
-const mapEnemies = this.metadata.mapEnemyMapping[mapType];
-// 例如: ["沙妖", "蝎精", "蛇怪", "沙漠巨蜥", "沙虫", "风魔", "土妖"]
-
 const randomEnemyName = mapEnemies[Math.floor(Math.random() * mapEnemies.length)];
 // 例如: "沙漠巨蜥"
-
-// 4. 查找敌人基础属性
 const selectedEnemyType = this.metadata.enemyTypes.find(enemy => enemy.name === randomEnemyName);
-// 从enemyTypes数组中获取baseHp, baseAttack, baseDefense等
 
-// 5. 计算最终属性（线性成长 + 加成）
-const finalHp = Math.floor((baseHp + (enemyLevel - 1) * baseHp * 0.5) * (1 + bonus));
-const finalAttack = Math.floor((baseAttack + (enemyLevel - 1) * baseAttack * 0.3) * (1 + bonus));
-const finalDefense = Math.floor((baseDefense + (enemyLevel - 1) * baseDefense * 0.3) * (1 + bonus));
+// 4+5. 属性 = 同级标准玩家 × 系数[kind] × 种族档（按 mapPool 分位）—— 唯一入口 EnemyScaling
+const scaled = window.EnemyScaling.scaleEnemy(selectedEnemyType, enemyLevel, kind, mapPool, this.metadata.realmConfig);
+// { hp, attack, defense, speed: baseSpeed, luck: 1, tier }
 ```
 
 #### 飞行敌人系统
@@ -283,51 +281,37 @@ if (isBoss) {
 }
 ```
 
-### 当前属性生成公式（v1.2）
-来源：[map.js:683-766](map.js#L683-L766)
+### 当前属性生成公式（2026-12-20 平衡重构 §3.2）
+来源：[`src/combat/EnemyScaling.js::scaleEnemy`](../../src/combat/EnemyScaling.js)——`map.js::createEnemy` / `forceSpawnQuestBoss`、`dungeon.js::generateDungeonEnemy` 三个生成点**唯一**入口
 
 ```javascript
-// 线性成长公式（2024-03-08修正）
-// 从敌人类型获取基础属性
-const baseHp = selectedEnemyType.baseHp || 30;
-const baseAttack = selectedEnemyType.baseAttack || 8;
-const baseDefense = selectedEnemyType.baseDefense || 2;
-
-// 线性成长 + 加成
-// 成长率：HP +50%基础值/级，Attack/Defense +30%基础值/级，Speed/Luck +20%基础值/级
-const finalHp = Math.floor((baseHp + (enemyLevel - 1) * baseHp * 0.5) * (1 + bonus));
-const finalAttack = Math.floor((baseAttack + (enemyLevel - 1) * baseAttack * 0.3) * (1 + bonus));
-const finalDefense = Math.floor((baseDefense + (enemyLevel - 1) * baseDefense * 0.3) * (1 + bonus));
-
-// bonus: boss=1.0 (+100%), elite=0.5 (+50%), normal=0 (+0%)
+// 怪 = 同级标准玩家 × 系数[kind] × 种族档[tier]
+const P = EnemyScaling.standardPlayerStats(level, realmConfig);   // 复刻玩家曲线（与 game.js 升级流程 21 点交叉验证）
+const k = KIND_COEFFICIENTS[kind];   // normal {hp .25, atk 1.3, def .5} | elite {.5, .9, .8} | boss {.95, .75, 1.0}
+const t = RACE_TIERS[tier];          // weak 0.9 | mid 1.0 | strong 1.1 —— 按【本地图种族池】baseAttack 三等分位
+hp       = floor(P.maxHp    × k.hp  × t)
+attack   = floor(P.attack  × k.atk × t)
+defense  = floor(P.defense × k.def × t)
+speed    = enemyType.baseSpeed（不再随级涨）      luck = 1
 ```
 
-**公式解析**：
-- **基础成长**: `baseValue + (level - 1) × baseValue × growthRate`
-  - HP成长率: 50% 基础值/级
-  - Attack成长率: 30% 基础值/级
-  - Defense成长率: 30% 基础值/级
-- **加成系统**:
-  - 普通怪: +0%
-  - 精英怪: +50% (bonus = 0.5)
-  - BOSS: +100% (bonus = 1.0)
-- **取整方式**: Math.floor() 向下取整
+**设计说明**：
+- **标准玩家曲线为锚**：同一等级的怪和玩家在同一标尺上，不管玩家曲线怎么改，怪的相对难度不变。旧的「`base × (1 + g·(L−1))`」104 条直线已删（同 Lv 最强 / 最弱攻差 7 倍、血差 40 倍；海妖 Lv80 防 271 > T80 玩家攻 243 → 减法公式下免疫——玩家 report「120 级打不过 80 级怪」的根源）。
+- **kind 系数**：普通怪血少攻高（快打快死）；精英血厚攻低（战斗长、总伤高，不在每击更疼）；BOSS 血 95% / 攻 75% / 防 100%（一场硬仗）。
+- **种族档**：`baseAttack` 本质是「地图进度」编码（山峰 7~18、天界 34~67），所以按**本地图**的种族池分位，不是全局（全局分位会让前期图全 weak、后期图全 strong，等于把章节等级区间已经承担的难度差再叠一层）。同 `baseAttack` 同档；池只有 1~2 种 → 只有 weak / mid。`enemyTypes[].tier` 可选字段可直接指定。
+- **speed / luck 不随级涨**：旧的 +20%/级 让高级怪闪避堆到上限（`dodgeRate = (speed−10) × 0.0025`）。
+- **副本**：同一公式再乘 `difficultyMod`（简单 0.8 / 普通 1 / 困难 1.5，三维同乘）；旧的 `typeMod`（精英 ×2.5 / BOSS ×5）已删（kind 系数已含差异，再乘 5 出 6 倍攻 BOSS）。
+- `enemyTypes[].baseHp / baseAttack / baseDefense` 仍留在配置里，只作图鉴展示和种族分位。
 
-### 雪原狼属性成长对比
+**全程刀数 / 损血**（`node analyze_balance.js`，10 图 × 3 章 × 首/中/尾，603 格；损血 = 玩家不穿装备、不吃药）：
 
-| 等级 | 旧公式HP | 新公式HP（平均） | 新HP范围 | 旧Attack | 新Attack（平均） | 新Attack范围 |
-|-----|---------|----------------|---------|---------|----------------|------------|
-| 1 | 30 | 30 | 25~34 | 8 | 8 | 7~9 |
-| 2 | 60 ❌ | 45 | 38~51 | 16 ❌ | 10.4 | 9~12 |
-| 3 | 90 ❌ | 60 | 51~68 | 24 ❌ | 12.8 | 11~15 |
-| 4 | 120 ❌ | 75 | 64~85 | 32 ❌ | 15.2 | 13~17 |
-| 5 | 150 ❌ | 90 | 77~102 | 40 ❌ | 17.6 | 15~20 |
+| 种族档 | 普通怪 | 精英 | BOSS |
+|---|---|---|---|
+| weak（234 格） | 3~4 刀 / 损 13~19% | 6~9 刀 / 损 21~27% | 13~19 刀 / 损 32~42% |
+| **mid（228 格，契约）** | **3~4 刀 / 损 17~26%** | **7~11 刀 / 损 32~37%** | **15~22 刀 / 损 36~60%** |
+| strong（141 格） | 4~5 刀 / 损 26~35% | 9~12 刀 / 损 45~50% | 18~26 刀 / 损 75~82% |
 
-**改进效果**：
-- ✅ 成长曲线与玩家一致（线性增长）
-- ✅ 属性值合理可控
-- ✅ 随机性提高趣味性
-- ✅ 精英怪仍有挑战但不过强
+契约：普通 3~5 刀 & ≤30%、精英 6~11 刀 & ≤40%、BOSS ≥13 刀 & ≤65%，定义在 **mid 档**——weak 全程在契约内，strong 是预期偏离（「这张图里最强的种族」，BOSS 裸装打掉八成血、带装备 / 药才稳）。mid 档从 T1 到 T2010 的损血：普通 18~26% / 精英 32~36% / BOSS 36~57%（`analyze_balance.js --json` 按 T 分组），没有「前期轻松后期打不动」的单调漂移。
 
 ### 所有敌人类型基础属性
 
@@ -739,23 +723,30 @@ tenacity: 3000 → 1500
 
 ## ⚔️ 战斗伤害计算
 
-### 伤害公式
-来源：[combatlogic.js:31-37](combatlogic.js#L31-L37)
+### 伤害公式（2026-12-20 平衡重构 §3.1）
+来源：[`src/combat/CombatEngine.js::damage(atk, def)`](../../src/combat/CombatEngine.js)——玩家普攻 / 暴击、怪攻、技能（`ignoreDefense` → `def × (1 − ignore)`）、灵兽四处**唯一**入口
 
 ```javascript
-// 玩家伤害：攻击力 - 敌人防御（最低1点）
-playerDamage = Math.max(1, finalAttack - enemyDefense)
-
-// 敌人伤害：保底20%攻击力，或攻击力-防御（取较大值）
-// v2.1 更新：解决高防御玩家"只掉1血"的问题
-enemyMinDamage = Math.floor(enemyAttack * 0.2)
-enemyDamage = Math.max(enemyMinDamage, enemyAttack - finalDefense)
+// 攻防双方同一条公式（玩家打怪、怪打玩家、技能、灵兽）
+damage = Math.max(1, Math.floor(atk * atk / (atk + DEFENSE_COEFFICIENT * def)))   // DEFENSE_COEFFICIENT = 2
 ```
 
 **设计说明**：
-- 玩家伤害：经典减法公式，最低1点
-- 敌人伤害：当防御 ≥ 攻击时，保底造成20%攻击力的伤害
-- 这样既防止了"0伤害"或"1伤害"的极端情况，又不会过度破坏原有平衡
+- 双曲线：`def = 0` → 伤害 = atk；`def = atk` → atk / 3；`def → ∞` → 伤害 → 0 但恒 > 0。**无免疫**（旧公式玩家侧 `atk − def` 最低 1 = 打不动；怪侧 20% 保底 = 高防玩家的防御对怪毫无意义）
+- 尺度不变：atk / def 同乘 k 伤害不变 → 玩家曲线和怪物曲线按比例放大时，刀数 / 损血比例全程稳定（`tests/combat/CombatEngine.test.js`「尺度不变性」）
+- 减伤比例只看 `def / atk`：`def = atk × 0.5` → 减伤 33%；`def = atk` → 67%；`def = 2 atk` → 80%（无跳变，不像减法公式在 `def = atk` 处突变）
+- 对比旧公式（`atk30 / def5`）：玩家侧旧 25 → 新 22；怪侧旧 `max(6, 25) = 25` → 新 22
+- 高境界（T2010 玩家 atk 48735 / def 38730，天界普通怪三档，`scaleEnemy(row, 2010, 'normal', 池)`）：
+
+  | 怪 | tier | 怪攻 | 怪防 | 怪→玩家 旧 | 怪→玩家 新 | 玩家→怪 旧 | 玩家→怪 新 |
+  |---|---|---|---|---|---|---|---|
+  | 天女 | 0.9 | 57019 | 17428 | 18289 | 24176 | 31307 | 28413 |
+  | 云兽 | 1.0 | 63355 | 19365 | 24625 | 28504 | 29370 | 27154 |
+  | 天将 | 1.1 | 69691 | 21301 | 30961 | 33005 | 27434 | 26003 |
+
+  双曲线的要点不是「更疼 / 更轻」，而是**防御全程有意义且无断点**：减法公式在 `def ≥ atk` 时玩家侧跳到 1（免疫）、怪侧跳到 20% 保底（防御归零）；双曲线的减伤比例 `2·def/(atk+2·def)` 对 `def/atk` 单调、平滑。旧的 20% 保底设计初衷（v2.1「高防御玩家只掉 1 血」）是因为玩家和怪各用一条公式——现在双方同一条，不需要保底。损血契约（普通 ≤30% / 精英 ≤40% / BOSS ≤65%）由 `analyze_balance.js` 全图全章验证，不是靠公式直觉。
+
+> 旧公式（v2.1，已废）：玩家 `max(1, atk − def)`；怪 `max(floor(atk × 0.2), atk − def)`。见「调整历史」v2.8。
 
 ### 命中率计算
 来源：[combatlogic.js:36-37](combatlogic.js#L36-L37)
@@ -1025,6 +1016,33 @@ accuracy = (base/100) + (luck × 0.002)
 
 ## 📈 平衡性调整历史
 
+### v2.8 - 2026-12-20 平衡重构：伤害公式 / 怪物缩放 / 装备缩放（玩家 report「120 级打不过 80 级普通怪」）
+
+设计文档与全部脚本数据：[balance-redesign-2026-12.md](./balance-redesign-2026-12.md)。
+
+**问题描述**（全图扫描 `analyze_balance.js` + 伤害公式分析）：
+- ❌ 伤害公式玩家 `max(1, atk − def)`、怪 `max(floor(atk × 0.2), atk − def)` 两条：海妖 Lv80 防 271 > T80 玩家攻 243 → 玩家打怪 **1 点 / 免疫**，怪打玩家 20% 保底 → 高防玩家的防御对怪**毫无意义**
+- ❌ 怪物属性 = 104 条「`base × (1 + g·(L−1))`」直线：同 Lv 最强 / 最弱攻差 7 倍、血差 40 倍，和玩家曲线没有任何关系
+- ❌ 装备整数属性 `base × level(1~6) × rarity`：T2010 满级彩武 +135 攻 = 裸身 0.3%，装备形同虚设；`item.level` 一个字段当缩放因子 / 等级门槛 / 境界档三种用途，其中等级门槛 `item.level <= calculateTotalLevel()` 永远 true
+- ❌ 玩家看不出装备是哪个境界：格子 / 槽位只有图标 + 名字，名字前缀是境界 × 品质交叉的（「青铜」在武者是彩装、在炼气是白装）
+
+**调整内容**：
+1. **伤害公式统一** `CombatEngine.damage(atk, def) = max(1, floor(atk² / (atk + 2·def)))`——玩家普攻 / 暴击、怪攻、技能（`ignoreDefense` → 乘法减防）、灵兽四处同一条。无免疫、尺度不变、减伤比例只看 `def / atk`（见「战斗伤害计算」）
+2. **怪物缩放** `src/combat/EnemyScaling.js`（新）：`scaleEnemy(row, L, kind, 本地图种族池) = standardPlayerStats(L) × KIND_COEFFICIENTS × RACE_TIERS`；`standardPlayerStats` 复刻玩家曲线并与真实 `game.js` 升级流程 21 点交叉验证；种族档按本地图池 `baseAttack` 三等分（weak 0.9 / mid 1.0 / strong 1.1）；speed / luck 不再随级涨。`map.js` ×2 + `dungeon.js` ×1 接入；副本 `typeMod` 删除。603 格全程表见「敌人属性系统」
+3. **装备缩放** `floor(base × rarityMultiplier × growth(itemLevel))`，`growth = 1 + (玩家攻/防/血成长倍率 − 1) × 0.08`（`EnemyScaling.equipmentGrowth`）；`item.level` 仍是境界档，新增 `item.realm` / `item.itemLevel`（掉落时玩家总等级）。紫武占裸身 T80 12.9% → T2010 8.8%（有界、不稀释）。所有生成入口的 `itemLevel`：掉落 / 商城 / 图鉴 = 玩家当前等级，合成 = 材料最大值，刷新 / 重铸 = 装备自己的。其它整数属性（speed / luck / maxEnergy）不缩放
+4. **装备境界可见**：`getRealmBadge(item)` 纯函数 + `renderRealmBadge` 唯一碰 DOM；格子 / 槽位右上角 `武/炼/筑/丹/婴/神` 角标（`realmConfig[].short`），tooltip / 详情 / 菜单「等级」→「境界」
+5. **删死代码**：`EquipmentSystem.calculateEquipmentStats`、`game.js::generateCraftedEquipment + calculateCraftedEquipmentStats`（两份无调用方的手抄公式）、两处永远 true 的等级过滤（`showEquipMenu` 显式保留 `type !== 'consumable'`）
+6. **存档迁移** `SaveMigration.migrateEquipmentFields`（幂等）：老装备 `realm = level − 1`、`itemLevel` = 旧公式等价 T（二分；level 1~6 → T 1/46/89/133/176/217，钳到玩家总等级）、stats 重算取 `max(旧, 新)` 只升不降
+7. **测试基建**：`tests/combat/EnemyScaling.test.js`（新，52）、`tests/equipment/equipment.test.js` +33、`tests/map/map.test.js` +6、`tests/shop/jadeShop.test.js` +1；`analyze_balance.js` 重写（真实 EnemyScaling + 地图池分位）
+
+**调整效果**：
+- ✅ 普通怪 3~4 刀 / 损 17~26%、精英 7~11 刀 / 32~37%、BOSS 15~22 刀 / 36~60%（mid 档，全程稳定）；越级 +30 级普通怪 = 「真的打不过」而不是「打 1 点」
+- ✅ 玩家防御对怪全程有意义（旧：怪攻 < 玩家防时防御归零）
+- ✅ T120 紫武 +40 攻（裸身 11.5%）、T2010 +4298（8.8%）——旧公式 T2010 只有 +66（0.14%）；全套紫 vs 同级 BOSS 损 28~39%（裸装 56~57%）、全套彩 9~23%
+- ✅ 背包 / 装备栏一眼看出装备境界；老存档装备数值不降
+
+**玩家感知**：怪「变弱了」（原来打不动的现在能打，这正是目的）；老装备数值不变但相对新掉落变弱（化神玩家的旧 level 6 装备只有 T217 数值，需要重新打装备——有意为之）；怪的战力数字变化导致排行榜 / 截图对比有差异。
+
 ### v2.7 - 2026-12-19 玩家可见等级统一总等级
 
 **问题描述**：突破时 `realm.currentLevel` 重置为 1，可见出口直接显示它——面板「3 阶 Lv.6」和怪「雪原狼 Lv.27」同屏两套数字；突破完数字归 1，玩家读成「我变弱了」；突破提示「需要达到 Lv.10」和怪物等级对不上。
@@ -1041,7 +1059,7 @@ accuracy = (base/100) + (luck × 0.002)
 
 **调整内容**：
 1. **唯一公式入口** `EquipmentSystem.calculateStatsFromTemplate(template, statNames, level, rarity, varianceFn?)`：
-   - 整数属性：`max(1, floor(base × level × multiplier × variance))`
+   - 整数属性：`max(1, floor(base × level × multiplier × variance))`——**2026-12-20 已被取代**：`level` 不再是缩放因子，攻 / 防 / 血改为 `base × multiplier × growth(itemLevel)`（v2.8）
    - 百分比属性（`PERCENTAGE_STATS`：暴击率 / 闪避 / 韧性 / 命中 / 移速 / 灵力回复 / 暴伤）：`round3(base × pctMultiplier × pctFactor[realm] × variance)`，**不乘 level**
    - 掉落生成 / 刷新 / 重铸 / 合成四条路径全部经由它；刷新的 ±20% 浮动通过 `varianceFn` 传入
 2. **删除合成专属规则**（鞋 ×1.5、智力下限 = 等级）——合成产物 = 同模板同等级同品质的掉落物（用户决策：历史遗留）
@@ -1414,10 +1432,17 @@ const hp = Math.floor((baseHp + (level - 1) * baseHp * 0.5 * levelFactor) * rand
 - 技能伤害 / 击杀恢复 / 掉落：`combatlogic.js`（`useSkill` / `enemyDefeated`，仍为 inline 路径，见 [README 架构现状](../../README.md)）
 
 ### 装备生成与合成
-- 属性公式（**唯一入口**）：`equipment.js::calculateStatsFromTemplate(template, statNames, level, rarity, varianceFn?)`——掉落生成 / 刷新 / 重铸（仙玉商店）/ 合成四条路径全部经由它；百分比属性清单 `EquipmentSystem.PERCENTAGE_STATS`
-- 品质 → `statCount` / `multiplier` / `pctMultiplier`：`game-metadata.js` → `equipmentRarities`；境界 → `pctFactor`：`realmConfig[i].pctFactor`；前缀 / 后缀：`equipmentPrefixesByRealm` + 模板 `nameSuffixes[realm][...]`
+- 属性公式（**唯一入口**）：`equipment.js::calculateStatsFromTemplate(template, statNames, level, rarity, varianceFn?, itemLevel = 1)`——掉落生成 / 刷新 / 重铸（仙玉商店）/ 合成四条路径全部经由它；百分比属性清单 `EquipmentSystem.PERCENTAGE_STATS`
+  - 攻 / 防 / 血：`max(1, floor(base × rarityMultiplier × growth(itemLevel, 维) × variance))`，`growth = EnemyScaling.equipmentGrowth`（2026-12-20 平衡重构 §3.3，见 [balance-redesign-2026-12.md](./balance-redesign-2026-12.md)）
+  - 其它整数属性（speed / luck / maxEnergy）：`max(1, floor(base × rarityMultiplier × variance))`——小数值固定加成，不缩放
+  - 百分比属性：`round3(base × pctMultiplier × pctFactor[realm] × variance)`
+  - `level`（境界档 1~6）**不再是缩放因子**：只决定 `pctFactor` / 名字前缀池 / 合成匹配
+- 装备对象字段：`level`（境界档）/ `realm`（0~5 = level − 1）/ `itemLevel`（掉落时玩家总等级 T，数值缩放用）/ `realmName`（快照）；显示用 `getRealmBadge(item)` → `{ idx, short, name, className }`、`getRealmName(item)`
+- `itemLevel` 来源：掉落 / 商城宝箱 / 图鉴奖励 = 玩家当前总等级（`resolveItemLevel` 缺省回退 `game.calculateTotalLevel()`）；合成 = 三件材料 `itemLevel` 最大值；刷新 / 重铸 = 装备自己的 `itemLevel`（不按当前等级重算）
+- 品质 → `statCount` / `multiplier` / `pctMultiplier`：`game-metadata.js` → `equipmentRarities`；境界 → `pctFactor` / 角标缩写 `short`：`realmConfig[i]`；前缀 / 后缀：`equipmentPrefixesByRealm` + 模板 `nameSuffixes[realm][...]`
 - 随机源：`EquipmentSystem.rand()` → `CombatEngine.rand()`（静态可注入 PRNG）；洗牌 `CombatEngine.shuffle()`（均匀 Fisher–Yates）
-- 合成：`game.js::performCraft`（成功率按品质查表 + 合成石 +20%，随机源 `CombatEngine.rand()`）；`getNextRarity` 固定升级路径。旧 `craftEquipment` / `checkCraftSuccess`（第二份、数值不同的成功率表，无调用者）2026-12-16 已删
+- 合成：`game.js::performCraft`（成功率按品质查表 + 合成石 +20%，随机源 `CombatEngine.rand()`）；`getNextRarity` 固定升级路径。旧 `craftEquipment` / `checkCraftSuccess`（2026-12-16）、`generateCraftedEquipment` / `calculateCraftedEquipmentStats`（2026-12-20，无调用方的手抄公式副本）已删
+- 存档迁移：`SaveMigration.migrateEquipmentFields(player, totalLevel, metadata, EnemyScaling)`——老装备补 `realm` / 等价 `itemLevel`、stats 重算取 `max(旧, 新)`，幂等
 - 配置校验：`src/core/ConfigValidator.js` 规则 9（装备表）
 
 ---
@@ -1428,14 +1453,14 @@ const hp = Math.floor((baseHp + (level - 1) * baseHp * 0.5 * levelFactor) * rand
 
 ```javascript
 // 查看当前玩家属性
-console.log('Player:', game.gameState.player);
+console.log('Player:', game.persistentState.player);
 
 // 查看当前敌人属性
-console.log('Enemy:', game.gameState.enemy);
+console.log('Enemy:', game.transientState.enemy);
 
-// 模拟战斗伤害
-const playerDamage = Math.max(1, game.gameState.player.attack - game.gameState.enemy.defense);
-const enemyDamage = Math.max(1, game.gameState.enemy.attack - game.gameState.player.defense);
+// 模拟战斗伤害（2026-12-20 起双方同一条双曲线：CombatEngine.damage）
+const playerDamage = CombatEngine.damage(game.persistentState.player.attack, game.transientState.enemy.defense);
+const enemyDamage = CombatEngine.damage(game.transientState.enemy.attack, game.persistentState.player.defense);
 console.log(`Player damage: ${playerDamage}, Enemy damage: ${enemyDamage}`);
 
 // 刷新敌人分布（使用 map.js 的方法）

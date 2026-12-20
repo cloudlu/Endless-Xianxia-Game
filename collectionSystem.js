@@ -323,7 +323,8 @@ class CollectionSystem {
             collection.rewardedCategories.push(rewardKey);
             this.game.addBattleLog(`[图鉴] ${cat.realmName}境·${cat.rarity.displayName}品质 全解锁奖励：保底${cat.rarity.displayName}装备箱×1！`);
 
-            // 生成一件对应境界和品质的装备
+            // 生成一件对应境界和品质的装备（itemLevel 不传 → 玩家当前总等级：图鉴奖励给一件「现在这个等级」的装备，
+            // 不是图鉴对应境界的起点等级——否则高境界玩家领奖拿到的是低等级数值）
             const level = cat.realmIdx + 1;
             const templates = this.game.metadata.equipmentTemplates;
             if (templates && templates.length > 0) {

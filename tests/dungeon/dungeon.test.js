@@ -153,7 +153,7 @@ describe('副本 · 每只怪都能查到 enemyTypes 行 → 有立绘、属性�
         g.metadata = gameMetadata;
         g.calculateTotalLevel = () => 20;
         const d = new DungeonSystem(g);
-        return { g, d, enemyUrl: sandbox.QArt.enemyUrl, ENEMY_ART: sandbox.QArt.ENEMY_ART };
+        return { g, d, sandbox, enemyUrl: sandbox.QArt.enemyUrl, ENEMY_ART: sandbox.QArt.ENEMY_ART };
     };
     // 真实 boss_type 「精英石巨人」是 enemyTypes 里的合法名字（id = elite_stone_giant，有图）；别被前缀误导
     const REAL = gameMetadata.resourceDungeons;
@@ -169,29 +169,39 @@ describe('副本 · 每只怪都能查到 enemyTypes 行 → 有立绘、属性�
         }
     });
 
-    it('generateDungeonEnemy：精英「精英xxx」能查到 enemyTypes 行——id = enemyTypes.id（有立绘）、属性 = 该行的基础值', () => {
-        const { d, enemyUrl } = loadReal();
+    it('generateDungeonEnemy：精英「精英xxx」能查到 enemyTypes 行——id = enemyTypes.id（有立绘）、属性走 EnemyScaling(kind=elite) × 难度', () => {
+        const { d, enemyUrl, sandbox } = loadReal();
         const row = gameMetadata.enemyTypes.find(e => e.name === '矿石怪');
-        const e = d.generateDungeonEnemy({ type: 'elite', name: '精英矿石怪', level: 20, scale: 2.0 }, 'medium');
+        const e = d.generateDungeonEnemy({ type: 'elite', name: '精英矿石怪', level: 20, scale: 2.0 }, 'medium', REAL['spirit_stone_mine'].enemy_types);
         expect(e.id).toBe(row.id);
         expect(e.baseName).toBe('矿石怪');
         expect(enemyUrl(e), `ENEMY_ART 没登记 ${e.id}`).toBeTruthy();
-        // 基础值来自 enemyTypes 行，不是默认 10 起步。期望值按源码同一算式（含 (1+bonus) 乘除——浮点上不能约掉）
-        const b = row.baseAttack, bonus = 0.5, diffMod = 1.0, typeMod = 2.5;
-        const expectAtk = Math.floor((b + 19 * b * 0.3) * (1 + bonus) * diffMod * typeMod / (1 + bonus));
-        expect(e.attack).toBe(expectAtk);
-        expect(e.attack).toBeGreaterThan(50);
+        // 2026-12-20 平衡重构：属性 = 同级标准玩家 × 精英系数 × 种族档，与 baseAttack 无关（同一算式用真实 EnemyScaling 复算）
+        const E = sandbox.window.EnemyScaling;
+        const pool = REAL['spirit_stone_mine'].enemy_types.map(n => gameMetadata.enemyTypes.find(e => e.name === n));
+        const s = E.scaleEnemy(row, 20, 'elite', pool, gameMetadata.realmConfig);
+        expect(e.attack).toBe(s.attack);   // medium ×1.0
+        expect(e.hp).toBe(s.hp);
+        expect(e.defense).toBe(s.defense);
+        // 旧默认值是攻 10；现在精英攻是同级标准玩家的 0.9 倍（矿石怪种族档见 tier）
+        const P = E.standardPlayerStats(20, gameMetadata.realmConfig);
+        expect(e.attack).toBeGreaterThan(P.attack * 0.7);
     });
 
     it('generateDungeonEnemy：BOSS「精英石巨人」（boss_type 本身就带「精英」二字）也能查到——不再落默认属性', () => {
-        const { d, enemyUrl } = loadReal();
+        const { d, enemyUrl, sandbox } = loadReal();
         const row = gameMetadata.enemyTypes.find(e => e.name === '精英石巨人');
-        const e = d.generateDungeonEnemy({ type: 'boss', name: '精英石巨人', level: 22, scale: 3.0 }, 'hard');
+        const e = d.generateDungeonEnemy({ type: 'boss', name: '精英石巨人', level: 22, scale: 3.0 }, 'hard', REAL['spirit_stone_mine'].enemy_types);
         expect(e.id).toBe(row.id);
         expect(enemyUrl(e)).toBeTruthy();
-        const b = row.baseAttack, bonus = 1.0, diffMod = 1.5, typeMod = 5.0;
-        const expectAtk = Math.floor((b + 21 * b * 0.3) * (1 + bonus) * diffMod * typeMod / (1 + bonus));
-        expect(e.attack).toBe(expectAtk);
+        const E = sandbox.window.EnemyScaling;
+        const pool = REAL['spirit_stone_mine'].enemy_types.map(n => gameMetadata.enemyTypes.find(e => e.name === n));
+        const s = E.scaleEnemy(row, 22, 'boss', pool, gameMetadata.realmConfig);
+        expect(e.attack).toBe(Math.floor(s.attack * 1.5));   // hard ×1.5
+        expect(e.hp).toBe(Math.floor(s.hp * 1.5));
+        // 旧 typeMod（BOSS ×5）已删：BOSS 攻 ≈ 玩家攻 × 0.75 × 1.5，不是 ×5 的 6 倍攻
+        const P = E.standardPlayerStats(22, gameMetadata.realmConfig);
+        expect(e.attack).toBeLessThan(P.attack * 2);
     });
 
     it('歧义：精英抽到「石巨人」→「精英石巨人」和 boss_type「精英石巨人」同名，但必须是两行不同的怪（精英 = stone_giant，BOSS = elite_stone_giant）', () => {
@@ -226,13 +236,16 @@ describe('副本 · 每只怪都能查到 enemyTypes 行 → 有立绘、属性�
         }
     });
 
-    it('真的查不到（名字不在 enemyTypes）时才 console.warn + 默认属性——契约保留，但名字要能对上 enemyTypes', () => {
-        const { d } = loadReal();
+    it('真的查不到（名字不在 enemyTypes）时才 console.warn + id 退化为名字——契约保留；但属性按同级标准玩家算（2026-12-20 前落默认 HP 50 / 攻 10，进副本就是白给）', () => {
+        const { d, sandbox } = loadReal();
         const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
         const e = d.generateDungeonEnemy({ type: 'normal', name: '不存在的怪', level: 20, scale: 1 }, 'medium');
         expect(warn).toHaveBeenCalledTimes(1);
         expect(e.id).toBe('不存在的怪');
-        expect(e.attack).toBe(Math.floor((10 + 19 * 10 * 0.3) * 1.0));
+        const E = sandbox.window.EnemyScaling;
+        const P = E.standardPlayerStats(20, gameMetadata.realmConfig);
+        expect(e.attack).toBe(Math.floor(P.attack * 1.3));     // normal 系数 atk 1.3 × mid 档
+        expect(e.hp).toBe(Math.floor(P.maxHp * 0.25));
         warn.mockRestore();
     });
 });

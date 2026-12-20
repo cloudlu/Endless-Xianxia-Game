@@ -3424,6 +3424,7 @@ const gameMetadata = {
     realmConfig: [
         {
             name: "武者",
+            short: "武",   // 境界单字（装备角标 / 紧凑 UI 用）
             pctFactor: 1.0,
             stages: [
                 { stage: 1, name: "初期", levelCap: 10, bonus: { attack: 0, defense: 0, hp: 0, luck: 0 }, breakthroughStones: 0 },
@@ -3440,6 +3441,7 @@ const gameMetadata = {
         },
         {
             name: "炼气",
+            short: "炼",
             pctFactor: 1.1,
             stages: [
                 { stage: 1, name: "前期", levelCap: 10, bonus: { attack: 1, defense: 1, hp: 10, luck: 0.1 }, breakthroughStones: 5 },
@@ -3456,6 +3458,7 @@ const gameMetadata = {
         },
         {
             name: "筑基",
+            short: "筑",
             pctFactor: 1.2,
             stages: [
                 { stage: 1, name: "前期", levelCap: 20, bonus: { attack: 30, defense: 30, hp: 300, luck: 3 }, breakthroughStones: 150 },
@@ -3472,6 +3475,7 @@ const gameMetadata = {
         },
         {
             name: "金丹",
+            short: "丹",
             pctFactor: 1.25,
             stages: [
                 { stage: 1, name: "前期", levelCap: 30, bonus: { attack: 180, defense: 180, hp: 1800, luck: 18 }, breakthroughStones: 900 },
@@ -3488,6 +3492,7 @@ const gameMetadata = {
         },
         {
             name: "元婴",
+            short: "婴",
             pctFactor: 1.3,
             stages: [
                 { stage: 1, name: "前期", levelCap: 40, bonus: { attack: 550, defense: 550, hp: 5500, luck: 55 }, breakthroughStones: 2750 },
@@ -3504,6 +3509,7 @@ const gameMetadata = {
         },
         {
             name: "化神",
+            short: "神",
             pctFactor: 1.4,
             stages: [
                 { stage: 1, name: "前期", levelCap: 50, bonus: { attack: 1350, defense: 1350, hp: 13500, luck: 135 }, breakthroughStones: 6750 },

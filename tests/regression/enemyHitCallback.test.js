@@ -272,9 +272,9 @@ describe('敌方攻击命中回调（真实 attackEnemy 流程）', () => {
         expect(errors).toEqual([]);
         expect(game.persistentState.player.hp).toBe(hpBefore);
         expect(game.persistentState.player.defenseActive).toBe(false);
-        // 敌人伤害 25 → 防御减免 50% → 护盾应恰好吸收 12（floor(12.5)）
-        expect(game.persistentState.player.shieldValue).toBe(1000 - 12);
+        // 敌人 atk 30 vs 玩家 def 5 → damage() = floor(900/40) = 22（旧减法公式是 25）→ 防御减免 50% → 护盾吸收 floor(11)
+        expect(game.persistentState.player.shieldValue).toBe(1000 - 11);
         expect(game.addBattleLog).toHaveBeenCalledWith(expect.stringContaining('防御减免50%'));
-        expect(game.addBattleLog).toHaveBeenCalledWith('护盾吸收了12点伤害！剩余护盾：988');
+        expect(game.addBattleLog).toHaveBeenCalledWith('护盾吸收了11点伤害！剩余护盾：989');
     });
 });

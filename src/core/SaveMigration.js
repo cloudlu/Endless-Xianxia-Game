@@ -17,6 +17,7 @@
  *   ensureMapState     当前地图下标（含 2026-12-19 宗门插入后的一次性 +1，靠 mapIndexVersion 标记只做一次）
  *                       + mapZone / 章节化字段兜底
  *   sanitizeCollection / pruneTransientKeys
+ *   migrateEquipmentFields 装备补 realm / itemLevel（2026-12-20 平衡重构 §3.3），stats 只升不降
  */
 class SaveMigration {
     static STARTING_WAYPOINT = 'xianxia-mountain';
@@ -66,6 +67,98 @@ class SaveMigration {
 
     static _asObject(value) {
         return (value && typeof value === 'object' && !Array.isArray(value)) ? value : {};
+    }
+
+    /**
+     * 装备字段迁移（2026-12-20 平衡重构 §3.3）：老存档的装备没有 realm / itemLevel，stats 是旧公式 `base × level(1~6) × rarity` 的值。
+     *
+     * 对每个装备条目（inventory + equipment 槽位）：
+     *   - realm 缺失 → level − 1（钳 0~5）
+     *   - itemLevel 缺失 → 旧公式等价的 T：找 T 使 growth(T) ≈ level（单调 → 二分），钳到 [1, totalLevel]
+     *     （玩家总等级不够时取 totalLevel：不给 T5 的玩家一件 T211 数值的装备）
+     *   - stats 按新公式重算：保留已选属性名 / 百分比属性 / refineLevel；攻防血取 max(旧, 新) —— **只升不降**
+     *     （旧存档可能被 GM 或旧 bug 给了超大数值，迁移不能削）
+     *   - 已有 itemLevel 的条目完全不动 → 幂等
+     *
+     * 依赖通过 metadata / EnemyScaling 参数传入（本模块是纯函数、不认识 EquipmentSystem）。
+     * @param {Object} player        persistentState.player
+     * @param {number} totalLevel    玩家当前总等级（钳 itemLevel 上限）
+     * @param {Object} metadata      { realmConfig, equipmentRarities, equipmentTemplates }
+     * @param {Object} [EnemyScaling]  window.EnemyScaling（没有 → 不重算 stats，只补 realm / itemLevel=1）
+     * @returns {Object} 同一个 player（就地修改）
+     */
+    static migrateEquipmentFields(player, totalLevel, metadata, EnemyScaling) {
+        if (!player || typeof player !== 'object') return player;
+        const md = metadata || {};
+        const realmConfig = Array.isArray(md.realmConfig) ? md.realmConfig : [];
+        const cap = Math.max(1, Math.floor(Number(totalLevel)) || 1);
+        const ES = EnemyScaling || (typeof window !== 'undefined' ? window.EnemyScaling : undefined);
+        const growth = (t, stat) => (ES ? ES.equipmentGrowth(t, stat, realmConfig) : 1);
+        const SCALED = ['attack', 'defense', 'hp'];
+
+        const items = [];
+        if (Array.isArray(player.inventory)) items.push(...player.inventory);
+        const eq = player.equipment;
+        if (eq && typeof eq === 'object') for (const slot of Object.keys(eq)) if (eq[slot]) items.push(eq[slot]);
+
+        for (const item of items) {
+            if (!item || typeof item !== 'object' || item.type === 'consumable') continue;
+            if (Number.isInteger(item.realm) && item.realm >= 0 && item.realm < realmConfig.length) {
+                // 已迁移
+            } else {
+                const lv = Math.floor(Number(item.level));
+                item.realm = (Number.isFinite(lv) && lv >= 1) ? Math.min(Math.max(0, lv - 1), Math.max(0, realmConfig.length - 1)) : 0;
+            }
+            if (Number.isFinite(Number(item.itemLevel)) && Number(item.itemLevel) >= 1) continue;   // 已有 itemLevel：不动（幂等）
+
+            // 旧公式等价 T：growth(T) ≈ level。按攻维度二分（三维的 T 几乎重合，取攻的）
+            item.itemLevel = SaveMigration._equivalentItemLevel(item, cap, growth);
+            const fresh = SaveMigration._recalcItemStats(item, md, growth);
+            if (fresh && item.stats && typeof item.stats === 'object') {
+                for (const k of Object.keys(item.stats)) {
+                    if (SCALED.includes(k) && Number.isFinite(fresh[k]) && Number.isFinite(item.stats[k])) {
+                        item.stats[k] = Math.max(item.stats[k], fresh[k]);
+                    }
+                }
+            }
+        }
+        return player;
+    }
+
+    /**
+     * 找 T ∈ [1, cap] 使 growth(T, 'attack') 最接近 item.level（旧公式的缩放因子）。growth 单调递增 → 二分。
+     * level 非法 / 无 ES → 1。
+     */
+    static _equivalentItemLevel(item, cap, growth) {
+        const lv = Math.floor(Number(item.level));
+        if (!(lv >= 1) || cap <= 1) return Math.min(1, cap);
+        let lo = 1, hi = cap;
+        while (lo < hi) {
+            const mid = (lo + hi) >> 1;
+            if (growth(mid, 'attack') < lv) lo = mid + 1; else hi = mid;
+        }
+        // lo 是第一个 growth ≥ level 的 T；比较它和它前一个谁更接近
+        if (lo > 1 && Math.abs(growth(lo - 1, 'attack') - lv) < Math.abs(growth(lo, 'attack') - lv)) return lo - 1;
+        return lo;
+    }
+
+    /**
+     * 按 item 已选的属性名重算 stats（新公式）：攻防血 floor(base × mult × growth(itemLevel))；其它整数属性 base × mult；
+     * 百分比属性原值不动（它们从来不是 × level 的）。找不到模板 / 品质 → null（不重算）。
+     */
+    static _recalcItemStats(item, md, growth) {
+        const tpl = (md.equipmentTemplates || []).find(t => t.type === item.type);
+        if (!tpl || !tpl.baseStats || !item.stats) return null;
+        const rar = (md.equipmentRarities || []).find(r => r.name === item.rarity);
+        const mult = rar ? rar.multiplier : 1;
+        const out = {};
+        for (const k of Object.keys(item.stats)) {
+            const base = tpl.baseStats[k];
+            if (!(base > 0)) continue;
+            if (['attack', 'defense', 'hp'].includes(k)) out[k] = Math.max(1, Math.floor(base * mult * growth(item.itemLevel, k)));
+            // 其它（百分比 / speed / luck / maxEnergy）保持原值：旧公式对它们已经是 base × mult（T1 口径）或 pct 公式
+        }
+        return out;
     }
 
     /**

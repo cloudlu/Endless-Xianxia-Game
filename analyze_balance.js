@@ -1,201 +1,111 @@
-// 怪物与地图难度分析脚本
-import fs from 'fs';
+/**
+ * 地图难度分析（2026-12-20 平衡重构后重写）
+ *
+ * 之前：用正则从 game-metadata.js 抠配置 + 手抄的怪物百分比公式 + 「realm×30+stage×10+level」的玩家估算——三处都和真实不一致。
+ * 现在：直接 import metadata，怪物走真实的 src/combat/EnemyScaling.js（map.js / dungeon.js 同一个标尺），
+ *       玩家走 EnemyScaling.standardPlayerStats（与 game.js 升级流程逐点交叉验证过）。
+ *
+ * 输出：每张地图 × 章节 × 分区 × 种族 → 同级裸装玩家打普通 / 精英 / BOSS 的刀数 / 损血；越界（契约外）的格子标 !!
+ * 用法：node analyze_balance.js            按每章等级区间中点
+ *       node analyze_balance.js --player T  指定玩家总等级，看TA在各地的表现
+ *       node analyze_balance.js --json      机器可读
+ *
+ * 契约（docs/systems/balance-redesign-2026-12.md §3.2，EnemyScaling.test.js 守卫；**按 mid 种族**）：
+ *   普通 3~5 刀 / 损 ≤ 30%；精英 6~11 刀 / 损 ≤ 40%；BOSS ≥ 13 刀 / 损 ≤ 65%
+ * weak / strong 是种族档（0.9 / 1.1），相对 mid 整体偏易 / 偏难，!! 标出来是预期内的：
+ *   weak  BOSS 13~17 刀（可 <13）；strong 普通 4~5 刀损 26~35%（可 >30%）、strong BOSS 18~26 刀损 ~80%
+ * 真正要警惕的是「同档内漂移」：同一档同一 kind 的损血跨度全程应 ≤ 10%（曲线结构问题，不是调参能解决的）。
+ */
+import fs from 'node:fs';
+import vm from 'node:vm';
+import { pathToFileURL } from 'node:url';
+import path from 'node:path';
 
-// 读取 game-metadata.js
-const content = fs.readFileSync('game-metadata.js', 'utf8');
+const ROOT = path.dirname(new URL(import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1'));
+const meta = (await import(pathToFileURL(path.join(ROOT, 'game-metadata.js')).href)).default;
+const win = {};
+const ctx = { window: win, Math, Number, Object, Array };
+vm.createContext(ctx);
+vm.runInContext(fs.readFileSync(path.join(ROOT, 'src/combat/EnemyScaling.js'), 'utf8'), ctx, { filename: 'EnemyScaling.js' });
+const E = win.EnemyScaling;
 
-// 提取 enemyTypes
-const enemyTypesMatch = content.match(/enemyTypes:\s*\[([\s\S]*?)\n\s*\],/);
-if (!enemyTypesMatch) {
-    console.error('无法提取 enemyTypes');
-    process.exit(1);
-}
+const argv = process.argv.slice(2);
+const argPlayer = argv.includes('--player') ? Number(argv[argv.indexOf('--player') + 1]) : null;
+const asJson = argv.includes('--json');
 
-// 解析每个怪物
-const enemyTypes = [];
-const enemyRegex = /{\s*name:\s*"([^"]+)",\s*(?:id:\s*"[^"]*",\s*)?baseHp:\s*(\d+),\s*baseAttack:\s*(\d+),\s*baseDefense:\s*(\d+),[\s\S]*?expMultiplier:\s*([\d.]+),/g;
-let match;
-while ((match = enemyRegex.exec(enemyTypesMatch[1])) !== null) {
-    enemyTypes.push({
-        name: match[1],
-        baseHp: parseInt(match[2]),
-        baseAttack: parseInt(match[3]),
-        baseDefense: parseInt(match[4]),
-        expMultiplier: parseFloat(match[5])
-    });
-}
+// 与 CombatEngine.damage 同式（atk² / (atk + K·def)，K = CombatEngine.DEFENSE_COEFFICIENT）；这里不加载 CombatEngine（它是 class 脚本，可直接 vm，但这里只要一个数）
+const K = 2;
+const damage = (atk, def) => Math.floor(atk * atk / (atk + K * def));
+const duel = (P, e) => {
+    const pd = damage(P.attack, e.defense), ed = damage(e.attack, P.defense);
+    const turns = Math.ceil(e.hp / pd);
+    return { turns, loss: Math.min(1, ed * (turns - 1) / P.maxHp) };
+};
+const CONTRACT = { normal: { t: [3, 5], l: 0.30 }, elite: { t: [6, 11], l: 0.40 }, boss: { t: [13, 99], l: 0.65 } };
+const inContract = (kind, d) => d.turns >= CONTRACT[kind].t[0] && d.turns <= CONTRACT[kind].t[1] && d.loss <= CONTRACT[kind].l;
 
-// 提取 mapEnemyMapping
-const mapEnemyMatch = content.match(/mapEnemyMapping:\s*\{([\s\S]*?)\n\s*\},/);
-if (!mapEnemyMatch) {
-    console.error('无法提取 mapEnemyMapping');
-    process.exit(1);
-}
+const tierName = t => t < 1 ? 'weak' : t > 1 ? 'strong' : 'mid';
+const fmt = d => `${String(d.turns).padStart(2)}刀/损${String(Math.round(d.loss * 100)).padStart(3)}%`;
 
-// 解析地图敌人映射
-const mapEnemyMapping = {};
-const mapRegex = /"([^"]+)":\s*\[([^\]]+)\]/g;
-while ((match = mapRegex.exec(mapEnemyMatch[1])) !== null) {
-    const mapName = match[1];
-    const enemies = match[2].match(/"([^"]+)"/g).map(s => s.replace(/"/g, ''));
-    mapEnemyMapping[mapName] = enemies;
-}
-
-// 提取地图境界需求
-const mapRealmMatch = content.match(/mapRealmRequirements:\s*\{([\s\S]*?)\n\s*\},/);
-const mapRealmRequirements = {};
-const realmRegex = /"([^"]+)":\s*\{\s*realm:\s*(\d+)/g;
-while ((match = realmRegex.exec(mapRealmMatch[1])) !== null) {
-    mapRealmRequirements[match[1]] = parseInt(match[2]);
-}
-
-// 境界名称
-const realmNames = ['武者', '炼气', '筑基', '金丹', '元婴', '化神'];
-
-// 计算怪物最终属性（基于公式）
-function calculateEnemyStats(baseHp, baseAtk, baseDef, level, bonus = 0) {
-    const finalHp = Math.floor((baseHp + (level - 1) * baseHp * 0.5) * (1 + bonus));
-    const finalAtk = Math.floor((baseAtk + (level - 1) * baseAtk * 0.3) * (1 + bonus));
-    const finalDef = Math.floor((baseDef + (level - 1) * baseDef * 0.3) * (1 + bonus));
-    return { hp: finalHp, atk: finalAtk, def: finalDef };
-}
-
-// 估算玩家在不同境界的属性
-function estimatePlayerStats(realm, stage, level) {
-    // 基于game.js的玩家属性成长公式估算
-    const totalLevel = realm * 30 + stage * 10 + level;
-    const baseHp = 100 + totalLevel * 10;
-    const baseAtk = 10 + totalLevel * 2;
-    const baseDef = 5 + totalLevel * 1;
-    return { hp: baseHp, atk: baseAtk, def: baseDef };
-}
-
-// 分析每个地图
-console.log('\n=== 🗺️ 地图难度分析 ===\n');
-
-const analysis = {};
-Object.entries(mapEnemyMapping).forEach(([mapName, enemies]) => {
-    const realm = mapRealmRequirements[mapName] || 0;
-    const realmName = realmNames[realm] || `境界${realm}`;
-
-    // 玩家在该地图的预估等级范围
-    const playerMinLevel = realm * 30 + 1;
-    const playerMaxLevel = realm * 30 + 30;
-    const avgPlayerLevel = Math.floor((playerMinLevel + playerMaxLevel) / 2);
-
-    // 估算玩家属性
-    const playerStats = estimatePlayerStats(realm, 1, 15);
-
-    // 分析该地图的怪物
-    const mapEnemies = enemies.map(enemyName => {
-        const enemyData = enemyTypes.find(e => e.name === enemyName);
-        if (!enemyData) {
-            return { name: enemyName, found: false };
+const rows = [];
+for (const [mapType, chapters] of Object.entries(meta.mapChapters)) {
+    const bg = meta.mapBackgrounds.find(b => b.type === mapType);
+    // 种族档按【本地图种族池】分位——和 map.js::createEnemy 同一口径（pool = mapEnemyMapping[mapType] 解析成行）
+    const mapPool = (meta.mapEnemyMapping[mapType] || []).map(n => meta.enemyTypes.find(e => e.name === n)).filter(Boolean);
+    for (const ch of chapters) {
+        const [lo, hi] = ch.level;
+        // 每章取三个采样：章首 / 章中 / 章尾（玩家在该章里会从 lo 练到 hi）
+        const samples = argPlayer ? [argPlayer] : [lo, Math.round((lo + hi) / 2), hi];
+        for (const T of samples) {
+            const P = E.standardPlayerStats(T, meta.realmConfig);
+            for (const pool of ch.zones) {
+                for (const name of pool) {
+                    const row = meta.enemyTypes.find(e => e.name === name);
+                    if (!row) { rows.push({ mapType, map: bg?.name, chapter: ch.name, T, name, missing: true }); continue; }
+                    const tier = E.raceTier(row, mapPool);
+                    const r = { mapType, map: bg?.name, chapter: ch.name, T, name, tier: tierName(tier), tierMul: tier };
+                    for (const kind of ['normal', 'elite', 'boss']) {
+                        const e = E.scaleEnemy(row, T, kind, mapPool, meta.realmConfig);
+                        r[kind] = { hp: e.hp, attack: e.attack, defense: e.defense, ...duel(P, e) };
+                    }
+                    rows.push(r);
+                }
+            }
         }
-
-        // 计算普通怪、精英、Boss的属性
-        const normalStats = calculateEnemyStats(enemyData.baseHp, enemyData.baseAttack, enemyData.baseDefense, avgPlayerLevel, 0);
-        const eliteStats = calculateEnemyStats(enemyData.baseHp, enemyData.baseAttack, enemyData.baseDefense, avgPlayerLevel, 0.5);
-        const bossStats = calculateEnemyStats(enemyData.baseHp, enemyData.baseAttack, enemyData.baseDefense, avgPlayerLevel, 1.0);
-
-        // 计算难度评分
-        const normalDifficulty = (normalStats.hp / playerStats.hp * 0.4 + normalStats.atk / playerStats.def * 0.6).toFixed(2);
-        const eliteDifficulty = (eliteStats.hp / playerStats.hp * 0.4 + eliteStats.atk / playerStats.def * 0.6).toFixed(2);
-        const bossDifficulty = (bossStats.hp / playerStats.hp * 0.4 + bossStats.atk / playerStats.def * 0.6).toFixed(2);
-
-        return {
-            name: enemyName,
-            baseHp: enemyData.baseHp,
-            baseAtk: enemyData.baseAttack,
-            baseDef: enemyData.baseDefense,
-            normal: { ...normalStats, difficulty: normalDifficulty },
-            elite: { ...eliteStats, difficulty: eliteDifficulty },
-            boss: { ...bossStats, difficulty: bossDifficulty },
-            found: true
-        };
-    });
-
-    // 计算平均难度
-    const validEnemies = mapEnemies.filter(e => e.found);
-    const avgNormalDifficulty = validEnemies.length > 0
-        ? (validEnemies.reduce((sum, e) => sum + parseFloat(e.normal.difficulty), 0) / validEnemies.length).toFixed(2)
-        : 0;
-
-    analysis[mapName] = {
-        realm,
-        realmName,
-        playerStats,
-        avgPlayerLevel,
-        enemies: mapEnemies,
-        avgDifficulty: avgNormalDifficulty,
-        notFound: mapEnemies.filter(e => !e.found).map(e => e.name)
-    };
-});
-
-// 输出分析结果
-Object.entries(analysis).forEach(([mapName, data]) => {
-    console.log(`\n📍 ${mapName} (${data.realmName}境 - Realm ${data.realm})`);
-    console.log(`   玩家预估: Lv.${data.avgPlayerLevel} | HP:${data.playerStats.hp} ATK:${data.playerStats.atk} DEF:${data.playerStats.def}`);
-    console.log(`   平均难度: ${data.avgDifficulty}`);
-
-    const validEnemies = data.enemies.filter(e => e.found);
-
-    // 按基础HP排序
-    validEnemies.sort((a, b) => a.baseHp - b.baseHp);
-
-    console.log('\n   怪物列表 (按强度排序):');
-    validEnemies.forEach((enemy, i) => {
-        const diffRating = parseFloat(enemy.normal.difficulty);
-        let rating = '';
-        if (diffRating < 0.5) rating = '🟢 简单';
-        else if (diffRating < 1.0) rating = '🟡 中等';
-        else if (diffRating < 1.5) rating = '🟠 困难';
-        else if (diffRating < 2.5) rating = '🔴 很难';
-        else rating = '💀 极难';
-
-        console.log(`   ${(i+1).toString().padStart(2)}. ${enemy.name.padEnd(12)} | 基础HP:${enemy.baseHp.toString().padStart(4)} | 普通:${enemy.normal.hp.toString().padStart(4)}HP | 难度:${enemy.normal.difficulty} ${rating}`);
-    });
-
-    if (data.notFound.length > 0) {
-        console.log(`\n   ⚠️  未找到数据的怪物: ${data.notFound.join(', ')}`);
     }
-});
-
-// 统计问题
-console.log('\n\n=== ⚠️ 平衡性问题汇总 ===\n');
-
-let problemCount = 0;
-Object.entries(analysis).forEach(([mapName, data]) => {
-    const validEnemies = data.enemies.filter(e => e.found);
-    const tooStrong = validEnemies.filter(e => parseFloat(e.normal.difficulty) > 2.0);
-    const tooWeak = validEnemies.filter(e => parseFloat(e.normal.difficulty) < 0.3);
-
-    if (tooStrong.length > 0) {
-        problemCount++;
-        console.log(`❌ ${mapName} (${data.realmName}境) - 过强的怪物:`);
-        tooStrong.forEach(e => {
-            console.log(`   • ${e.name}: 难度=${e.normal.difficulty} (基础HP:${e.baseHp} → 最终HP:${e.normal.hp})`);
-        });
-        console.log(`   💡 建议: 移至更高境界地图或降低基础属性\n`);
-    }
-
-    if (tooWeak.length > 0) {
-        problemCount++;
-        console.log(`⚠️  ${mapName} (${data.realmName}境) - 过弱的怪物:`);
-        tooWeak.forEach(e => {
-            console.log(`   • ${e.name}: 难度=${e.normal.difficulty} (基础HP:${e.baseHp})`);
-        });
-        console.log(`   💡 建议: 移至更低境界地图或提高基础属性\n`);
-    }
-});
-
-if (problemCount === 0) {
-    console.log('✅ 所有地图的怪物难度都在合理范围内！');
 }
 
-console.log('\n=== 📊 难度评级标准 ===');
-console.log('0.0-0.5: 🟢 简单 (适合新手)');
-console.log('0.5-1.0: 🟡 中等 (标准难度)');
-console.log('1.0-1.5: 🟠 困难 (需要策略)');
-console.log('1.5-2.5: 🔴 很难 (高级玩家)');
-console.log('2.5+:    💀 极难 (不推荐出现在该境界)');
+const missing = rows.filter(r => r.missing);
+const bad = rows.filter(r => !r.missing && (!inContract('normal', r.normal) || !inContract('elite', r.elite) || !inContract('boss', r.boss)));
+
+if (asJson) {
+    console.log(JSON.stringify({ missing: missing.map(r => r.name), outOfContract: bad, rows }, null, 2));
+} else {
+    const K2 = E.KIND_COEFFICIENTS;
+    console.log('=== 地图难度分析（怪 = EnemyScaling 同级标准玩家 × 系数 × 种族档；伤害 atk²/(atk+2·def)）===');
+    console.log(`系数  普通 hp ${K2.normal.hp} atk ${K2.normal.atk} def ${K2.normal.def} | 精英 ${K2.elite.hp}/${K2.elite.atk}/${K2.elite.def} | BOSS ${K2.boss.hp}/${K2.boss.atk}/${K2.boss.def}`);
+    console.log(`契约  普通 3~5 刀 损≤30% | 精英 6~11 刀 损≤40% | BOSS ≥13 刀 损≤65%   （!! = 越界）${argPlayer ? `   玩家 T${argPlayer}` : '   每章采样 首/中/尾'}\n`);
+    let lastMap = null, lastCh = null, lastT = null;
+    for (const r of rows) {
+        if (r.missing) continue;
+        if (r.map !== lastMap) { console.log(`\n■ ${r.map} (${r.mapType})`); lastMap = r.map; lastCh = null; }
+        if (r.chapter !== lastCh) { console.log(`  ${r.chapter}`); lastCh = r.chapter; lastT = null; }
+        if (r.T !== lastT) { console.log(`    T${r.T}`); lastT = r.T; }
+        const mark = k => inContract(k, r[k]) ? '  ' : '!!';
+        console.log(`      ${r.name.padEnd(6, '　')} ${r.tier.padEnd(6)} 普通 ${fmt(r.normal)} ${mark('normal')} 精英 ${fmt(r.elite)} ${mark('elite')} BOSS ${fmt(r.boss)} ${mark('boss')}   怪属性(普通) hp ${r.normal.hp} atk ${r.normal.attack} def ${r.normal.defense}`);
+    }
+    console.log(`\n=== 汇总 ===`);
+    console.log(`格子 ${rows.length - missing.length}，契约外 ${bad.length}，未在 enemyTypes 的怪名 ${missing.length}${missing.length ? '：' + [...new Set(missing.map(r => r.name))].join('、') : ''}`);
+    if (bad.length) {
+        const byReason = {};
+        for (const b of bad) {
+            for (const k of ['normal', 'elite', 'boss']) {
+                const d = b[k], c = CONTRACT[k];
+                if (d.turns < c.t[0]) (byReason[`${k} 刀数过少(<${c.t[0]})`] ??= []).push(`${b.map}/${b.chapter}/T${b.T}/${b.name}`);
+                if (d.turns > c.t[1]) (byReason[`${k} 刀数过多(>${c.t[1]})`] ??= []).push(`${b.map}/${b.chapter}/T${b.T}/${b.name}`);
+                if (d.loss > c.l) (byReason[`${k} 损血过重(>${Math.round(c.l * 100)}%)`] ??= []).push(`${b.map}/${b.chapter}/T${b.T}/${b.name}`);
+            }
+        }
+        for (const [why, list] of Object.entries(byReason)) console.log(`  ${why}: ${list.length} 例，如 ${list.slice(0, 3).join('；')}`);
+    }
+}

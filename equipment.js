@@ -68,7 +68,7 @@ class EquipmentSystem {
      * @param {() => number} [varianceFn]           可选，每条属性调用一次返回 [~0.8, ~1.2) 的浮动系数（刷新用）
      * @returns {Record<string, number>}
      */
-    calculateStatsFromTemplate(template, statNames, level, rarity, varianceFn) {
+    calculateStatsFromTemplate(template, statNames, level, rarity, varianceFn, itemLevel = 1) {
         const rarityInfo = this.game.metadata.equipmentRarities.find(r => r.name === rarity);
         const rarityMultiplier = rarityInfo ? rarityInfo.multiplier : 1;
         const pctMultiplier = rarityInfo ? rarityInfo.pctMultiplier : 1;
@@ -83,13 +83,43 @@ class EquipmentSystem {
             if (EquipmentSystem.PERCENTAGE_STATS.includes(statName)) {
                 // 百分比属性：base × pctMultiplier × pctFactor（不乘 level），保留 3 位小数
                 stats[statName] = Math.round(baseValue * pctMultiplier * pctFactor * variance * 1000) / 1000;
+            } else if (EquipmentSystem.SCALED_STATS.includes(statName)) {
+                // 攻 / 防 / 血：跟玩家曲线走（2026-12-20 平衡重构 §3.3）——旧的 `× level(1~6)` 让装备在 T2010 只占裸身 0.3%
+                stats[statName] = Math.max(1, Math.floor(baseValue * rarityMultiplier * EquipmentSystem.growthMultiplier(itemLevel, statName, this.game.metadata.realmConfig) * variance));
             } else {
-                // 整数属性：base × level × multiplier，至少 1
-                stats[statName] = Math.max(1, Math.floor(baseValue * level * rarityMultiplier * variance));
+                // 其它整数属性（speed / luck / maxEnergy）：小数值，不随等级放大（否则 luck 2 → 360）
+                stats[statName] = Math.max(1, Math.floor(baseValue * rarityMultiplier * variance));
             }
         }
         return stats;
     }
+
+    /**
+     * 装备攻 / 防 / 血的成长倍率——实现在 EnemyScaling.equipmentGrowth（和 standardPlayerStats 住一起，SaveMigration 迁移也用它）。
+     *
+     *   growth(T, 维) = 1 + (standardPlayerStats(T)[维] / 初始[维] − 1) × EQUIP_GROWTH_SHARE
+     *
+     * - T = 1 → 1.0：和旧公式 `base × level(=1) × rarity` 数值完全一致（新手装备不变、老存档迁移有锚点）
+     * - 占比恒定：紫武攻 / 裸身攻 从 T80 到 T2010 都是 ~10%（取整误差内），不再像旧公式那样随等级稀释
+     * - 占比系数 0.08 的来源（.oc-tmp/equip-boss.mjs / equip-check.mjs，真实模板 + 真实玩家曲线 + 新伤害公式）：
+     *   单件武器 白 4.0~5.6% / 紫 8.8~12.9% / 彩 18~27%；全套紫 vs 同级 BOSS 损 28~39%（裸装 56~57%）、全套彩 9~23%——
+     *   「重要但非主导」。0.05 装备感知偏弱，0.1 彩装 T10 普通怪一刀秒。
+     * - 其它整数属性不缩放：它们是「小数值固定加成」（luck 2 / speed 3 / maxEnergy 15），按攻的倍率放大到 T2010 没有意义
+     *
+     * 需要 window.EnemyScaling（index.html 里在 equipment.js 之前加载）；缺失 / realmConfig 不完整 → 1（= 旧 level 1）。
+     * @param {number} itemLevel 掉落时的玩家总等级 T
+     * @param {'attack'|'defense'|'hp'} stat
+     * @param {Array} [realmConfig]
+     * @returns {number}
+     */
+    static growthMultiplier(itemLevel, stat, realmConfig) {
+        const ES = typeof window !== 'undefined' ? window.EnemyScaling : undefined;
+        if (!ES) return 1;
+        return ES.equipmentGrowth(itemLevel, stat, realmConfig);
+    }
+
+    /** 跟玩家曲线缩放的属性；其余整数属性只乘品质倍率。占比系数在 EnemyScaling.EQUIP_GROWTH_SHARE */
+    static SCALED_STATS = ['attack', 'defense', 'hp'];
 
     // ==================== 装备掉落与生成 ====================
     
@@ -122,7 +152,7 @@ class EquipmentSystem {
         // 使用 getRandomRarity() 获取随机品质（考虑怪物类型和幸运值）
         const rarity = this.getRandomRarity();
 
-        // 使用统一的装备生成函数
+        // 使用统一的装备生成函数（itemLevel = 玩家当前总等级：装备攻/防/血按这条曲线缩放，§3.3）
         return this.generateEquipment(type, equipmentLevel, rarity);
     }
     
@@ -175,30 +205,8 @@ class EquipmentSystem {
         return "white"; // 默认白色
     }
 
-    // 计算装备属性
-    calculateEquipmentStats(template, level, rarityInfo) {
-        const stats = {};
-        const rarityMultiplier = rarityInfo ? rarityInfo.multiplier : 1;
+    // 计算装备属性：统一走 calculateStatsFromTemplate（旧的 calculateEquipmentStats 是第三份手抄公式，无调用方，2026-12-20 删除）
 
-        // 定义百分比属性列表（这些属性值小于1，表示百分比）
-
-        // 计算基础属性
-        for (const stat in template.baseStats) {
-            const baseValue = template.baseStats[stat];
-            const calculatedValue = baseValue * level * rarityMultiplier;
-
-            if (EquipmentSystem.PERCENTAGE_STATS.includes(stat)) {
-                // 百分比属性：保留2位小数
-                stats[stat] = Math.round(calculatedValue * 100) / 100;
-            } else {
-                // 整数属性：向下取整
-                stats[stat] = Math.floor(calculatedValue);
-            }
-        }
-
-        return stats;
-    }
-    
     // 计算装备强化所需资源（v2.1 优化消耗曲线）
     // 目标：简单副本约160天/件，普通副本约53天/件，困难副本约16天/件
     calculateRefineCost(refineLevel) {
@@ -535,6 +543,9 @@ class EquipmentSystem {
                 if (placeholderIcon) {
                     placeholderIcon.style.display = 'none';
                 }
+
+                // 境界角标（玩家：「怎么知道现在是什么阶段的装备」——槽位原来只有图标 + 名字）
+                this.renderRealmBadge(container, item);
             }
         } else {
             // 隐藏装备
@@ -549,8 +560,34 @@ class EquipmentSystem {
                 if (placeholderIcon) {
                     placeholderIcon.style.display = '';
                 }
+
+                // 空槽：拿掉角标
+                this.renderRealmBadge(container, null);
             }
         }
+    }
+
+    /**
+     * 在容器右上角放 / 更新 / 移除境界角标（.q-realm-badge，样式在 index.html）。
+     * 文案和 class 来自 getRealmBadge（纯函数），这里只管 DOM。
+     * @param {HTMLElement} container
+     * @param {Object|null} item  null / 非装备 → 移除
+     */
+    renderRealmBadge(container, item) {
+        const badge = this.getRealmBadge(item);
+        let el = container.querySelector(':scope > .q-realm-badge');
+        if (!badge) {
+            if (el) el.remove();
+            return;
+        }
+        if (!el) {
+            el = document.createElement('span');
+            container.appendChild(el);
+        }
+        if (el.className !== badge.className) el.className = badge.className;
+        if (el.textContent !== badge.short) el.textContent = badge.short;
+        const title = badge.name;
+        if (el.getAttribute('title') !== title) el.setAttribute('title', `境界：${title}`);
     }
 
     // 更新弹框内的装备槽显示
@@ -872,7 +909,7 @@ class EquipmentSystem {
             // 更新等级和精炼
             const detailLevel = document.getElementById('detail-equipment-level');
             if (detailLevel) {
-                detailLevel.textContent = item.realmName ? item.realmName : `Lv.${item.level}`;
+                detailLevel.textContent = this.getRealmName(item) || `Lv.${item.level}`;
             }
 
             const detailRefine = document.getElementById('detail-equipment-refine');
@@ -978,9 +1015,11 @@ class EquipmentSystem {
         const selectedStats = shuffledStats.slice(0, Math.min(statCount, allStatNames.length));
 
         // 计算选中属性的值（与 generateEquipment 同一公式；variance 是刷新特有的逐条 ±20% 浮动）
+        // itemLevel 用装备自己的（掉落时快照），不是玩家当前等级——否则老装备刷新一次就变成新装备
         const newStats = this.calculateStatsFromTemplate(
             template, selectedStats, item.level, item.rarity,
-            () => 0.8 + this.rand() * 0.4
+            () => 0.8 + this.rand() * 0.4,
+            item.itemLevel
         );
 
         // 生成新名称（按境界×品质分级）
@@ -1400,10 +1439,9 @@ class EquipmentSystem {
 
         // 遍历每个装备槽位
         for (const slot of equipmentSlots) {
-            // 从背包中筛选出适合该槽位的装备
+            // 从背包中筛选出适合该槽位的装备（2026-12-20：删掉 `item.level <= calculateTotalLevel()` —— level 是境界档 1~6、总等级 1~2010，永远 true 的死过滤）
             const suitableItems = this.game.persistentState.player.inventory.filter(item =>
-                item.type === slot &&
-                (!item.level || item.level <= this.game.calculateTotalLevel())
+                item.type === slot
             );
 
             if (suitableItems.length > 0) {
@@ -1471,10 +1509,18 @@ class EquipmentSystem {
         }
     }
     
-    // 生成装备（统一接口）
-    generateEquipment(type, level, rarity) {
+    /**
+     * 生成装备（统一接口）
+     * @param {string} type       槽位类型（weapon / armor / ...）
+     * @param {number} level      境界档 1~6（= currentRealm + 1）：决定名字前缀池 / pctFactor / 合成匹配；**不再是数值缩放因子**
+     * @param {string} rarity
+     * @param {number} [itemLevel] 掉落时的玩家总等级 T（数值缩放用）；不传 → game.calculateTotalLevel()；再没有 → 1（= 旧公式 level 1 数值）
+     */
+    generateEquipment(type, level, rarity, itemLevel) {
         // 找到对应类型的装备模板
         const template = this.game.metadata.equipmentTemplates.find(t => t.type === type);
+        const realm = Math.min(5, Math.max(0, (Number(level) || 1) - 1));
+        const resolvedItemLevel = this.resolveItemLevel(itemLevel);
         if (!template) {
             console.warn(`未找到装备类型 ${type} 的模板，生成默认装备`);
             // 如果找不到模板，返回一个基础装备
@@ -1483,6 +1529,8 @@ class EquipmentSystem {
                 name: `${rarity} ${type}`,
                 type: type,
                 level: level,
+                realm: realm,
+                itemLevel: resolvedItemLevel,
                 refineLevel: 0,
                 stats: {
                     attack: 10 * level,
@@ -1506,8 +1554,8 @@ class EquipmentSystem {
         const allStatNames = Object.keys(template.baseStats);
         const selectedStats = this.shuffle(allStatNames).slice(0, Math.min(statCount, allStatNames.length));
 
-        // 计算选中属性的值
-        const stats = this.calculateStatsFromTemplate(template, selectedStats, level, rarity);
+        // 计算选中属性的值（按 itemLevel 缩放）
+        const stats = this.calculateStatsFromTemplate(template, selectedStats, level, rarity, null, resolvedItemLevel);
 
         // 生成装备名称（按境界×品质分级）
         const rarityIdx = this.getRarityIndex(rarity);
@@ -1531,7 +1579,9 @@ class EquipmentSystem {
             type: type,
             suffix: suffix,
             level: level,
+            realm: realm,
             realmName: realmName,
+            itemLevel: resolvedItemLevel,
             refineLevel: 0,
             stats: stats,
             description: `${rarityInfo ? rarityInfo.displayName : rarity}品质的${type}`,
@@ -1540,7 +1590,52 @@ class EquipmentSystem {
             rarityMultiplier: rarityInfo ? rarityInfo.multiplier : 1
         };
     }
-    
+
+    /**
+     * 把调用方传的 itemLevel 规范成整数：有限数 ≥ 1 → floor；没传 / 非法（NaN、负、字符串）= 没有信息 → 玩家当前总等级；
+     * 再没有（沙箱 / 无 game 方法）→ 1（= 旧公式 level 1 数值）。
+     * @param {number|string} [itemLevel]
+     * @returns {number}
+     */
+    resolveItemLevel(itemLevel) {
+        const n = Math.floor(Number(itemLevel));
+        if (Number.isFinite(n) && n >= 1) return n;
+        const t = typeof this.game?.calculateTotalLevel === 'function' ? Math.floor(Number(this.game.calculateTotalLevel())) : NaN;
+        return Number.isFinite(t) && t >= 1 ? t : 1;
+    }
+
+    /**
+     * 境界角标（纯函数，所有显示点共用）：背包格子 / 装备槽 / tooltip / 获得弹窗 / 装备菜单。
+     * UI 只拼 className 和 short，境界名和顺序来自 metadata.realmConfig——逻辑层不碰 DOM。
+     * @param {Object} item
+     * @returns {{ idx: number, short: string, name: string, className: string } | null}  非装备 / 越界 → null
+     */
+    getRealmBadge(item) {
+        if (!item || typeof item !== 'object' || item.type === 'consumable') return null;
+        const cfg = this.game?.metadata?.realmConfig || [];
+        let idx = Number.isInteger(item.realm) ? item.realm
+            : (Number.isInteger(item.level) && item.level >= 1 ? item.level - 1 : NaN);
+        if (!(idx >= 0 && idx < cfg.length && cfg[idx]?.name)) return null;
+        const name = cfg[idx].name;
+        // 单字缩写：配置 short 优先；老配置没写 → 两字名取第二字（炼气→炼 / 金丹→丹），首境界取首字（武者→武）
+        const short = cfg[idx].short || (name.length <= 1 ? name : (idx === 0 ? name[0] : name[1]));
+        return { idx, short, name, className: `q-realm-badge q-realm-${idx}` };
+    }
+
+    /**
+     * 装备的境界名（tooltip / 菜单 / 详情共用）：item.realmName 快照 → realmConfig[item.realm].name → 「Lv.N」。
+     * 快照优先是因为名字在生成时就定了，境界改名不该让老装备换标签。
+     * @param {Object} item
+     * @returns {string}
+     */
+    getRealmName(item) {
+        if (!item) return '';
+        if (item.realmName) return item.realmName;
+        const b = this.getRealmBadge(item);
+        if (b) return b.name;
+        return item.level ? `Lv.${item.level}` : '';
+    }
+
     // 检查装备是否已装备
     isEquipmentEquipped(item) {
         const player = this.game.persistentState.player;

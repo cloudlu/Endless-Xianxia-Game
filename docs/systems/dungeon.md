@@ -73,19 +73,24 @@ finalReward = floor( baseReward × realmBonus × (1 + vipBonus) )
 
 ## 敌人属性生成（`generateDungeonEnemy`）
 
-完全复用探险场景的线性成长公式（与 `map.js` 一致），再乘难度与类型倍率：
+2026-12-20 平衡重构后与探险场景**同一标尺**（`src/combat/EnemyScaling.js::scaleEnemy`，见 [balance-redesign-2026-12.md](./balance-redesign-2026-12.md) §3.2），再乘难度倍率：
 
 ```
-base'   = base + (level − 1) × base × growthRate      growthRate: HP 0.5 / 攻防 0.3 / 速度幸运 0.2
-HP/攻/防 = floor( base' × difficultyMod × typeMod )     typeMod: 普通 1.0 / 精英 2.5 / BOSS 5.0
-速度/幸运 = floor( base' × (1 + bonus) )                bonus: 精英 +0.5 / BOSS +1.0
+P        = EnemyScaling.standardPlayerStats(level, realmConfig)         同级标准玩家（裸装）
+tier     = raceTier(row, 本副本 enemy_types 池)                           weak 0.9 / mid 1.0 / strong 1.1
+HP/攻/防 = floor( P.{maxHp,attack,defense} × KIND_COEFFICIENTS[type] × tier × difficultyMod )
+           KIND_COEFFICIENTS: 普通 hp .25 / atk 1.3 / def .5 · 精英 .5 / .9 / .8 · BOSS .95 / .75 / 1.0
+           difficultyMod: 简单 0.8 / 普通 1.0 / 困难 1.5（三维同乘）
+速度      = baseSpeed（不随级涨）    幸运 = 1
 ```
+
+旧的 `typeMod`（精英 ×2.5 / BOSS ×5）已删：kind 系数里已经含精英 / BOSS 的差异，再乘 5 会出 6 倍攻的 BOSS。`baseHp / baseAttack / baseDefense` 仍留在 `enemyTypes` 里，只作图鉴展示和种族分位。
 
 `base` 取 `metadata.enemyTypes[].baseHp / baseAttack / baseDefense / baseSpeed / baseLuck`。**名字解析**：调用方传进来的 `name` 按 `type` 规则剥前缀再查——精英传的是 `'精英' + enemy_types[i]`（前缀是 `generateEnemyQueue` 拼的），剥掉 `精英` 查；BOSS 传的是 `boss_type` 原名（**不剥**——「精英石巨人」本身就是 `enemyTypes` 里独立的一行 `elite_stone_giant`，和「精英 + 石巨人」同名但是两只不同的怪）；普通传原名。最终 `name` 用查到的那行重新拼一次（`精英${baseName}` / `BOSS${baseName}`）。
 
-> **2026-12-20 bug（玩家 report「有部分怪物没有图片」）**：之前直接拿全名精确匹配 `enemyTypes` → 精英 `'精英矿石怪'` 永远查不到 → `console.warn` + **默认属性（HP 50 / 攻 10 / 防 5，比同波普通怪还弱）** + `id` 退化为名字 → `ENEMY_ART['精英矿石怪']` 查不到 → 地图 / 战斗立绘全是几何占位圆球，且最终 `name` 被拼成「精英精英矿石怪」。BOSS 因为 `boss_type` 是真名所以一直正常。修后 4 本 × 3 难度每只怪都有立绘（`tests/dungeon/dungeon.test.js` 用真实 metadata + 真实 `ENEMY_ART` 锁；`tests/regression/artSlots.test.js` 锁「所有能生成的怪都有登记」）。真查不到才回退默认值（50 / 10 / 5 / 8 / 5）并 `console.warn`。`ConfigValidator` 启动时会校验 `resourceDungeons` 的引用完整性。
+> **2026-12-20 bug（玩家 report「有部分怪物没有图片」）**：之前直接拿全名精确匹配 `enemyTypes` → 精英 `'精英矿石怪'` 永远查不到 → `console.warn` + **默认属性（HP 50 / 攻 10 / 防 5，比同波普通怪还弱）** + `id` 退化为名字 → `ENEMY_ART['精英矿石怪']` 查不到 → 地图 / 战斗立绘全是几何占位圆球，且最终 `name` 被拼成「精英精英矿石怪」。BOSS 因为 `boss_type` 是真名所以一直正常。修后 4 本 × 3 难度每只怪都有立绘（`tests/dungeon/dungeon.test.js` 用真实 metadata + 真实 `ENEMY_ART` 锁；`tests/regression/artSlots.test.js` 锁「所有能生成的怪都有登记」）。真查不到才回退：2026-12-20 起回退为一个 mid 档空壳 `{ name, baseSpeed: 8 }`，属性按同级标准玩家算（之前是固定 50 / 10 / 5，比同波普通怪还弱）并 `console.warn`。`ConfigValidator` 启动时会校验 `resourceDungeons` 的引用完整性。
 
-> 已知冗余：HP/攻/防公式里的 `(1 + bonus) × … / (1 + bonus)` 互相抵消，等价于不乘；见 [TODO.md](../../TODO.md)。
+> 已知冗余（已随 2026-12-20 重构消失）：旧 HP/攻/防公式里的 `(1 + bonus) × … / (1 + bonus)` 互相抵消；现在走 `scaleEnemy`，没有这层。
 
 ---
 

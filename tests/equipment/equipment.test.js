@@ -6,7 +6,7 @@
  *
  * 加载方式：equipment.js 是浏览器脚本（`module.exports = EquipmentSystem`），直接 import 真实类；它读
  * globalThis.SIZES 和 CombatEngine（随机源），所以 beforeAll 里挂全局。game 是依赖，用 vi.fn() 桩。
- * game.js 的方法（equipItem / generateCraftedEquipment）走 loadRealGame 沙箱——旧的 equipmentSystem.test.js
+ * game.js 的方法（equipItem）走 loadRealGame 沙箱——旧的 equipmentSystem.test.js
  * 把 equipItem 手抄在 mock 里再断言 mock 发了事件，是假阳性，已删。
  *
  * 2026-12-16 在这个文件里锁住的修复（每组都做了反向验证：把 bug 放回去必红）：
@@ -24,8 +24,9 @@
  *   · generateEquipment / generateEquipmentDrop / getRandomRarity（原 equipmentLogic.test.js）
  *   · 经济公式：精炼成本 / 分解返还 / 刷新成本 / 装备效果汇总
  *   · previewRefreshStats
- *   · game.js::generateCraftedEquipment（原 craftedEquipment.test.js）
  *   · game.js::equipItem / checkAndEquipBetterGearWithPrompt（原 equipmentSystem.test.js，改为真实源码）
+ *   · 2026-12-20 平衡重构 §3.3：装备按 itemLevel 跟玩家曲线缩放 / realm+itemLevel 字段 / getRealmBadge / SaveMigration.migrateEquipmentFields
+ *     （game.js::generateCraftedEquipment——第四份手抄公式的复制品，无调用方——随之删除，唯一入口 = equipmentSystem.generateEquipment）
  */
 import { describe, it, test, expect, vi, beforeEach, beforeAll, afterEach } from 'vitest';
 import { readFileSync } from 'node:fs';
@@ -168,7 +169,7 @@ describe('EquipmentSystem.unequipEquipment（真实源码）', () => {
 // generateEquipment / generateEquipmentDrop / getRandomRarity / 经济公式 / previewRefreshStats
 // =====================================================================
 describe('generateEquipment：模板 × 等级 × 品质 → 装备', () => {
-    it('整数属性 = floor(base × level × multiplier)，至少 1；百分比属性 = round3(base × pctMultiplier × pctFactor)，不乘 level', () => {
+    it('整数属性 = floor(base × multiplier)（itemLevel 缺省 1 → growth 1；攻防血按 itemLevel 缩放见下面的 §3.3 块）；百分比属性 = round3(base × pctMultiplier × pctFactor)，不乘 level', () => {
         const s = mk();
         CombatEngine.rng = () => 0.5;                       // 固定随机：洗牌结果确定
         const e = s.generateEquipment('weapon', 2, 'blue');  // blue: multiplier 1.5, pctMultiplier 1.5；level 2 → realmConfig[1].pctFactor 1.2
@@ -185,7 +186,7 @@ describe('generateEquipment：模板 × 等级 × 品质 → 装备', () => {
         for (const [k, v] of Object.entries(e.stats)) {
             const base = TEMPLATES[0].baseStats[k];
             if (['criticalRate', 'critDamage'].includes(k)) expect(v).toBeCloseTo(Math.round(base * 1.5 * 1.2 * 1000) / 1000, 9);
-            else expect(v).toBe(Math.max(1, Math.floor(base * 2 * 1.5)));
+            else expect(v).toBe(Math.max(1, Math.floor(base * 1.5)));   // 旧：× level（2）；2026-12-20 起 level 不再是缩放因子
         }
     });
 
@@ -405,13 +406,6 @@ describe('calculateEquipmentEffects：各槽位累加，精炼按属性类型加
         expect(e.dodgeRate).toBe(0);                       // 未出现的是 0 不是 undefined（UI 直接读）
         expect(Object.keys(e)).toHaveLength(13);
     });
-
-    it('calculateEquipmentStats（旧接口）：整数 floor、百分比 round2', () => {
-        const s = mk();
-        const st = s.calculateEquipmentStats({ baseStats: { attack: 10, criticalRate: 0.03 } }, 3, { multiplier: 1.5 });
-        expect(st).toEqual({ attack: 45, criticalRate: 0.14 });     // 0.03 × 3 × 1.5 = 0.135 → 0.14（round2 的 0.135 浮点是 0.135 → 0.14? JS: Math.round(13.5)/100 = 0.14）
-        expect(s.calculateEquipmentStats({ baseStats: { attack: 10 } }, 3, null)).toEqual({ attack: 30 });
-    });
 });
 
 // ==================== 刷新属性（previewRefreshStats）====================
@@ -431,19 +425,19 @@ describe('previewRefreshStats：百分比属性与生成同公式（曾乘 level
         return s;
     }
 
-    it('百分比属性 = round3(base × pctMultiplier × pctFactor × variance)，不乘 level——与 generateEquipment 同量级', () => {
+    it('百分比属性 = round3(base × pctMultiplier × pctFactor × variance)，不乘 level——与 generateEquipment 同量级；整数属性不乘 level（2026-12-20 起按 itemLevel 缩放，这里 itemLevel 缺省 → growth 1）', () => {
         const s = setup();
         expect(s.previewRefreshStats('weapon')).toBe(true);
         const ns = s.pendingRefresh.newStats;
         // gold pctMultiplier 2.5（本文件 RARITIES）；level 10 → realmConfig 只有 2 项 → pctFactor 回退 1
         if (ns.criticalRate !== undefined) expect(ns.criticalRate).toBeCloseTo(0.01 * 2.5 * 1 * 1.0, 9);     // 旧公式给 0.01 * 10 * 2.5 = 0.25
         if (ns.critDamage !== undefined) expect(ns.critDamage).toBeCloseTo(5 * 2.5 * 1 * 1.0, 9);           // 旧公式给 5 * 10 * 2.5 = 125
-        // 整数属性仍 = floor(base × level × multiplier × variance)
-        if (ns.attack !== undefined) expect(ns.attack).toBe(Math.floor(10 * 10 * 2.5 * 1.0));
-        if (ns.speed !== undefined) expect(ns.speed).toBe(Math.floor(2 * 10 * 2.5 * 1.0));
+        // 整数属性 = floor(base × multiplier × growth(itemLevel=1) × variance)：level 10 不再 ×10
+        if (ns.attack !== undefined) expect(ns.attack).toBe(Math.floor(10 * 2.5 * 1.0));
+        if (ns.speed !== undefined) expect(ns.speed).toBe(Math.floor(2 * 2.5 * 1.0));
     });
 
-    it('variance 在 [0.8, 1.2) 内生效：rand=0 → 0.8，rand→1 → 1.2', () => {
+    it('variance 在 [0.8, 1.2) 内生效：rand=0 → 0.8，rand→1 → 1.2（整数属性允许 floor 的 ±1）', () => {
         const s = setup();
         CombatEngine.rng = () => 0;                            // 每条属性 variance = 0.8；洗牌每次 j=0
         s.previewRefreshStats('weapon');
@@ -451,20 +445,21 @@ describe('previewRefreshStats：百分比属性与生成同公式（曾乘 level
         CombatEngine.rng = () => 0.999999;                     // variance → 1.2
         s.previewRefreshStats('weapon');
         const hi = s.pendingRefresh.newStats;
+        expect(Object.keys(lo).length).toBeGreaterThan(0);
         for (const k of Object.keys(lo)) {
             if (hi[k] === undefined) continue;
-            expect(hi[k] / lo[k], k).toBeCloseTo(1.2 / 0.8, 1);
+            if (Number.isInteger(lo[k]) && Number.isInteger(hi[k])) expect(Math.abs(hi[k] - lo[k] * 1.5), k).toBeLessThanOrEqual(1.5);
+            else expect(hi[k] / lo[k], k).toBeCloseTo(1.2 / 0.8, 1);
         }
     });
 
-    it('等级 1 和等级 10 的百分比属性相同（不随 level 放大）；整数属性放大 10 倍', () => {
+    it('等级（境界档）1 和 10 的所有属性都相同：百分比按 pctFactor（fixture 两档之外回退 1），整数按 itemLevel（缺省 1）', () => {
         const s1 = setup({ level: 1 }); s1.previewRefreshStats('weapon');
         const s10 = setup({ level: 10 }); s10.previewRefreshStats('weapon');
         const a = s1.pendingRefresh.newStats, b = s10.pendingRefresh.newStats;
-        for (const k of ['criticalRate', 'critDamage']) {
-            if (a[k] !== undefined && b[k] !== undefined) expect(b[k], k).toBeCloseTo(a[k], 9);
+        for (const k of Object.keys(a)) {
+            if (b[k] !== undefined) expect(b[k], k).toBeCloseTo(a[k], 9);
         }
-        if (a.attack !== undefined && b.attack !== undefined) expect(b.attack / a.attack).toBeCloseTo(10, 1);
     });
 
     it('材料不足 / 没有装备 / 模板不存在 → false 且不扣材料', () => {
@@ -539,97 +534,6 @@ describe('getEquipmentColor：品质色单一来源（白装 = 冷灰白系，�
         expect(HTML).not.toMatch(/\.quality-white\s*\{\s*color:\s*#9C8C85/);
     });
 });
-
-// =====================================================================
-// game.js::generateCraftedEquipment（合成装备）—— 真实 game.js + 真实 EquipmentSystem
-// =====================================================================
-const CRAFT_TEMPLATES = [
-    { type: 'weapon', baseStats: { attack: 10, speed: 2, criticalRate: 0.05, critDamage: 10 }, nameSuffixes: [['铁剑', '青锋'], ['飞剑', '雷刃']] },
-    { type: 'boots', baseStats: { defense: 5, luck: 1 }, nameSuffixes: [['布履'], ['云履']] },
-];
-const CRAFT_RARITIES = [
-    { name: 'white', displayName: '凡品', statCount: 1, multiplier: 1.0, pctMultiplier: 1.0 },
-    { name: 'gold', displayName: '仙品', statCount: 4, multiplier: 3.2, pctMultiplier: 1.6 },
-];
-
-/** 真实 game 原型（loadRealGame，文件末尾定义 Game）+ 真实 EquipmentSystem；下面块里的 loadRealGame 在 describe 之前求值 */
-function mkCraftGame() {
-    const g = createGameInstance(Game);
-    g.metadata = { equipmentTemplates: CRAFT_TEMPLATES, equipmentRarities: CRAFT_RARITIES, realmConfig: [{ name: '炼气', pctFactor: 1.0 }, { name: '筑基', pctFactor: 1.1 }],
-        equipmentPrefixesByRealm: [['', '灵', '玄', '仙', '彩'], ['', '灵', '玄', '仙', '彩']] };
-    g.equipmentSystem = new EquipmentSystem(g);
-    return g;
-}
-
-describe('generateCraftedEquipment：属性公式与掉落一致（真实 game.js + EquipmentSystem）', () => {
-    it('百分比属性不乘 level：level 10 gold 武器 criticalRate = 0.05 × 1.6 = 0.08（旧公式 1.6 = 160%）', () => {
-        const g = mkCraftGame();
-        CombatEngine.rng = () => 0.999999;                        // 洗牌确定，4 条全选
-        const e = g.generateCraftedEquipment('weapon', 10, 'gold');
-        expect(Object.keys(e.stats)).toHaveLength(4);
-        expect(e.stats.criticalRate).toBeCloseTo(0.08, 9);
-        expect(e.stats.critDamage).toBeCloseTo(16, 9);
-        expect(e.stats.attack).toBe(Math.floor(10 * 10 * 3.2));
-        expect(e.rarity).toBe('gold');
-        expect(e.level).toBe(10);
-    });
-
-    it('level 2 用 realmConfig[1].pctFactor 1.1', () => {
-        const g = mkCraftGame();
-        CombatEngine.rng = () => 0.999999;
-        expect(g.generateCraftedEquipment('weapon', 2, 'gold').stats.criticalRate).toBeCloseTo(0.05 * 1.6 * 1.1, 9);
-    });
-
-    it('合成装备与同等级同品质掉落装备的百分比属性同分布（各 2000 件，均值差 < 2%）', () => {
-        const g = mkCraftGame();
-        const sum = (items, k) => items.filter(e => e.stats[k] !== undefined).reduce((a, e) => a + e.stats[k], 0) / Math.max(1, items.filter(e => e.stats[k] !== undefined).length);
-        const N = 2000;
-        const craft = [], drop = [];
-        CombatEngine.rng = seeded(1);  for (let i = 0; i < N; i++) craft.push(g.generateCraftedEquipment('weapon', 10, 'gold'));
-        CombatEngine.rng = seeded(1);  for (let i = 0; i < N; i++) drop.push(g.equipmentSystem.generateEquipment('weapon', 10, 'gold'));
-        for (const k of ['criticalRate', 'critDamage', 'attack']) {
-            expect(Math.abs(sum(craft, k) - sum(drop, k)) / sum(drop, k), k).toBeLessThan(0.02);
-        }
-    });
-
-    it('名字：二维 nameSuffixes 按境界池取一个（不是 "仙飞剑,雷刃"）', () => {
-        const g = mkCraftGame();
-        CombatEngine.rng = () => 0;                               // suffixIndex 0 → level 10 → realmIdx 钳到最后一档
-        const e = g.generateCraftedEquipment('weapon', 10, 'gold');
-        expect(e.name).toBe('仙飞剑');
-        expect(e.name).not.toContain(',');
-    });
-
-    it('随机走 CombatEngine.rand()：同种子两次合成一致；Math.random 调用 0 次', () => {
-        const g = mkCraftGame();
-        const spy = vi.spyOn(Math, 'random');
-        CombatEngine.rng = seeded(9); const a = g.generateCraftedEquipment('weapon', 10, 'gold');
-        CombatEngine.rng = seeded(9); const b = g.generateCraftedEquipment('weapon', 10, 'gold');
-        expect(a.stats).toEqual(b.stats);
-        expect(a.name).toBe(b.name);
-        expect(spy).not.toHaveBeenCalled();
-        spy.mockRestore();
-    });
-
-    it('模板不存在 → null；品质不在表里 → 不抛（multiplier / displayName 回退；statCount 回退 3，与原实现一致）', () => {
-        const g = mkCraftGame();
-        expect(g.generateCraftedEquipment('ring', 1, 'white')).toBeNull();
-        CombatEngine.rng = () => 0;
-        const odd = g.generateCraftedEquipment('weapon', 1, 'legendary');
-        expect(Object.keys(odd.stats)).toHaveLength(3);
-        expect(odd.rarityDisplayName).toBe('legendary');
-        expect(odd.rarityMultiplier).toBe(1);
-    });
-
-    it('calculateCraftedEquipmentStats 直接调用：与 equipmentSystem.calculateStatsFromTemplate 等价', () => {
-        const g = mkCraftGame();
-        CombatEngine.rng = () => 0.999999;
-        const viaGame = g.calculateCraftedEquipmentStats(CRAFT_TEMPLATES[0], 3, CRAFT_RARITIES[1]);
-        const viaEq = g.equipmentSystem.calculateStatsFromTemplate(CRAFT_TEMPLATES[0], Object.keys(CRAFT_TEMPLATES[0].baseStats), 3, 'gold');
-        expect(viaGame).toEqual(viaEq);
-    });
-});
-
 
 // =====================================================================
 // game.js::equipItem / checkAndEquipBetterGearWithPrompt —— 真实 game.js（loadRealGame）
@@ -767,5 +671,360 @@ describe('game.js::checkAndEquipBetterGearWithPrompt（真实源码）', () => {
         g.persistentState.player.equipment.weapon = { id: 'c', type: 'weapon', stats: { attack: 999 } };
         g.checkAndEquipBetterGearWithPrompt({ id: 'f', type: 'weapon', stats: { attack: 1 } });
         expect(cb).toHaveBeenCalledTimes(1);
+    });
+});
+
+// ==================== 2026-12-20 平衡重构 §3.3：装备按等级缩放 + 境界可见 + 数据层拆分 ====================
+// 玩家问题：「怎么知道现在是什么阶段的装备」+「装备形同虚设」。
+// 旧：整数属性 = base × level(1~6) × rarity —— 满级彩武 +135 攻（T2010 裸身 48735 的 0.3%）；item.level 一个字段当缩放因子 / 等级门槛 / 境界档三种用途，
+//     其中「等级门槛」item.level <= calculateTotalLevel() 是死的（6 vs 2010 永远 true）。
+// 新：item.level 仍是境界档（合成 / 图鉴 / 名字不动）；新增 item.realm（0~5）+ item.itemLevel（掉落时玩家总等级 T）；
+//     整数属性（attack / defense / hp）= floor(base × rarityMultiplier × growth(itemLevel))，
+//     growth(T, 维) = 1 + (standardPlayerStats(T)[维] / 初始[维] − 1) × EQUIP_GROWTH_SHARE —— 跟玩家曲线同比，T1 时 = 1（与旧公式 level=1 完全一致）。
+//     其它整数属性（speed / luck / maxEnergy）与百分比属性不缩放（和 T1 一样）。
+// 真实数据（.oc-tmp/equip-check.mjs / equip-boss.mjs）：单件武器占裸身攻 白 4.0~5.6% / 紫 8.8~12.9% / 彩 18~27%（T80 起，有界不稀释）；
+//     全套紫 vs 同级 BOSS 损 28~39%（裸装 56~57%）、全套彩 9~23%。
+import gameMetadata from '../../game-metadata.js';
+import { SaveMigration } from '../../src/core/SaveMigration.js';
+
+const REAL_REALM = gameMetadata.realmConfig;
+const REAL_RARITIES = gameMetadata.equipmentRarities;
+/** 真实玩家曲线（EnemyScaling 已与 game.js 21 点交叉验证） */
+const ES = (() => { const s = { window: {}, Math, Number, Object, Array }; vm.createContext(s); vm.runInContext(readFileSync(new URL('../../src/combat/EnemyScaling.js', import.meta.url), 'utf8'), s); return s.window.EnemyScaling; })();
+// equipment.js 在浏览器里从 window.EnemyScaling 取玩家曲线（index.html 先于它加载）；Node 测试里挂一个最小的 window
+beforeAll(() => { globalThis.window = { EnemyScaling: ES }; });
+const growthOf = (T, key) => ES.equipmentGrowth(T, key, REAL_REALM);
+
+describe('calculateStatsFromTemplate：整数攻/防/血按 itemLevel 跟玩家曲线缩放（旧 × level 1~6 已删）', () => {
+    const s = mk({ rarities: REAL_RARITIES });
+    // 让 fixture 的 realmConfig 带真实 stages（growth 要 locate(T)）；pctFactor 保持 fixture 的 1 / 1.2
+    s.game.metadata.realmConfig = REAL_REALM.map((r, i) => ({ ...r, pctFactor: i === 0 ? 1.0 : 1.2 }));
+    const tpl = TEMPLATES[0];   // weapon: attack 10 / hp 无
+    const T = 631;
+
+    it('攻 = floor(base × rarityMultiplier × growth(itemLevel, attack))；growth = 1 + (玩家攻成长倍率 − 1) × EQUIP_GROWTH_SHARE(0.08)', () => {
+        const T0 = 631;
+        const g = growthOf(T0, 'attack');
+        const st = s.calculateStatsFromTemplate(tpl, ['attack'], 1, 'purple', null, T0);
+        expect(ES.EQUIP_GROWTH_SHARE).toBe(0.08);
+        expect(g).toBeCloseTo(1 + (3065 / 10 - 1) * 0.08, 9);          // T631 玩家攻 3065 → 成长 306.5 → growth 25.4
+        expect(st.attack).toBe(Math.floor(10 * 2.2 * g));
+        // 旧公式 floor(10 × 1 × 2.2) = 22；新 558
+        expect(st.attack).toBeGreaterThan(500);
+    });
+
+    it('itemLevel = 1（缺省 / 老调用方不传）→ growth = 1 → 与旧公式 level=1 的数值完全一致（T1 玩家的装备不变）', () => {
+        const a = s.calculateStatsFromTemplate(tpl, ['attack'], 1, 'purple');
+        const b = s.calculateStatsFromTemplate(tpl, ['attack'], 1, 'purple', null, 1);
+        expect(a).toEqual(b);
+        expect(a.attack).toBe(Math.floor(10 * 2.2 * 1));   // = 22（growth(1) 按定义 = 1，不依赖 T1 的 stage bonus）
+        expect(ES.equipmentGrowth(0, 'attack', REAL_REALM)).toBe(1);
+        expect(ES.equipmentGrowth(-3, 'attack', REAL_REALM)).toBe(1);
+        expect(ES.equipmentGrowth(NaN, 'attack', REAL_REALM)).toBe(1);
+    });
+
+    it('level（境界档 1~6）不再是缩放因子：同 itemLevel 下 level 1 和 level 6 的攻相同；只有 pctFactor 仍按境界走', () => {
+        const l1 = s.calculateStatsFromTemplate(tpl, ['attack', 'criticalRate'], 1, 'gold', null, 300);
+        const l6 = s.calculateStatsFromTemplate(tpl, ['attack', 'criticalRate'], 6, 'gold', null, 300);
+        expect(l6.attack).toBe(l1.attack);
+        expect(l6.criticalRate).toBeGreaterThan(l1.criticalRate);   // pctFactor 1.0 vs 1.2（fixture 只有两档，6 回退最后一档之后 → 看 pctFactor 回退规则）
+    });
+
+    it('防 / 血各用自己的成长倍率；speed / luck / maxEnergy 不缩放（= base × rarityMultiplier，和 T1 一样）', () => {
+        const armor = TEMPLATES[1];   // defense 8 / hp 50 / speed 1
+        const st = s.calculateStatsFromTemplate(armor, ['defense', 'hp', 'speed'], 1, 'purple', null, T);
+        expect(st.defense).toBe(Math.floor(8 * 2.2 * growthOf(T, 'defense')));
+        expect(st.hp).toBe(Math.floor(50 * 2.2 * growthOf(T, 'maxHp')));
+        expect(st.speed).toBe(Math.floor(1 * 2.2));
+        const amulet = { type: 'amulet', baseStats: { luck: 3, maxEnergy: 15 }, nameSuffixes: ['x'] };
+        const am = s.calculateStatsFromTemplate(amulet, ['luck', 'maxEnergy'], 1, 'white', null, T);
+        expect(am).toEqual({ luck: 3, maxEnergy: 15 });
+    });
+
+    it('占比有界且不稀释：紫武攻 / 裸身攻（fixture base 10；真实曲线数据见 .oc-tmp/equip-check.mjs）T80 26% → T631 18% → T2010 17.6%；旧公式 T2010 是 0.27%', () => {
+        const ratio = (t) => { const e = s.calculateStatsFromTemplate(tpl, ['attack'], 1, 'purple', null, t); return e.attack / ES.standardPlayerStats(t, REAL_REALM).attack; };
+        const r80 = ratio(80), r631 = ratio(631), r2010 = ratio(2010);
+        // growth = 1 + (G−1)ε 里的常数 1 在 G 小时占比大：ratio ≈ C × (0.92/G + 0.08)，G = 玩家攻成长倍率
+        expect(r80).toBeGreaterThan(r631);
+        expect(r631).toBeGreaterThan(r2010);
+        // 收敛：T631 → T2010 变化 < 3.5%（脚本：9.10% → 8.82% = 3.2%）
+        expect(Math.abs(r2010 - r631) / r631).toBeLessThan(0.035);
+        // 渐近值 = base × mult / 初始攻 × ε = 10 × 2.2 / 10 × 0.08 = 0.176（fixture base 10）；真实模板 base 5 → 0.088
+        expect(r2010).toBeCloseTo(0.176, 2);
+        // 旧公式 floor(10 × 6 × 2.2) = 132 / 48735 = 0.0027 —— 新公式是它的 65 倍
+        expect(r2010 / (132 / 48735)).toBeGreaterThan(50);
+        // fixture base 10 紫：T80 26.3% / T631 18.2% / T2010 17.6%（真实模板 base 5：12.9% / 9.1% / 8.8%；白 5.6% / 4.1% / 4.0%）
+        expect(Math.min(r80, r631, r2010)).toBeGreaterThan(0.16);
+        expect(Math.max(r80, r631, r2010)).toBeLessThan(0.27);
+    });
+
+    it('realmConfig 缺失 / 没有 stages（老 fixture）→ growth 回退 1，不抛', () => {
+        const s2 = mk({ rarities: REAL_RARITIES });
+        s2.game.metadata.realmConfig = [{ name: '炼气', pctFactor: 1.0 }];
+        expect(() => s2.calculateStatsFromTemplate(tpl, ['attack'], 1, 'purple', null, 500)).not.toThrow();
+        expect(s2.calculateStatsFromTemplate(tpl, ['attack'], 1, 'purple', null, 500).attack).toBe(22);
+        s2.game.metadata.realmConfig = undefined;
+        expect(s2.calculateStatsFromTemplate(tpl, ['attack'], 1, 'purple', null, 500).attack).toBe(22);
+    });
+
+    it('variance 仍生效（刷新 ±20%），乘在缩放之后', () => {
+        const g = growthOf(T, 'attack');
+        const v = s.calculateStatsFromTemplate(tpl, ['attack'], 1, 'purple', () => 0.8, T);
+        expect(v.attack).toBe(Math.floor(10 * 2.2 * g * 0.8));
+    });
+
+    it('源码里不再有 `baseValue * level * rarityMultiplier`（旧缩放）；calculateEquipmentStats（无调用方的旧副本）已删', () => {
+        const src = readFileSync(new URL('../../equipment.js', import.meta.url), 'utf8');
+        expect(codeOnly(src)).not.toMatch(/baseValue\s*\*\s*level\s*\*\s*rarityMultiplier/);
+        expect(codeOnly(src)).not.toMatch(/calculateEquipmentStats\s*\(/);
+    });
+});
+
+describe('generateEquipment(type, level, rarity, itemLevel)：新字段 realm / itemLevel，itemLevel 缺省 = calculateTotalLevel()', () => {
+    function setup(totalLevel) {
+        const s = mk({ rarities: REAL_RARITIES });
+        s.game.metadata.realmConfig = REAL_REALM;
+        s.game.calculateTotalLevel = totalLevel === undefined ? undefined : () => totalLevel;
+        CombatEngine.rng = () => 0.5;
+        return s;
+    }
+
+    it('显式传 itemLevel → 存到 item.itemLevel；realm = level − 1', () => {
+        const e = setup(999).generateEquipment('weapon', 3, 'purple', 120);
+        expect(e.itemLevel).toBe(120);
+        expect(e.realm).toBe(2);
+        expect(e.level).toBe(3);
+        expect(e.realmName).toBe('筑基');
+        expect(Object.values(e.stats).every(v => v > 0)).toBe(true);
+    });
+
+    it('不传 itemLevel → 用 game.calculateTotalLevel()（掉落 / 商店 / 图鉴入口都走这条）', () => {
+        const e = setup(80).generateEquipment('weapon', 3, 'purple');
+        expect(e.itemLevel).toBe(80);
+    });
+
+    it('game 没有 calculateTotalLevel（沙箱 / 老测试）→ itemLevel = 1（= 旧公式 level 1 数值），不抛', () => {
+        const e = setup(undefined).generateEquipment('weapon', 1, 'white');
+        expect(e.itemLevel).toBe(1);
+        expect(e.realm).toBe(0);
+    });
+
+    it('itemLevel 规范：有限数 ≥ 1 → floor；非法（NaN / 负 / 字符串）= 没有信息 → 回退 game.calculateTotalLevel()（= 没传）', () => {
+        const s = setup(50);
+        expect(s.generateEquipment('weapon', 1, 'white', 'abc').itemLevel).toBe(50);
+        expect(s.generateEquipment('weapon', 1, 'white', -5).itemLevel).toBe(50);
+        expect(s.generateEquipment('weapon', 1, 'white', NaN).itemLevel).toBe(50);
+        expect(s.generateEquipment('weapon', 1, 'white', 12.7).itemLevel).toBe(12);
+        expect(s.generateEquipment('weapon', 1, 'white', 0.5).itemLevel).toBe(50);
+        expect(s.resolveItemLevel(Infinity)).toBe(50);
+    });
+
+    it('模板不存在的回退分支也带 realm / itemLevel（否则迁移时会被当成老装备）', () => {
+        const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+        const e = setup(80).generateEquipment('ring', 2, 'white', 80);
+        expect(e).toMatchObject({ realm: 1, itemLevel: 80, level: 2 });
+        warn.mockRestore();
+    });
+
+    it('投诉现场：T120 的紫武不再是 +11 攻（裸身 349 的 3%），而是按 T120 曲线缩放（占比 ≈ 渐近值 0.176 偏上）', () => {
+        const e = setup(120).generateEquipment('weapon', 3, 'purple', 120);
+        const P = ES.standardPlayerStats(120, REAL_REALM);
+        expect(e.stats.attack / P.attack).toBeGreaterThan(0.15);
+        expect(e.stats.attack / P.attack).toBeLessThan(0.3);
+        // 旧：floor(10 × 3 × 2.2) = 66 → 19%；但到 T2010 旧公式还是 66 → 0.14%
+        expect(e.stats.attack).toBeGreaterThan(66);
+    });
+});
+
+describe('generateEquipmentDrop：掉落装备的 itemLevel = 玩家当前总等级', () => {
+    it('普通怪掉落 → itemLevel 等于 calculateTotalLevel()，境界档 = currentRealm + 1', () => {
+        const s = mk({ rarities: REAL_RARITIES });
+        s.game.metadata.realmConfig = REAL_REALM;
+        s.game.persistentState.player.realm = { currentRealm: 2 };
+        s.game.calculateTotalLevel = () => 445;
+        CombatEngine.rng = () => 0;                                 // 必掉、white
+        const e = s.generateEquipmentDrop();
+        expect(e).toBeTruthy();
+        expect(e.itemLevel).toBe(445);
+        expect(e.level).toBe(3);
+        expect(e.realm).toBe(2);
+    });
+});
+
+describe('getRealmBadge(item)：境界角标纯函数（所有显示点共用）', () => {
+    const s = mk();
+    s.game.metadata.realmConfig = REAL_REALM;
+    it('按 item.realm（优先）/ item.level 推：{ idx, short, name, className }', () => {
+        const b = s.getRealmBadge({ realm: 2, level: 9 });
+        expect(b).toEqual({ idx: 2, short: '筑', name: '筑基', className: 'q-realm-badge q-realm-2' });
+        expect(s.getRealmBadge({ level: 1 })).toMatchObject({ idx: 0, short: '武', name: '武者' });
+        expect(s.getRealmBadge({ level: 6 })).toMatchObject({ idx: 5, short: '神', name: '化神' });
+    });
+    it('境界名 / 单字缩写来自 metadata.realmConfig[].short（武者→武 是首字特例，配置里显式写）', () => {
+        expect(['武者', '炼气', '筑基', '金丹', '元婴', '化神'].map((_, i) => s.getRealmBadge({ realm: i }).short)).toEqual(['武', '炼', '筑', '丹', '婴', '神']);
+        // 老配置没写 short → 两字名取第二字；首境界取首字
+        s.game.metadata.realmConfig = [{ name: '武者' }, { name: '炼气' }, { name: 'X' }];
+        expect(s.getRealmBadge({ realm: 0 }).short).toBe('武');
+        expect(s.getRealmBadge({ realm: 1 }).short).toBe('气');
+        expect(s.getRealmBadge({ realm: 2 }).short).toBe('X');
+    });
+    it('getRealmName：realmName 快照优先 → realmConfig → Lv.N → 空串', () => {
+        s.game.metadata.realmConfig = REAL_REALM;
+        expect(s.getRealmName({ realmName: '旧名', realm: 1 })).toBe('旧名');
+        expect(s.getRealmName({ realm: 3 })).toBe('金丹');
+        expect(s.getRealmName({ level: 4 })).toBe('金丹');
+        expect(s.getRealmName({ level: 42 })).toBe('Lv.42');
+        expect(s.getRealmName({ level: 0 })).toBe('');
+        expect(s.getRealmName(null)).toBe('');
+    });
+    it('越界 / 缺字段 / 非装备 → null（UI 不渲染角标，不抛）', () => {
+        expect(s.getRealmBadge({ level: 99 })).toBeNull();
+        expect(s.getRealmBadge({ level: 0 })).toBeNull();
+        expect(s.getRealmBadge({ type: 'consumable' })).toBeNull();
+        expect(s.getRealmBadge(null)).toBeNull();
+        expect(s.getRealmBadge({})).toBeNull();
+    });
+    it('className 固定格式（CSS .q-realm-badge / .q-realm-0~5 在 index.html）', () => {
+        for (let i = 0; i < 6; i++) expect(s.getRealmBadge({ realm: i }).className).toBe(`q-realm-badge q-realm-${i}`);
+    });
+});
+
+describe('previewRefreshStats：刷新保留 itemLevel（不按当前等级重算，否则老装备刷新一次就变新装备）', () => {
+    it('item.itemLevel = 80 的装备在 T500 时刷新 → 攻仍在 T80 曲线上', () => {
+        const s = mk({ rarities: REAL_RARITIES });
+        s.game.metadata.realmConfig = REAL_REALM;
+        CombatEngine.rng = () => 0.5;
+        const g80 = growthOf(80, 'attack'), g500 = growthOf(500, 'attack');
+        s.game.persistentState.player.equipment = { weapon: { id: 'w', type: 'weapon', level: 3, realm: 2, itemLevel: 80, rarity: 'purple', refineLevel: 0, name: 'x', stats: {} } };
+        s.game.persistentState.resources = { herbs: 1e6, iron: 1e6, spiritStones: 1e6 };
+        s.showRefreshConfirmModal = vi.fn();
+        expect(s.previewRefreshStats('weapon')).toBe(true);
+        const ns = s.pendingRefresh.newStats;
+        expect(ns.attack).toBe(Math.floor(10 * 2.2 * g80));
+        expect(ns.attack).not.toBe(Math.floor(10 * 2.2 * g500));
+    });
+});
+
+describe('死过滤删除：showEquipMenu 不再按 item.level <= calculateTotalLevel() 过滤（1~6 vs 1~2010 永远 true）', () => {
+    it('game.js 源码里没有这条过滤；描述改为境界名（getRealmName）', () => {
+        const src = codeOnly(readFileSync(new URL('../../game.js', import.meta.url), 'utf8'));
+        expect(src).not.toMatch(/item\.level\s*<=\s*this\.calculateTotalLevel\(\)/);
+        expect(src).toMatch(/showEquipMenu[\s\S]{0,900}getRealmName/);
+    });
+    it('equipment.js 源码里也没有（checkAndEquipBetterGear 那条）', () => {
+        const src = codeOnly(readFileSync(new URL('../../equipment.js', import.meta.url), 'utf8'));
+        expect(src).not.toMatch(/item\.level\s*<=\s*this\.game\.calculateTotalLevel\(\)/);
+    });
+});
+
+describe('UI 拼串：背包格子 / 装备槽 / tooltip / 获得弹窗 / 装备菜单 都带境界', () => {
+    it('createItemElement 的 innerHTML 含 q-realm-badge q-realm-N；tooltip 行是「境界: 武者」', () => {
+        const src = readFileSync(new URL('../../game.js', import.meta.url), 'utf8');
+        const fn = src.slice(src.indexOf('createItemElement(item, index, container) {'), src.indexOf('createItemElement(item, index, container) {') + 3500);
+        expect(fn).toMatch(/\$\{realmBadge\.className\}/);
+        expect(fn).toMatch(/境界: /);
+        expect(fn).not.toMatch(/等级: \$\{item\.realmName/);
+    });
+    it('updateSingleEquipmentSlot：有装备时 container 里有 .q-realm-badge，空槽时移除', () => {
+        const src = readFileSync(new URL('../../equipment.js', import.meta.url), 'utf8');
+        const fn = src.slice(src.indexOf('updateSingleEquipmentSlot(element, item, slot, imageUrl) {'), src.indexOf('updateSingleEquipmentSlot(element, item, slot, imageUrl) {') + 2200);
+        expect(fn).toMatch(/q-realm-badge/);
+    });
+    it('renderRealmBadge 行为（最小 DOM stub）：放 / 更新 / 移除；class 与文案来自 getRealmBadge', () => {
+        const s = mk();
+        s.game.metadata.realmConfig = REAL_REALM;
+        const makeEl = (tag) => ({ tag, className: '', textContent: '', attrs: {}, removed: false, children: [],
+            setAttribute(k, v) { this.attrs[k] = v; }, getAttribute(k) { return this.attrs[k]; }, remove() { this.removed = true; } });
+        const container = makeEl('div');
+        container.appendChild = (c) => { container.children.push(c); c.parent = container; };
+        container.querySelector = (sel) => container.children.find(c => sel.includes('.q-realm-badge') && c.className.includes('q-realm-badge')) || null;
+        const doc = { createElement: makeEl };
+        vi.stubGlobal('document', doc);
+        try {
+            // 放
+            s.renderRealmBadge(container, { realm: 2, level: 3 });
+            expect(container.children).toHaveLength(1);
+            const badge = container.children[0];
+            expect(badge.className).toBe('q-realm-badge q-realm-2');
+            expect(badge.textContent).toBe('筑');
+            expect(badge.getAttribute('title')).toBe('境界：筑基');
+            // 更新（复用同一个元素，不重复 append）
+            s.renderRealmBadge(container, { realm: 5 });
+            expect(container.children).toHaveLength(1);
+            expect(badge.className).toBe('q-realm-badge q-realm-5');
+            expect(badge.textContent).toBe('神');
+            // 移除（空槽 / 非装备）
+            s.renderRealmBadge(container, null);
+            expect(badge.removed).toBe(true);
+            // 没有角标时移除不抛
+            expect(() => s.renderRealmBadge(container, { type: 'consumable' })).not.toThrow();
+        } finally { vi.unstubAllGlobals(); }
+    });
+});
+
+describe('SaveMigration.migrateEquipmentFields(player, totalLevel, metadata)：老存档补 realm / itemLevel + 重算 stats（幂等）', () => {
+    const mkOldItem = (over = {}) => ({
+        id: 'w_old', name: '紫飞剑', type: 'weapon', level: 2, rarity: 'purple', rarityDisplayName: '紫', rarityMultiplier: 2.2, refineLevel: 3,
+        stats: { attack: 22, speed: 4 }, ...over
+    });
+    const md = { realmConfig: REAL_REALM, equipmentRarities: REAL_RARITIES, equipmentTemplates: gameMetadata.equipmentTemplates };
+
+    it('老装备（无 realm / itemLevel）：itemLevel = 旧公式等价 T（钳 [1, totalLevel]），realm = level − 1，stats 按新公式重算；数值只升不降', () => {
+        const player = { inventory: [mkOldItem()], equipment: { weapon: mkOldItem({ id: 'eq', stats: { attack: 22, speed: 4, luck: 4 } }) } };
+        SaveMigration.migrateEquipmentFields(player, 300, md);
+        const it = player.inventory[0];
+        expect(it.realm).toBe(1);
+        expect(it.itemLevel).toBeGreaterThanOrEqual(1);
+        expect(it.itemLevel).toBeLessThanOrEqual(300);
+        expect(it.stats.attack).toBeGreaterThanOrEqual(22);
+        expect(it.stats.speed).toBe(4);                 // 非攻防血不动
+        expect(Object.keys(it.stats).sort()).toEqual(['attack', 'speed']);   // 保留已选属性名
+        expect(it.refineLevel).toBe(3);
+        const eq = player.equipment.weapon;
+        expect(eq.realm).toBe(1);
+        expect(Object.keys(eq.stats).sort()).toEqual(['attack', 'luck', 'speed']);
+        expect(eq.stats.luck).toBe(4);
+    });
+    it('迁移等价：老 itemLevel 使 floor(base×mult×growth) == 旧 floor(base×level×mult)（base 10 武器 purple level 2：旧 44 → 新 44）', () => {
+        const player = { inventory: [mkOldItem({ stats: { attack: 44 } })], equipment: {} };
+        SaveMigration.migrateEquipmentFields(player, 5000, md);
+        expect(player.inventory[0].stats.attack).toBe(44);
+        expect(player.inventory[0].itemLevel).toBeLessThan(120);   // 等价 T 在 level 2 附近（≈ 境界起点）
+    });
+    it('玩家总等级不够（钳到 totalLevel）：T5 玩家的老 level 2 紫武 → itemLevel = 5（不是等价 T ≈ 30~50），stats 只升不降所以攻保持旧值 44', () => {
+        const player = { inventory: [mkOldItem({ stats: { attack: 44 } })], equipment: {} };
+        SaveMigration.migrateEquipmentFields(player, 5, md, ES);
+        expect(player.inventory[0].itemLevel).toBe(5);
+        expect(player.inventory[0].stats.attack).toBe(44);
+    });
+    it('幂等：二次执行不改任何字段；已有 itemLevel 的装备不动', () => {
+        const player = { inventory: [mkOldItem()], equipment: {} };
+        SaveMigration.migrateEquipmentFields(player, 300, md);
+        const snap = JSON.stringify(player);
+        SaveMigration.migrateEquipmentFields(player, 300, md);
+        SaveMigration.migrateEquipmentFields(player, 900, md);
+        expect(JSON.stringify(player)).toBe(snap);
+    });
+    it('老装备在新公式下更弱时也保持「只升不降」：stats 取 max(旧, 新)', () => {
+        // 旧存档可能被 GM / 旧 bug 给了超大数值，不能被迁移削
+        const player = { inventory: [mkOldItem({ stats: { attack: 99999 } })], equipment: {} };
+        SaveMigration.migrateEquipmentFields(player, 300, md);
+        expect(player.inventory[0].stats.attack).toBe(99999);
+    });
+    it('消耗品 / 非装备 / 无 stats 的条目跳过重算；inventory 不是数组 / equipment 缺失不抛', () => {
+        const potion = { id: 'hp_small', type: 'consumable', name: '药', count: 3 };
+        // 残缺条目（无 level / 无 stats）：补 realm 0 + itemLevel 1（保守：growth 1，不会凭空变强；没 stats 就不重算）
+        const partial = { id: 'x', type: 'weapon' };
+        const player = { inventory: [potion, partial], equipment: null };
+        expect(() => SaveMigration.migrateEquipmentFields(player, 100, md, ES)).not.toThrow();
+        expect(player.inventory[0]).toEqual(potion);
+        expect(partial).toMatchObject({ realm: 0, itemLevel: 1 });
+        expect(partial.stats).toBeUndefined();
+        expect(() => SaveMigration.migrateEquipmentFields({ inventory: null }, 100, md, ES)).not.toThrow();
+        expect(() => SaveMigration.migrateEquipmentFields(null, 100, md, ES)).not.toThrow();
+    });
+    it('game.js 加载存档时调用了它（在 normalizePlayerInventory 之后，传 metadata）', () => {
+        const src = codeOnly(readFileSync(new URL('../../game.js', import.meta.url), 'utf8'));
+        expect(src).toMatch(/SaveMigration\.migrateEquipmentFields\(\s*player[\s\S]{0,120}metadata/);
     });
 });

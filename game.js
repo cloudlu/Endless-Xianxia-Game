@@ -5010,7 +5010,7 @@ class EndlessCultivationGame {
                     <div class="q-inset rounded-2xl p-4 mb-4 border-2" style="border-color: ${borderColor}">
                         <div class="text-center mb-3">
                             <div class="text-lg font-bold ${colorClass}">${equipment.name}</div>
-                            <div class="text-sm text-ink-soft">${equipment.realmName || '等级' + equipment.level} · ${equipment.rarityDisplayName || '白色'}${typeName}</div>
+                            <div class="text-sm text-ink-soft">境界：${this.equipmentSystem.getRealmName(equipment) || '等级' + equipment.level} · ${equipment.rarityDisplayName || '白色'}${typeName}</div>
                         </div>
 
                         <div class="text-sm text-ink text-center">
@@ -5517,6 +5517,8 @@ class EndlessCultivationGame {
             window.SaveMigration.normalizePlayerInventory(player);
             // 怪物改名（图鉴 key / 剧情 key）迁移，幂等
             window.SaveMigration.migrateEnemyNames(this.persistentState);
+            // 装备补 realm / itemLevel（2026-12-20 平衡重构 §3.3：装备按掉落时的玩家等级缩放）；老装备 stats 只升不降
+            window.SaveMigration.migrateEquipmentFields(player, this.calculateTotalLevel(), this.metadata, window.EnemyScaling);
             return;
         }
 
@@ -5543,6 +5545,13 @@ class EndlessCultivationGame {
         player.inventory = items;
         player.consumables = consumables;
         player.waypoints = waypoints;
+        // 兜底：老装备至少补上 realm / itemLevel。itemLevel = 1 → growth 1 → 攻防血不缩放；
+        // 真正的迁移（等价 T + 重算 stats 只升不降）在 SaveMigration.migrateEquipmentFields
+        for (const it of [...items, ...Object.values(player.equipment || {})]) {
+            if (!it || typeof it !== 'object' || it.type === 'consumable') continue;
+            if (!Number.isInteger(it.realm)) it.realm = Math.min(5, Math.max(0, (Number(it.level) || 1) - 1));
+            if (!(Number(it.itemLevel) >= 1)) it.itemLevel = 1;
+        }
 
         // 宗门是家、山峰是新手图：永远有传送点（老存档只有山峰，这里幂等补上宗门）
         if (!player.waypoints.includes('sect')) {
@@ -5943,9 +5952,10 @@ class EndlessCultivationGame {
             this.addBattleLog('使用了合成石，成功率+20%！');
         }
 
-        // 生成新装备
+        // 生成新装备（itemLevel 取三件材料的最大值：合成不该让装备「变年轻」；老存档材料没有 itemLevel → resolveItemLevel 回退玩家当前等级）
         const newRarity = this.getNextRarity(firstRarity);
-        const newEquipment = this.equipmentSystem.generateEquipment(firstType, firstLevel, newRarity);
+        const craftItemLevel = Math.max(0, ...items.map(it => Number(it.itemLevel) || 0)) || undefined;
+        const newEquipment = this.equipmentSystem.generateEquipment(firstType, firstLevel, newRarity, craftItemLevel);
 
         // 合成结果
         const resultSlot = document.getElementById('craft-result-slot');
@@ -5984,7 +5994,7 @@ class EndlessCultivationGame {
             `;
         } else {
             // 合成失败，返回一个原品质的装备
-            const failedEquipment = this.equipmentSystem.generateEquipment(firstType, firstLevel, firstRarity);
+            const failedEquipment = this.equipmentSystem.generateEquipment(firstType, firstLevel, firstRarity, craftItemLevel);
             this.persistentState.player.inventory.push(failedEquipment);
             this.addBattleLog(`合成失败！获得了${failedEquipment.rarityDisplayName} ${failedEquipment.name}！`);
             
@@ -6280,61 +6290,7 @@ class EndlessCultivationGame {
     }
     
     // 自动合成装备
-
     
-
-    
-    // 计算合成装备属性：走 equipmentSystem.calculateStatsFromTemplate（掉落 / 刷新 / 重铸 / 合成的**唯一**属性公式入口）。
-    // 2026-12-16 之前这里是第四份手抄公式：所有属性都 base × level × multiplier 再 Math.max(level, …)，boots 再 ×1.5——
-    // 真实数据 gold 武器 level 10 合成出来 criticalRate = 10（1000% 暴击）、critDamage = 320；同等级掉落是 0.112 / 22。
-    // boots ×1.5 与「保底 = 等级」两条加成是历史遗留（文档无记载，2026-12-16 确认删除）：合成本身已是 3 件 → 1 件升品质。
-    calculateCraftedEquipmentStats(template, level, rarityInfo) {
-        const statCount = (rarityInfo && rarityInfo.statCount) || 3;
-        const statKeys = Object.keys(template.baseStats);
-        const selectedStats = this.equipmentSystem.shuffle(statKeys).slice(0, Math.min(statCount, statKeys.length));
-        return this.equipmentSystem.calculateStatsFromTemplate(template, selectedStats, level, rarityInfo ? rarityInfo.name : undefined);
-    }
-
-    // 生成合成后的装备
-    generateCraftedEquipment(type, level, rarity) {
-        // 装备模板
-        const template = this.metadata.equipmentTemplates.find(t => t.type === type);
-        if (!template) {
-            return null;
-        }
-
-        // 使用指定的品质（不在表里时 multiplier / displayName 回退，和 generateEquipment 一致）
-        const rarityInfo = this.metadata.equipmentRarities.find(r => r.name === rarity);
-        const rarityDisplayName = rarityInfo ? rarityInfo.displayName : rarity;
-        const rarityMultiplier = rarityInfo ? rarityInfo.multiplier : 1;
-
-        // 使用公共函数计算装备属性
-        const stats = this.calculateCraftedEquipmentStats(template, level, rarityInfo);
-        
-        // 生成装备名称（按境界×品质分级；nameSuffixes 规则与 generateEquipment 相同：二维按境界池取一个）
-        const rarityIdx = this.equipmentSystem.getRarityIndex(rarity);
-        const realmIdx = Math.min(Math.max(0, level - 1), (this.metadata.equipmentPrefixesByRealm?.length || 1) - 1);
-        const prefixes = this.metadata.equipmentPrefixesByRealm?.[realmIdx] || ["", "", "", "", ""];
-        const prefix = prefixes[rarityIdx] || "";
-        const suffixPool = Array.isArray(template.nameSuffixes[0]) ? template.nameSuffixes[realmIdx] : template.nameSuffixes;
-        const suffixIndex = Math.floor(this.equipmentSystem.rand() * suffixPool.length);
-        const suffix = suffixPool[suffixIndex] || "装备";
-        const name = prefix + suffix;
-        
-        // 创建装备对象
-        return {
-            id: `${type}_${level}_${Date.now()}`,
-            name: name,
-            type: type,
-            equipmentType: type,
-            level: level,
-            stats: stats,
-            rarity: rarity,
-            rarityDisplayName: rarityDisplayName,
-            rarityMultiplier: rarityMultiplier,
-            refineLevel: 0
-        };
-    }
     
     // 登出
     async logout() {
@@ -6507,9 +6463,10 @@ class EndlessCultivationGame {
             this.persistentState.player.inventory = [];
         }
 
-        // 过滤背包中可用的装备（玩家等级 >= 装备等级）
+        // 背包里的装备（2026-12-20：原来还有一条 `item.level <= calculateTotalLevel()`——level 是境界档 1~6、总等级 1~2010，
+        // 永远 true 的死过滤；它唯一的实际作用是顺带挡掉没有 level 的消耗品，这里显式保留这一条）
         const availableEquipment = this.persistentState.player.inventory.filter(
-            item => item.level <= this.calculateTotalLevel()
+            item => item && item.type !== 'consumable'
         );
 
         if (availableEquipment.length === 0) {
@@ -6517,10 +6474,10 @@ class EndlessCultivationGame {
             return;
         }
 
-        // 创建选项列表
+        // 创建选项列表（境界名代替「等级: 1~6」——玩家看不出 1~6 是什么阶段）
         const items = availableEquipment.map(item => ({
             name: item.name,
-            description: `${item.type} | 等级: ${item.level} | ${this.equipmentSystem.getStatsDescription(item.stats)}`
+            description: `${this.equipmentSystem.getSlotDisplayName(item.type)} | 境界: ${this.equipmentSystem.getRealmName(item)} | ${this.equipmentSystem.getStatsDescription(item.stats)}`
         }));
 
         // 显示选择模态框
@@ -7544,10 +7501,13 @@ class EndlessCultivationGame {
         } else {
             // 装备显示图标（从统一配置获取）
             const itemIcon = this.equipmentSystem.getEquipmentIcon(item.type);
+            // 境界角标（玩家：「怎么知道现在是什么阶段的装备」——名字前缀是 境界×品质 交叉的，「青铜」在武者是彩装、在炼气是白装，无法反推）
+            const realmBadge = this.equipmentSystem.getRealmBadge(item);
 
             itemElement.innerHTML = `
                 <i class="fa ${itemIcon} q-item-icon"></i>
                 <div class="q-item-name">${item.name}</div>
+                ${realmBadge ? `<span class="${realmBadge.className}" title="境界：${realmBadge.name}">${realmBadge.short}</span>` : ''}
             `;
         }
 
@@ -7571,7 +7531,7 @@ class EndlessCultivationGame {
                 info += `<div class="q-tip-desc">${item.description || '无描述'}</div>`;
             } else {
                 info += `<div class="q-tip-row">类型: 装备 (${this.equipmentSystem.getSlotDisplayName(item.type)})</div>`;
-                info += `<div class="q-tip-row">等级: ${item.realmName || item.level || 1}</div>`;
+                info += `<div class="q-tip-row">境界: ${this.equipmentSystem.getRealmName(item) || '未知'}</div>`;
                 if (item.stats) {
                     info += `<div class="q-tip-desc">${this.equipmentSystem.getStatsDescription(item.stats)}</div>`;
                 }

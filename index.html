@@ -507,6 +507,25 @@
         .q-slot > span { font-size: 11px; color: #7A6560; line-height: 1; }
         .q-slot:hover { transform: translateY(-2px); box-shadow: 0 3px 0 0 rgba(61, 43, 43, 0.4); }
         .q-slot.selected { box-shadow: 0 0 0 3px #F6B73C; }
+        /* 境界角标（装备槽 / 背包格子右上角；文案 + class 由 equipment.getRealmBadge 给）：玩家「怎么知道现在是什么阶段的装备」。
+           和品质色（白 / 蓝 / 紫 / 金 / 彩 = 描边 + 字色）在维度上错开：境界是圆角小方块 + 递进色阶（墨 → 青 → 绿 → 橙 → 紫 → 赤金），品质仍是描边。 */
+        .q-realm-badge {
+            position: absolute; top: -5px; right: -5px; z-index: 2;
+            min-width: 16px; height: 16px; padding: 0 4px; border-radius: 5px;
+            display: inline-flex; align-items: center; justify-content: center;
+            font-size: 10px; font-weight: 700; line-height: 1; color: #FFFFFF;
+            border: 1.5px solid #3D2B2B; box-shadow: 0 1.5px 0 0 #3D2B2B; pointer-events: none;
+        }
+        .q-realm-0 { background: #6B7A8C; }   /* 武者：石青 */
+        .q-realm-1 { background: #2E8B8B; }   /* 炼气：青 */
+        .q-realm-2 { background: #2F8F5B; }   /* 筑基：绿 */
+        .q-realm-3 { background: #D9822B; }   /* 金丹：丹橙 */
+        .q-realm-4 { background: #7A4FB8; }   /* 元婴：紫 */
+        .q-realm-5 { background: #B8231D; }   /* 化神：赤 */
+        /* 覆盖 .q-slot > span 的通用小字样式（角标是 span） */
+        .q-slot > span.q-realm-badge { font-size: 10px; color: #FFFFFF; line-height: 1; }
+        /* 背包格子 .q-item 是 overflow: hidden，角标贴在格内右上角 */
+        .q-item > .q-realm-badge { top: 2px; right: 2px; }
         /* 按钮小号 + 危险款（背包 / 后续面板复用） */
         .q-btn-sm { padding: 6px 10px; font-size: 13px; border-radius: 10px; box-shadow: 0 2px 0 0 #3D2B2B; }
         .q-btn-sm:hover { box-shadow: 0 4px 0 0 #3D2B2B; }
@@ -2383,6 +2402,8 @@
     <script src="src/combat/CombatEngine.js"></script>
     <script src="src/combat/AutoBattlePolicy.js"></script>
     <script src="src/combat/AutoBattleController.js"></script>
+    <!-- 怪物数值标尺（2026-12-20 平衡重构）：怪 = 同级标准玩家 × 系数 × 种族档；map.js / dungeon.js 的生成点都走它 -->
+    <script src="src/combat/EnemyScaling.js"></script>
     <!-- 启动配置自检 -->
     <script src="src/core/ConfigValidator.js"></script>
     <script src="src/core/Progression.js"></script>
