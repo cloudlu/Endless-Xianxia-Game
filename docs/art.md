@@ -585,6 +585,7 @@
 >
 > - **不用生成**：`石巨人`（`stone_giant`）、`藤蔓怪`（`vine_monster`）、`树精`（`tree_spirit`）复用已有地图图；BOSS `精英石巨人`（`elite_stone_giant`）直接复用 `enemy-shijuren`（BOSS 体型 / 光环由程序区分，`ENEMY_ART` 里指向同一张）。
 > - **不补图**：`风魔`（`wind_demon`）不在任何地图 / 副本 / 图鉴中，属于死数据，建议删除而不是补图。
+> - **2026-12-20 坑（玩家 report「副本有怪物没有图片」，图其实都在）**：`dungeon.js::generateDungeonEnemy` 拿「精英xxx」全名去 `enemyTypes` 精确匹配 → 永远查不到 → `id` 退化为名字 → `ENEMY_ART['精英矿石怪']` 无 → 精英一直是几何占位圆球（BOSS 因 `boss_type` 是真名所以正常）。**图齐 ≠ 有图**：名字解析链路断了照样没图。现在 `tests/regression/artSlots.test.js`「敌人立绘覆盖」锁三层（`enemyTypes` 全表 → `ENEMY_ART` → 磁盘；所有池子名字 → `enemyTypes`；磁盘图 → 被登记），`tests/dungeon/dungeon.test.js` 用真实数据锁副本每只怪 `enemyUrl` 非 null。
 
 #### 灵石矿脉
 

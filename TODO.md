@@ -181,6 +181,8 @@
 - [x] ~~B2+ 建筑 2~~（仙玉阁 / 宗门大殿）2026-12-19 晚：出图 923×900 / 860×900，`// 图待出` 豁免删，audit 待出 0
 - [x] ~~B10 HUD 6~~（灵石 / 灵草 / 玄铁 / 突破石 / 仙玉 / 战力）2026-12-19 晚：`qart.js::HUD_ART` 登记 6 行，key 和 `data-art` 一一对应（契约）；实机 16×16 全加载
 - [x] ~~B11 剧情角色~~ 2026-12-19 深夜：`执事` / `玩家` 各 1 张按 `docs/art.md` §4.8 提示词出图（1248×1888 png）→ 右下角「元宝」水印裁底去除（→ 1248×1746 jpg，`patch_watermark` 镜像贴片会带进袖子 / 破坏褶皱，不适用）→ `story-data.js` 7 处 `speakerImage` 从旁白图换掉（执事 1 + 玩家 6）；audit 待出 0 / missing 0。png 原图 `.gitignore` 不入库
+- [x] ~~玩家 report「有部分怪物没有图片」（含副本）~~ 2026-12-20 接手 review：**图全在**（`enemyTypes` 104 → `ENEMY_ART` 103 → 磁盘 102，地图 / 副本 / 任务池名字全部能查到 id 且有登记），缺的是名字解析——`dungeon.js::generateDungeonEnemy` 拿「精英矿石怪」全名精确查 `enemyTypes` 查不到 → 默认属性 + `id` 退化 → 副本精英一直是占位圆球（BOSS 正常）。修：按 `type` 剥前缀再查；`dungeon.test.js` +6、`artSlots.test.js` +5「敌人立绘覆盖」三层契约（防「图齐但没接」再犯）；实机困难矿脉精英 / BOSS 截图有立绘
+- [ ] **`wind_demon`（风魔）删不删**：`enemyTypes` 里的死配置（五灵系模板残留：风灵 / 风魔 / 风神，风魔没进任何池子，没图也没图鉴格），`docs/art.md` §2.5 早已建议删。`artSlots.test.js` 暂时豁免它；要么删行、要么哪天接进池子（那要先出图）
 - [ ] C 类 85 张旧图清理（`Images/*.jpg` 顶层 60 + `qstyle/` 中间产物，含这次换下的 `Images/world_map.jpg`）：先跑 `node scripts/art/audit-images.mjs`
 - [x] ~~第一批废图~~ 用户已用绿幕版覆盖原图（棋盘格 / 白底 png 不复存在），`-cut.png` 中间产物已 gitignore
 - [ ] **旧 12 张写实立绘右下角「元宝 AI生成」水印**（2026-12-19 深夜接 B11 时发现）：`character_11` **完全没处理**、`character_12` 只做了淡化（轮廓还在），其余 10 张（3 月的）未核。B11 两张用的是**裁底 7.5%**（见 `docs/art.md` §4.8），对旧图同样适用（人物都是四分之三身、脚没入画）——批量跑一遍即可，不需要重出

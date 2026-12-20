@@ -14,12 +14,15 @@
  *      `this._scene.getUniqueId is not a function`，表现为"偶次进副本崩"。契约：mapScene 有、battleScene 没有 → createBattleScene。
  *   3. 副本结束三个 bug（2026-03）：战斗音乐不停 / inBattle 不复位 / 探索地图不恢复。修复在 closeBattleModal，
  *      这里锁的是「completeDungeon / exitDungeon 必须经由 game.closeBattleModal() 收尾」。
+ *   4. 副本精英 / BOSS 没立绘 + 属性落默认值（2026-12-20 玩家 report）：generateDungeonEnemy 按全名查 enemyTypes，
+ *      调用方传的是「精英xxx」→ 查不到 → id 退化为名字 → ENEMY_ART 无 → 几何占位。改为剥前缀再查。
  *
- * 分块：getMaxAttempts ｜ startNextBattle 场景选择 ｜ 收尾路径（completeDungeon / exitDungeon / onBattleVictory / onBattleDefeat）
+ * 分块：getMaxAttempts ｜ startNextBattle 场景选择 ｜ 收尾路径 ｜ 精英整池随机 ｜ 副本怪立绘 / 属性
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
+import gameMetadata from '../../game-metadata.js';
 import { loadRealGame, createGameInstance } from '../utils/loadRealGame.js';
 
 const DUNGEON_SRC = readFileSync(new URL('../../dungeon.js', import.meta.url), 'utf8');
@@ -135,6 +138,102 @@ describe('副本 · 精英从 enemy_types 整池随机（图鉴精英 key 可达
         const { Game, DungeonSystem } = loadDungeon();
         const d = mkDungeonForGen(Game, DungeonSystem);
         expect(eliteBaseNames(d.generateEnemyQueue('spirit_stone_mine', 'easy'))).toHaveLength(0);
+    });
+});
+
+// ==================== 副本怪物立绘 / 属性（2026-12-20 玩家 report「有部分怪物没有图片」· 含副本）====================
+// generateDungeonEnemy 按 enemy.name 精确查 enemyTypes，但调用方传进来的是「精英xxx」（L316 / L998 拼）——
+// enemyTypes 里没有叫「精英xxx」的行 → selectedEnemyType 为空 → console.warn + 默认属性（HP 50 / 攻 10 / 防 5，
+// 比同波普通怪还弱）+ id 退化为名字 → ENEMY_ART['精英矿石怪'] 查不到 → 立绘是几何占位。
+// 这里用真实 metadata + 真实 ENEMY_ART（和玩家看到的一致），遍历 4 本 × 3 难度 × 两种生成入口。
+describe('副本 · 每只怪都能查到 enemyTypes 行 → 有立绘、属性不落默认值（玩家 report：副本怪没图）', () => {
+    const loadReal = () => {
+        const { Game, DungeonSystem, sandbox } = loadDungeon();
+        const g = createGameInstance(Game);
+        g.metadata = gameMetadata;
+        g.calculateTotalLevel = () => 20;
+        const d = new DungeonSystem(g);
+        return { g, d, enemyUrl: sandbox.QArt.enemyUrl, ENEMY_ART: sandbox.QArt.ENEMY_ART };
+    };
+    // 真实 boss_type 「精英石巨人」是 enemyTypes 里的合法名字（id = elite_stone_giant，有图）；别被前缀误导
+    const REAL = gameMetadata.resourceDungeons;
+
+    it('前置：真实 4 本的 enemy_types / boss_type 都是 enemyTypes 里的名字，且 id 都在 ENEMY_ART（配置自洽）', () => {
+        const { ENEMY_ART } = loadReal();
+        for (const [id, cfg] of Object.entries(REAL)) {
+            for (const n of [...cfg.enemy_types, cfg.boss_type]) {
+                const row = gameMetadata.enemyTypes.find(e => e.name === n);
+                expect(row, `${id} 引用了不存在的怪「${n}」`).toBeTruthy();
+                expect(ENEMY_ART[row.id], `「${n}」(${row.id}) 没登记 ENEMY_ART`).toBeTruthy();
+            }
+        }
+    });
+
+    it('generateDungeonEnemy：精英「精英xxx」能查到 enemyTypes 行——id = enemyTypes.id（有立绘）、属性 = 该行的基础值', () => {
+        const { d, enemyUrl } = loadReal();
+        const row = gameMetadata.enemyTypes.find(e => e.name === '矿石怪');
+        const e = d.generateDungeonEnemy({ type: 'elite', name: '精英矿石怪', level: 20, scale: 2.0 }, 'medium');
+        expect(e.id).toBe(row.id);
+        expect(e.baseName).toBe('矿石怪');
+        expect(enemyUrl(e), `ENEMY_ART 没登记 ${e.id}`).toBeTruthy();
+        // 基础值来自 enemyTypes 行，不是默认 10 起步。期望值按源码同一算式（含 (1+bonus) 乘除——浮点上不能约掉）
+        const b = row.baseAttack, bonus = 0.5, diffMod = 1.0, typeMod = 2.5;
+        const expectAtk = Math.floor((b + 19 * b * 0.3) * (1 + bonus) * diffMod * typeMod / (1 + bonus));
+        expect(e.attack).toBe(expectAtk);
+        expect(e.attack).toBeGreaterThan(50);
+    });
+
+    it('generateDungeonEnemy：BOSS「精英石巨人」（boss_type 本身就带「精英」二字）也能查到——不再落默认属性', () => {
+        const { d, enemyUrl } = loadReal();
+        const row = gameMetadata.enemyTypes.find(e => e.name === '精英石巨人');
+        const e = d.generateDungeonEnemy({ type: 'boss', name: '精英石巨人', level: 22, scale: 3.0 }, 'hard');
+        expect(e.id).toBe(row.id);
+        expect(enemyUrl(e)).toBeTruthy();
+        const b = row.baseAttack, bonus = 1.0, diffMod = 1.5, typeMod = 5.0;
+        const expectAtk = Math.floor((b + 21 * b * 0.3) * (1 + bonus) * diffMod * typeMod / (1 + bonus));
+        expect(e.attack).toBe(expectAtk);
+    });
+
+    it('歧义：精英抽到「石巨人」→「精英石巨人」和 boss_type「精英石巨人」同名，但必须是两行不同的怪（精英 = stone_giant，BOSS = elite_stone_giant）', () => {
+        const { d } = loadReal();
+        const stoneGiant = gameMetadata.enemyTypes.find(e => e.name === '石巨人');
+        const eliteStoneGiant = gameMetadata.enemyTypes.find(e => e.name === '精英石巨人');
+        expect(stoneGiant.id).not.toBe(eliteStoneGiant.id);   // 前置：确实是两行
+        const elite = d.generateDungeonEnemy({ type: 'elite', name: '精英石巨人', level: 20, scale: 2.0 }, 'medium');
+        expect(elite.id).toBe(stoneGiant.id);
+        expect(elite.baseName).toBe('石巨人');
+        expect(elite.name).toBe('精英石巨人');                   // 拼一次，不双前缀
+        const boss = d.generateDungeonEnemy({ type: 'boss', name: '精英石巨人', level: 22, scale: 3.0 }, 'hard');
+        expect(boss.id).toBe(eliteStoneGiant.id);
+        expect(boss.baseName).toBe('精英石巨人');
+        expect(boss.name).toBe('BOSS精英石巨人');
+    });
+
+    it('真实 4 本 × 3 难度：generateEnemyQueue + generateWaveEnemies 产出的每只怪都有立绘（enemyUrl 非 null）、id 在 ENEMY_ART', () => {
+        const { d, enemyUrl } = loadReal();
+        for (const id of Object.keys(REAL)) {
+            for (const diff of ['easy', 'medium', 'hard']) {
+                const queues = [d.generateEnemyQueue(id, diff), d.generateWaveEnemies(id, diff, true), d.generateWaveEnemies(id, diff, false)];
+                for (const q of queues) {
+                    expect(q.length).toBeGreaterThan(0);
+                    for (const e of q) {
+                        expect(enemyUrl(e), `${id}/${diff}: 「${e.name}」id=${e.id} 没有立绘`).toBeTruthy();
+                        // 「BOSS精英石巨人」是合法的（boss_type 本名就叫精英石巨人，地图侧同名同规则）；只有重复前缀才是 bug
+                        expect(e.name, `${id}/${diff}: 名字被拼了双前缀`).not.toMatch(/^(精英精英|BOSSBOSS)/);
+                    }
+                }
+            }
+        }
+    });
+
+    it('真的查不到（名字不在 enemyTypes）时才 console.warn + 默认属性——契约保留，但名字要能对上 enemyTypes', () => {
+        const { d } = loadReal();
+        const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+        const e = d.generateDungeonEnemy({ type: 'normal', name: '不存在的怪', level: 20, scale: 1 }, 'medium');
+        expect(warn).toHaveBeenCalledTimes(1);
+        expect(e.id).toBe('不存在的怪');
+        expect(e.attack).toBe(Math.floor((10 + 19 * 10 * 0.3) * 1.0));
+        warn.mockRestore();
     });
 });
 

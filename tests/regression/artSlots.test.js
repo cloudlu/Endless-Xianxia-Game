@@ -10,9 +10,13 @@
  * 规则：有图用图（`<img>` + 固定 class），FA 只做兜底（资源表缺项 / 测试 mock 没挂 QArt）；
  * 图鉴未解锁的格子**不露图**（剪影：CSS 把 img 压黑 + 低透明，img 仍输出是为了布局一致 + 解锁时无闪动）。
  * 坑：图鉴 key 是怪物**中文名**（`baseName = enemyType.name`），`ENEMY_ART` 以 `enemyTypes[].id` 为键 —— 要先按名字查 id。
+ *
+ * 2026-12-20 追加「敌人立绘覆盖」：玩家 report「有部分怪物没有图片」——audit-images 只查「引用的文件在不在」，
+ * 查不出「某只怪没被引用」。副本精英就是这样：dungeon.js 拿「精英xxx」全名查 enemyTypes 查不到 → id 退化 → 没立绘。
+ * 这里锁「所有能生成的怪 → ENEMY_ART → 磁盘文件」三层都在（dungeon.js 的名字解析在 tests/dungeon/dungeon.test.js 锁）。
  */
 import { describe, test, expect } from 'vitest';
-import { readFileSync, existsSync } from 'node:fs';
+import { readFileSync, existsSync, readdirSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import vm from 'node:vm';
 
@@ -540,5 +544,64 @@ describe('B9 · 顶部随身按钮图标（game.js::_applyDockArt ← qart.js::D
     test('audit-images --missing 为 0（待出的图行尾标「// 图待出」豁免，单列提醒）', () => {
         const out = execFileSync(process.execPath, ['scripts/art/audit-images.mjs', '--missing'], { cwd: new URL('.', ROOT), encoding: 'utf8' });
         expect(out).toMatch(/=== 引用了但磁盘上不存在 \(0\) ===/);
+    });
+});
+
+// ==================== 敌人立绘覆盖（2026-12-20 玩家 report「有部分怪物没有图片」）====================
+// audit-images 只查「引用的文件在不在」，查不出「某只怪没被引用」——后者才是玩家看到的占位圆球。
+// 这里的契约分三层：① enemyTypes 每一行（能生成的全集）都登记 ENEMY_ART 且文件在磁盘上；② 所有引用怪名的表
+// （mapEnemyMapping / mapEnemyZones / mapChapters / resourceDungeons）里的名字都在 enemyTypes 里；③ 磁盘上的
+// enemy-*-cut.webp 都被登记（出了图忘接 = 白出）。
+// 死配置豁免：enemyTypes 里不在任何池子的行（如 wind_demon 风魔，五灵系模板残留）玩家遇不到，单列出来不炸。
+describe('敌人立绘覆盖 · 所有能生成的怪都有 ENEMY_ART + 文件（玩家 report：部分怪物没有图片）', () => {
+    const ENEMY_ART = (() => {
+        const ctx = { window: {}, console }; vm.createContext(ctx); vm.runInContext(QART_SRC, ctx); return ctx.window.QArt.ENEMY_ART;
+    })();
+    const byName = new Map(gameMetadata.enemyTypes.map(e => [e.name, e]));
+    const byId = new Map(gameMetadata.enemyTypes.map(e => [e.id, e]));
+
+    /** 所有引用怪名的表 → 名字集合 */
+    const referencedNames = () => {
+        const s = new Set();
+        for (const names of Object.values(gameMetadata.mapEnemyMapping || {})) names.forEach(n => s.add(n));
+        for (const zones of Object.values(gameMetadata.mapEnemyZones || {})) zones.forEach(z => z.forEach(n => s.add(n)));
+        for (const chapters of Object.values(gameMetadata.mapChapters || {})) chapters.forEach(c => (c.zones || []).forEach(z => z.forEach(n => s.add(n))));
+        for (const d of Object.values(gameMetadata.resourceDungeons || {})) { (d.enemy_types || []).forEach(n => s.add(n)); if (d.boss_type) s.add(d.boss_type); }
+        return s;
+    };
+
+    test('① enemyTypes 每一行都登记 ENEMY_ART，且文件在磁盘上（缺失 = 该怪在地图 / 副本 / 图鉴全是几何占位 / FA）', () => {
+        const missing = gameMetadata.enemyTypes.filter(e => !ENEMY_ART[e.id]).map(e => `${e.id}(${e.name})`);
+        const dead = new Set(['wind_demon']);   // 不在任何池子的死配置，玩家遇不到；哪天接进池子这条就会红
+        expect(missing.filter(m => !dead.has(m.split('(')[0]))).toEqual([]);
+        const noFile = Object.entries(ENEMY_ART).filter(([, u]) => !existsSync(new URL(u, ROOT))).map(([id, u]) => `${id}→${u}`);
+        expect(noFile).toEqual([]);
+    });
+
+    test('② 所有引用怪名的表里的名字都在 enemyTypes 里（查不到 → createEnemy 返回 null / 副本怪落默认属性 + 无立绘）', () => {
+        const unknown = [...referencedNames()].filter(n => !byName.has(n));
+        expect(unknown).toEqual([]);
+    });
+
+    test('③ 引用到的怪都有立绘（地图 + 副本全集；这是玩家真正能看到的集合）', () => {
+        const noArt = [...referencedNames()].filter(n => byName.has(n) && !ENEMY_ART[byName.get(n).id]);
+        expect(noArt).toEqual([]);
+    });
+
+    test('④ ENEMY_ART 的 key 都是 enemyTypes.id（没登记的 id = 永远查不到的死行）；磁盘上的 enemy-*-cut.webp 都被登记（出了图忘接）', () => {
+        const orphanIds = Object.keys(ENEMY_ART).filter(id => !byId.has(id));
+        expect(orphanIds).toEqual([]);
+        const registered = new Set(Object.values(ENEMY_ART).map(u => u.replace(/^Images\/qstyle\//, '')));
+        const onDisk = readdirSync(new URL('Images/qstyle/', ROOT)).filter(f => /^enemy-.*-cut\.webp$/.test(f));
+        expect(onDisk.filter(f => !registered.has(f))).toEqual([]);
+    });
+
+    test('⑤ 磁盘上的敌人立绘都能解码、尺寸合理（Pillow 由 build_assets 保证；这里只查文件头 + 非空，防半截文件）', () => {
+        for (const u of new Set(Object.values(ENEMY_ART))) {
+            const buf = readFileSync(new URL(u, ROOT));
+            expect(buf.length, u).toBeGreaterThan(1000);
+            expect(buf.toString('ascii', 0, 4), u).toBe('RIFF');
+            expect(buf.toString('ascii', 8, 12), u).toBe('WEBP');
+        }
     });
 });

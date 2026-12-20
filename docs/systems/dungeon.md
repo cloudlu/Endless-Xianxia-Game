@@ -81,7 +81,9 @@ HP/攻/防 = floor( base' × difficultyMod × typeMod )     typeMod: 普通 1.0 
 速度/幸运 = floor( base' × (1 + bonus) )                bonus: 精英 +0.5 / BOSS +1.0
 ```
 
-`base` 取 `metadata.enemyTypes[].baseHp / baseAttack / baseDefense / baseSpeed / baseLuck`；副本专属怪（如「心魔」「迷惘之灵」）若未在 `enemyTypes` 中定义，回退默认值（50 / 10 / 5 / 8 / 5）并 `console.warn`。`ConfigValidator` 启动时会校验 `dungeons` 的引用完整性。
+`base` 取 `metadata.enemyTypes[].baseHp / baseAttack / baseDefense / baseSpeed / baseLuck`。**名字解析**：调用方传进来的 `name` 按 `type` 规则剥前缀再查——精英传的是 `'精英' + enemy_types[i]`（前缀是 `generateEnemyQueue` 拼的），剥掉 `精英` 查；BOSS 传的是 `boss_type` 原名（**不剥**——「精英石巨人」本身就是 `enemyTypes` 里独立的一行 `elite_stone_giant`，和「精英 + 石巨人」同名但是两只不同的怪）；普通传原名。最终 `name` 用查到的那行重新拼一次（`精英${baseName}` / `BOSS${baseName}`）。
+
+> **2026-12-20 bug（玩家 report「有部分怪物没有图片」）**：之前直接拿全名精确匹配 `enemyTypes` → 精英 `'精英矿石怪'` 永远查不到 → `console.warn` + **默认属性（HP 50 / 攻 10 / 防 5，比同波普通怪还弱）** + `id` 退化为名字 → `ENEMY_ART['精英矿石怪']` 查不到 → 地图 / 战斗立绘全是几何占位圆球，且最终 `name` 被拼成「精英精英矿石怪」。BOSS 因为 `boss_type` 是真名所以一直正常。修后 4 本 × 3 难度每只怪都有立绘（`tests/dungeon/dungeon.test.js` 用真实 metadata + 真实 `ENEMY_ART` 锁；`tests/regression/artSlots.test.js` 锁「所有能生成的怪都有登记」）。真查不到才回退默认值（50 / 10 / 5 / 8 / 5）并 `console.warn`。`ConfigValidator` 启动时会校验 `resourceDungeons` 的引用完整性。
 
 > 已知冗余：HP/攻/防公式里的 `(1 + bonus) × … / (1 + bonus)` 互相抵消，等价于不乘；见 [TODO.md](../../TODO.md)。
 
@@ -149,7 +151,8 @@ HP/攻/防 = floor( base' × difficultyMod × typeMod )     typeMod: 普通 1.0 
 | `dungeon.js` → `DungeonSystem` | 次数 / 扫荡 / 奖励 / 敌人队列 / 流程编排 |
 | `battle2d.js` → `createBattleScene` / `replaceEnemyInBattle` | 2D 战斗场景建立与复用 |
 | `index.html` → `#dungeon-progress` | 副本顶部进度贴（`dungeon.js::showDungeonProgress` 写文字） |
-| `tests/dungeon/dungeon.test.js`、`tests/map/map.test.js`（restoreMapScene 段） | 回归测试（含真实链路的返回点用例） |
+| `tests/dungeon/dungeon.test.js`、`tests/map/map.test.js`（restoreMapScene 段） | 回归测试（含真实链路的返回点用例；「副本 · 每只怪都能查到 enemyTypes 行」用真实 metadata + 真实 `ENEMY_ART` 锁立绘 / 属性 / 双前缀 / 「精英石巨人」歧义） |
+| `tests/regression/artSlots.test.js` →「敌人立绘覆盖」 | 所有能生成的怪（`enemyTypes` 全表 + 地图 / 副本池）→ `ENEMY_ART` → 磁盘文件三层契约（死配置 `wind_demon` 豁免单列） |
 
 ---
 
@@ -157,6 +160,7 @@ HP/攻/防 = floor( base' × difficultyMod × typeMod )     typeMod: 普通 1.0 
 
 | 日期 | 内容 |
 |------|------|
+| 2026-12-20 | **副本精英 / BOSS 没立绘 + 属性落默认值**（玩家 report「有部分怪物没有图片」）：`generateDungeonEnemy` 拿「精英xxx」全名精确查 `enemyTypes` 查不到 → 默认属性 + `id` 退化 → 占位圆球 + 名字「精英精英xxx」。改为按 `type` 剥前缀再查（BOSS 不剥——`boss_type`「精英石巨人」是真名）。`dungeon.test.js` +6、`artSlots.test.js` +5（立绘覆盖三层契约）|
 | 2026-12 | 难度锁改用 `calculateTotalLevel()`；场景复用改走 2D 战斗场景（原 Babylon 3D 已移除）；次数重置改按服务器时间 |
 | 2026-07 | 副本首通固定发放突破石（F2P 突破石通道，见 [balance-review-2026-07.md](./balance-review-2026-07.md)） |
 | 2026-03-21 | v2.0：移除自动采集，副本成为资源主来源；VIP 扫荡；经验副本「悟道秘境」 |

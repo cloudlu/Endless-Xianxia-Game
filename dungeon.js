@@ -343,11 +343,22 @@ class DungeonSystem {
      * 生成副本敌人 - 完整复用探险场景的敌人属性计算逻辑
      */
     generateDungeonEnemy(enemyType, difficulty) {
-        // 从enemyTypes中查找敌人基础属性
-        const selectedEnemyType = this.game.metadata.enemyTypes.find(enemy => enemy.name === enemyType.name);
+        // 从 enemyTypes 中查找敌人基础属性。注意调用方传进来的 name 规则（generateEnemyQueue / generateWaveEnemies）：
+        //   elite  → 「精英」+ enemy_types 里的名字（前缀是调用方拼的，enemyTypes 里没有带前缀的行）
+        //   boss   → boss_type 原名（可能本身就叫「精英石巨人」——那是 enemyTypes 里独立的一行 elite_stone_giant，不能剥！）
+        //   normal → enemy_types 原名
+        // 2026-12-20 之前直接拿全名精确匹配 → 精英永远查不到 → 默认属性（HP 50 / 攻 10）+ id 退化为名字 →
+        // ENEMY_ART 无 → 立绘是几何占位（玩家 report「副本有怪物没有图片」），且最终 name 被拼成「精英精英xxx」。
+        // 按 type 剥前缀再查，不做「先原名后剥」的试探——「精英石巨人」既是精英石巨人的本名、也是「精英 + 石巨人」的拼法，试探会串行。
+        const findEnemyRow = (name) => this.game.metadata.enemyTypes.find(enemy => enemy.name === name);
+        const rawName = String(enemyType.name || '');
+        const baseName = enemyType.type === 'elite' ? rawName.replace(/^精英/, '')
+            : enemyType.type === 'boss' ? rawName.replace(/^BOSS/, '')
+            : rawName;
+        const selectedEnemyType = findEnemyRow(baseName);
 
         if (!selectedEnemyType) {
-            console.warn(`副本敌人 ${enemyType.name} 未在enemyTypes中定义，使用默认属性`);
+            console.warn(`副本敌人 ${rawName} 未在enemyTypes中定义，使用默认属性`);
         }
 
         // 获取基础属性（优先使用定义的，否则使用默认值）
@@ -404,8 +415,8 @@ class DungeonSystem {
             isElite: enemyType.type === 'elite',
             isBoss: enemyType.type === 'boss',
             bonus: bonus,
-            name: enemyType.type === 'boss' ? `BOSS${enemyType.name}` :
-                  (enemyType.type === 'elite' ? `精英${enemyType.name}` : enemyType.name),
+            name: enemyType.type === 'boss' ? `BOSS${baseName}` :
+                  (enemyType.type === 'elite' ? `精英${baseName}` : baseName),
             icon: enemyType.type === 'boss' ? 'fa-star' :
                   (enemyType.type === 'elite' ? 'fa-diamond' : (selectedEnemyType?.icon || 'fa-skull')),
             image: selectedEnemyType?.image,
@@ -414,11 +425,7 @@ class DungeonSystem {
             position: { x: 0, z: 0, y: 0 },
             isFlying: false,
             id: selectedEnemyType?.id || enemyType.name,
-            baseName: enemyType.type === 'elite'
-                ? enemyType.name.replace(/^精英/, '')
-                : enemyType.type === 'boss'
-                    ? enemyType.name.replace(/^BOSS/, '')
-                    : enemyType.name
+            baseName: baseName
         };
 
         return enemyData;
