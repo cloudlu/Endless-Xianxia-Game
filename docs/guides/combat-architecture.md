@@ -48,7 +48,7 @@
 | `calculatePlayerAttack(ctx)` | `game.js::attackEnemy` | 命中 / 暴击 / 伤害；普攻 `max(1, atk − def)`，暴击 `floor(atk × multiplier) − def` |
 | `calculatePlayerAttackTargeted(ctx, i)` | `attackEnemyTargeted` | 多敌人版本 |
 | `calculateSkillDamage(ctx, type, skill, lv)` | `useSkill` | 伤害技能 |
-| `calculateDefenseSkill` / `calculateHealSkill` / `calculateDodgeSkill` | `useSkill` | 非伤害技能 |
+| `calculateSupportSkill(ctx, type, skill, lv)` | `useSkill` | 非伤害技能（防御 / 治疗 / 闪避**组合**结算，灵力只扣一次；2026-12-20 替代 `useSkill` 里三选一的 `calculateDefenseSkill` / `calculateHealSkill` / `calculateDodgeSkill` 直调——那三个方法仍在，被它按效果顺序串行调用，单测各自锁定） |
 | `calculateEnemyAttack(ctx)` | `triggerEnemyCounterattack` / `executeSingleEnemyAttack` | 含韧性减伤 |
 | `calculateEnemySkillAttack(ctx, i, skill)` | `executeEnemySkill` | Boss / 精英技能 |
 | `decideEnemyAction(ctx, i)` / `decidePetAction(ctx, i)` | 敌方 / 灵宠回合 | 行为选择（含随机） |

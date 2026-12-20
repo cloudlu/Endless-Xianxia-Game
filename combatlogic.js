@@ -259,70 +259,56 @@ EndlessCultivationGame.prototype._useSkillImpl = function(skillType = 'attack') 
                 return;
             }
 
-            let result;
-            // 根据技能类型调用不同的纯函数
-            if (skill.defenseBonus) {
-                result = this.combatEngine.calculateDefenseSkill(context, skillType, skill, skillLevel);
-            } else if (skill.healPercentage) {
-                result = this.combatEngine.calculateHealSkill(context, skillType, skill, skillLevel);
-            } else if (skill.dodgeBonus) {
-                result = this.combatEngine.calculateDodgeSkill(context, skillType, skill, skillLevel);
-            }
+            // 防御 / 治疗 / 闪避 组合结算（2026-12-20：之前是 if / else-if 三选一，
+            // 15 个双效果等级的第二种永远不生效——春风化雨 lv4 的治疗、追风步 lv2+ 的闪避）。
+            // 顺序固定 防御 → 治疗 → 闪避，灵力只扣一次，data.effects 列出每个生效的效果。
+            const result = this.combatEngine.calculateSupportSkill(context, skillType, skill, skillLevel);
 
             if (result && result.success) {
-                // 应用结果到玩家状态
+                // 应用结果到玩家状态（合并后的 updatedPlayer：energy / hp / defense* / dodge* 一次写回）
                 this.persistentState.player.energy = result.updatedPlayer.energy;
-
-                if (skill.defenseBonus) {
+                if (result.updatedPlayer.hp !== undefined) this.persistentState.player.hp = result.updatedPlayer.hp;
+                if (result.updatedPlayer.defenseActive !== undefined) {
                     this.persistentState.player.defenseActive = result.updatedPlayer.defenseActive;
                     this.persistentState.player.defenseBonusValue = result.updatedPlayer.defenseBonusValue;
-                    this.addBattleLog(result.logs[0]);
-
-                    // 触发事件
-                    result.events.forEach(event => {
-                        if (typeof eventManager !== 'undefined') {
-                            eventManager.emit(event.type, event.data);
-                        }
-                    });
-                } else if (skill.healPercentage) {
-                    this.persistentState.player.hp = result.updatedPlayer.hp;
-                    this.addBattleLog(result.logs[0]);
-                    this.showDamage(this.battleScene.player, result.data.healAmount, 'green');
-
-                    // ✅ 创建治疗特效
-                    if (typeof this.createHealEffect === 'function') {
-                        this.createHealEffect();
-                    }
-
-                    // 触发事件
-                    result.events.forEach(event => {
-                        if (typeof eventManager !== 'undefined') {
-                            eventManager.emit(event.type, event.data);
-                        }
-                    });
-                } else if (skill.dodgeBonus) {
+                }
+                if (result.updatedPlayer.dodgeActive !== undefined) {
                     this.persistentState.player.dodgeActive = result.updatedPlayer.dodgeActive;
                     this.persistentState.player.dodgeBonus = result.updatedPlayer.dodgeBonus;
-                    this.addBattleLog(result.logs[0]);
-
-                    // ✅ 创建闪避技能释放特效
-                    if (this.battleScene && this.battleScene.player && typeof this.createDodgeEffect === 'function') {
-                        const playerPosition = this.battleScene.player.position.clone();
-                        playerPosition.y = 1.0;
-                        this.createDodgeEffect(playerPosition);
-                    }
-
-                    // 触发事件
-                    result.events.forEach(event => {
-                        if (typeof eventManager !== 'undefined') {
-                            eventManager.emit(event.type, event.data);
-                        }
-                    });
                 }
-            } else if (result && !result.success) {
-                // 灵力不足等错误
+
+                // 日志：每个效果一行 + 表现（飘字 / 特效）按效果类型各来一次
+                result.logs.forEach(log => this.addBattleLog(log));
+                const applied = new Set(result.data.effects.map(e => e.kind));
+                if (applied.has('heal')) {
+                    this.showDamage(this.battleScene.player, result.data.healAmount, 'green');
+                    if (typeof this.createHealEffect === 'function') this.createHealEffect();
+                }
+                if (applied.has('dodge') && this.battleScene && this.battleScene.player && typeof this.createDodgeEffect === 'function') {
+                    const playerPosition = this.battleScene.player.position.clone();
+                    playerPosition.y = 1.0;
+                    this.createDodgeEffect(playerPosition);
+                }
+
+                // 触发事件（battle:defense / battle:heal / battle:dodge 各一条）
+                result.events.forEach(event => {
+                    if (typeof eventManager !== 'undefined') {
+                        eventManager.emit(event.type, event.data);
+                    }
+                });
+            } else if (result && result.error === '灵力不足') {
+                // 灵力不足：和以前一样只记日志、不动状态（useSkill 入口已校验过一次，这里是引擎的二次守卫）
                 this.addBattleLog(result.logs[0]);
                 return;
+            } else if (result && result.error === '未知技能效果') {
+                // 引擎不认识的效果组合（如只有 damageBuff / allStatsBonus 的万象归一）：
+                // 技能已经释放（进回合、发事件），灵力照扣、日志说明，然后继续走下面的通用效果处理
+                // （energyRecover / buffs / shield …），不再把它们一起跳掉。
+                this.addBattleLog(result.logs[0]);
+                this.persistentState.player.energy = Math.max(0, this.persistentState.player.energy - skill.energyCost);
+                if (this.battleScene && this.battleScene.player && typeof this.showEnergyChange === 'function') {
+                    this.showEnergyChange(this.battleScene.player, -skill.energyCost);
+                }
             } else {
                 // 引擎不可用 / 返回了无法识别的结果：快速失败（2026-12 删除了"降级到旧逻辑"的 fallback——
                 // 它绕过 CombatEngine 直接改 persistentState，是平衡验证的盲区）。日志给玩家，状态不动。

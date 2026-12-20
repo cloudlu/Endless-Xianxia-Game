@@ -36,7 +36,7 @@
 
 > 分组依据（脚本 §1 / §2 输出）：6 个伤害技能满级全是 `count=all aoe=y`，走同一条冲刺；18 个非伤害技能的 `targeting.side` 是 `ally`（50 级）或 `self`（15 级），`useSkill` 对它们**不播任何出手动画**——只有 `defenseBonus` 走 `playDefenseAnimation`（原地举盾），`healPercentage` / `dodgeBonus` 各有一个结果特效。**零表现**的有：万象归一（4 级都只有 `damageBuff / allStatsBonus / energyRecover`）、分身术 / 丹火焚天的 lv1（只有 `damageBuff`）——释放时没有前摇、动画、特效，只有一行战斗日志。
 >
-> ⚠️ 顺带发现的**逻辑层 bug（不在本文档范围，单独立项）**：`handleSkillEffect` 是 `if (defenseBonus) … else if (healPercentage) … else if (dodgeBonus)`，**15 个技能等级配了 2 种效果但只结算第一种**（如春风化雨 lv4 `defenseBonus + healPercentage` → 治疗永远不生效；追风步 lv2 以上 `dodgeBonus` 永远不生效）。表现为「技能说明写了、实际没发生」，比缺特效更伤玩家信任，建议在 S1 之前先修。
+> ✅ 顺带发现的**逻辑层 bug，已于 2026-12-20 修复**（commit 在设计稿之后）：`handleSkillEffect` 曾是 `if (defenseBonus) … else if (healPercentage) … else if (dodgeBonus)`，**15 个技能等级配了 2 种效果但只结算第一种**（如春风化雨 lv4 `defenseBonus + healPercentage` → 治疗永远不生效；追风步 lv2 以上 `dodgeBonus` 永远不生效）。修法：`CombatEngine.calculateSupportSkill` 把三种效果按 防御 → 治疗 → 闪避 串行结算（灵力只扣一次，后者基于前者的 `updatedPlayer`），`data.effects[]` 列出每个生效效果，逻辑层按 effects 各出一次飘字 / 特效。`CombatEngine.test.js` +9（含「真实 realmSkills 15 个双效果等级全部生效」回归锁）、`combatlogic.test.js` +3、`combatRng.test.js` 桩引擎跟上新接口；反向验证 5 组全红。
 
 ### 2. 配置表 `SKILL_FX`（新文件 `src/combat/SkillFx.js`，纯数据 + 纯函数，不碰 PIXI）
 

@@ -659,15 +659,6 @@ class CombatEngine {
         const events = [];
         const skillName = skillData.name || '治疗技能';
 
-        // 🔍 DEBUG: 记录输入参数
-        console.log('🔧 [calculateHealSkill] 输入参数:', {
-            playerHp: player.hp,
-            playerMaxHp: player.maxHp,
-            healPercentage: skillData.healPercentage,
-            energy: player.energy,
-            energyCost: skillData.energyCost
-        });
-
         // 检查灵力消耗
         const energyCost = skillData.energyCost || 0;
         if (player.energy < energyCost) {
@@ -685,14 +676,6 @@ class CombatEngine {
         const healAmount = Math.floor(player.maxHp * healPercentage);
         const newHp = Math.min(player.hp + healAmount, player.maxHp);
         const actualHeal = newHp - player.hp;
-
-        // 🔍 DEBUG: 记录计算过程
-        console.log('🔧 [calculateHealSkill] 计算过程:', {
-            healAmount,
-            newHp,
-            actualHeal,
-            'hp > maxHp?': player.hp > player.maxHp
-        });
 
         logs.push(`恢复了${actualHeal}点生命值！`);
 
@@ -786,6 +769,79 @@ class CombatEngine {
                     timestamp: Date.now()
                 }
             }]
+        };
+    }
+
+    /**
+     * 非伤害技能组合结算：防御 / 治疗 / 闪避 三种效果可同时生效，灵力只扣一次
+     * 纯函数：输入上下文 → 输出结果
+     *
+     * 2026-12-20 新增。之前 combatlogic.js::handleSkillEffect 是
+     *   if (defenseBonus) … else if (healPercentage) … else if (dodgeBonus)
+     * 三选一，而真实 realmSkills 有 15 个等级配了两种效果（春风化雨 lv4 defenseBonus + healPercentage、
+     * 追风步 lv2+ defenseBonus + dodgeBonus…）→ 第二种永远不生效。
+     *
+     * 结算顺序固定 防御 → 治疗 → 闪避，后者基于前者的 updatedPlayer（治疗看到的 hp 是已扣灵力后的 player，
+     * 闪避看到的是已治疗后的）。每个子方法都会各自扣一次灵力，所以第 2、3 个传 energyCost=0 的副本。
+     *
+     * @param {CombatContext} context
+     * @param {string} skillType
+     * @param {Object} skillData
+     * @param {number} skillLevel
+     * @returns {CombatResult} data.effects = [{ kind: 'defense'|'heal'|'dodge', ...该效果自己的 data }]，
+     *   data 顶层并排保留 defenseBonus / healAmount / newHp / dodgeBonus 方便逻辑层飘字
+     */
+    static calculateSupportSkill(context, skillType, skillData, skillLevel) {
+        const { player } = context;
+        const energyCost = skillData.energyCost || 0;
+
+        const steps = [];
+        if (skillData.defenseBonus !== undefined) steps.push(['defense', 'calculateDefenseSkill']);
+        if (skillData.healPercentage !== undefined) steps.push(['heal', 'calculateHealSkill']);
+        if (skillData.dodgeBonus !== undefined) steps.push(['dodge', 'calculateDodgeSkill']);
+        if (!steps.length) {
+            return {
+                type: 'skill',
+                success: false,
+                error: '未知技能效果',
+                logs: [`未知技能效果：${skillData.name || '技能'} 未配置 defenseBonus / healPercentage / dodgeBonus 中的任何一项`],
+                events: []
+            };
+        }
+
+        if (player.energy < energyCost) {
+            return {
+                type: 'skill',
+                success: false,
+                error: '灵力不足',
+                logs: [`灵力不足！需要${energyCost}灵力`],
+                events: []
+            };
+        }
+
+        const logs = [], events = [], effects = [], data = { skillType, skillName: skillData.name || '辅助技能', skillLevel, energyCost };
+        let current = { ...context, player };
+        for (const [kind, method] of steps) {
+            // 只有第一步扣灵力；其余传 energyCost 0 的副本，避免重复扣
+            const skillArg = logs.length ? { ...skillData, energyCost: 0 } : skillData;
+            const r = CombatEngine[method](current, skillType, skillArg, skillLevel);
+            if (!r.success) return r;    // 理论上到不了（灵力已在入口校验，后续步 cost=0）
+            logs.push(...r.logs);
+            events.push(...r.events);
+            const { skillType: _s, skillName: _n, skillLevel: _l, energyCost: _e, ...rest } = r.data;
+            effects.push({ kind, ...rest });
+            Object.assign(data, rest);
+            current = { ...current, player: r.updatedPlayer };
+        }
+        data.effects = effects;
+
+        return {
+            type: 'skill',
+            success: true,
+            data,
+            updatedPlayer: current.player,
+            logs,
+            events
         };
     }
 

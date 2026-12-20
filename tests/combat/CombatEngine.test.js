@@ -717,6 +717,105 @@ describe('CombatEngine 纯函数式测试', () => {
         });
     });
 
+    // ==================== calculateSupportSkill 测试 ====================
+    // 2026-12-20：combatlogic.js 的 handleSkillEffect 曾是 if(defenseBonus) else if(healPercentage) else if(dodgeBonus)，
+    // 真实 realmSkills 里有 15 个等级配了两种效果（如春风化雨 lv4 defenseBonus + healPercentage）→ 只结算第一种。
+    // 本方法把它们串起来算：灵力只扣一次，后者基于前者的 updatedPlayer。
+
+    describe('calculateSupportSkill() - 非伤害技能组合结算（防御 / 治疗 / 闪避 可同时生效）', () => {
+        const baseCtx = (over = {}) => ({ ...context, player: { ...context.player, hp: 40, maxHp: 100, energy: 50, ...over } });
+
+        it('🐛 防御 + 治疗（春风化雨 lv4 的形状）：两个效果都生效，灵力只扣一次', () => {
+            const r = CombatEngine.calculateSupportSkill(baseCtx(), 'recovery', { name: '春风化雨', defenseBonus: 0.3, healPercentage: 0.2, energyCost: 15 }, 4);
+            expect(r.success).toBe(true);
+            expect(r.updatedPlayer.defenseActive).toBe(true);
+            expect(r.updatedPlayer.defenseBonusValue).toBe(0.3);
+            expect(r.updatedPlayer.hp).toBe(60);                      // 40 + 100×0.2
+            expect(r.updatedPlayer.energy).toBe(35);                  // 50 − 15，不是 50 − 30
+            expect(r.data.effects.map(e => e.kind)).toEqual(['defense', 'heal']);
+        });
+
+        it('🐛 防御 + 闪避（追风步 lv2 的形状）：闪避不再被 defenseBonus 吞掉', () => {
+            const r = CombatEngine.calculateSupportSkill(baseCtx(), 'special', { name: '追风步', defenseBonus: 0.2, dodgeBonus: 0.25, energyCost: 12 }, 2);
+            expect(r.updatedPlayer.defenseActive).toBe(true);
+            expect(r.updatedPlayer.dodgeActive).toBe(true);
+            expect(r.updatedPlayer.dodgeBonus).toBe(0.25);
+            expect(r.updatedPlayer.energy).toBe(38);
+            expect(r.data.effects.map(e => e.kind)).toEqual(['defense', 'dodge']);
+        });
+
+        it('单效果技能与旧的 calculate*Skill 结果一致（纯防御 / 纯治疗 / 纯闪避）', () => {
+            const ctx = baseCtx();
+            const stripTs = (events) => events.map(e => ({ type: e.type, data: { ...e.data, timestamp: 0 } }));   // 两次调用 Date.now() 可能跨毫秒
+            const d = CombatEngine.calculateSupportSkill(ctx, 'defense', { name: '铁布衫', defenseBonus: 0.5, energyCost: 10 }, 1);
+            const d0 = CombatEngine.calculateDefenseSkill(ctx, 'defense', { name: '铁布衫', defenseBonus: 0.5, energyCost: 10 }, 1);
+            expect(d.updatedPlayer).toEqual(d0.updatedPlayer);
+            expect(d.logs).toEqual(d0.logs);
+            expect(stripTs(d.events)).toEqual(stripTs(d0.events));
+
+            const h = CombatEngine.calculateSupportSkill(ctx, 'recovery', { name: '回春术', healPercentage: 0.3, energyCost: 10 }, 1);
+            const h0 = CombatEngine.calculateHealSkill(ctx, 'recovery', { name: '回春术', healPercentage: 0.3, energyCost: 10 }, 1);
+            expect(h.updatedPlayer).toEqual(h0.updatedPlayer);
+            expect(h.data.effects[0]).toMatchObject({ kind: 'heal', healAmount: h0.data.healAmount, newHp: h0.data.newHp });
+
+            const g = CombatEngine.calculateSupportSkill(ctx, 'special', { name: '武者直觉', dodgeBonus: 0.2, energyCost: 10 }, 1);
+            const g0 = CombatEngine.calculateDodgeSkill(ctx, 'special', { name: '武者直觉', dodgeBonus: 0.2, energyCost: 10 }, 1);
+            expect(g.updatedPlayer).toEqual(g0.updatedPlayer);
+            expect(stripTs(g.events)).toEqual(stripTs(g0.events));
+        });
+
+        it('data 顶层保留每个效果的关键字段（defenseBonus / healAmount / dodgeBonus），方便逻辑层飘字', () => {
+            const r = CombatEngine.calculateSupportSkill(baseCtx(), 'x', { name: '三效', defenseBonus: 0.1, healPercentage: 0.1, dodgeBonus: 0.1, energyCost: 5 }, 1);
+            expect(r.data.defenseBonus).toBe(0.1);
+            expect(r.data.healAmount).toBe(10);
+            expect(r.data.newHp).toBe(50);
+            expect(r.data.dodgeBonus).toBe(0.1);
+            expect(r.data.energyCost).toBe(5);
+            expect(r.data.effects).toHaveLength(3);
+        });
+
+        it('logs 按效果顺序拼接、events 按效果顺序拼接（battle:defense / battle:heal / battle:dodge 各一条）', () => {
+            const r = CombatEngine.calculateSupportSkill(baseCtx(), 'x', { name: '三效', defenseBonus: 0.1, healPercentage: 0.1, dodgeBonus: 0.1, energyCost: 5 }, 1);
+            expect(r.logs).toHaveLength(3);
+            expect(r.events.map(e => e.type)).toEqual(['battle:defense', 'battle:heal', 'battle:dodge']);
+        });
+
+        it('灵力不足：success=false + error=灵力不足，不发任何事件', () => {
+            const r = CombatEngine.calculateSupportSkill(baseCtx({ energy: 4 }), 'x', { name: '三效', defenseBonus: 0.1, healPercentage: 0.1, energyCost: 5 }, 1);
+            expect(r.success).toBe(false);
+            expect(r.error).toBe('灵力不足');
+            expect(r.events).toEqual([]);
+        });
+
+        it('三种效果都没有：success=false + error=未知技能效果（不再静默返回 undefined 让逻辑层报「引擎未就绪」）', () => {
+            const r = CombatEngine.calculateSupportSkill(baseCtx(), 'x', { name: '只有buff', damageBuff: 0.2, energyCost: 5 }, 1);
+            expect(r.success).toBe(false);
+            expect(r.error).toBe('未知技能效果');
+        });
+
+        it('不修改原始 context', () => {
+            const ctx = baseCtx();
+            const snap = JSON.parse(JSON.stringify(ctx));
+            CombatEngine.calculateSupportSkill(ctx, 'x', { name: '三效', defenseBonus: 0.1, healPercentage: 0.1, dodgeBonus: 0.1, energyCost: 5 }, 1);
+            expect(ctx).toEqual(snap);
+        });
+
+        it('真实 realmSkills：15 个双效果等级全部两种效果都生效（回归锁）', async () => {
+            const md = (await import('../../game-metadata.js')).default;
+            let dual = 0;
+            for (const t of md.realmSkills) for (const lv of t.levels) {
+                const has = ['defenseBonus', 'healPercentage', 'dodgeBonus'].filter(k => lv[k] !== undefined);
+                if (has.length < 2) continue;
+                dual++;
+                const r = CombatEngine.calculateSupportSkill(baseCtx({ energy: 999 }), t.type, lv, 1);
+                expect(r.success, t.baseDisplayName + ' ' + lv.name).toBe(true);
+                expect(r.data.effects.map(e => e.kind).sort(), t.baseDisplayName + ' ' + lv.name)
+                    .toEqual(has.map(k => k === 'healPercentage' ? 'heal' : k.replace('Bonus', '')).sort());
+            }
+            expect(dual).toBe(15);
+        });
+    });
+
     // ==================== calculatePlayerDefeat 测试 ====================
 
     describe('calculatePlayerDefeat() - 玩家战败计算', () => {

@@ -191,6 +191,57 @@ describe('useSkill → battle:skill 事件（真实源码）', () => {
         expect(() => g.useSkill('attack')).not.toThrow();
         expect(g._beginCombatTurn).toHaveBeenCalledTimes(1);
     });
+
+    it('🐛 非伤害技能（真实 CombatEngine）：防御 + 治疗 两个效果都写回 player，灵力只扣一次，两行日志、治疗飘字', async () => {
+        const { CombatEngine: Real } = await import('../../src/combat/CombatEngine.js');
+        g.persistentState.player.skills.equipped = { recovery: 'chun_feng' };
+        g.persistentState.player.skills.levels = { chun_feng: 4 };
+        g.persistentState.player.hp = 40; g.persistentState.player.maxHp = 100; g.persistentState.player.energy = 50;
+        g.metadata.realmSkills = [{ id: 'chun_feng', type: 'recovery', baseDisplayName: '春风化雨', levels: [{}, {}, {}, { name: '春风化雨 Lv4', energyCost: 15, defenseBonus: 0.3, healPercentage: 0.2 }] }];
+        g.combatEngine = Real;
+        g.combatContextBuilder = {};
+        g.buildCombatContext = vi.fn(() => ({ player: { ...g.persistentState.player }, enemy: g.transientState.enemy }));
+        g.createDefenseEffect = vi.fn();
+        g.useSkill('recovery');
+        // 旧代码：if(defenseBonus) 命中后就不再看 healPercentage → hp 仍 40、只有 1 行日志
+        expect(g.persistentState.player.defenseActive).toBe(true);
+        expect(g.persistentState.player.hp).toBe(60);
+        expect(g.persistentState.player.energy).toBe(35);
+        expect(g.logs.filter(l => /防御|伤害减少/.test(l))).toHaveLength(1);
+        expect(g.logs.filter(l => /恢复.*生命/.test(l))).toHaveLength(1);
+        expect(g.showDamage).toHaveBeenCalledWith(g.battleScene.player, 20, 'green');
+        expect(g.createHealEffect).toHaveBeenCalledTimes(1);
+    });
+
+    it('🐛 防御 + 闪避：闪避写回 dodgeActive / dodgeBonus（旧代码被 defenseBonus 吞掉）', async () => {
+        const { CombatEngine: Real } = await import('../../src/combat/CombatEngine.js');
+        g.persistentState.player.skills.equipped = { special: 'zhui_feng' };
+        g.persistentState.player.skills.levels = { zhui_feng: 2 };
+        g.metadata.realmSkills = [{ id: 'zhui_feng', type: 'special', levels: [{}, { name: '追风步 Lv2', energyCost: 12, defenseBonus: 0.2, dodgeBonus: 0.25 }] }];
+        g.combatEngine = Real;
+        g.combatContextBuilder = {};
+        g.buildCombatContext = vi.fn(() => ({ player: { ...g.persistentState.player }, enemy: g.transientState.enemy }));
+        g.useSkill('special');
+        expect(g.persistentState.player.defenseActive).toBe(true);
+        expect(g.persistentState.player.dodgeActive).toBe(true);
+        expect(g.persistentState.player.dodgeBonus).toBe(0.25);
+        expect(g.createDodgeEffect).toHaveBeenCalledTimes(1);
+    });
+
+    it('三种效果都没有（只有 damageBuff + energyRecover 的万象归一，真实 CombatEngine）：日志「未知技能效果」，但不 return——energyRecover 等通用效果照常结算，不报「引擎未就绪」', async () => {
+        const { CombatEngine: Real } = await import('../../src/combat/CombatEngine.js');
+        g.persistentState.player.skills.equipped = { special: 'wan_xiang' };
+        g.persistentState.player.skills.levels = { wan_xiang: 1 };
+        g.metadata.realmSkills = [{ id: 'wan_xiang', type: 'special', levels: [{ name: '万象归一', energyCost: 10, damageBuff: 0.2, energyRecover: 20 }] }];
+        g.combatEngine = Real;
+        g.combatContextBuilder = {};
+        g.buildCombatContext = vi.fn(() => ({ player: { ...g.persistentState.player }, enemy: g.transientState.enemy }));
+        expect(() => g.useSkill('special')).not.toThrow();
+        expect(g.logs.some(l => /未知技能效果/.test(l))).toBe(true);
+        expect(g.logs.some(l => /引擎未就绪/.test(l))).toBe(false);
+        expect(g.logs.some(l => /恢复了20点灵力/.test(l))).toBe(true);   // 通用效果没被 return 跳掉
+        expect(g.persistentState.player.energy).toBe(60);                 // 50 − 10（结算时扣）+ 20（energyRecover）
+    });
 });
 
 // ==================== 伤害技能命中回调：扣血 / 扣蓝与飘字同帧 ====================

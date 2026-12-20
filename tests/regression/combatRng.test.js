@@ -108,7 +108,8 @@ describe('useSkill · 引擎不可用时快速失败（不再降级旧逻辑）'
         g.showDamage = vi.fn(); g.showEnergyChange = vi.fn();
         g.createHealEffect = vi.fn(); g.createDodgeEffect = vi.fn(); g.createDefenseEffect = vi.fn();
         g.battleScene = { player: { position: { clone() { return { x: 0, y: 0, z: 0 }; } } } };
-        g.combatEngine = engine ? { calculateDefenseSkill: vi.fn(), calculateHealSkill: vi.fn(), calculateDodgeSkill: vi.fn(), rand: () => 0.5 } : null;
+        // 桩引擎：2026-12-20 起 handleSkillEffect 调 calculateSupportSkill（防御 / 治疗 / 闪避组合结算）
+        g.combatEngine = engine ? { calculateSupportSkill: vi.fn(), rand: () => 0.5 } : null;
         g.combatContextBuilder = builder ? {} : null;
         g.buildCombatContext = vi.fn(() => null);          // 默认：上下文构建失败
         return g;
@@ -128,13 +129,13 @@ describe('useSkill · 引擎不可用时快速失败（不再降级旧逻辑）'
         g.useSkill('defense');
         expect(g.logs.some(s => /引擎未就绪/.test(s))).toBe(true);
         expect(g.persistentState.player.energy).toBe(50);
-        expect(g.combatEngine.calculateDefenseSkill).not.toHaveBeenCalled();
+        expect(g.combatEngine.calculateSupportSkill).not.toHaveBeenCalled();
     });
 
     it('引擎返回 undefined / 不可识别结果：日志 + 状态不动（旧逻辑会直接扣蓝 + 设防御）', () => {
         const g = mk(Game);
         g.buildCombatContext = vi.fn(() => ({}));
-        g.combatEngine.calculateDefenseSkill = vi.fn(() => undefined);
+        g.combatEngine.calculateSupportSkill = vi.fn(() => undefined);
         g.useSkill('defense');
         expect(g.logs.some(s => /引擎未就绪/.test(s))).toBe(true);
         expect(g.persistentState.player.energy).toBe(50);
@@ -145,7 +146,7 @@ describe('useSkill · 引擎不可用时快速失败（不再降级旧逻辑）'
     it('引擎返回 success:false（灵力不足）：用引擎的日志，状态不动', () => {
         const g = mk(Game);
         g.buildCombatContext = vi.fn(() => ({}));
-        g.combatEngine.calculateDefenseSkill = vi.fn(() => ({ success: false, logs: ['灵力不足'] }));
+        g.combatEngine.calculateSupportSkill = vi.fn(() => ({ success: false, error: '灵力不足', logs: ['灵力不足'] }));
         g.useSkill('defense');
         expect(g.logs).toContain('灵力不足');
         expect(g.logs.some(s => /引擎未就绪/.test(s))).toBe(false);
@@ -155,7 +156,7 @@ describe('useSkill · 引擎不可用时快速失败（不再降级旧逻辑）'
     it('引擎正常：应用 updatedPlayer，不发未就绪日志', () => {
         const g = mk(Game);
         g.buildCombatContext = vi.fn(() => ({}));
-        g.combatEngine.calculateDefenseSkill = vi.fn(() => ({ success: true, updatedPlayer: { energy: 40, defenseActive: true, defenseBonusValue: 0.3 }, logs: ['防御姿态'], events: [] }));
+        g.combatEngine.calculateSupportSkill = vi.fn(() => ({ success: true, updatedPlayer: { energy: 40, defenseActive: true, defenseBonusValue: 0.3 }, data: { effects: [{ kind: 'defense' }] }, logs: ['防御姿态'], events: [] }));
         g.useSkill('defense');
         expect(g.persistentState.player.energy).toBe(40);
         expect(g.persistentState.player.defenseActive).toBe(true);
