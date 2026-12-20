@@ -69,10 +69,13 @@
     // ==================== 纹理缓存 ====================
     // 两边共用一份：同一张立绘在地图和战斗里只加载一次
     const texCache = {};
+    const texReady = {};        // url → 已到的纹理（peekTex 同步读）
     function loadTex(url) {
-        if (!texCache[url]) texCache[url] = PIXI.Assets.load(url).catch(() => null);
+        if (!texCache[url]) texCache[url] = PIXI.Assets.load(url).then(t => { texReady[url] = t; return t; }).catch(() => null);
         return texCache[url];
     }
+    // 同步读已到的纹理（S3 技能图标飞行物：动画必须立即开始，不能等异步加载）。没加载 / 没到 / 失败 → null
+    function peekTex(url) { return texReady[url] || null; }
 
     // ==================== 坐标 ====================
     // 兼容 BABYLON.Vector3：逻辑层只用 clone / add / copyFrom / 直接读写 x/y/z。
@@ -83,6 +86,6 @@
     Vec3.prototype.copyFrom = function (v) { this.x = v.x; this.y = v.y; this.z = v.z; return this; };
     Vec3.prototype.set = function (x, y, z) { this.x = x; this.y = y; this.z = z; return this; };
 
-    const QFacing = { ART_FACING, artFacing, artScaleX, loadTex, Vec3 };
+    const QFacing = { ART_FACING, artFacing, artScaleX, loadTex, peekTex, Vec3 };
     window.QFacing = QFacing;
 })();

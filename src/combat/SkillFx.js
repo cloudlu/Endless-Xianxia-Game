@@ -11,7 +11,7 @@
  * 消费方：
  *  - combatlogic.js::useSkill：查表 → battle:skill payload 带 imageId / soundId / motion（AudioManager 按.soundId 播）
  *  - realmSkillSystem.js：getCurrentSkill / getEquippedSkills 的 soundId 字段（替代原 mixkit 外链 soundUrl）
- *  - S3（未实现）：battle2d.js 按 motion 分发技能动画
+ *  - battle2d.js（S3）：playSkillAnimationByMotion(motion, fx, …) 按 motion 分发技能动画；非伤害技能 playCastAnimation(motion, fx, …)
  *  - S4（未实现）：fxKey → qart.js::FX_ART 光效贴图
  *
  * 纯数据 + 纯函数、不碰 PIXI / DOM、经典脚本挂 window（index.html 用 <script src>，与 EnemyScaling.js 同位）。

@@ -46,6 +46,7 @@
     };
 
     B2D.loadTex = QFacing.loadTex;
+    B2D.peekTex = QFacing.peekTex;
 
     // 血条壳委托 qbar.js::makeShell（战斗条带残影 + scaling.x setter，默认就是这个形态）；常量保留给 tick 用
     B2D.GHOST_HOLD = QBar.GHOST_HOLD;
@@ -161,11 +162,16 @@
             const heroUrl = B2D.heroUrl(this);
             const eUrl = B2D.enemyUrl(eInfo);
             const pUrl = B2D.petUrl(petInfo);
+            // S3：已装备的 4 个技能图标预热（projectile 模式拿图标当飞行物，动画要同步开始，不能等异步加载）。
+            // 必须和立绘一起等：isSceneReady 早于图标到达 → 进战斗立刻放技能会退回 Graphics 替身（实机老号探针抓到的竞态）。
+            // 单张失败不拖垮场景（loadTex 内部 catch → null，peekTex 读不到就退回替身）
+            const iconUrls = B2D.equippedSkillIconUrls(this);
             Promise.all([
                 this._b2dLoadBg(b3d, eInfo),
                 B2D.loadTex(heroUrl),
                 eUrl ? B2D.loadTex(eUrl) : Promise.resolve(null),
-                pUrl ? B2D.loadTex(pUrl) : Promise.resolve(null)
+                pUrl ? B2D.loadTex(pUrl) : Promise.resolve(null),
+                Promise.all(iconUrls.map(u => B2D.loadTex(u)))
             ]).then(([, heroTex, enemyTex, petTex]) => {
                 if (this.battleScene !== b3d) return;
                 const p = this._b2dAddActor(b3d, 'player', heroTex, { home: st.playerHome, facing: 1, artUrl: heroUrl, barColor: 0xff5252, energyColor: 0x42a5f5, barWidth: 150, tooltip: 'player' });
@@ -720,6 +726,446 @@
             else { player.position.x = originalX; player.rotation.z = 0; b3d.isAttacking = false; if (endCallback) endCallback(); }
         };
         requestAnimationFrame(step);
+    };
+
+    // ==================== S3 六种运动模式（battle-presentation.md §一.1 / §二.4） ====================
+    // 以前 24 个技能只有一种表现：冲过去再冲回来；18 个非伤害技能零表现。这里按 SKILL_FX[].motion 分发：
+    //   projectile  玩家不动，技能图标当飞行物飞向敌人（重击 / 气刃斩 / 玄剑诀）
+    //   rush-multi  冲到身前三连斩（紫焰掌 / 寂灭一击）
+    //   sword-rain  满屏飞剑落向所有敌人（鸿蒙紫气）
+    //   cast-*      玩家不出手，脚下 / 头顶起光效（playCastAnimation，18 个非伤害技能）
+    // 回调契约不变：hit（结算）/ end（反击），combatlogic.js 只换调用名。没贴图时全部 Graphics（S4 叠贴图）。
+
+    // 往场景里放一个带标签的特效：g 进 fxLayer，update(progress) 每帧调，结束 destroy。标签供测试 / 调试识别
+    B2D.pushFx = function (b3d, g, dur, update, tag) {
+        const st = b3d && b3d._b2dState;
+        if (!st || !g) return null;
+        st.fxLayer.addChild(g);
+        const e = { g, t0: Date.now(), dur, update };
+        if (tag) e[tag] = true;
+        st.effects.push(e);
+        return e;
+    };
+
+    // {r,g,b} 0~1 → 0xRRGGBB
+    B2D.rgbToInt = function (c, fallback) {
+        if (!c || typeof c.r !== 'number') return fallback === undefined ? 0xffffff : fallback;
+        return ((Math.round(c.r * 255) << 16) | (Math.round(c.g * 255) << 8) | Math.round(c.b * 255)) >>> 0;
+    };
+
+    // 帧驱动的时间线：fn(progress) 每帧调用直到 progress ≥ 1；场景换了就停（不再调 fn / done）
+    B2D.timeline = function (game, b3d, dur, fn, done) {
+        const t0 = Date.now();
+        const step = () => {
+            if (game.battleScene !== b3d) return;
+            const p = Math.min(1, (Date.now() - t0) / dur);
+            fn(p);
+            if (p < 1) requestAnimationFrame(step);
+            else if (done) done();
+        };
+        requestAnimationFrame(step);
+    };
+
+    // 总入口：按 motion 分发。返回 false = 被忽略（动画进行中 / 场景未就绪且没有回调可兜底）
+    // imageId：飞行物用的技能图标（combatlogic 传 skillTree.baseImageId；手工调用可写进 fx.imageId）
+    P.playSkillAnimationByMotion = function (motion, fx, isCrit = false, color = null, onHit, onComplete, imageId) {
+        const b3d = this.battleScene;
+        if (!b3d || !b3d.player || !b3d.enemy || !b3d._b2d) {
+            // 场景中途被销毁：结算不能被吞——同步回调（和 playPetAttackAnimation 的兜底一致）
+            if (typeof onHit === 'function') this._b2dFireHit(b3d, onHit);
+            if (typeof onComplete === 'function') onComplete();
+            return false;
+        }
+        if (b3d.isAttacking) return false;
+        const iconId = imageId !== undefined && imageId !== null ? imageId : (fx && fx.imageId !== undefined ? fx.imageId : null);
+        switch (motion) {
+            case 'projectile':  return this._b2dMotionProjectile(b3d, fx, isCrit, color, onHit, onComplete, iconId);
+            case 'rush-multi':  return this._b2dMotionRushMulti(b3d, fx, isCrit, color, onHit, onComplete);
+            case 'sword-rain':  return this._b2dMotionSwordRain(b3d, fx, isCrit, color, onHit, onComplete);
+            default:            this.playSkillAttackAnimation(isCrit, color || { r: 0, g: 0.5, b: 1 }, onHit, onComplete); return true;
+        }
+    };
+
+    // 画一枚「剑形」光片（飞剑 / 投射物替身）：len 长、wid 宽，主色 col + 白芯
+    B2D.swordShape = function (g, len, wid, col) {
+        g.moveTo(-len / 2, 0).lineTo(0, -wid / 2).lineTo(len / 2, 0).lineTo(0, wid / 2).closePath().fill({ color: col, alpha: 0.9 });
+        g.moveTo(-len / 2, 0).lineTo(0, -wid / 4).lineTo(len / 2, 0).lineTo(0, wid / 4).closePath().fill({ color: 0xffffff, alpha: 0.85 });
+        return g;
+    };
+
+    // 技能图标贴图：已到 → Sprite（锚点居中，缩放后见 _b2dMotionProjectile）；没加载 / 没到 / 失败 → null（调用方放 Graphics 替身）。
+    // 图标在 createBattleScene 里预热（B2D.equippedSkillIconUrls），正常情况下第一次放技能就有
+    P._b2dIconSprite = function (imageId) {
+        if (imageId == null) return null;
+        const url = QArt.skillUrl(imageId);
+        const tex = B2D.peekTex(url);
+        if (!tex) { B2D.loadTex(url); return null; }     // 顺手补加载（下次就有）
+        const s = new PIXI.Sprite(tex);
+        s.anchor.set(0.5, 0.5);
+        return s;
+    };
+
+    // 已装备技能的图标 URL（去重；没有 skills / metadata → []）。B2D.equippedSkill 在 battle2d-ui.js（运行时已加载）
+    B2D.equippedSkillIconUrls = function (game) {
+        const ps = game && game.persistentState && game.persistentState.player;
+        if (!ps || !ps.skills || !ps.skills.equipped || !game.metadata) return [];
+        const out = [];
+        for (const skillType of ['attack', 'defense', 'recovery', 'special']) {
+            const eq = B2D.equippedSkill ? B2D.equippedSkill(game, skillType) : null;
+            const id = eq && eq.skillTree && eq.skillTree.baseImageId;
+            if (id != null && !out.includes(QArt.skillUrl(id))) out.push(QArt.skillUrl(id));
+        }
+        return out;
+    };
+
+    // ---- projectile：蓄力 400ms（玩家不动）→ 飞行物 400ms easeIn 飞向敌人躯干，旋转 2 圈 + 拖尾 → hit → 300ms 收尾 → end ----
+    P._b2dMotionProjectile = function (b3d, fx, isCrit, color, onHit, onComplete, imageId) {
+        const st = b3d._b2dState, game = this;
+        b3d.isAttacking = true;
+        const pA = st.actors.get(b3d.player), eA = st.actors.get(b3d.enemy);
+        const col = B2D.rgbToInt(color, 0x42a5f5);
+        const lucky = isCrit === true;
+        const CHARGE = 400, FLY = 400, SETTLE = 300;
+        const fromX = b3d.player.position.x, toX = b3d.enemy.position.x;
+        const torso = (a) => (a.baseY || 0) - (a.height || 100) * 0.55;
+        const fromY = torso(pA), toY = torso(eA);
+        let proj = this._b2dIconSprite(imageId);
+        if (proj) {
+            // 图标贴图 900×900：缩到敌人身宽的一半左右
+            const k = ((eA.width || 60) * 0.9) / Math.max(1, proj.width || 900);
+            proj.scale.set(k, k);
+            proj.tint = lucky ? 0xffd54f : 0xffffff;
+        } else {
+            proj = new PIXI.Graphics();
+            B2D.swordShape(proj, 64, 18, lucky ? 0xffd54f : col);
+        }
+        proj.position.set(fromX, fromY);
+        proj.visible = false;
+        st.fxLayer.addChild(proj);
+        let trailT = 0, hitFired = false;
+        const fireHit = () => { if (!hitFired) { hitFired = true; game._b2dFireHit(b3d, onHit); } };
+        // 落点：投射物贴到敌人躯干再销毁（掉帧时飞行段可能被整段跳过，不能在半路消失）
+        const landProjectile = () => { if (proj) { proj.position.set(toX, toY); proj.destroy(); proj = null; } fireHit(); };
+        const t0 = Date.now();
+        const step = () => {
+            if (game.battleScene !== b3d) return;
+            const elapsed = Date.now() - t0;
+            if (elapsed < CHARGE) {
+                // 蓄力：飞行物在玩家躯干处从小变大（「起手」），玩家不动
+                const p = elapsed / CHARGE;
+                proj.visible = true;
+                const k = 0.2 + p * 0.8;
+                if (proj.scale && proj.baseScale === undefined) proj.baseScale = proj.scale.x;
+                if (proj.scale) proj.scale.set((proj.baseScale || 1) * k, (proj.baseScale || 1) * k);
+            } else if (elapsed < CHARGE + FLY) {
+                // 飞行：easeIn 加速，旋转 2 圈，拖尾
+                const p = (elapsed - CHARGE) / FLY;
+                const e = p * p;
+                proj.position.set(fromX + (toX - fromX) * e, fromY + (toY - fromY) * e + Math.sin(p * Math.PI) * -30);
+                proj.rotation = p * Math.PI * 4;
+                if (proj.scale) proj.scale.set((proj.baseScale || 1) * (1 + p * 0.2), (proj.baseScale || 1) * (1 + p * 0.2));
+                if (elapsed - trailT > 40) {
+                    trailT = elapsed;
+                    const tg = new PIXI.Graphics();
+                    tg.circle(0, 0, 10).fill({ color: lucky ? 0xffd54f : col, alpha: 0.5 });
+                    tg.position.set(proj.position.x, proj.position.y);
+                    B2D.pushFx(b3d, tg, 260, (q) => { tg.alpha = (1 - q) * 0.6; tg.scale.set(1 + q * 0.8); }, 'trail');
+                }
+                if (p >= 1) { landProjectile(); }
+            } else {
+                landProjectile();                                    // 极端掉帧：飞行段被整段跳过，也要落在敌人身上再命中
+                // 命中后的余韵：技能色光圈在敌人躯干扩散（只放一次）
+                if (!step.burst) {
+                    step.burst = true;
+                    const bg = new PIXI.Graphics();
+                    bg.position.set(toX, toY);
+                    B2D.pushFx(b3d, bg, SETTLE, (q) => {
+                        bg.clear();
+                        bg.circle(0, 0, 20 + q * (eA.width || 60) * 1.2).stroke({ width: Math.max(1, 8 * (1 - q)), color: lucky ? 0xffd54f : col, alpha: 1 - q });
+                        bg.circle(0, 0, 10 + q * 30).stroke({ width: 2, color: 0xffffff, alpha: (1 - q) * 0.8 });
+                    });
+                }
+                if (elapsed >= CHARGE + FLY + SETTLE) {
+                    b3d.isAttacking = false;
+                    if (onComplete) onComplete();
+                    return;
+                }
+            }
+            requestAnimationFrame(step);
+        };
+        requestAnimationFrame(step);
+        return true;
+    };
+
+    // 斜切线：一条从左上到右下的月牙光刃（Graphics），短时长淡出。放在敌人躯干，角度每次不同
+    P._b2dSlash = function (b3d, eA, col, index, lucky) {
+        const g = new PIXI.Graphics();
+        const w = (eA.width || 60) * 1.4, h = (eA.height || 100) * 0.9;
+        const tilt = (index % 2 === 0 ? 1 : -1) * (Math.PI / 4) + (index - 1) * 0.25;
+        g.moveTo(-w / 2, -h / 2).quadraticCurveTo(0, 0, w / 2, h / 2)
+         .moveTo(-w / 2, -h / 2 + 10).quadraticCurveTo(0, 10, w / 2, h / 2 + 10)
+         .stroke({ width: 6, color: lucky ? 0xffd54f : col, alpha: 0.95 });
+        g.moveTo(-w / 2, -h / 2).quadraticCurveTo(0, 0, w / 2, h / 2).stroke({ width: 2, color: 0xffffff, alpha: 0.9 });
+        g.position.set(eA.container.x, (eA.baseY || 0) - (eA.height || 100) * 0.55);
+        g.rotation = tilt;
+        return B2D.pushFx(b3d, g, 160, (p) => { g.alpha = 1 - p; g.scale.set(1 + p * 0.15, 1 + p * 0.15); }, 'slash');
+    };
+
+    // ---- rush-multi：冲到敌人身前（300ms）→ 三连斩（每次 120ms：斜切线 + 抖屏，第 1 斩 hit）→ 停 60ms → 回位（300ms）→ end ----
+    P._b2dMotionRushMulti = function (b3d, fx, isCrit, color, onHit, onComplete) {
+        const st = b3d._b2dState, game = this;
+        b3d.isAttacking = true;
+        const player = b3d.player, enemy = b3d.enemy;
+        const eA = st.actors.get(enemy);
+        const col = B2D.rgbToInt(color, 0x42a5f5);
+        const lucky = isCrit === true;
+        const originalX = player.position.x;
+        const rushX = originalX + (enemy.position.x - originalX) * 0.72;
+        const RUSH = 300, SLASH = 120, SLASHES = 3, HOLD = 60, BACK = 300;
+        let hitFired = false, slashesDone = 0;
+        const fireHit = () => { if (!hitFired) { hitFired = true; game._b2dFireHit(b3d, onHit); } };
+        const t0 = Date.now();
+        const step = () => {
+            if (game.battleScene !== b3d) return;
+            const elapsed = Date.now() - t0;
+            if (elapsed < RUSH) {
+                const p = elapsed / RUSH;
+                player.position.x = originalX + Math.sin(p * Math.PI / 2) * (rushX - originalX);
+                player.rotation.z = -Math.sin(p * Math.PI) * 0.35;
+            } else if (elapsed < RUSH + SLASH * SLASHES) {
+                player.position.x = rushX;
+                player.rotation.z = 0;
+                const idx = Math.floor((elapsed - RUSH) / SLASH);
+                while (slashesDone <= idx) {
+                    // 每一斩：斜切线 + 抖屏 + 玩家小幅顿挫
+                    game._b2dSlash(b3d, eA, col, slashesDone, lucky);
+                    if (game.cameraShake) game.cameraShake(0.08, 160);
+                    if (slashesDone === 0) fireHit();
+                    slashesDone++;
+                }
+                player.position.x = rushX + Math.sin((elapsed - RUSH) / SLASH * Math.PI) * 6;
+            } else if (elapsed < RUSH + SLASH * SLASHES + HOLD) {
+                player.position.x = rushX;
+            } else if (elapsed < RUSH + SLASH * SLASHES + HOLD + BACK) {
+                const p = (elapsed - RUSH - SLASH * SLASHES - HOLD) / BACK;
+                player.position.x = rushX - Math.sin(p * Math.PI / 2) * (rushX - originalX);
+                player.rotation.z = Math.sin(p * Math.PI) * 0.12;
+            } else {
+                player.position.x = originalX;
+                player.rotation.z = 0;
+                b3d.isAttacking = false;
+                fireHit();                                   // 极端掉帧兜底：hit 一定触发
+                if (onComplete) onComplete();
+                return;
+            }
+            requestAnimationFrame(step);
+        };
+        requestAnimationFrame(step);
+        return true;
+    };
+
+    // ---- sword-rain：玩家不动（举剑蓄力 300ms）→ N 段小飞剑从屏幕上方落到所有敌人（每段 120ms 错开）→ 落完 hit → 全屏闪白 → end ----
+    P._b2dMotionSwordRain = function (b3d, fx, isCrit, color, onHit, onComplete) {
+        const st = b3d._b2dState, game = this;
+        b3d.isAttacking = true;
+        const pA = st.actors.get(b3d.player);
+        const col = B2D.rgbToInt(color, 0xffee58);
+        const lucky = isCrit === true;
+        const targets = (b3d.battleEnemies && b3d.battleEnemies.length ? b3d.battleEnemies.filter(Boolean) : [b3d.enemy]);
+        const tAs = targets.map(t => st.actors.get(t)).filter(Boolean);
+        const W = st.G ? st.G.W : 800;
+        const RISE = 300, SWORDS_PER = 5, STAGGER = 120, FALL = 400, FLASH = 200;
+        const totalSwords = Math.max(8, SWORDS_PER * tAs.length);
+        let hitFired = false;
+        const fireHit = () => { if (!hitFired) { hitFired = true; game._b2dFireHit(b3d, onHit); } };
+        // 举剑蓄力：脚下光环 + 身体微光
+        const ring = new PIXI.Graphics();
+        ring.position.set(pA.container.x, pA.baseY || 0);
+        B2D.pushFx(b3d, ring, RISE + totalSwords * STAGGER + FALL, (p) => {
+            ring.clear();
+            const r = (pA.width || 60) * (0.6 + p * 1.2);
+            ring.ellipse(0, 0, r, r * 0.35).stroke({ width: 3, color: lucky ? 0xffd54f : col, alpha: 0.7 * (1 - p) });
+        });
+        const t0 = Date.now();
+        const swords = [];
+        // 散布半径 = 目标身宽 ×1.6；多敌人时不超过到最近同伴距离的 0.9（每把剑都落在「离它最近的敌人」身上，不串到隔壁）
+        const spreadOf = (ta) => {
+            const base = (ta.width || 60) * 1.6;
+            let gap = Infinity;
+            for (const o of tAs) if (o !== ta) gap = Math.min(gap, Math.abs(o.container.x - ta.container.x));
+            return Math.min(base, gap * 0.9);
+        };
+        for (let i = 0; i < totalSwords; i++) {
+            const ta = tAs[i % tAs.length];
+            const g = new PIXI.Graphics();
+            B2D.swordShape(g, 44, 14, lucky ? 0xffd54f : col);
+            const spread = spreadOf(ta);
+            const tx = ta.container.x + (((i * 7919) % 100) / 100 - 0.5) * spread;   // 确定性伪随机：同一敌人周围散开
+            const startY = -(st.G ? st.G.H : 600) * 0.6;
+            const endY = (ta.baseY || 0) - (ta.height || 100) * 0.55;
+            g.position.set(tx, startY);
+            g.rotation = Math.PI / 2;              // 剑尖朝下
+            g.visible = false;
+            const e = B2D.pushFx(b3d, g, FALL, (p) => {
+                g.visible = true;
+                const q = p * p;
+                g.position.y = startY + (endY - startY) * q;
+                g.alpha = p > 0.85 ? (1 - p) / 0.15 : 1;
+            }, 'sword');
+            e.tx = tx;
+            e.ti = i % tAs.length;                                     // 所属目标序号（测试观察：散布约束 = 每把剑离自己的目标 ≤ 半径）
+            e.delay = RISE + i * STAGGER;
+            e.t0 = t0 + e.delay;                     // 延后开始（tick 按 t0 算进度；<0 的进度按 0 处理）
+            swords.push(e);
+        }
+        const total = RISE + (totalSwords - 1) * STAGGER + FALL;
+        const step = () => {
+            if (game.battleScene !== b3d) return;
+            const elapsed = Date.now() - t0;
+            if (elapsed < total) { requestAnimationFrame(step); return; }
+            fireHit();
+            if (game.lightFlash) game.lightFlash(3.0, FLASH, null);
+            const t1 = Date.now();
+            const settle = () => {
+                if (game.battleScene !== b3d) return;
+                if (Date.now() - t1 < FLASH) { requestAnimationFrame(settle); return; }
+                b3d.isAttacking = false;
+                if (onComplete) onComplete();
+            };
+            requestAnimationFrame(settle);
+        };
+        requestAnimationFrame(step);
+        return true;
+    };
+
+    // ---- cast-*：玩家不出手。返回 true = 已播；false = 场景未就绪 ----
+    //   cast-aura  脚下法阵展开 + 椭圆护罩从脚下升起包住身体 + 光点上升（6 个防御技能）
+    //   cast-heal  头顶光点洒落到全身 + 头顶光环（6 个恢复技能）
+    //   cast-self  脚下符咒旋转升起 + 环绕光带 + 全身闪一下技能色（6 个特殊技能）
+    P.playCastAnimation = function (motion, fx, color) {
+        const b3d = this.battleScene;
+        if (!b3d || !b3d._b2d || !b3d.player) return false;
+        const st = b3d._b2dState;
+        const a = st.actors.get(b3d.player);
+        if (!a) return false;
+        const col = B2D.rgbToInt(color, 0x81c784);
+        const px = a.container.x, baseY = a.baseY || 0, h = a.height || 100, w = a.width || 60;
+        const headY = baseY - h;
+        const kind = (motion === 'cast-aura' || motion === 'cast-heal') ? motion : 'cast-self';
+        const DUR = 600;
+
+        // 公共：地面法阵（同心环 + 刻度）从 0 展开、旋转、淡出
+        const array = new PIXI.Graphics();
+        array.position.set(px, baseY);
+        B2D.pushFx(b3d, array, DUR, (p) => {
+            array.clear();
+            const r = w * 0.9 * Math.min(1, p * 3);
+            const alpha = p > 0.7 ? (1 - p) / 0.3 : 1;
+            array.ellipse(0, 0, r, r * 0.35).stroke({ width: 3, color: col, alpha: 0.8 * alpha });
+            array.ellipse(0, 0, r * 0.7, r * 0.7 * 0.35).stroke({ width: 1.5, color: 0xffffff, alpha: 0.6 * alpha });
+            for (let i = 0; i < 8; i++) {
+                const ang = i * Math.PI / 4 + p * Math.PI * 0.5;
+                array.moveTo(Math.cos(ang) * r * 0.75, Math.sin(ang) * r * 0.75 * 0.35).lineTo(Math.cos(ang) * r * 0.95, Math.sin(ang) * r * 0.95 * 0.35).stroke({ width: 2, color: col, alpha: 0.7 * alpha });
+            }
+        }, 'array');
+
+        if (kind === 'cast-aura') {
+            // 护罩：竖椭圆，从脚底升到躯干中心并放大到包住身体，呼吸脉动，最后淡出
+            const aura = new PIXI.Graphics();
+            aura.position.set(px, baseY);
+            B2D.pushFx(b3d, aura, DUR, (p) => {
+                aura.clear();
+                const rise = Math.min(1, p * 2.5);
+                const rx = w * 0.75 * (0.5 + rise * 0.5) * (1 + Math.sin(p * Math.PI * 3) * 0.04);
+                const ry = h * 0.62 * (0.5 + rise * 0.5) * (1 + Math.sin(p * Math.PI * 3) * 0.04);
+                const cy = -h * 0.5 * rise;
+                aura.position.y = baseY;
+                const alpha = p > 0.65 ? (1 - p) / 0.35 : 1;
+                aura.ellipse(0, cy, rx, ry).fill({ color: col, alpha: 0.18 * alpha }).stroke({ width: 3, color: col, alpha: 0.9 * alpha });
+                aura.ellipse(0, cy, rx * 0.92, ry * 0.92).stroke({ width: 1, color: 0xffffff, alpha: 0.6 * alpha });
+                aura.y = cy;                                  // 测试观察：护罩 y 从 0（脚底）升到 -h/2
+            }, 'aura');
+            // 光点上升
+            for (let i = 0; i < 8; i++) {
+                const s = new PIXI.Graphics();
+                const ang = (i * 2.399) % (Math.PI * 2);
+                const sx = px + Math.cos(ang) * w * 0.7, sy = baseY - ((i * 37) % 40);
+                s.position.set(sx, sy);
+                s.circle(0, 0, 3 + (i % 3)).fill({ color: 0xffffff, alpha: 0.9 });
+                B2D.pushFx(b3d, s, DUR, (p) => { s.position.y = sy - p * h * 0.8; s.alpha = 1 - p; });
+            }
+            return true;
+        }
+
+        if (kind === 'cast-heal') {
+            // 头顶光环：一颗亮核在头顶浮现、放大、淡出
+            const halo = new PIXI.Graphics();
+            halo.position.set(px, headY);
+            B2D.pushFx(b3d, halo, DUR, (p) => {
+                halo.clear();
+                const r = w * 0.35 * (0.4 + Math.min(1, p * 2) * 0.6);
+                const alpha = p > 0.6 ? (1 - p) / 0.4 : 1;
+                halo.circle(0, 0, r).fill({ color: 0xffffff, alpha: 0.55 * alpha }).stroke({ width: 2, color: col, alpha: 0.8 * alpha });
+                halo.circle(0, 0, r * 1.6).stroke({ width: 1.5, color: col, alpha: 0.5 * alpha });
+            }, 'halo');
+            // 光点从头顶洒落到脚
+            for (let i = 0; i < 12; i++) {
+                const d = new PIXI.Graphics();
+                const dx = px + (((i * 613) % 100) / 100 - 0.5) * w * 1.1;
+                const dy = headY + ((i * 29) % 25) - 10;
+                d.position.set(dx, dy);
+                d.circle(0, 0, 2.5 + (i % 3)).fill({ color: i % 2 ? 0xffffff : col, alpha: 0.95 });
+                B2D.pushFx(b3d, d, DUR, (p) => {
+                    // 速度略有差异（i%4），但都在 ~85% 进度前落到底；落底后按超出量淡出（qRaw 从 1 到 rate≈1.15~1.39 → alpha 1 → 0）
+                    const rate = 1.15 + (i % 4) * 0.08;
+                    const qRaw = p * rate, q = Math.min(1, qRaw);
+                    d.position.y = dy + (baseY - dy) * q;
+                    d.alpha = q < 1 ? 0.95 : Math.max(0, 0.95 - (qRaw - 1) / (rate - 1) * 0.95);
+                }, 'drop');
+            }
+            return true;
+        }
+
+        // cast-self：脚下符咒（旋转的方框 + 十字）升起 + 环绕光带 + 全身闪技能色
+        const rune = new PIXI.Graphics();
+        rune.position.set(px, baseY);
+        B2D.pushFx(b3d, rune, DUR, (p) => {
+            rune.clear();
+            const rise = Math.min(1, p * 1.5);
+            const r = w * 0.45;
+            const alpha = p > 0.7 ? (1 - p) / 0.3 : 1;
+            rune.position.y = baseY - h * 0.9 * rise;
+            rune.rotation = p * Math.PI * 2;
+            rune.rect(-r, -r, r * 2, r * 2).stroke({ width: 3, color: col, alpha: 0.9 * alpha });
+            rune.rect(-r * 0.6, -r * 0.6, r * 1.2, r * 1.2).stroke({ width: 1.5, color: 0xffffff, alpha: 0.7 * alpha });
+            rune.moveTo(-r, 0).lineTo(r, 0).moveTo(0, -r).lineTo(0, r).stroke({ width: 2, color: col, alpha: 0.8 * alpha });
+        }, 'rune');
+        // 环绕光带：两条椭圆弧绕身体转
+        for (let k = 0; k < 2; k++) {
+            const band = new PIXI.Graphics();
+            band.position.set(px, baseY - h * 0.5);
+            B2D.pushFx(b3d, band, DUR, (p) => {
+                band.clear();
+                const alpha = p > 0.7 ? (1 - p) / 0.3 : 1;
+                const ry = h * (0.35 + k * 0.15), rx = w * (0.9 + k * 0.3);
+                band.ellipse(0, 0, rx, ry * 0.35).stroke({ width: 2.5, color: k ? 0xffffff : col, alpha: 0.75 * alpha });
+            }, 'band');
+        }
+        // 全身闪技能色：sprite.tint 先 col，结束后回 tintNow / baseTint（和 _b2dStepHit 的收尾一致）
+        if (a.sprite) {
+            a.sprite.tint = col;
+            const restore = () => { if (st.actors.get(b3d.player) === a && a.sprite) a.sprite.tint = a.tintNow || a.baseTint; };
+            const t0 = Date.now();
+            const blink = () => {
+                if (this.battleScene !== b3d || !st.running) { restore(); return; }
+                const p = (Date.now() - t0) / DUR;
+                if (p >= 1) { restore(); return; }
+                if (a.sprite) a.sprite.tint = (Math.floor(p * 6) % 2 === 0) ? col : (a.tintNow || a.baseTint);
+                requestAnimationFrame(blink);
+            };
+            requestAnimationFrame(blink);
+        }
+        return true;
     };
 
     P.playEnemyAttackAnimation = function (hitCallback, endCallback) {

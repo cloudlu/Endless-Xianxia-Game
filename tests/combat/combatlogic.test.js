@@ -318,6 +318,154 @@ describe('useSkill → battle:skill 事件（真实源码）', () => {
     });
 });
 
+// ==================== S3 运动模式路由：combatlogic 按 SKILL_FX.motion 调对应动画 ====================
+// battle-presentation.md §二.4：useSkill 伤害路径 playSkillAttackAnimation → playSkillAnimationByMotion(fx.motion, fx, …)，
+// 非伤害路径结算后调 playCastAnimation(fx.motion, fx, color)。回调契约（hit 结算 / end 反击）不变。
+describe('S3 · useSkill 按 motion 分发动画（真实 SkillFx 表）', () => {
+    /** 伤害技能：imageId 可配（走 SKILL_FX[imageId].motion）；动画桩记录调用名 + 回调 */
+    function mkMotionGame(env, imageId, { lucky = false } = {}) {
+        const g = createGameInstance(env.Game);
+        const enemy = { id: 'wolf', name: '狼', hp: 100, maxHp: 100 };
+        g.transientState = { battle: { inBattle: true, battleMode: 'single' }, enemy, pets: [] };
+        g.persistentState = { player: { energy: 50, maxEnergy: 100, hp: 50, maxHp: 100, skills: { equipped: { attack: 'my_skill' }, levels: { my_skill: 1 } }, buffs: [] } };
+        g.metadata = { realmSkills: [{ id: 'my_skill', type: 'attack', baseDisplayName: '我的技能', baseImageId: imageId, levels: [{ name: 'L1', energyCost: 10, damageMultiplier: 1.5 }] }] };
+        g.getSkillCostReduce = () => 0;
+        g.getSkillElementType = () => 'metal';
+        g._beginCombatTurn = vi.fn();
+        g.buildCombatContext = vi.fn(() => ({}));
+        g.combatEngine = {
+            calculateSkillDamage: vi.fn(() => ({
+                success: true,
+                data: { hit: true, damage: 30, isCrit: false, isLuckyStrike: lucky, critResult: {} },
+                updatedEnemy: { hp: 70 }, updatedPlayer: { energy: 40 }, logs: [], events: [],
+            })),
+        };
+        g.battleScene = { player: { position: { clone() { return { x: 0, y: 0 }; } } }, enemy: { position: { clone() { return { x: 1, y: 0 }; } } } };
+        for (const k of ['createSkillChargeEffect', 'lightFlash', 'createSkillBurstEffect', 'playEnemyHitAnimation', 'showDamage', 'showDodge',
+            'showEnergyChange', 'cameraShake', 'createCriticalHitEffect', 'createKillEffect', 'createDodgeEffect', 'triggerEnemyCounterattack', 'updateHealthBars']) g[k] = vi.fn();
+        g.calls = [];
+        g.playSkillAnimationByMotion = vi.fn((motion, fx, isLucky, color, hit, end) => { g.calls.push({ motion, fx, isLucky, color }); g._hitCb = hit; g._endCb = end; });
+        g.playSkillAttackAnimation = vi.fn(() => { throw new Error('S3 后伤害路径不应再直接调 playSkillAttackAnimation'); });
+        g.playCastAnimation = vi.fn(() => true);
+        return { g, enemy };
+    }
+
+    it.each([[1, 'projectile'], [13, 'rush-multi'], [17, 'rush-multi'], [21, 'sword-rain']])('伤害技能 imageId %i → playSkillAnimationByMotion(motion=%s, fx=SKILL_FX 项, isLucky, color, hit, end)', (imageId, motion) => {
+        const env = loadRealGame({ files: ['combatlogic.js'] });
+        const { SkillFx } = env.sandbox;
+        const { g, enemy } = mkMotionGame(env, imageId);
+        g.useSkill('attack');
+        expect(g.playSkillAnimationByMotion).toHaveBeenCalledTimes(1);
+        const [m, fx, isLucky, color, hit, end, iconId] = g.playSkillAnimationByMotion.mock.calls[0];
+        expect(m).toBe(motion);
+        expect(fx).toBe(SkillFx.getSkillFx(imageId));            // 同一张表的对象（不拷贝，S4 填 fxKey 后表现层直接读到）
+        expect(iconId).toBe(imageId);                               // 第 7 参：飞行物拿技能图标（fx 行里没有 imageId，不往表里写）
+        expect(isLucky).toBe(false);
+        expect(color).toEqual({ r: 0, g: 0.5, b: 1 });             // skill.effectColor 缺省色照旧传
+        expect(hit).toBeTypeOf('function');
+        expect(end).toBeTypeOf('function');
+        // 回调契约不变：hit 扣血、end 反击
+        expect(enemy.hp).toBe(100);
+        hit();
+        expect(enemy.hp).toBe(70);
+        end();
+        expect(g.triggerEnemyCounterattack).toHaveBeenCalledTimes(1);
+    });
+
+    it('SkillFx 未加载 → fx=null、motion=null 交给表现层兜底（表现层回落旧冲刺）', () => {
+        // class 声明是词法绑定：必须真的不加载脚本（without），事后删 window.SkillFx 拦不住
+        const env = loadRealGame({ files: ['combatlogic.js'], without: ['src/combat/SkillFx.js'] });
+        expect(env.sandbox.SkillFx).toBeUndefined();                                   // 没挂 window
+        const { g } = mkMotionGame(env, 1);
+        g.useSkill('attack');
+        expect(g.playSkillAnimationByMotion.mock.calls[0][0]).toBeNull();
+        expect(g.playSkillAnimationByMotion.mock.calls[0][1]).toBeNull();
+    });
+
+    it('skillTree 没有 baseImageId → getSkillFx(null) = 普攻项 melee', () => {
+        const env = loadRealGame({ files: ['combatlogic.js'] });
+        const { SkillFx } = env.sandbox;
+        const { g } = mkMotionGame(env, 1);
+        g.metadata.realmSkills[0].baseImageId = undefined;
+        g.useSkill('attack');
+        const [m, fx] = g.playSkillAnimationByMotion.mock.calls[0];
+        expect(m).toBe('melee');
+        expect(fx).toBe(SkillFx.SKILL_FX[0]);
+    });
+
+    it('暴击（isLuckyStrike）→ isLucky=true 透传', () => {
+        const env = loadRealGame({ files: ['combatlogic.js'] });
+        const { g } = mkMotionGame(env, 1, { lucky: true });
+        g.useSkill('attack');
+        expect(g.playSkillAnimationByMotion.mock.calls[0][2]).toBe(true);
+    });
+
+    // ---- 非伤害技能：18 个今天零表现的技能，S3 后结算完播施法动画 ----
+    function mkSupportGame(env, imageId, skillProps) {
+        const g = createGameInstance(env.Game);
+        g.transientState = { battle: { inBattle: true, battleMode: 'single' }, enemy: { id: 'wolf', name: '狼', hp: 100, maxHp: 100 }, pets: [] };
+        g.persistentState = { player: { energy: 50, maxEnergy: 100, hp: 50, maxHp: 100, skills: { equipped: { [skillProps.slot || 'defense']: 'sp' }, levels: { sp: 1 } } } };
+        const lvl = { name: 'L1', energyCost: 10, ...(skillProps.level || {}) };
+        g.metadata = { realmSkills: [{ id: 'sp', type: skillProps.type || 'defense', baseDisplayName: '辅助', baseImageId: imageId, levels: [lvl] }] };
+        g.getSkillCostReduce = () => 0;
+        g.getSkillElementType = () => 'metal';
+        g._beginCombatTurn = vi.fn();
+        // 引擎分支成功（effects 为空 → 只扣灵力），让通用效果（energyRecover）也能结算到——测的是路由 + 顺序
+        g.buildCombatContext = vi.fn(() => ({}));
+        g.combatEngine = { calculateSupportSkill: vi.fn(() => ({ success: true, data: { effects: [] }, updatedPlayer: { energy: 40 }, logs: [], events: [] })) };
+        g.combatContextBuilder = {};
+        g.battleScene = { player: { position: { clone() { return { x: 0, y: 0 }; } } } };
+        g.showDamage = vi.fn(); g.showEnergyChange = vi.fn(); g.createHealEffect = vi.fn(); g.createDodgeEffect = vi.fn(); g.createDefenseEffect = vi.fn();
+        g.playDefenseAnimation = vi.fn((cb) => cb());
+        g.playCastAnimation = vi.fn(() => true);
+        g.playSkillAnimationByMotion = vi.fn();
+        return g;
+    }
+
+    it.each([[2, 'cast-aura'], [3, 'cast-heal'], [4, 'cast-self'], [24, 'cast-self']])('非伤害技能 imageId %i（motion=%s）→ 结算后 playCastAnimation(motion, fx, color)，不走冲刺', (imageId, motion) => {
+        const env = loadRealGame({ files: ['combatlogic.js'] });
+        const { SkillFx } = env.sandbox;
+        const g = mkSupportGame(env, imageId, { level: { energyRecover: 5 } });
+        const order = [];
+        g.combatEngine.calculateSupportSkill = vi.fn(() => { order.push('settle'); return { success: true, data: { effects: [] }, updatedPlayer: { energy: 40 }, logs: [], events: [] }; });
+        g.playCastAnimation = vi.fn(() => { order.push('cast'); return true; });
+        g.useSkill('defense');
+        expect(g.playCastAnimation).toHaveBeenCalledTimes(1);
+        const [m, fx] = g.playCastAnimation.mock.calls[0];
+        expect(m).toBe(motion);
+        expect(fx).toBe(SkillFx.getSkillFx(imageId));
+        expect(g.playSkillAnimationByMotion).not.toHaveBeenCalled();
+        expect(g.playDefenseAnimation).not.toHaveBeenCalled();   // 没有 defenseBonus 不走进防御姿态
+        // 顺序：先结算（灵力已回）再播施法动画
+        expect(order).toEqual(['settle', 'cast']);
+        expect(g.persistentState.player.energy).toBe(45);
+    });
+
+    it('cast-aura + defenseBonus（铁布衫）：仍走 playDefenseAnimation(cb)（点下按钮同一帧进入防御），再叠施法动画', () => {
+        const env = loadRealGame({ files: ['combatlogic.js'] });
+        const g = mkSupportGame(env, 2, { level: { defenseBonus: 0.3 } });
+        const order = [];
+        g.playDefenseAnimation = vi.fn((cb) => { order.push('defense'); cb(); });
+        g.playCastAnimation = vi.fn(() => { order.push('cast'); return true; });
+        g.useSkill('defense');
+        expect(order).toEqual(['defense', 'cast']);
+        expect(g.playCastAnimation.mock.calls[0][0]).toBe('cast-aura');
+    });
+
+    it('playCastAnimation 不存在（旧 battle2d.js / 沙箱）→ typeof 守卫，不抛，结算照常', () => {
+        const env = loadRealGame({ files: ['combatlogic.js'] });
+        const g = mkSupportGame(env, 3, { level: { energyRecover: 5 } });
+        delete g.playCastAnimation;
+        // 实例上删了还不够：battle2d.js 在原型上挂了 playCastAnimation。模拟旧 battle2d.js = 原型上也没有
+        const proto = env.Game.prototype, saved = proto.playCastAnimation;
+        delete proto.playCastAnimation;
+        try {
+            expect(() => g.useSkill('defense')).not.toThrow();
+        } finally { proto.playCastAnimation = saved; }
+        expect(g.persistentState.player.energy).toBe(45);
+    });
+});
+
 // ==================== 伤害技能命中回调：扣血 / 扣蓝与飘字同帧 ====================
 describe('伤害技能回调时序（血条 / 飘字同步）', () => {
     function mkDamageSkillGame(env, { hpAfterHit = 70 } = {}) {
@@ -348,7 +496,8 @@ describe('伤害技能回调时序（血条 / 飘字同步）', () => {
         g.cameraShake = vi.fn(); g.createCriticalHitEffect = vi.fn(); g.createKillEffect = vi.fn(); g.createDodgeEffect = vi.fn();
         g.triggerEnemyCounterattack = vi.fn(); g.removeDefenseEffect = vi.fn();
         g.addBattleLog = vi.fn();
-        g.playSkillAttackAnimation = vi.fn((lucky, color, hit, end) => { g._hitCb = hit; g._endCb = end; });
+        // S3：伤害路径经 playSkillAnimationByMotion（这里的技能树没有 baseImageId → motion = melee，表现层回落旧冲刺）
+        g.playSkillAnimationByMotion = vi.fn((motion, fx, lucky, color, hit, end) => { g._hitCb = hit; g._endCb = end; });
         g.hpSeenAtUpdate = [];
         g.updateHealthBars = vi.fn(() => g.hpSeenAtUpdate.push(enemy.hp));
         return { g, enemy };

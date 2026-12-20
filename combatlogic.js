@@ -92,10 +92,10 @@ EndlessCultivationGame.prototype._useSkillImpl = function(skillType = 'attack', 
     // 表现字段（battle-presentation.md §一.2）：按 imageId 查 SkillFx 表，把 soundId / motion 放进 payload，
     // AudioManager / battle2d 按 payload 分发，不再靠 type + effectColor 反推猜。SkillFx 未加载 → 全 null（消费方自行 fallback）。
     if (typeof eventManager !== 'undefined' && eventManager) {
-        const imageId = skill.imageId !== undefined ? skill.imageId : (skillTree.baseImageId ?? null);
         // getSkillFx 契约：未知 / null → 普攻项，永不 undefined（所以 imageId 缺省时 soundId / motion 也有值）
-        const fx = (typeof SkillFx !== 'undefined' && SkillFx && typeof SkillFx.getSkillFx === 'function') ? SkillFx.getSkillFx(imageId) : null;
         // S2 技能名语音：voice = 这棵树要不要读（普攻 false）；voiceLine 缺省 baseDisplayName（「重击」），可配台词版；
+    const imageId = skill.imageId !== undefined ? skill.imageId : (skillTree.baseImageId ?? null);
+    const fx = (typeof SkillFx !== 'undefined' && SkillFx && typeof SkillFx.getSkillFx === 'function') ? SkillFx.getSkillFx(imageId) : null;
         // voiceUrl 预录 clip（S5），null = 走 TTS。AudioManager 只在 manual !== false 时读。
         const manual = opts.manual !== false;
         eventManager.emit('battle:skill', {
@@ -146,7 +146,9 @@ EndlessCultivationGame.prototype._useSkillImpl = function(skillType = 'attack', 
         // ✅ 技能释放时光照闪光
         this.lightFlash(2.5, 150, skillEffectColor);
 
-        this.playSkillAttackAnimation(isLuckyStrike, skillEffectColor,
+        // S3：按 SKILL_FX.motion 分发动画（projectile / rush-multi / sword-rain；未知 → 旧冲刺）。回调契约不变。
+        // imageId 单独传（fx 是表里的原行，不往里写东西）：飞行物拿技能图标当贴图
+        this.playSkillAnimationByMotion(fx ? fx.motion : null, fx, isLuckyStrike, skillEffectColor,
             // 碰撞回调：到达敌人时显示伤害
             () => {
                 // ✅ 应用能量消耗（使用纯函数式结果）
@@ -269,7 +271,8 @@ EndlessCultivationGame.prototype._useSkillImpl = function(skillType = 'attack', 
                 }
                 // 敌人反击
                 this.triggerEnemyCounterattack();
-            }
+            },
+            imageId
         );
         return;
     }
@@ -383,10 +386,19 @@ EndlessCultivationGame.prototype._useSkillImpl = function(skillType = 'attack', 
     } else {
         handleSkillEffect();
     }
+    // S3：非伤害技能也有起手——结算完播施法动画（cast-aura / cast-heal / cast-self，玩家不出手）。
+    // 有 defenseBonus 仍走 playDefenseAnimation(cb)：点下按钮同一帧进入防御的契约不变，施法动画叠在它之后。
+    // typeof 守卫：旧 battle2d.js / 沙箱没有 playCastAnimation 时结算照常
+    const castMotion = fx ? fx.motion : null;
+    const playCast = () => {
+        if (castMotion && typeof this.playCastAnimation === 'function') this.playCastAnimation(castMotion, fx, null);
+    };
 };
 // 敌人反击通用函数（供技能使用）
+        playCast();
 EndlessCultivationGame.prototype.triggerEnemyCounterattack = function() {
     // 多敌人模式： 所有存活敌人依次反击
+        playCast();
     if (this.transientState.battle.battleMode === 'multi') {
         this.processAllEnemyCounterAttacks();
         return;

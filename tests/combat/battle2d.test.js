@@ -585,6 +585,433 @@ describe('battle2d · 飞行怪 / 胜负演出 / 帧循环', () => {
 });
 
 
+// ==================== S3 六种运动模式（battle-presentation.md §一.1 / §二.4）====================
+// 今天 24 个技能只有一种表现：冲过去再冲回来（playSkillAttackAnimation），18 个非伤害技能更是零表现。
+// playSkillAnimationByMotion(motion, fx, isCrit, color, onHit, onComplete[, imageId]) 按 SKILL_FX[].motion 分发；
+// 回调契约不变（hit 结算 / end 反击），combatlogic.js 只换调用名。没贴图时全部 Graphics（S4 叠贴图，不改这里的断言）。
+//
+// 帧驱动：frameMs 0（Date.now() 不自己走，测试完全控制时钟）。每帧 = 设 clock → 跑 raf 回调（动画 step）→ _b2dTick（推进 effects 过期 / 抖屏）
+//   frame(r, f)：第 f 帧，时刻 T0 + f × FRAME_MS
+const S3_FRAME = 50;
+function s3Setup(over, opts) {
+    return setup({ frameMs: 0 }, over).then(r => {
+        r.sandbox.__rafQueue.length = 0;         // 清掉场景自己的 loop（它也吃 Date.now()），tick 由 s3Frame 显式调
+        r.T0 = r.clock.now; r.f = 0;
+        return r;
+    });
+}
+// 推进一帧：时刻 = T0 + (f+1) × FRAME_MS（帧计数累计，不会倒退）
+function s3Frame(r) {
+    r.f++;
+    r.clock.now = r.T0 + r.f * S3_FRAME;
+    r.sandbox.__rafQueue.splice(0).forEach(cb => cb());
+    r.game._b2dTick(r.b3d);
+}
+function s3Run(r, frames, each) { for (let i = 0; i < frames; i++) { s3Frame(r); if (each) each(r.f); } }
+
+describe('battle2d · S3 运动模式 · playSkillAnimationByMotion 分发与兜底', () => {
+    it('未知 / 缺省 motion → 走旧冲刺（playSkillAttackAnimation），hit / end 回调一个不少', async () => {
+        const r = await s3Setup();
+        const { game, b3d, st } = r;
+        const hit = vi.fn(), end = vi.fn();
+        const old = game.playSkillAttackAnimation;
+        game.playSkillAttackAnimation = vi.fn(function (lucky, color, h, e) { return old.call(this, lucky, color, h, e); });
+        game.playSkillAnimationByMotion(undefined, null, false, { r: 0, g: 0.5, b: 1 }, hit, end);
+        expect(game.playSkillAttackAnimation).toHaveBeenCalledTimes(1);
+        expect(game.playSkillAttackAnimation.mock.calls[0].slice(0, 2)).toEqual([false, { r: 0, g: 0.5, b: 1 }]);
+        s3Frame(r);
+        expect(b3d.player.position.x).not.toBe(st.actors.get(b3d.player).homeX);   // 旧冲刺：玩家会移动
+        s3Run(r, 30);
+        expect(hit).toHaveBeenCalledTimes(1);
+        expect(end).toHaveBeenCalledTimes(1);
+        expect(b3d.player.position.x).toBe(st.actors.get(b3d.player).homeX);
+    });
+
+    it('动画进行中再次调用 → 忽略（isAttacking 守卫对所有模式一致，不执行回调）', async () => {
+        const r = await s3Setup();
+        const { game, b3d } = r;
+        const h1 = vi.fn(), e1 = vi.fn(), h2 = vi.fn(), e2 = vi.fn();
+        expect(game.playSkillAnimationByMotion('projectile', null, false, null, h1, e1, 1)).toBe(true);
+        expect(game.playSkillAnimationByMotion('projectile', null, false, null, h2, e2, 1)).toBe(false);
+        expect(b3d.isAttacking).toBe(true);
+        expect(h2).not.toHaveBeenCalled();
+        s3Run(r, 40);
+        expect(h1).toHaveBeenCalledTimes(1); expect(e1).toHaveBeenCalledTimes(1);
+        expect(h2).not.toHaveBeenCalled(); expect(e2).not.toHaveBeenCalled();
+    });
+
+    it('场景未就绪 / 中途销毁 → 伤害路径同步回调（结算不能被吞）；施法路径静默返回 false', async () => {
+        const r = await s3Setup();
+        const { game, b3d } = r;
+        const hit = vi.fn(), end = vi.fn();
+        game.battleScene = null;
+        expect(game.playSkillAnimationByMotion('projectile', null, false, null, hit, end)).toBe(false);
+        expect(hit).toHaveBeenCalledTimes(1);
+        expect(end).toHaveBeenCalledTimes(1);
+        expect(game.playSkillAnimationByMotion('cast-heal', null, false, null)).toBe(false);
+        expect(b3d).toBeTruthy();
+    });
+
+    it('动画进行中场景被销毁（退出战斗）→ 不再回调、不抛（和旧冲刺一致：this.battleScene !== b3d 直接停）', async () => {
+        const r = await s3Setup();
+        const { game, b3d } = r;
+        const hit = vi.fn(), end = vi.fn();
+        game.playSkillAnimationByMotion('rush-multi', null, false, null, hit, end, 13);
+        s3Run(r, 3);
+        game._b2dDestroy(b3d);
+        expect(() => s3Run(r, 40)).not.toThrow();
+        expect(end).not.toHaveBeenCalled();
+    });
+});
+
+describe('battle2d · S3 projectile（重击 / 气刃斩 / 玄剑诀）：玩家不动，技能图标当飞行物', () => {
+    const SKILLS1 = {   // 已装备「重击」（imageId 1）：createBattleScene 预热它的图标，飞行物才有贴图
+        skills: { equipped: { attack: 'heavy_strike' }, levels: { heavy_strike: 1 } },
+        realmSkills: [{ id: 'heavy_strike', type: 'attack', baseImageId: 1, levels: [{ name: '重击' }] }]
+    };
+    const setupProjectile = (over = SKILLS1) => s3Setup(over);
+    const sprites = (st) => st.fxLayer.children.filter(c => c.texture !== undefined && !c.destroyed);   // 假 PIXI 的 destroy 不脱父，按 destroyed 过滤
+
+    it('场景就绪时预热已装备技能的图标（peekTex 同步可读），没装备 / 没 metadata 不抛', async () => {
+        const r = await setupProjectile();
+        const { sandbox, texLoaded, game } = r;
+        expect(texLoaded).toContain('Images/qstyle/skill-1-cut.webp');
+        expect(sandbox.QFacing.peekTex('Images/qstyle/skill-1-cut.webp')).toBeTruthy();
+        expect(sandbox.QFacing.peekTex('Images/qstyle/skill-99-cut.webp')).toBeNull();
+        const bare = await setupProjectile({});
+        expect(bare.sandbox.B2D.equippedSkillIconUrls(bare.game)).toEqual([]);
+        expect(sandbox.B2D.equippedSkillIconUrls({})).toEqual([]);
+    });
+
+    it('慢网：图标没到之前 isSceneReady 不置 true（就绪即可同步读图标；实机老号探针抓到的竞态）', async () => {
+        const env = loadBattle2d({ frameMs: 0, holdUrls: /skill-\d+-cut\.webp$/ });
+        seedArt(env);
+        const game = mkGame(env.Game, SKILLS1);
+        game.createBattleScene();
+        await env.flushAll();
+        expect(env.heldCount()).toBe(1);                                  // 图标在「网络上」
+        expect(game.battleScene.isSceneReady).toBe(false);                 // 场景等它
+        expect(env.texLoaded).toContain('Images/qstyle/skill-1-cut.webp');
+        expect(env.releaseHeld()).toBe(1);
+        await env.flushAll();
+        expect(game.battleScene.isSceneReady).toBe(true);
+        expect(env.sandbox.QFacing.peekTex('Images/qstyle/skill-1-cut.webp')).toBeTruthy();   // 就绪那一刻就能同步读
+    });
+
+    it('飞行物是技能图标 Sprite（QArt.skillUrl(imageId)），从玩家躯干飞到敌人躯干，途中旋转、留拖尾；玩家全程不动', async () => {
+        const r = await setupProjectile();
+        const { game, b3d, st } = r;
+        const hit = vi.fn(), end = vi.fn();
+        const pA = st.actors.get(b3d.player), eA = st.actors.get(b3d.enemy);
+        const fromX = b3d.player.position.x, toX = b3d.enemy.position.x;
+        game.playSkillAnimationByMotion('projectile', { imageId: 1, element: 'fire' }, false, { r: 1, g: 0.4, b: 0.2 }, hit, end);
+        expect(b3d.isAttacking).toBe(true);
+        expect(sprites(st).length).toBe(1);
+        const proj = sprites(st)[0];
+        expect(proj.texture.url).toMatch(/skill-1-cut\.webp$/);
+        expect(proj.x).toBeCloseTo(fromX, 0);
+        expect(proj.y).toBeCloseTo(pA.baseY - pA.height * 0.55, 0);
+        // 蓄力段（400ms = 8 帧）：玩家不动、投射物在原位、hit 未触发
+        const xs = [];
+        s3Run(r, 8, (f) => { expect(b3d.player.position.x, `frame ${f}`).toBe(fromX); expect(proj.x, `frame ${f}`).toBeCloseTo(fromX, 0); });
+        expect(hit).not.toHaveBeenCalled();
+        // 飞行段（400ms = 8 帧）：x 单调逼近敌人躯干，rotation 递增，拖尾 Graphics 进 effects
+        const rots = [];
+        let trails = 0;
+        s3Run(r, 8, () => { xs.push(proj.x); rots.push(proj.rotation); trails = Math.max(trails, st.effects.filter(e => e.trail === true).length); });
+        // 飞行中的帧（最后一帧投射物已落到敌人身上销毁，不计）：x 单调逼近、rotation 单调递增
+        for (let i = 1; i < xs.length - 1; i++) { expect(xs[i]).toBeGreaterThan(xs[i - 1]); expect(rots[i]).toBeGreaterThan(rots[i - 1]); }
+        expect(rots[rots.length - 2]).toBeGreaterThan(Math.PI * 3);      // 飞行中至少转 1.5 圈（总 2 圈）
+        expect(xs[xs.length - 1]).toBeCloseTo(toX, 0);                     // 落点 = 敌人躯干
+        expect(hit).toHaveBeenCalledTimes(1);        // 飞行段结束 = 命中
+        expect(end).not.toHaveBeenCalled();
+        expect(trails).toBeGreaterThanOrEqual(4);    // 拖尾（每 40ms 一个，飞行 400ms）
+        expect(b3d.player.position.x).toBe(fromX);
+        // 收尾段（300ms = 6 帧）→ end；飞行物销毁、effects 清空、isAttacking 复位
+        s3Run(r, 10);
+        expect(end).toHaveBeenCalledTimes(1);
+        expect(hit).toHaveBeenCalledTimes(1);
+        expect(sprites(st).length).toBe(0);
+        expect(st.effects.length).toBe(0);
+        expect(b3d.isAttacking).toBe(false);
+        expect(b3d.player.position.x).toBe(pA.homeX);
+        expect(b3d.enemy.position.x).toBe(eA.homeX);
+    });
+
+    it('没有技能图标（imageId 缺省 / 纹理没到）→ 退回 Graphics 飞行物，时序完全相同', async () => {
+        const r = await setupProjectile({});
+        const { game, st } = r;
+        const hit = vi.fn(), end = vi.fn();
+        game.playSkillAnimationByMotion('projectile', { imageId: 99 }, false, null, hit, end);
+        expect(sprites(st).length).toBe(0);
+        expect(st.fxLayer.children.length).toBe(1);                 // Graphics 替身已放下（不等异步）
+        s3Run(r, 16);
+        expect(hit).toHaveBeenCalledTimes(1);
+        expect(end).not.toHaveBeenCalled();
+        s3Run(r, 10);
+        expect(end).toHaveBeenCalledTimes(1);
+        expect(st.effects.length).toBe(0);
+    });
+
+    it('isLuckyStrike（暴击）：飞行物金色 tint；普攻色 → 白（图标原色）', async () => {
+        const r = await setupProjectile();
+        const { game, st } = r;
+        game.playSkillAnimationByMotion('projectile', { imageId: 1 }, true, null, vi.fn(), vi.fn());
+        expect(sprites(st)[0].tint).toBe(0xffd54f);
+        s3Run(r, 40);
+        game.playSkillAnimationByMotion('projectile', { imageId: 1 }, false, null, vi.fn(), vi.fn());
+        expect(sprites(st)[0].tint).toBe(0xffffff);
+    });
+});
+
+describe('battle2d · S3 rush-multi（紫焰掌 / 寂灭一击）：冲到身前三连斩', () => {
+    async function setupRush() {
+        const r = await s3Setup();
+        r.shakes = [];
+        r.game.cameraShake = vi.fn((i, d) => r.shakes.push({ i, d }));
+        return r;
+    }
+
+    it('冲到敌人身前停住 → 三次斜切线 + 三次抖屏 → 回位；hit 在第 1 斩，end 在回位后', async () => {
+        const r = await setupRush();
+        const { game, b3d, st, shakes } = r;
+        const hit = vi.fn(), end = vi.fn();
+        const pA = st.actors.get(b3d.player), eA = st.actors.get(b3d.enemy);
+        const x0 = b3d.player.position.x, ex = b3d.enemy.position.x;
+        const slashCount = () => st.effects.filter(e => e.slash === true).length;
+        let maxSlash = 0;
+        game.playSkillAnimationByMotion('rush-multi', { imageId: 13, element: 'fire' }, false, { r: 1, g: 0.3, b: 0.1 }, hit, end, 13);
+        // 冲刺段 300ms = 6 帧：玩家离开原位、朝敌人移动、还没命中
+        s3Run(r, 5, (f) => { maxSlash = Math.max(maxSlash, slashCount()); expect(b3d.player.position.x, `frame ${f}`).toBeGreaterThan(x0); expect(b3d.player.position.x, `frame ${f}`).toBeLessThan(ex); });
+        expect(hit).not.toHaveBeenCalled();
+        // 第 7 帧（350ms）：第 1 斩 → hit + 第 1 次抖屏
+        s3Run(r, 2, (f) => maxSlash = Math.max(maxSlash, slashCount()));
+        expect(hit).toHaveBeenCalledTimes(1);
+        expect(shakes.length).toBe(1);
+        const xAtHit = b3d.player.position.x;
+        expect(Math.abs(xAtHit - (x0 + (ex - x0) * 0.72))).toBeLessThan(8);   // 停在身前（不穿过；连斩时有 ±6px 顿挫）
+        // 连斩段：玩家停住（相对 rushX ±6px 顿挫），斩击 2、3 依次出现（每次 120ms）
+        const rushX = x0 + (ex - x0) * 0.72;
+        s3Run(r, 4, (f) => { maxSlash = Math.max(maxSlash, slashCount()); expect(Math.abs(b3d.player.position.x - rushX)).toBeLessThan(8); });
+        expect(shakes.length).toBe(3);
+        expect(maxSlash).toBeGreaterThanOrEqual(2);                   // 同屏见过 ≥2 条斩击线
+        expect(end).not.toHaveBeenCalled();
+        // 回位 300ms：玩家从身前「冲回」原位（中间帧 x 在两者之间），不是瞬移；→ end
+        let sawReturn = false;
+        s3Run(r, 16, () => { const x = b3d.player.position.x; if (x > x0 + 5 && x < rushX - 5) sawReturn = true; });
+        expect(sawReturn).toBe(true);
+        expect(shakes.length).toBe(3);
+        expect(end).toHaveBeenCalledTimes(1);
+        expect(hit).toHaveBeenCalledTimes(1);
+        expect(b3d.player.position.x).toBe(x0);
+        expect(b3d.player.rotation.z).toBe(0);
+        expect(b3d.isAttacking).toBe(false);
+        expect(st.effects.length).toBe(0);
+        expect(pA.homeX).toBe(x0); expect(eA.homeX).toBe(ex);
+    });
+
+    it('斩击线：短时长（≤200ms）、落在敌人躯干、带技能色、每次角度不同', async () => {
+        const r = await setupRush();
+        const { game, b3d, st } = r;
+        const eA = st.actors.get(b3d.enemy);
+        const seen = [];
+        game.playSkillAnimationByMotion('rush-multi', { imageId: 17, element: 'thunder' }, false, { r: 1, g: 1, b: 0.3 }, vi.fn(), vi.fn(), 17);
+        s3Run(r, 20, () => { for (const e of st.effects) if (e.slash && !seen.includes(e)) seen.push(e); });
+        expect(seen.length).toBe(3);
+        for (const s of seen) {
+            expect(s.dur).toBeLessThanOrEqual(200);
+            expect(s.g.x).toBeCloseTo(eA.container.x, 0);
+            expect(Math.abs(s.g.y - (eA.baseY - eA.height * 0.55))).toBeLessThan(5);
+            expect(s.g.ops.some(op => op[0] === 'quadraticCurveTo')).toBe(true);
+        }
+        expect(new Set(seen.map(s => s.g.rotation)).size).toBe(3);     // 三次角度都不同
+    });
+});
+
+describe('battle2d · S3 sword-rain（鸿蒙紫气 · 万剑归宗）：满屏飞剑落向所有敌人', () => {
+    async function setupRain(enemies) {
+        const r = await s3Setup();
+        r.flashes = [];
+        r.game.lightFlash = vi.fn((...a) => r.flashes.push(a));
+        if (enemies) {
+            // 多敌人：createMultiEnemyBattleScene 重建场景（新句柄），和真实多人战一致
+            r.game.createMultiEnemyBattleScene(enemies);
+            await r.flushAll();
+            r.b3d = r.game.battleScene; r.st = r.b3d._b2dState;
+            r.sandbox.__rafQueue.length = 0; r.T0 = r.clock.now; r.f = 0;
+        }
+        return r;
+    }
+
+    it('玩家不动；多把小飞剑从画面上方落到敌人身上；落完 hit → 全屏闪白 → end', async () => {
+        const r = await setupRain();
+        const { game, b3d, st, flashes } = r;
+        const hit = vi.fn(), end = vi.fn();
+        const x0 = b3d.player.position.x;
+        const eA = st.actors.get(b3d.enemy);
+        game.playSkillAnimationByMotion('sword-rain', { imageId: 21, element: 'thunder' }, false, null, hit, end, 21);
+        expect(b3d.isAttacking).toBe(true);
+        const swords = st.effects.filter(e => e.sword === true);
+        expect(swords.length).toBeGreaterThanOrEqual(8);
+        for (const s of swords) {
+            expect(s.g.y).toBeLessThan(0);                               // 从画面上方进场
+            expect(Math.abs(s.tx - eA.container.x)).toBeLessThan(eA.width * 2);   // 落点在敌人周围
+        }
+        // 蓄气 300ms（6 帧）：飞剑还没动
+        s3Run(r, 6, (f) => expect(b3d.player.position.x, `frame ${f}`).toBe(x0));
+        const y0 = swords[0].g.y;
+        expect(y0).toBeLessThan(0);
+        expect(hit).not.toHaveBeenCalled();
+        // 下落：剑 y 向下推进
+        s3Frame(r);
+        expect(swords[0].g.y).toBeGreaterThan(y0);
+        // 全部落完（300 + 8×120 + 400 ≈ 1660ms ≈ 34 帧）→ hit → 闪白 → 200ms → end
+        s3Run(r, 40);
+        expect(hit).toHaveBeenCalledTimes(1);
+        expect(flashes.length).toBe(1);
+        expect(flashes[0][2]).toBeNull();                                 // 白
+        expect(end).toHaveBeenCalledTimes(1);
+        expect(st.effects.length).toBe(0);
+        expect(b3d.isAttacking).toBe(false);
+        expect(b3d.player.position.x).toBe(x0);
+    });
+
+    it('多敌人：每个敌人周围都有剑落，不是只打选中的那个', async () => {
+        const enemies = [{ name: 'A', id: 'snow_wolf', hp: 30, maxHp: 30, isBoss: false, isElite: false, isFlying: false, position: { x: 8, z: 0, y: 0 } },
+                         { name: 'B', id: 'eagle_demon', hp: 30, maxHp: 30, isBoss: false, isElite: false, isFlying: true, position: { x: 12, z: 0, y: 0 } }];
+        const r = await setupRain(enemies);
+        const { game, b3d, st } = r;
+        const hit = vi.fn(), end = vi.fn();
+        game.playSkillAnimationByMotion('sword-rain', { imageId: 21 }, false, null, hit, end, 21);
+        const swords = st.effects.filter(e => e.sword === true);
+        const exs = b3d.battleEnemies.map(e => e.position.x);
+        expect(exs.length).toBe(2);
+        expect(exs[0]).not.toBe(exs[1]);                                   // 两个敌人分开站
+        // 每把剑归一个目标（ti），且离自己的目标 ≤ 散布半径；半径 = min(身宽×1.6, 到同伴距离×0.9) → 不串到隔壁
+        const widths = b3d.battleEnemies.map(e => st.actors.get(e).width);
+        const gap = Math.abs(exs[0] - exs[1]);
+        for (const s of swords) {
+            expect([0, 1]).toContain(s.ti);
+            const r = Math.min(widths[s.ti] * 1.6, gap * 0.9);
+            expect(Math.abs(s.tx - exs[s.ti])).toBeLessThanOrEqual(r / 2 + 0.01);
+        }
+        // 两边都有剑（不是全部落在第一个敌人身上）
+        expect(new Set(swords.map(s => s.ti)).size).toBe(2);
+        s3Run(r, 45);
+        expect(hit).toHaveBeenCalledTimes(1);
+        expect(end).toHaveBeenCalledTimes(1);
+    });
+});
+
+describe('battle2d · S3 cast-*（18 个非伤害技能）：玩家不出手，脚下 / 头顶起光效', () => {
+    const setupCast = () => s3Setup();
+
+    it('playCastAnimation(motion)：不置 isAttacking、玩家不动；三种 motion 各自的光效进 fxLayer 并在 ~600ms 后清空', async () => {
+        for (const motion of ['cast-aura', 'cast-heal', 'cast-self']) {
+            const r = await setupCast();
+            const { game, b3d, st } = r;
+            const x0 = b3d.player.position.x;
+            expect(game.playCastAnimation(motion, { element: 'wood', imageId: 3 }, null), motion).toBe(true);
+            expect(b3d.isAttacking, motion).toBe(false);
+            expect(st.effects.filter(e => e.array === true).length, motion).toBe(1);     // 公共地面法阵
+            expect(st.effects.length, motion).toBeGreaterThanOrEqual(2);
+            s3Run(r, 6, (f) => expect(b3d.player.position.x, `${motion} frame ${f}`).toBe(x0));
+            expect(st.effects.length, motion).toBeGreaterThan(0);                       // 300ms 还在播
+            s3Run(r, 8);
+            expect(st.effects.length, motion).toBe(0);                                 // ≥600ms 清空
+        }
+    });
+
+    it('cast-aura：椭圆护罩从脚下升起（y 向上）包住身体并呼吸；光点向上飘', async () => {
+        const r = await setupCast();
+        const { game, b3d, st } = r;
+        const a = st.actors.get(b3d.player);
+        game.playCastAnimation('cast-aura', { element: 'metal', imageId: 2 }, null);
+        const aura = st.effects.find(e => e.aura === true);
+        expect(aura).toBeTruthy();
+        expect(aura.g.x).toBeCloseTo(a.container.x, 3);
+        const y0 = aura.g.y, s0 = aura.g.scale.x;
+        const drops = st.effects.filter(e => e !== aura && !e.array);
+        const dy0 = drops.map(d => d.g.y);
+        s3Run(r, 3);
+        expect(aura.g.y).toBeLessThan(y0);                              // 升起
+        expect(Math.abs(aura.g.y)).toBeGreaterThan(5);
+        expect(aura.g.ops.some(op => op[0] === 'ellipse')).toBe(true); // 已画椭圆
+        expect(drops.every((d, i) => d.g.y < dy0[i])).toBe(true);       // 光点上升
+        // 呼吸：护罩升满后（rise=1 即 p≥0.4），相邻帧椭圆 rx 仍在变（±4%）。ops = ['ellipse', x, y, rx, ry]
+        s3Run(r, 3);                                                    // 共 6 帧 = 300ms → p=0.5，rise 已 = 1
+        const rxOf = () => { const e = aura.g.ops.filter(op => op[0] === 'ellipse'); return e.length ? e[0][3] : null; };
+        const rx1 = rxOf();
+        s3Run(r, 1); const rx2 = rxOf();
+        expect(rx1).toBeGreaterThan(0); expect(rx2).toBeGreaterThan(0);
+        expect(Math.abs(rx2 - rx1)).toBeGreaterThan(0.3);              // 升满后 rx 仍在变 = 呼吸
+    });
+
+    it('cast-heal：头顶光环 + 光点从头顶向下洒落', async () => {
+        const r = await setupCast();
+        const { game, b3d, st } = r;
+        const a = st.actors.get(b3d.player);
+        const headY = a.baseY - a.height;
+        game.playCastAnimation('cast-heal', { element: 'wood', imageId: 7 }, null);
+        const halo = st.effects.find(e => e.halo === true);
+        expect(halo).toBeTruthy();
+        expect(halo.g.y).toBeCloseTo(headY, 0);
+        const drops = st.effects.filter(e => e.drop === true);
+        expect(drops.length).toBeGreaterThanOrEqual(10);
+        const dy0 = drops.map(d => d.g.y);
+        for (const y of dy0) expect(y).toBeLessThan(headY + 30);        // 从头顶附近开始
+        s3Run(r, 3);
+        expect(drops.every((d, i) => d.g.y > dy0[i])).toBe(true);       // 向下落
+        s3Run(r, 4);                                                    // 共 7 帧 = 350ms → p≈0.58：最快 qRaw≈0.81，还在落、还亮
+        expect(drops.some(d => d.g.y < a.baseY - 5 && d.g.alpha >= 0.9)).toBe(true);
+        s3Run(r, 3);                                                    // 共 10 帧 = 500ms → p≈0.83：i%4=3 的 qRaw≈1.16 已落底 → 必须开始淡出
+        const landed = drops.filter(d => d.g.y >= a.baseY - 1);
+        expect(landed.length).toBeGreaterThan(0);
+        expect(landed.every(d => d.g.alpha < 0.9)).toBe(true);          // 落底的光点不能还亮着等 effect 被销毁
+        s3Run(r, 2);                                                    // 共 12 帧 = 600ms
+        expect(drops.every(d => d.g.y >= a.baseY - 5 && d.g.alpha === 0)).toBe(true);   // 全部落到底、淡完（不是被 effect 销毁时还亮着）
+    });
+
+    it('cast-self：脚下符咒旋转升起 + 环绕光带 + 全身闪技能色（结束后 sprite.tint 回 tintNow / baseTint，不是硬编码白）', async () => {
+        const r = await setupCast();
+        const { game, b3d, st } = r;
+        const a = st.actors.get(b3d.player);
+        a.tintNow = 0x88ccff;                                            // 玩家正被元素染色：施法结束后必须回这个色
+        a.sprite.tint = a.tintNow;
+        const colInt = 0x9ccc66;                                         // round(0.61*255)=0x9c, 0.8→0xcc, 0.4→0x66
+        game.playCastAnimation('cast-self', { element: 'wind', imageId: 8 }, { r: 0.61, g: 0.8, b: 0.4 });
+        const rune = st.effects.find(e => e.rune === true);
+        expect(rune).toBeTruthy();
+        expect(rune.g.y).toBeCloseTo(a.baseY, 0);
+        expect(a.sprite.tint).toBe(colInt);                              // 闪技能色中
+        const r0 = rune.g.rotation;
+        s3Run(r, 3);
+        expect(rune.g.rotation).not.toBe(r0);                          // 旋转
+        expect(rune.g.y).toBeLessThan(a.baseY - 10);                   // 升起
+        expect(st.effects.filter(e => e.band === true).length).toBe(2); // 环绕光带
+        // 闪色过程中：帧间在 col 和 tintNow 之间切换（ blink 6 次）
+        const tints = new Set([a.sprite.tint]);
+        s3Run(r, 9, () => tints.add(a.sprite.tint));
+        expect(tints.has(colInt)).toBe(true); expect(tints.has(0x88ccff)).toBe(true);
+        s3Run(r, 6);                                                    // ≥600ms：blink 结束 → restore
+        expect(a.sprite.tint).toBe(0x88ccff);                          // 回 tintNow（不是 0xffffff）
+        expect(st.effects.length).toBe(0);
+    });
+
+    it('未知 motion → cast-self 兜底（不静默什么都不播）', async () => {
+        const r = await setupCast();
+        const { game, st } = r;
+        expect(game.playCastAnimation('cast-???', null, null)).toBe(true);
+        expect(st.effects.some(e => e.rune === true)).toBe(true);
+    });
+
+    it('场景未就绪 → 返回 false，不抛', async () => {
+        const r = await setupCast();
+        r.game.battleScene = null;
+        expect(r.game.playCastAnimation('cast-aura', null, null)).toBe(false);
+    });
+});
+
 // ==================== 防御护盾 / 血条（原在 fx / ui 块里，被测都是 battle2d.js）====================
 describe('battle2d · 防御护盾与血条', () => {
     it('防御护盾：createDefenseEffect 加护盾；removeDefenseEffect 移除（不再有 removeShieldEffect / removeAll 别名）', async () => {

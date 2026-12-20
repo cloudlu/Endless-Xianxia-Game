@@ -29,9 +29,10 @@ function makeNullDom() {
  * @param {object} [opts]
  * @param {number} [opts.frameMs=250]  每次 Date.now() 推进的时间（battle2d.js 用它算动画进度）
  * @param {string[]} [opts.files]      额外加载的根目录脚本文件名（按顺序，在 game.js 之后）
+ * @param {string[]} [opts.without]    跳过默认列表里的这些脚本（如 'src/combat/SkillFx.js'：测「表未加载」的降级路径——class 声明是词法绑定，事后 delete window.SkillFx 拦不住）
  * @returns {{ Game: Function, sandbox: object, flushRaf: () => void, clock: {now:number} }}
  */
-export function loadRealGame({ frameMs = 250, files = [] } = {}) {
+export function loadRealGame({ frameMs = 250, files = [], without = [] } = {}) {
     // 可控时钟：battle2d.js 用 Date.now() 计算动画进度，每执行一帧推进 frameMs
     const clock = { now: 1700000000000 };
     const FakeDate = class FakeDate extends Date {
@@ -88,6 +89,7 @@ export function loadRealGame({ frameMs = 250, files = [] } = {}) {
     // 这两个文件只要求 PIXI 存在（占位即可），loadTex 在被调用时才会碰 PIXI.Assets。
     // EnemyScaling.js / SkillFx.js（2026-12-20）：怪物标尺 / 技能表现配置表，纯数据经典脚本；浏览器里由 index.html 加载并挂 window。
     for (const f of ['qart.js', 'qfacing.js', 'qbar.js', 'battle2d.js', 'src/combat/EnemyScaling.js', 'src/combat/SkillFx.js', ...files]) {
+        if (without.includes(f)) continue;
         vm.runInContext(readFileSync(join(ROOT, f), 'utf8'), context, { filename: f });
     }
 

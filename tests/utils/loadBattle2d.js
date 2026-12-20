@@ -113,17 +113,29 @@ function makeFakePixi() {
  * @param {object} [opts]
  * @param {number} [opts.frameMs=100]   每次 Date.now() 推进的时间（battle2d*.js 用它算动画进度）
  * @param {RegExp|null} [opts.failUrls] 匹配的图片 URL 加载失败（模拟断网 / 图片缺失）——Assets.load reject，和真实 PixiJS 一致
+ * @param {RegExp|null} [opts.holdUrls]  匹配的图片 URL 延迟到达（模拟慢网）——load 挂起直到 env.releaseHeld()；测「场景就绪是否等了这张图」
  * @param {string[]} [opts.files]       额外加载的根目录脚本（在 battle2d-ui.js 之后）
  * @param {boolean}     [opts.eventManager] 注入最小 pub/sub eventManager（battle2d-ui.js 的模块级 battle:skill 监听用）
  * @returns {{ Game: Function, sandbox: object, flushRaf: () => void, flushTimers: () => void, flushAll: () => Promise<void>,
  *            apps: object[], texLoaded: string[], els: Record<string, object>, clock: {now:number} }}
  */
-export function loadBattle2d({ frameMs = 100, failUrls = null, files = [], eventManager: withEventManager = false } = {}) {
+export function loadBattle2d({ frameMs = 100, failUrls = null, holdUrls = null, files = [], eventManager: withEventManager = false } = {}) {
     const { PIXI, apps, texLoaded } = makeFakePixi();
     if (failUrls) {
         const orig = PIXI.Assets.load;
         PIXI.Assets.load = (url) => (failUrls.test(url) ? Promise.reject(new Error('net::ERR_CONNECTION_REFUSED ' + url)) : orig(url));
     }
+    // holdUrls：匹配的 URL 「在网络上」——load 返回挂起的 promise，直到 env.releaseHeld() 才 resolve（模拟慢网：场景其他纹理到了、这几张还没到）
+    const held = [];
+    if (holdUrls) {
+        const orig = PIXI.Assets.load;
+        PIXI.Assets.load = (url) => {
+            if (!holdUrls.test(url)) return orig(url);
+            texLoaded.push(url);
+            return new Promise((resolve) => held.push(() => resolve({ width: 300, height: 900, url })));
+        };
+    }
+    const releaseHeld = () => { const fns = held.splice(0); fns.forEach(fn => fn()); return fns.length; };
     const clock = { now: 1700000000000 };
     const FakeDate = class FakeDate extends Date {
         constructor(...args) { if (args.length === 0) super(clock.now); else super(...args); }
@@ -179,7 +191,7 @@ export function loadBattle2d({ frameMs = 100, failUrls = null, files = [], event
     const flushRaf = () => { let g = 0; while (rafQueue.length && g++ < 200) { const cbs = rafQueue.splice(0, rafQueue.length); cbs.forEach(cb => cb()); } };
     const flushTimers = () => { let g = 0; while (timerQueue.length && g++ < 200) { const fns = timerQueue.splice(0, timerQueue.length); fns.forEach(fn => fn()); } };
     const flushAll = async () => { for (let i = 0; i < 16; i++) { await Promise.resolve(); await Promise.resolve(); await Promise.resolve(); flushTimers(); flushRaf(); } };
-    return { Game, sandbox, flushRaf, flushTimers, flushAll, apps, texLoaded, els, clock };
+    return { Game, sandbox, flushRaf, flushTimers, flushAll, apps, texLoaded, els, clock, releaseHeld, heldCount: () => held.length };
 }
 
 /** 造一个带真实原型、但没有跑构造函数的游戏实例（状态 / metadata 用最小集；over 可覆盖敌人 / 灵宠 / 境界 / 性别） */
@@ -196,6 +208,8 @@ export function mkGame(Game, over = {}) {
         currentBackgroundIndex: over.bgIndex || 0,
         player: { hp: 100, maxHp: 100, energy: 50, maxEnergy: 100, realm: { currentRealm: 0 }, defenseActive: false, shieldValue: 0, settings: {} }
     };
+    // S3：已装备技能（projectile 飞行物要预热技能图标）。over.skills = { equipped: { attack: 'a', … }, levels: {…} }，配合 over.realmSkills
+    if (over.skills) g.persistentState.player.skills = over.skills;
     g._user = { gender: over.gender || '男', username: '测试' };
     if (over.realm !== undefined) g.persistentState.player.realm.currentRealm = over.realm;
     g.metadata = {
@@ -203,7 +217,8 @@ export function mkGame(Game, over = {}) {
             { type: 'xianxia-mountain', name: '仙侠山峰' }, { type: 'xianxia-beach', name: '仙侠海滩' },
             { type: 'xianxia-desert', name: '仙侠沙漠' }, { type: 'xianxia-forest', name: '仙侠森林' },
             { type: 'xianxia-cave', name: '仙侠洞穴' }, { type: 'xianxia-heaven', name: '仙侠仙境' }, { type: 'xianxia-volcano', name: '仙侠火山' }
-        ]
+        ],
+        ...(over.realmSkills ? { realmSkills: over.realmSkills } : {})
     };
     g.getActualStats = () => ({ attack: 10, defense: 5, speed: 10, luck: 5, maxHp: 100, maxEnergy: 100, accuracy: 0.9, dodgeRate: 0.1, criticalRate: 0.05, critDamage: 0, tenacity: 0 });
     g.getEnemyActualStats = () => ({ attack: 7, defense: 2, speed: 12, luck: 0, maxHp: 30, accuracy: 0.95, dodgeRate: 0.15, criticalRate: 0, critDamage: 0, tenacity: 0 });
