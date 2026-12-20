@@ -939,7 +939,7 @@ describe('卷轴地图 · 碰撞按屏幕距离（z 方向被压缩 14×，欧�
         expect(game.clearEnemyInfo).not.toHaveBeenCalled();
     });
 
-    it('点选目标已不在场景里 / 飞太高 → 退回最近怪并清掉 _enemyTarget', () => {
+    it('点选目标已不在场景里 → 退回最近怪并清掉 _enemyTarget', () => {
         const other = { name: '雪原狼', position: { x: 1, z: 0 }, hp: 10, maxHp: 10 };
         game.transientState.sceneMonsters = [other];
         game.mapScene.player.position = { x: 0, y: 0, z: 0 };
@@ -947,13 +947,59 @@ describe('卷轴地图 · 碰撞按屏幕距离（z 方向被压缩 14×，欧�
         P.checkSceneMonsterCollision.call(game);
         expect(game.showAttackConfirmation).toHaveBeenCalledWith(other);
         expect(game._enemyTarget).toBeNull();
-        // 飞行怪太高：checkSceneMonsterCollision 本来就跳过它，点选目标也不能强行保留
-        game.showAttackConfirmation.mockClear();
-        game._enemyTarget = { name: '飞怪', position: { x: 0, z: 0, y: 50 }, isFlying: true };
-        game.transientState.sceneMonsters = [game._enemyTarget, other];
+    });
+
+    // ---- 2026-12-20 玩家 report 两条合并：「最右边的 BOSS 麒麟（第一章第三层）周围怪清空了也不显示攻击按钮」
+    //      +「离得远的怪反而有攻击标识、和玩家几乎重叠的怪没有」----
+    // 根因：checkSceneMonsterCollision 对飞行怪按「玩家高度 − 怪高度 > FLY_COLLISION_THRESHOLD」跳过。y 轴尺度
+    // （GROUND_Y / BIRD_MIN 8 ~ MAX 25 / position.y）没按 heroUnits 缩放，阈值却被 qmap 改成 heroUnits × 1.5 ≈ 17；
+    // 玩家离地恒 2 → 麒麟 y > 19 时（65%）够不着 → 被跳过 → 按钮落到下一只最近的怪（远处的有标识）/ 周围没怪则没有。
+    // 2D 卷轴里玩家 position.y 从不离开地面（飞行只是视觉），这个「够不着」没有任何合法场景，只剩副作用 → 删掉。
+    it('飞行怪刷得高（麒麟 y=22，高度差 20 > 阈值 17）也参与最近怪竞争：贴着玩家时它拿按钮，13 外的地面怪不抢', () => {
+        const qilin = { name: '麒麟', position: { x: 0, z: 2, y: 22 }, hp: 40, maxHp: 40, isFlying: true, isBoss: true };
+        const far = { name: '山精', position: { x: 13, z: 0, y: 0 }, hp: 10, maxHp: 10 };
+        game.transientState.sceneMonsters = [qilin, far];
+        game.mapScene.player.position = { x: 0, y: 2, z: 0 };            // 离地 2（qmap: GROUND_Y + PLAYER_HEIGHT）
+        game.mapScene.GROUND_Y = 0;
+        game.mapScene.FLY_COLLISION_THRESHOLD = 17.13;
         P.checkSceneMonsterCollision.call(game);
-        expect(game.showAttackConfirmation).toHaveBeenCalledWith(other);
-        expect(game._enemyTarget).toBeNull();
+        expect(game.showAttackConfirmation).toHaveBeenCalledTimes(1);
+        expect(game.showAttackConfirmation).toHaveBeenCalledWith(qilin);
+        expect(game._focusEnemyInfo).toBe(qilin);
+        expect(game.clearEnemyInfo).not.toHaveBeenCalled();
+    });
+
+    it('只有一只刷高的飞行怪在感知范围内 → 它是关注目标（之前被跳过后 clearEnemyInfo，按钮消失 =「周围怪清空了也不显示」）', () => {
+        const qilin = { name: '麒麟', position: { x: 0, z: 2, y: 25 }, hp: 40, maxHp: 40, isFlying: true };
+        game.transientState.sceneMonsters = [qilin];
+        game.mapScene.player.position = { x: 0, y: 2, z: 0 };
+        game.mapScene.GROUND_Y = 0;
+        game.mapScene.FLY_COLLISION_THRESHOLD = 17.13;
+        game._focusEnemyInfo = null;
+        P.checkSceneMonsterCollision.call(game);
+        expect(game.showAttackConfirmation).toHaveBeenCalledWith(qilin);
+        expect(game.clearEnemyInfo).not.toHaveBeenCalled();
+    });
+
+    it('点选的飞行怪刷得高 → 仍保留为点选目标（之前「飞太高」也会清 _enemyTarget）', () => {
+        const qilin = { name: '麒麟', position: { x: 0, z: 2, y: 25 }, hp: 40, maxHp: 40, isFlying: true };
+        const other = { name: '雪原狼', position: { x: 1, z: 0 }, hp: 10, maxHp: 10 };
+        game.transientState.sceneMonsters = [qilin, other];
+        game.mapScene.player.position = { x: 0, y: 2, z: 0 };
+        game.mapScene.GROUND_Y = 0;
+        game.mapScene.FLY_COLLISION_THRESHOLD = 17.13;
+        game._enemyTarget = qilin;
+        P.checkSceneMonsterCollision.call(game);
+        expect(game._enemyTarget).toBe(qilin);
+        expect(game.showAttackConfirmation).toHaveBeenCalledWith(qilin);
+    });
+
+    it('源码契约：checkSceneMonsterCollision 不再按高度跳过飞行怪（代码行里没有 isFlying / FLY_COLLISION_THRESHOLD，注释不算）', () => {
+        const src = readFileSync(new URL('../../map.js', import.meta.url), 'utf8');
+        const body = src.slice(src.indexOf('prototype.checkSceneMonsterCollision = function'), src.indexOf('prototype._disposeSceneShells'));
+        const code = body.split(/\r?\n/).filter(l => !/^\s*\/\//.test(l)).join('\n');
+        expect(code).not.toMatch(/isFlying/);
+        expect(code).not.toMatch(/FLY_COLLISION_THRESHOLD/);
     });
 
     it('点选目标走出感知范围且没在走向它（玩家自己走开了）→ 和没点选一样清掉', () => {

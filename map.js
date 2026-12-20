@@ -1039,17 +1039,16 @@ EndlessCultivationGame.prototype.checkSceneMonsterCollision = function() {
     const playerPos = this.mapScene.player.position;
     // 感知距离：优先用 mapScene 上的值（qmap 2D 卷轴按角色高度换算），否则用 3D 的 SIZES
     const DETECTION_RANGE = this.mapScene.DETECTION_RANGE || SIZES.DETECTION_RANGE;      // 敌人感知范围（关注目标 = 地图高亮 + 攻击按钮）
-    const FLY_COLLISION_THRESHOLD = this.mapScene.FLY_COLLISION_THRESHOLD || SIZES.FLY_COLLISION_THRESHOLD;
-    const playerHeightAboveGround = playerPos.y - this.mapScene.GROUND_Y;
 
     // 点选目标（selectEnemy 设的）优先：玩家点了哪只就走过去打哪只，不被路过的最近怪顶掉。
-    // 条件和下面普通怪一样——必须在场景里、飞行高度够得着；任何一条不满足就退回最近怪。
-    // 距离条件只在「没在走向它」时生效：正在走过去（_attackWalking）时目标本来就可能还在感知范围外（远处点 BOSS），
-    // 这时清掉 = 走过去的路上按钮被路过的小怪抢走、到了 BOSS 脚边绑给更近的小怪（2026-12-20 玩家 report）。
+    // 条件：必须在场景里；距离条件只在「没在走向它」时生效——正在走过去（_attackWalking）时目标本来就可能还在感知范围外
+    // （远处点 BOSS），这时清掉 = 走过去的路上按钮被路过的小怪抢走、到了 BOSS 脚边绑给更近的小怪（2026-12-20 玩家 report）。
     // 键盘 / 别的移动经 movePlayerTo 复位 _attackWalking，下一拍距离 ≥ 范围照常清——玩家自己走开仍然放弃。
+    // 飞行怪不按高度跳过（2026-12-20 删）：2D 卷轴里玩家 position.y 恒 = 地面 + 身高（飞行只是视觉，从不写回 y），
+    // 「玩家高度 − 怪高度 > FLY_COLLISION_THRESHOLD」没有任何合法触发场景；y 轴尺度（BIRD 8~25）又没按 heroUnits 缩放，
+    // 阈值 heroUnits × 1.5 ≈ 17 → 麒麟刷高（y > 19，65%）就被跳过 → 按钮落到远处的怪 / 周围没怪就消失。
     const target = this._enemyTarget;
     if (target && (!this.transientState.sceneMonsters.includes(target)
-        || (target.isFlying && Math.abs(playerHeightAboveGround - (target.position.y || 0)) > FLY_COLLISION_THRESHOLD)
         || (!this._attackWalking && this._dist(playerPos.x, playerPos.z, target.position.x, target.position.z) >= DETECTION_RANGE))) {
         this._enemyTarget = null;
     }
@@ -1057,17 +1056,10 @@ EndlessCultivationGame.prototype.checkSceneMonsterCollision = function() {
     let nearestEnemy = this._enemyTarget;
     let nearestDistance = this._enemyTarget ? 0 : Infinity;   // 点选目标距离记 0：循环里不会被任何怪顶掉
 
-    // 遍历所有场景怪物，找到最近的敌人
+    // 遍历所有场景怪物，找到最近的敌人（飞行怪同样参与，见上）
     // （碰撞距离 COLLISION_THRESHOLD 只用于障碍推挤；攻击按钮在感知范围内就亮，不用走到位）
     for (let i = 0; i < this.transientState.sceneMonsters.length; i++) {
         const monster = this.transientState.sceneMonsters[i];
-
-        // 飞行敌人：垂直距离太远则跳过
-        if (monster.isFlying) {
-            if (Math.abs(playerHeightAboveGround - (monster.position.y || 0)) > FLY_COLLISION_THRESHOLD) {
-                continue;
-            }
-        }
         const distance = this._dist(playerPos.x, playerPos.z, monster.position.x, monster.position.z);
 
         // 记录最近的敌人

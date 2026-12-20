@@ -5,6 +5,7 @@ users
 node_modules
 config
 data
+logs
 
 # 大体积/临时二进制资产（不应入库，改用 Git LFS 或外部存储）
 *.glb

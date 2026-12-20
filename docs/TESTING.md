@@ -125,6 +125,8 @@ describe('伤害计算', () => {
 10. **「看着对」的渲染代码要有一个肉眼实验兜底**——`qmap.js` 的「Sprite 当 mask 做交叉淡化」写了注释、挂了 mask、单测锁了 `s.mask` 存在，**但 PixiJS 8 的 `sprite.mask` 走 stencil 只看 alpha>0**，渐变从来没渲染出来，靠雾带盖了 10 个版本才被玩家一句话戳破。验证渲染效果的办法：把两段 `tint` 成对比色（蓝 / 红）截图——是渐变就是对的，是硬切就是没生效。单测只能锁「结构」，**视觉契约要靠截图**
 11. **「引用审计」查不出「没被引用」**——`audit-images.mjs --missing` 查的是「代码引用的文件在不在」，永远 0；玩家看到的「怪物没图」是反方向：某只怪**没有任何资源表引用它**（副本精英 `id = '精英矿石怪'`，`ENEMY_ART` 里当然没有）。所以资源覆盖要有**反向契约**：从「能生成的全集」（`enemyTypes` + 所有池子）出发，每一只都要走到「登记 → 文件在」（`artSlots.test.js`「敌人立绘覆盖」）。同理「图齐 ≠ 有图」：中间任何一段名字解析（中文名 → id）断了都白搭，端到端用真实 metadata 跑一遍（`dungeon.test.js` 遍历 4 本 × 3 难度查 `enemyUrl`），别用 `enemyTypes: []` 的 mock——那种 mock 恰好让「查不到走默认值」变成常态，bug 藏在下面
 12. **「偶尔」= 状态被别处改了——实机用 `Object.defineProperty` 给可疑字段打 setter 桩记调用栈**——「BOSS 偶尔没攻击按钮」静态读代码三条链路都「看着对」，实机 timeline（每 250ms 快照 `_enemyTarget` / `_attackButtonEnemy`）一眼看出 `_enemyTarget` 在点选后 250ms 被清、按钮被路过怪抢走；setter 栈直接指到 `checkSceneMonsterCollision → showAttackConfirmation → _focusEnemyOnMap`。两条教训：① **注释里的承诺要验**（`_approachEnemy` 写着「走近时关注目标不会变——_enemyTarget 优先」，代码从来没做到；旧测试还把 bug 行为锁成了「走出感知范围 → 清掉」契约）；② 多个写者共用的状态（`_enemyTarget` 有 4 处写）要有一个「谁在什么条件下能写」的表，否则修一处漏一处
+13. **玩家说「偶尔」+ 某一只特定怪 → 先查这只怪和别的怪有什么配置不同，再查通用逻辑**——v2.39 修完「按钮被路过怪抢走」后玩家说「周围怪清空了也不显示」，才回头查麒麟本体：`flying: true`，是整条链路里**唯一按怪物配置分支**的条件。通用逻辑的实机复现用的是当次随机抽到的 BOSS 山精（地面怪），恰好绕过了那个分支。教训：实机复现要用**玩家说的那只**（metadata 直接造），不要用随机刷出来碰巧像的；`Math.random()` 参与的条件（这里 `flyHeight`）要在它的**整个取值范围**两端各跑一次（y=8 过、y=22 挂 → 65% 概率）
+14. **迁移坐标系时，只缩了一部分轴的尺度就是埋雷**——qmap 把交互距离全按 `heroUnits` 重算（`DETECTION_RANGE` / `COLLISION_THRESHOLD` / `FLY_COLLISION_THRESHOLD`），但 `position.y` / `GROUND_Y` / `BIRD_MIN~MAX` 还是 3D 时代的绝对值。任何一个「跨轴比较」（玩家 y vs 怪 y）都在拿两把不同的尺子量。删掉的判据应该是「2D 里这个轴还有没有状态变化」——玩家 y 从不离开地面，那所有基于 y 差的判定都是死代码带副作用
 
 ---
 
