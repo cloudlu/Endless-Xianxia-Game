@@ -29,7 +29,8 @@
 
     const ELEMENT_COLORS = {
         fire: 0xff5722, ice: 0x4fc3f7, lightning: 0xffee58, wind: 0x81c784, earth: 0xbcaaa4,
-        water: 0x29b6f6, dark: 0x7e57c2, light: 0xfff59d, wood: 0x66bb6a, metal: 0xcfd8dc
+        water: 0x29b6f6, dark: 0x7e57c2, light: 0xfff59d, wood: 0x66bb6a, metal: 0xcfd8dc,
+        thunder: 0xffee58,   // SkillFx 表的雷电技能写的是 thunder（寂灭一击 / 鸿蒙紫气 / 神识感应）；和 lightning 同色，之前缺这个 key → 3 个雷技能落 fallback 蓝
     };
     // 元素 → '#rrggbb'（battle2d-ui.js 的技能名横幅描边用；battle2d-ui 在本文件之后加载）
     B2D.elementColorHex = function (element, fallback = '#3b2f2f') {

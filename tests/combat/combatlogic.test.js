@@ -467,6 +467,151 @@ describe('S3 · useSkill 按 motion 分发动画（真实 SkillFx 表）', () =>
 });
 
 // ==================== 伤害技能命中回调：扣血 / 扣蓝与飘字同帧 ====================
+// ==================== S4a · 命中特效的 opts 从逻辑层传到表现层（玩家：「宠物和敌人攻击没有特效」）====================
+// 表现层（battle2d.js）在命中那一刻放 fx-slash / fx-burst + 受击动画，但它不知道暴击 / BOSS / 闪避 / 多敌人的目标是谁——
+// 这些只有逻辑层知道。三处调用点把 opts 传下去；表现层旧版（不认 opts）也不受影响（多一个参数被忽略）。
+describe('S4a · 灵宠 / 敌人攻击动画收到命中特效 opts（真实 combatlogic.js）', () => {
+    function mkEnemyTurnGame(env, { isHit = true, isCrit = false, isBoss = false } = {}) {
+        const g = createGameInstance(env.Game);
+        const enemy = { id: 'wolf', name: '狼', hp: 100, maxHp: 100, isBoss, energy: 0 };
+        g.transientState = { battle: { inBattle: true, battleMode: 'single' }, enemy, pets: [] };
+        g.persistentState = { player: { hp: 100, maxHp: 100, energy: 50, maxEnergy: 100, defenseActive: false, dodgeRate: 0, buffs: [] } };
+        g.buildCombatContext = vi.fn(() => ({}));
+        g.combatEngine = {
+            calculateEnemyAttack: vi.fn(() => ({
+                success: true,
+                data: { isHit, damage: 20, isCrit, critResult: { multiplier: 1.5 }, tenacityReduction: 0 },
+                updatedPlayer: { dodgeActive: false, dodgeBonus: 0 }, logs: [], events: [],
+            })),
+        };
+        g.battleScene = { player: { position: { clone() { return { x: 0, y: 0 }; } } }, enemy: { position: { clone() { return { x: 1, y: 0 }; } } } };
+        for (const k of ['showDamage', 'showDodge', 'addBattleLog', 'updateHealthBars', 'createCriticalHitEffect', 'emitBattleFxEvent', 'checkPlayerDefeat', 'processAllEnemyCounterAttacks']) g[k] = vi.fn();
+        g.audioSystem = { playSound: vi.fn() };
+        g.playEnemyAttackAnimation = vi.fn((hit, end, opts) => { g._opts = opts; g._hitCb = hit; g._endCb = end; });
+        return { g, enemy };
+    }
+    function mkPetGame(env, { isCrit = false, multi = false } = {}) {
+        const g = createGameInstance(env.Game);
+        const enemies = multi
+            ? [{ name: 'A', hp: 100, maxHp: 100 }, { name: 'B', hp: 100, maxHp: 100 }]
+            : null;
+        const enemy = { id: 'wolf', name: '狼', hp: 100, maxHp: 100 };
+        const pet = { typeId: 'spirit_fox', name: '灵狐', hp: 30, maxHp: 30, attack: 10, energy: 10, color: { r: 0.9, g: 0.7, b: 0.2 } };
+        g.transientState = { battle: { inBattle: true, battleMode: multi ? 'multi' : 'single' }, enemy, enemies, pets: [pet] };
+        g.persistentState = { player: { hp: 100, maxHp: 100, energy: 50, maxEnergy: 100, buffs: [] } };
+        g.combatContextBuilder = { buildMultiEnemy: vi.fn(() => ({})), build: vi.fn(() => ({})) };
+        g.combatEngine = {
+            decidePetAction: vi.fn(() => ({ action: 'attack', targetIndex: 1 })),
+            calculatePetAttack: vi.fn(() => ({
+                success: true,
+                data: { damage: 12, isCrit, petName: '灵狐' },
+                updatedEnemies: [{ hp: 100 }, { hp: 88 }], updatedEnemy: { hp: 88 }, logs: ['灵狐攻击B'], events: [],
+            })),
+        };
+        g.battleScene = { player: {}, enemy: { position: { clone() { return { x: 1, y: 0 }; } } }, battleEnemies: enemies ? [{}, {}] : null };
+        for (const k of ['showDamage', 'addBattleLog', 'updateHealthBars', 'autoSelectNextTarget', 'enemyDefeated', 'processAllEnemiesDefeated', 'highlightTarget']) g[k] = vi.fn();
+        g.petSystem = { updatePetHealthPanel: vi.fn() };
+        g.audioSystem = { playSound: vi.fn() };
+        g.playPetAttackAnimation = vi.fn((onHit, opts) => { g._petOpts = opts; g._petHit = onHit; });
+        return { g, enemy, pet };
+    }
+
+    it('敌人回合：playEnemyAttackAnimation(hit, end, { crit, boss, hit })——暴击 / BOSS / 命中三项都来自 calculateEnemyAttack + transientState.enemy', () => {
+        const env = loadRealGame({ files: ['combatlogic.js'] });
+        const { g } = mkEnemyTurnGame(env, { isCrit: true, isBoss: true });
+        g.triggerEnemyCounterattack();
+        expect(g.playEnemyAttackAnimation).toHaveBeenCalledTimes(1);
+        expect(g._opts).toEqual({ crit: true, boss: true, hit: true });
+        expect(typeof g._hitCb).toBe('function');
+        expect(typeof g._endCb).toBe('function');
+    });
+
+    it('敌人回合：普通敌人不暴击 → { crit: false, boss: false, hit: true }（表现层「不传 opts = 普攻」的等价显式形式）', () => {
+        const env = loadRealGame({ files: ['combatlogic.js'] });
+        const { g } = mkEnemyTurnGame(env);
+        g.triggerEnemyCounterattack();
+        expect(g._opts).toEqual({ crit: false, boss: false, hit: true });
+    });
+
+    it('敌人回合：玩家闪避（isHit=false）→ opts.hit=false：表现层不放命中特效，闪避文字照常出', () => {
+        const env = loadRealGame({ files: ['combatlogic.js'] });
+        const { g } = mkEnemyTurnGame(env, { isHit: false });
+        g.triggerEnemyCounterattack();
+        expect(g._opts.hit).toBe(false);
+        g._hitCb();
+        expect(g.showDodge).toHaveBeenCalledTimes(1);
+        expect(g.persistentState.player.hp).toBe(100);
+    });
+
+    it('敌人回合：旧表现层只收 (hit, end) 也照常工作（多出的 opts 被忽略），回调里结算伤害', () => {
+        const env = loadRealGame({ files: ['combatlogic.js'] });
+        const { g } = mkEnemyTurnGame(env);
+        g.playEnemyAttackAnimation = vi.fn((hit) => hit());
+        expect(() => g.triggerEnemyCounterattack()).not.toThrow();
+        expect(g.persistentState.player.hp).toBe(80);
+        expect(g.showDamage).toHaveBeenCalledTimes(1);
+    });
+
+    it('多敌人回合 executeSingleEnemyAttack(i)：opts 的 crit / boss / hit 来自该敌人自己的 result + enemies[i].isBoss，不是 transientState.enemy', () => {
+        const env = loadRealGame({ files: ['combatlogic.js'] });
+        const { g } = mkEnemyTurnGame(env, { isCrit: true, isBoss: false });
+        const enemies = [{ name: 'A', hp: 100, maxHp: 100, isBoss: false }, { name: 'B', hp: 100, maxHp: 100, isBoss: true }];
+        g.transientState.enemies = enemies;
+        g.transientState.enemy = enemies[0];                                   // transientState.enemy 是 A（非 BOSS）——opts 必须按 B 算
+        g.persistentState.player.shieldValue = 0;
+        g.combatContextBuilder = { buildMultiEnemy: vi.fn(() => ({ enemies })) };
+        const meshB = { position: { clone() { return { x: 2, y: 0 }; } } };
+        g.battleScene.battleEnemies = [{}, meshB];
+        const saved = g.battleScene.enemy;
+        g.playPlayerHitAnimation = vi.fn();
+        g.executeSingleEnemyAttack(1);
+        expect(g.playEnemyAttackAnimation).toHaveBeenCalledTimes(1);
+        expect(g._opts).toEqual({ crit: true, boss: true, hit: true });
+        expect(g.battleScene.enemy).toBe(meshB);                               // 动画期间 battleScene.enemy 临时指向攻击者（表现层取它的位置）
+        g._endCb();
+        expect(g.battleScene.enemy).toBe(saved);                               // 完成后恢复
+        expect(g.showDodge).not.toHaveBeenCalled();
+        // 第二只闪避 → hit: false
+        g.combatEngine.calculateEnemyAttack = vi.fn(() => ({ success: true, data: { isHit: false, damage: 0, isCrit: false, critResult: null, tenacityReduction: 0 }, updatedPlayer: {}, logs: [], events: [] }));
+        g.executeSingleEnemyAttack(0);
+        expect(g._opts).toEqual({ crit: false, boss: false, hit: false });
+    });
+
+    it('灵宠回合：playPetAttackAnimation(onHit, { target, crit, color })——多敌人时 target = battleEnemies[目标下标]（不是 enemy），crit 来自 isCrit，color = pets[i].color 原样（{r,g,b}，表现层转 int）', () => {
+        const env = loadRealGame({ files: ['combatlogic.js'] });
+        const { g, pet } = mkPetGame(env, { isCrit: true, multi: true });
+        g.executePetAttack();
+        expect(g.playPetAttackAnimation).toHaveBeenCalledTimes(1);
+        expect(g._petOpts.crit).toBe(true);
+        expect(g._petOpts.target).toBe(g.battleScene.battleEnemies[1]);
+        expect(g._petOpts.color).toBe(pet.color);
+        expect(typeof g._petHit).toBe('function');
+    });
+
+    it('灵宠回合：单敌人 → target = battleScene.enemy；不暴击 → crit: false；多敌人但 battleEnemies 缺该下标 → 回落 enemy', () => {
+        const env = loadRealGame({ files: ['combatlogic.js'] });
+        const { g } = mkPetGame(env);
+        g.executePetAttack();
+        expect(g._petOpts.target).toBe(g.battleScene.enemy);
+        expect(g._petOpts.crit).toBe(false);
+        const r2 = mkPetGame(env, { multi: true });
+        r2.g.battleScene.battleEnemies = null;
+        r2.g.executePetAttack();
+        expect(r2.g._petOpts.target).toBe(r2.g.battleScene.enemy);
+    });
+
+    it('灵宠回合：场景没建好（battleScene 为 null）→ target undefined 不抛；回调契约不变（同步回调里写回 hp）', () => {
+        const env = loadRealGame({ files: ['combatlogic.js'] });
+        const { g, pet } = mkPetGame(env);
+        g.battleScene = null;
+        g.playPetAttackAnimation = vi.fn((onHit, opts) => { g._petOpts = opts; onHit(); });
+        expect(() => g.executePetAttack()).not.toThrow();
+        expect(g._petOpts).toEqual({ target: undefined, crit: false, color: pet.color });
+        expect(pet.hp).toBe(30);
+        expect(g.addBattleLog).toHaveBeenCalledWith('灵狐攻击B');
+    });
+});
+
 describe('伤害技能回调时序（血条 / 飘字同步）', () => {
     function mkDamageSkillGame(env, { hpAfterHit = 70 } = {}) {
         const g = createGameInstance(env.Game);

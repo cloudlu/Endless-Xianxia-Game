@@ -700,6 +700,7 @@
 | 秘境场景 | `Images/qstyle/` | `dungeon-{秘境id}.png`（如 `dungeon-iron_mine`，输出同名 `.webp`，无 `-cut`） |
 | 宗门背景 | `Images/qstyle/` | `map-sect-{1/2/3}.png`（走 `--maps sect`，输出同名 `.webp`） |
 | 宗门建筑 / 商店 / dock / HUD / 技能图标 | `Images/qstyle/` | `sect-{id}.png` / `shop-{key}.png` / `dock-{id}.png` / `res-{id}.png` / `skill-{imageId}.png`（**绿幕原图**，`build_assets.py` 走 `chroma_green.py` 输出同名 `-cut.webp`，已加进 `PREFIXES`。`skill-` 一度按提示词推断为不透明底牌放进 `OPAQUE_PREFIXES`，2026-12-19 实际出图是绿幕 + 透明菱形底牌，已改回） |
+| 战斗技能光效 | `Images/qstyle/` | `fx-{key}.png`（**绿幕原图**，`build_assets.py` 走 **`chroma_fx.py`**——alpha-only，不是角色那套 `chroma_green.py`——输出同名 `-cut.webp`，前缀在 `FX_PREFIXES`。规格见 §4.9） |
 | 世界地图 | `Images/qstyle/` | `world-map.png`（无抠图，修水印 → `.webp`） |
 
 #### 处理流程
@@ -707,7 +708,7 @@
 原图放进 `Images/qstyle/` 后，在项目根目录运行（依赖 `pip install pillow numpy`）：
 
 ```bash
-python scripts/art/build_assets.py              # 自动发现全部角色/怪物/灵宠/装备/药水原图，抠图 → 缩放 → WebP
+python scripts/art/build_assets.py              # 自动发现全部角色/怪物/灵宠/装备/药水/光效原图，抠图 → 缩放 → WebP
 python scripts/art/build_assets.py male-5       # 只处理指定的
 python scripts/art/build_assets.py equip-weapon potion-health   # 只处理指定装备/药水
 python scripts/art/build_assets.py --maps snow forest   # 地图三段：修水印 → WebP
@@ -720,8 +721,9 @@ python scripts/art/seam_probe.py snow                   # 诊断：每段边缘�
 
 | 脚本 | 作用 |
 |---|---|
-| `build_assets.py` | 入口：按 `PREFIXES`（male-/female-/enemy-/pet-/equip-/potion-/sect-/shop-/dock-/res-/skill-）挑绿幕原图 → 下面三步串起来，输出 `-cut.webp`；`OPAQUE_PREFIXES`（当前为空）预留给不透明图标：跳过绿幕只缩放 + 转 webp。增量（输出比原图新就跳过）；`--maps <主题>` / `--dungeons` 转 `process_maps.py` |
-| `chroma_green.py` | 绿幕抠图：**入口校验 8 个边缘采样点 ≥ 6 个是绿**（白底 / 棋盘格直接拒绝）→ 颜色键 + 解混合去绿（半透明光环/飘带可还原）+ 清除右下角元宝暗绿水印 → 按内容裁切 |
+| `build_assets.py` | 入口：按 `PREFIXES`（male-/female-/enemy-/pet-/equip-/potion-/sect-/shop-/dock-/res-/skill-）挑绿幕原图 → `chroma_green.py`；`FX_PREFIXES`（fx-）→ `chroma_fx.py`；两路都输出 `-cut.webp`；`OPAQUE_PREFIXES`（当前为空）预留给不透明图标：跳过绿幕只缩放 + 转 webp。增量（输出比原图新就跳过）；`--maps <主题>` / `--dungeons` 转 `process_maps.py` |
+| `chroma_green.py` | 绿幕抠图（**实心主体**：角色 / 怪物 / 图标）：**入口校验 8 个边缘采样点 ≥ 6 个是绿**（白底 / 棋盘格直接拒绝）→ 颜色键 + 解混合去绿（半透明光环/飘带可还原）+ 清除右下角元宝暗绿水印 → 按内容裁切。tol=60 会删掉真实透明度 ≤ 30% 的像素——**不能用于光效** |
+| `chroma_fx.py` | 光效抠图（**半透明主体**：`fx-*`）：alpha-only——四角采样求本图绿幕基线（含绿量 ≥ 150，否则拒绝），`alpha = 1 − 含绿量 / 基线` 线性不截断；含绿量 ≤ 0 的像素保留原色，> 0 的转成亮度白（颜色交给运行时 tint）；清零最外 3px（元宝边缘暗绿描边会变成「画框」）；同一套元宝水印清理 + bbox 裁切。为什么不能复用 `chroma_green.py` 见 §4.9 |
 | `shrink_png.py` | 缩放到最大高度 900px（游戏里最高显示约 260px，留 retina 余量） |
 | `to_webp.py` | 转 WebP（quality 90） |
 | `process_maps.py` | 地图三段：检查三段比例一致 → **等比缩放到 2048×1152**（`TARGET_SIZE`，元宝常出 2720×1536）→ 镜像修补右下角水印 → WebP；`dungeon-{秘境id}` / `--single <名>` 单张整图**不缩放**（面板按容器宽等比显示）。`patch_watermark(soft=True)`：云层这类柔和底纹上，硬镜像会露矩形边 → 补丁先大半径模糊成色块，再用只有上 / 左两边渐变的蒙版贴回（右 / 下是图边不用过渡） |
@@ -788,7 +790,7 @@ python scripts/art/seam_probe.py snow                   # 诊断：每段边缘�
 
 剩余：**0 张，缺图清单清零。**
 
-> **新增（2026-12-20，不在上面的审计范围内）**：战斗技能特效 `fx-*` 13 张（§4.9，`battle-presentation.md` S4）。建议顺序：**第一批 7 张**（`fx-slash` / `fx-burst` / `fx-pillar` / `fx-ring` + `fx-aura` / `fx-array` / `fx-sparkle`）→ 接 S4 → 看效果再决定第二批 6 张专属主体。**不急**：S3 运动模式不依赖贴图，没图时自动退回 Graphics。
+> **新增（2026-12-20）**：战斗技能特效 `fx-*` 13 张（§4.9，`battle-presentation.md` S4）——**已全部到货并抠图**（13 张 `fx-*-cut.webp`，900 高 RGBA，124～312 KB），`build_assets.py` 新增 `FX_PREFIXES` → `chroma_fx.py`。运行时接入：**S4a 已完成**（`FX_ART` 登记 + `battle2d.js::spawnFx / hitFx`，灵宠 / 敌人命中链路用 4 张）；S4b（六种技能运动模式各叠一层）待做，没接入的自动退回 Graphics。
 
 ---
 
@@ -947,18 +949,18 @@ python scripts/art/seam_probe.py snow                   # 诊断：每段边缘�
 
 > **出图后处理（本次实际做法）**：`patch_watermark` 不适用（见上），改用裁底 → JPEG q92；两张 462 / 432 KB。`story-data.js` 7 处 `speakerImage` 已换（执事 1 处 L598，玩家 6 处 L624–699），不用改引擎，`audit-images.mjs --missing` 0。
 
-### 4.9 战斗技能特效贴图（`fx-{key}`，13 张，1:1 绿幕，⏳ 待出）
+### 4.9 战斗技能特效贴图（`fx-{key}`，13 张，1:1 绿幕，✅ 2026-12-20 已出图、已抠图、S4a 已接入命中链路；S4b 技能叠加待做）
 
-> 设计来源：[战斗表现设计](./systems/battle-presentation.md) §二（路线：**单帧光效 + 程序运动，不做序列帧**）。分三批出，**没出的自动退回现有 Graphics**（`loadTex` 失败 → 旧路径），所以第一批 7 张到了就能接 S4，不用等齐。
+> 设计来源：[战斗表现设计](./systems/battle-presentation.md) §二（路线：**单帧光效 + 程序运动，不做序列帧**）。13 张已全部到货并出 `-cut.webp`；没接入的技能自动退回现有 Graphics（`loadTex` 失败 → 旧路径）。
 >
-> **文件名**：原图 `Images/qstyle/fx-{key}.png|jpg`（元宝输出 jpg 或 png 均可），`build_assets.py` 走 `chroma_green.py` 输出同名 `-cut.webp`（`PREFIXES` 需加 `"fx-"`，接入时一起改）。**不要手动裁剪 / 缩放**——`chroma_green.py` 会按内容 bbox 自动裁切。
+> **文件名**：原图 `Images/qstyle/fx-{key}.png|jpg`（元宝输出 jpg 或 png 均可），`build_assets.py` 对 `fx-` 前缀走 **`chroma_fx.py`**（不是角色那套 `chroma_green.py`，原因见下）输出同名 `-cut.webp`。**不要手动裁剪 / 缩放**——脚本会按内容 bbox 自动裁切。
 >
 > **与图标类（§4.1–4.7）的区别——光效没有「底牌」、没有描边主体**：图标是「一个物件」，光效是「一团能量」。所以通用要素不一样：
 
 | 项目 | 光效规格 |
 |---|---|
 | 风格 | Q 版国风卡通**游戏特效**，粗描边平涂的**能量光效**（不是物件插画）：亮核 + 半透明外晕，颜色饱和明亮，无写实渲染、无体积光雾 |
-| 背景 | **纯绿色 `#00FF00`**（绿幕；同 §4.4 ⚠️ 不要写「透明背景」）。**主体本身不要用绿色系**——绿幕解混合会把绿色光晕一起抠掉（治疗 / 木系技能的绿色由运行时 tint 上色，贴图出**金白色**） |
+| 背景 | **纯绿色 `#00FF00`**（绿幕；同 §4.4 ⚠️ 不要写「透明背景」）。**主体本身不要用绿色系 / 黄绿色**——抠图按「含绿量」算透明度，带绿的光晕会被当成半透明（治疗 / 木系技能的绿色由运行时 tint 上色，贴图出**金白色**） |
 | 构图 | 正方形 1:1（元宝 2048×2048）；**光效中心 = 画面中心**（运行时 Sprite 锚点 0.5/0.5，抠图后 bbox 裁切以光效为界，不对称的话旋转 / 缩放会偏）；主体占 70%，四周留 15%（光晕不切边） |
 | 禁止 | 水印、文字、角色、武器、地面、投影、底牌 / 边框、**渐变绿背景**、棋盘格 |
 | 数量 | 一次一张（光效比图标更容易糊，一次多张元宝会把风格混在一起）；每张出 2～3 个候选挑最干净的 |
@@ -1003,7 +1005,15 @@ python scripts/art/seam_probe.py snow                   # 诊断：每段边缘�
 
 #### 接入时的处理（给开发）
 
-- `build_assets.py`：`PREFIXES` 加 `"fx-"`；跑 `python scripts/art/build_assets.py` → 13 张 `fx-*-cut.webp`。
-- `chroma_green.py` 的 despill 会把 `G` 压到 `max(R, B)`——金白色 / 橙红 / 青白主体不受影响；**如果某张光晕偏绿（比如出了翠绿的莲花），重出而不是手修**。
-- `qart.js::FX_ART` 逐条静态登记（`audit-images.mjs` 静态审计），未出的行尾 `// 图待出`；`battle2d-fx.js::createSpriteFx` 有纹理建 Sprite、无纹理退回 Graphics。
+- **已完成（2026-12-20）**：`build_assets.py` 新增 `FX_PREFIXES = ("fx-",)` → 走 `chroma_fx.py`，13 张 `fx-*-cut.webp` 已输出（900 高 RGBA，124～312 KB）。
+- **已完成**：`chroma_fx.py` 的两个硬性要求（以后加光效图必须满足）：① 原图四角必须是绿幕（基线含绿量 ≥ 150，否则脚本报错退出）；② 主体**不要绿色系 / 黄绿色**——含绿量 ≤ 0 的像素才保留原色，带绿的一律转成半透明白，出成绿色等于丢色。
+- **已完成（S4a，2026-12-20）**：`qart.js::FX_ART` 13 键逐条静态登记 + `fxUrl(key)`（`audit-images.mjs` 静态审计，`--missing` 0）；运行时入口是 `battle2d.js::spawnFx(b3d, key, x, y, opts)`（`peekTex` 有纹理建 Sprite 锚点居中淡出放大、无纹理退回 Graphics 光团并补加载）+ `hitFx(target, { kind, crit, boss, tint })`（灵宠 → 敌人 / 敌人 → 玩家的命中链路，见 `battle-presentation.md` §十一）。技能运动模式本身的贴图叠加是 S4b。
+- **tint 策略（S4a 定）**：`-cut.webp` 里**实心像素是原色**（火柱橙红、太极黑白金环、剑气金），**半透明像素是白**（亮度）。所以 `Sprite.tint` 是乘法——**只对「半透明白」部分是上色，对实心主体是偏色**（金黄 × 青 = 黄绿）。通用光效（`fx-aura` / `fx-array` / `fx-sparkle` / `fx-ring` / `fx-burst` / `fx-slash`）可以 tint 技能色，专属主体（`fx-fire-pillar` / `fx-thunder` / `fx-lotus` / `fx-taiji` / `fx-wing` / `fx-clone`）**不要 tint**，颜色就是技能色。S4a 实际 tint：`fx-slash` 灵宠色 / `fx-burst` 红 `0xff5252` / `fx-ring` 灵宠色或金 / `fx-pillar` 淡红 `0xff8a80`——四张都是通用光效，贴图本身金黄 / 橙红系，乘法后仍偏暖，实机颜色可接受。
 - 尺寸：抠图后按内容 bbox 裁切，运行时按运动模式定显示尺寸（`fx-slash` ≈ 敌人身宽 1.2×，`fx-aura` ≈ 玩家身高 1.3×，`fx-array` 扁放到地面透视）——**不需要出图时控制尺寸**。
+- **出图后处理（本次实际做法）——为什么光效不能走 `chroma_green.py`**：那套是给角色 / 怪物设计的（实心平涂是主体，半透明只在边缘）。光效正好反过来，主体就是半透明，踩了两个坑：
+  - **淡光晕被整个删掉**：`tol=60` 把真实透明度 ≤ 30% 的像素置 0——`fx-aura` 的罩面被掏空只剩描边、`fx-ring` 外圈冲击波消失。
+  - **半透明光晕变土黄**：despill 直接把叠加后的 G 压到 `max(R,B)`，没有先反推前景色——橙色 (255,140,0) @70% 透明变成 (178,174,0) 橄榄绿；`fx-burst` 抠图里半透明像素 100% 偏黄绿。
+  - 试过「正确解混合」（先反推 F 再 despill），救不回来：观测像素 (150,230,150) 既可能是「淡青白 50%」也可能是「淡绿 70%」，**从 RGB 无法区分**——这是绿幕本身的不可辨识性，不是脚本 bug。
+  - 所以 `chroma_fx.py` 走 **alpha-only**：`alpha = 1 − 含绿量 / 本图绿幕基线`（线性，不设 tol；基线按四角采样求，元宝的绿幕不是纯 `#00FF00`，每张含绿量在 225～245 之间浮动），**含绿量 ≤ 0 的像素保留原色，含绿量 > 0 的像素一律转成亮度白**（颜色交给运行时 tint）。另外清零最外 3px——元宝出图边缘有一圈 1～2px 的暗绿描边 (59,227,43)，不清会变成一圈 60% 不透明的「画框」。
+  - 第一版按饱和度混回原色，把淡金 (255,220,120) 的火柱 / 莲花 / 太极全漂白了——**颜色保留度要按含绿量走，不能按饱和度走**。
+- **构图偏差（不重出，运行时适配）**：`fx-pillar` / `fx-thunder` 上下切边（光柱「贯穿」、闪电「从上劈下」语义下可接受）；`fx-sparkle` 偏窄（28% 宽）且构图偏上，建议放大 1.3×；`fx-array` 元宝画的是八卦符文而非「抽象方形刻度」，更国风，直接用。

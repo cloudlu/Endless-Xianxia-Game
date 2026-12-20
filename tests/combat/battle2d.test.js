@@ -1012,6 +1012,290 @@ describe('battle2d · S3 cast-*（18 个非伤害技能）：玩家不出手，�
     });
 });
 
+// ==================== S4a 命中特效（灵宠 → 敌人 / 敌人 → 玩家）：玩家反馈「宠物和敌人攻击没有特效」====================
+// 策划链路：灵宠命中 = fx-slash（灵宠色 tint）+ 敌人受击动画，暴击叠 fx-ring；
+//           敌人命中 = fx-burst 小尺寸红 tint + 玩家闪白，BOSS 放大 + 抖屏，暴击 fx-pillar。
+// 贴图表 qart.js::FX_ART（fxKey → Images/qstyle/fx-*-cut.webp）；没贴图 / 没到 → Graphics 替身（和 S3 飞行物同一套兜底），链路不断。
+describe('battle2d · S4a 命中特效 · FX_ART 表与 spawnFx', () => {
+    const FX_KEYS = ['fx-slash', 'fx-burst', 'fx-pillar', 'fx-ring', 'fx-aura', 'fx-array', 'fx-sparkle', 'fx-clone', 'fx-fire-pillar', 'fx-lotus', 'fx-taiji', 'fx-thunder', 'fx-wing'];
+
+    it('QArt.FX_ART 登记了全部 13 个 fx 贴图（key = docs/art.md §4.9 的 fx-*），fxUrl 未知 → null', async () => {
+        const { sandbox } = await s3Setup();
+        const Q = sandbox.QArt;
+        for (const k of FX_KEYS) {
+            expect(Q.FX_ART[k], k).toMatch(new RegExp(`^Images/qstyle/${k}-cut\\.webp$`));
+            expect(Q.fxUrl(k)).toBe(Q.FX_ART[k]);
+        }
+        expect(Q.fxUrl('fx-nope')).toBeNull();
+        expect(Q.fxUrl(null)).toBeNull();
+    });
+
+    it('场景就绪时预热命中特效 4 张（slash / burst / ring / pillar），peekTex 同步可读；第二批不预热', async () => {
+        const r = await s3Setup();
+        for (const k of ['fx-slash', 'fx-burst', 'fx-ring', 'fx-pillar']) {
+            expect(r.texLoaded, k).toContain(r.sandbox.QArt.FX_ART[k]);
+            expect(r.sandbox.QFacing.peekTex(r.sandbox.QArt.FX_ART[k]), k).toBeTruthy();
+        }
+        expect(r.texLoaded).not.toContain(r.sandbox.QArt.FX_ART['fx-lotus']);
+    });
+
+    it('spawnFx(key, x, y, opts)：已到 → Sprite（锚点居中、tint / scale / rotation 生效）进 fxLayer，带 fx 标签 + key，dur 后销毁清空', async () => {
+        const r = await s3Setup();
+        const { game, b3d, st } = r;
+        const e = game.spawnFx(b3d, 'fx-slash', 300, 200, { tint: 0xff8800, scale: 0.5, rot: 0.6, dur: 300 });
+        expect(e).toBeTruthy();
+        expect(e.fx).toBe(true);
+        expect(e.key).toBe('fx-slash');
+        const s = e.g;
+        expect(s.texture.url).toMatch(/fx-slash-cut\.webp$/);
+        expect(s.x).toBe(300); expect(s.y).toBe(200);
+        expect(s.tint).toBe(0xff8800);
+        expect(s.scale.x).toBeCloseTo(0.5, 5); expect(s.scale.y).toBeCloseTo(0.5, 5);
+        expect(s.rotation).toBeCloseTo(0.6, 5);
+        expect(s.anchor.x).toBe(0.5); expect(s.anchor.y).toBe(0.5);        // 锚点居中：贴图中心 = 命中点
+        expect(st.fxLayer.children).toContain(s);
+        const a0 = s.alpha;
+        s3Run(r, 4);                                                        // 200ms / 300ms
+        expect(s.alpha).toBeLessThan(a0);                                   // 淡出
+        s3Run(r, 3);
+        expect(s.destroyed).toBe(true);
+        expect(st.effects.length).toBe(0);
+    });
+
+    it('spawnFx：贴图没到 / key 未知 → Graphics 替身（不抛、不返回 null），已登记的 key 顺手补加载', async () => {
+        const r = await s3Setup();
+        const { game, b3d, st, texLoaded } = r;
+        const e1 = game.spawnFx(b3d, 'fx-lotus', 100, 100, { dur: 200, tint: 0x112233 });
+        expect(e1).toBeTruthy(); expect(e1.g.texture).toBeUndefined();
+        expect(e1.g.tint).toBe(0x112233);
+        expect(texLoaded).toContain(r.sandbox.QArt.FX_ART['fx-lotus']);
+        const n0 = texLoaded.length;
+        const e2 = game.spawnFx(b3d, 'fx-nope', 100, 100, { dur: 200 });
+        expect(e2).toBeTruthy(); expect(e2.g.texture).toBeUndefined();
+        expect(texLoaded.length).toBe(n0);                                  // 未登记的 key 不发请求
+        expect(st.effects.length).toBe(2);
+        s3Run(r, 5);
+        expect(st.effects.length).toBe(0);
+    });
+
+    it('spawnFx：场景未就绪 → null，不抛，也不建图、不发加载请求（不能只靠 pushFx 兜底——那会白白建一个 Graphics 再丢掉）', async () => {
+        const r = await s3Setup();
+        const { texLoaded } = r;
+        const n0 = texLoaded.length;
+        // b3d 为 null（createBattleScene 还没跑）
+        expect(r.game.spawnFx(null, 'fx-lotus', 0, 0)).toBeNull();  // 已登记但没预热的 key：有 guard 不会走到 loadTex 那一行
+        // b3d 存在但 _b2dState 还没建（isSceneReady 之前）
+        expect(r.game.spawnFx({ _b2dState: undefined }, 'fx-lotus', 0, 0)).toBeNull();
+        expect(texLoaded.length).toBe(n0);
+    });
+});
+
+describe('battle2d · S4a 命中特效 · hitFx 三条链路', () => {
+    const fxAt = (st, key) => st.effects.filter(e => e.fx === true && e.key === key);
+    const torsoOf = (a) => ({ x: a.container.x, y: (a.baseY || 0) - (a.height || 100) * 0.55 });   // = _b2dSlash 的落点
+
+    it('hitFx(敌人, pet)：fx-slash 按灵宠色 tint 落在敌人躯干 + 敌人受击动画；暴击再叠 fx-ring', async () => {
+        const r = await s3Setup();
+        const { game, b3d, st } = r;
+        const eA = st.actors.get(b3d.enemy);
+        game.hitFx(b3d.enemy, { kind: 'pet', crit: false, tint: 0xe6b333 });
+        const sl = fxAt(st, 'fx-slash');
+        expect(sl.length).toBe(1);
+        expect(sl[0].g.tint).toBe(0xe6b333);
+        const t = torsoOf(eA);
+        expect(sl[0].g.x).toBeCloseTo(t.x, 0); expect(sl[0].g.y).toBeCloseTo(t.y, 0);
+        expect(eA.hitAnim).toBeTruthy(); expect(eA.hitAnim.kind).toBe('enemy');
+        expect(fxAt(st, 'fx-ring').length).toBe(0);
+        expect(b3d.isEnemyHitAnimating).toBe(true);
+        expect(b3d.isPlayerHitAnimating).toBeFalsy();
+        // 暴击
+        s3Run(r, 10);
+        game.hitFx(b3d.enemy, { kind: 'pet', crit: true, tint: 0xe6b333 });
+        expect(fxAt(st, 'fx-slash').length).toBe(1);
+        expect(fxAt(st, 'fx-ring').length).toBe(1);
+        expect(fxAt(st, 'fx-ring')[0].g.x).toBeCloseTo(t.x, 0);
+    });
+
+    it('hitFx(敌人, pet) 不给 tint → 用白色（贴图原色），不抛', async () => {
+        const r = await s3Setup();
+        const { game, b3d, st } = r;
+        game.hitFx(b3d.enemy, { kind: 'pet' });
+        expect(fxAt(st, 'fx-slash')[0].g.tint).toBe(0xffffff);
+    });
+
+    it('hitFx(玩家, enemy)：fx-burst 小尺寸红 tint 落在玩家躯干，玩家受击闪白；不碰敌人、不抖屏、不上光柱', async () => {
+        const r = await s3Setup();
+        const { game, b3d, st } = r;
+        const shakes = [];
+        game.cameraShake = vi.fn((i, d) => shakes.push({ i, d }));
+        const pA = st.actors.get(b3d.player), eA = st.actors.get(b3d.enemy);
+        game.hitFx(b3d.player, { kind: 'enemy', crit: false, boss: false });
+        const b = fxAt(st, 'fx-burst');
+        expect(b.length).toBe(1);
+        expect(b[0].g.tint).toBe(0xff5252);
+        const t = torsoOf(pA);
+        expect(b[0].g.x).toBeCloseTo(t.x, 0); expect(b[0].g.y).toBeCloseTo(t.y, 0);
+        expect(b[0].g.scale.x).toBeLessThan(0.8);                               // 小尺寸
+        expect(pA.hitAnim).toBeTruthy(); expect(pA.hitAnim.kind).toBe('player');
+        expect(eA.hitAnim).toBeFalsy();
+        expect(shakes.length).toBe(0);
+        expect(fxAt(st, 'fx-pillar').length).toBe(0);
+    });
+
+    it('hitFx(玩家, enemy, boss)：fx-burst 放大 + 抖屏；crit：burst 之上再叠 fx-pillar 光柱', async () => {
+        const r = await s3Setup();
+        const { game, b3d, st } = r;
+        const shakes = [];
+        game.cameraShake = vi.fn((i, d) => shakes.push({ i, d }));
+        game.hitFx(b3d.player, { kind: 'enemy', crit: false, boss: true });
+        let b = fxAt(st, 'fx-burst');
+        expect(b.length).toBe(1);
+        expect(b[0].g.scale.x).toBeGreaterThan(1.2);
+        expect(shakes.length).toBe(1);
+        expect(shakes[0].i).toBeGreaterThan(0.1);                              // 比普攻重（rush-multi 每斩 0.08）
+        s3Run(r, 12);
+        game.hitFx(b3d.player, { kind: 'enemy', crit: true, boss: false });
+        expect(fxAt(st, 'fx-pillar').length).toBe(1);
+        b = fxAt(st, 'fx-burst');
+        expect(b.length).toBe(1);
+        expect(b[0].g.scale.x).toBeLessThan(0.8);
+        const pA = st.actors.get(b3d.player);
+        expect(fxAt(st, 'fx-pillar')[0].g.x).toBeCloseTo(pA.container.x, 0);
+        expect(shakes.length).toBe(1);                                        // 普攻暴击不抖屏（抖屏只给 BOSS）
+    });
+
+    it('hitFx：目标不是场景里的角色（已死亡被移除）/ 场景未就绪 / 没有 opts → 不抛', async () => {
+        const r = await s3Setup();
+        const { game, st } = r;
+        expect(() => game.hitFx({ position: { x: 999 } }, { kind: 'pet' })).not.toThrow();
+        expect(st.effects.length).toBe(0);
+        game.battleScene = null;
+        expect(() => game.hitFx(null, { kind: 'enemy' })).not.toThrow();
+        expect(() => game.hitFx(null)).not.toThrow();
+    });
+});
+
+describe('battle2d · S4a 命中特效 · 灵宠 / 敌人攻击动画接上命中特效', () => {
+    const petOf = (over = {}) => ({ typeId: 'spirit_fox', level: 5, name: '灵狐', quality: 2, hp: 30, maxHp: 30, energy: 10, maxEnergy: 100, color: { r: 0.9, g: 0.7, b: 0.2 }, ...over });
+    const fxAt = (st, key) => st.effects.filter(e => e.fx === true && e.key === key);
+
+    it('playPetAttackAnimation(onHit, { target, crit, tint })：命中那一刻在目标躯干放 fx-slash（灵宠色）+ 目标受击；回调契约不变', async () => {
+        const r = await s3Setup({ pets: [petOf()] });
+        const { game, b3d, st } = r;
+        const onHit = vi.fn();
+        game.playPetAttackAnimation(onHit, { target: b3d.enemy, crit: false, tint: 0xe6b333 });
+        const eA = st.actors.get(b3d.enemy);
+        s3Run(r, 2);                                                        // 100ms / 400ms = 25%：还没命中
+        expect(onHit).not.toHaveBeenCalled();
+        expect(fxAt(st, 'fx-slash').length).toBe(0);
+        s3Run(r, 1);                                                        // 150ms = 37.5% ≥ 35%：命中
+        expect(onHit).toHaveBeenCalledTimes(1);
+        const sl = fxAt(st, 'fx-slash');
+        expect(sl.length).toBe(1);
+        expect(sl[0].g.tint).toBe(0xe6b333);
+        expect(sl[0].g.x).toBeCloseTo(eA.container.x, 0);
+        expect(eA.hitAnim).toBeTruthy();
+        s3Run(r, 12);
+        expect(onHit).toHaveBeenCalledTimes(1);
+        expect(st.effects.length).toBe(0);
+        expect(b3d.pet.position.x).toBe(st.actors.get(b3d.pet).homeX);      // 灵宠回位
+    });
+
+    it('playPetAttackAnimation：不传 opts（旧调用）→ 默认 fx-slash 灵宠色（B2D.petColor）+ 目标 = b3d.enemy / battleEnemies[0]', async () => {
+        const r = await s3Setup({ pets: [petOf()] });
+        const { game, b3d, st } = r;
+        game.playPetAttackAnimation(vi.fn());
+        s3Run(r, 3);
+        const sl = fxAt(st, 'fx-slash');
+        expect(sl.length).toBe(1);
+        expect(sl[0].g.tint).toBe(0xe6b333);                                 // petColor({0.9,0.7,0.2}) = 0xe6b333
+        expect(sl[0].g.x).toBeCloseTo(st.actors.get(b3d.enemy).container.x, 0);
+        // 多敌人 + 不传 target：默认第一只
+        const enemies = [{ name: 'A', id: 'snow_wolf', hp: 30, maxHp: 30, isBoss: false, isElite: false, isFlying: false, position: { x: 8, z: 0, y: 0 } },
+                         { name: 'B', id: 'eagle_demon', hp: 30, maxHp: 30, isBoss: false, isElite: false, isFlying: true, position: { x: 12, z: 0, y: 0 } }];
+        r.game.createMultiEnemyBattleScene(enemies);
+        await r.flushAll();
+        r.b3d = r.game.battleScene;
+        r.sandbox.__rafQueue.length = 0; r.T0 = r.clock.now; r.f = 0;
+        game.playPetAttackAnimation(vi.fn());
+        s3Run(r, 3);
+        const st2 = r.b3d._b2dState;
+        expect(st2.effects.some(e => e.fx === true && e.key === 'fx-slash' && Math.abs(e.g.x - st2.actors.get(r.b3d.battleEnemies[0]).container.x) < 1)).toBe(true);
+        expect(st2.actors.get(r.b3d.battleEnemies[1]).hitAnim).toBeFalsy();  // 没误伤第二只
+    });
+
+    it('playPetAttackAnimation({ target: 第二只, crit: true })：多敌人时落在正确的敌人身上，暴击叠 fx-ring，不误伤第一只', async () => {
+        const r = await s3Setup({ pets: [petOf()] });
+        const enemies = [{ name: 'A', id: 'snow_wolf', hp: 30, maxHp: 30, isBoss: false, isElite: false, isFlying: false, position: { x: 8, z: 0, y: 0 } },
+                         { name: 'B', id: 'eagle_demon', hp: 30, maxHp: 30, isBoss: false, isElite: false, isFlying: true, position: { x: 12, z: 0, y: 0 } }];
+        r.game.createMultiEnemyBattleScene(enemies);
+        await r.flushAll();
+        r.b3d = r.game.battleScene;
+        r.sandbox.__rafQueue.length = 0; r.T0 = r.clock.now; r.f = 0;
+        const b2 = r.b3d, st2 = b2._b2dState;
+        r.game.playPetAttackAnimation(vi.fn(), { target: b2.battleEnemies[1], crit: true, tint: 0x112233 });
+        s3Run(r, 3);
+        const sl2 = st2.effects.filter(e => e.fx === true && e.key === 'fx-slash');
+        const tA = st2.actors.get(b2.battleEnemies[1]);
+        expect(sl2.length).toBe(1);
+        expect(sl2[0].g.x).toBeCloseTo(tA.container.x, 0);
+        expect(sl2[0].g.tint).toBe(0x112233);
+        expect(st2.effects.some(e => e.fx === true && e.key === 'fx-ring')).toBe(true);
+        expect(st2.actors.get(b2.battleEnemies[0]).hitAnim).toBeFalsy();
+    });
+
+    it('playPetAttackAnimation：无灵宠 → 同步回调，且仍在目标躯干放 fx-slash（没灵宠的局也不会没有命中反馈）', async () => {
+        const r = await s3Setup();
+        const { game, b3d, st } = r;
+        const onHit = vi.fn();
+        game.playPetAttackAnimation(onHit, { target: b3d.enemy, tint: 0xe6b333 });
+        expect(onHit).toHaveBeenCalledTimes(1);
+        expect(fxAt(st, 'fx-slash').length).toBe(1);
+        expect(st.actors.get(b3d.enemy).hitAnim).toBeTruthy();
+    });
+
+    it('playEnemyAttackAnimation(hit, end, { crit, boss })：命中那一刻在玩家躯干放 fx-burst 红 + 玩家闪白；不传 opts 也放（默认普攻）；hit / end 回调不变', async () => {
+        const r = await s3Setup();
+        const { game, b3d, st } = r;
+        const hit = vi.fn(), end = vi.fn();
+        const pA = st.actors.get(b3d.player), eA = st.actors.get(b3d.enemy);
+        const ex0 = b3d.enemy.position.x;
+        game.playEnemyAttackAnimation(hit, end);
+        s3Run(r, 4);                                                        // 200ms / 600ms = 33%：还没命中
+        expect(hit).not.toHaveBeenCalled();
+        expect(fxAt(st, 'fx-burst').length).toBe(0);
+        s3Run(r, 2);                                                        // 300ms = 50% ≥ 45%：命中
+        expect(hit).toHaveBeenCalledTimes(1);
+        const b = fxAt(st, 'fx-burst');
+        expect(b.length).toBe(1);
+        expect(b[0].g.tint).toBe(0xff5252);
+        expect(b[0].g.x).toBeCloseTo(pA.container.x, 0);
+        expect(pA.hitAnim).toBeTruthy(); expect(pA.hitAnim.kind).toBe('player');
+        expect(eA.hitAnim).toBeFalsy();
+        s3Run(r, 8);
+        expect(end).toHaveBeenCalledTimes(1);
+        expect(b3d.enemy.position.x).toBe(ex0);
+        expect(b3d.isAttacking).toBe(false);
+        // BOSS：放大 + 抖屏
+        const shakes = [];
+        game.cameraShake = vi.fn((i, d) => shakes.push({ i, d }));
+        game.playEnemyAttackAnimation(vi.fn(), vi.fn(), { boss: true });
+        s3Run(r, 6);
+        expect(fxAt(st, 'fx-burst')[0].g.scale.x).toBeGreaterThan(1.2);
+        expect(shakes.length).toBe(1);
+        // 闪避（逻辑层算出 isHit=false）：不放命中特效、玩家不闪白、不抖屏，但 hit 回调照常（闪避文字在那里出）
+        s3Run(r, 8);
+        const hit2 = vi.fn();
+        game.playEnemyAttackAnimation(hit2, vi.fn(), { hit: false, boss: true, crit: true });
+        s3Run(r, 6);
+        expect(hit2).toHaveBeenCalledTimes(1);
+        expect(fxAt(st, 'fx-burst').length).toBe(0);
+        expect(fxAt(st, 'fx-pillar').length).toBe(0);
+        expect(st.actors.get(b3d.player).hitAnim).toBeFalsy();
+        expect(shakes.length).toBe(1);
+    });
+});
+
 // ==================== 防御护盾 / 血条（原在 fx / ui 块里，被测都是 battle2d.js）====================
 describe('battle2d · 防御护盾与血条', () => {
     it('防御护盾：createDefenseEffect 加护盾；removeDefenseEffect 移除（不再有 removeShieldEffect / removeAll 别名）', async () => {

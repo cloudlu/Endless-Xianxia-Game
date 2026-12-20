@@ -520,7 +520,7 @@ describe('B9 · 顶部随身按钮图标（game.js::_applyDockArt ← qart.js::D
         expect(QART_SRC).toMatch(/const DOCK_ART = \{/);
         expect(QART_SRC).toMatch(/function dockUrl\(btnId\)/);
         expect(QART_SRC).toMatch(/HUD_ART, DOCK_ART,/);
-        expect(QART_SRC).toMatch(/hudUrl, dockUrl, stageOf/);
+        expect(QART_SRC).toMatch(/hudUrl, dockUrl, [\w, ]*stageOf/);   // 中间可能插 fxUrl 等新导出，顺序不敏感
         const style = HTML.slice(HTML.lastIndexOf('\n    <style>'), HTML.indexOf('</style>', HTML.lastIndexOf('\n    <style>')));
         expect(style).toMatch(/\.hud-top-btn \.dock-icon-img\s*\{[^}]*object-fit:\s*contain/);
         expect(style).toMatch(/\.hud-top-btn:has\(\.dock-icon-img\) i\.fa\s*\{\s*visibility:\s*hidden/);

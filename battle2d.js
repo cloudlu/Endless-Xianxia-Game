@@ -166,12 +166,15 @@
             // 必须和立绘一起等：isSceneReady 早于图标到达 → 进战斗立刻放技能会退回 Graphics 替身（实机老号探针抓到的竞态）。
             // 单张失败不拖垮场景（loadTex 内部 catch → null，peekTex 读不到就退回替身）
             const iconUrls = B2D.equippedSkillIconUrls(this);
+            // S4a：命中特效 4 张也一起等（灵宠 → 敌人 / 敌人 → 玩家每次命中都要同步建 Sprite）
+            const hitFxUrls = B2D.HIT_FX_KEYS.map(k => QArt.fxUrl(k)).filter(Boolean);
             Promise.all([
                 this._b2dLoadBg(b3d, eInfo),
                 B2D.loadTex(heroUrl),
                 eUrl ? B2D.loadTex(eUrl) : Promise.resolve(null),
                 pUrl ? B2D.loadTex(pUrl) : Promise.resolve(null),
-                Promise.all(iconUrls.map(u => B2D.loadTex(u)))
+                Promise.all(iconUrls.map(u => B2D.loadTex(u))),
+                Promise.all(hitFxUrls.map(u => B2D.loadTex(u)))
             ]).then(([, heroTex, enemyTex, petTex]) => {
                 if (this.battleScene !== b3d) return;
                 const p = this._b2dAddActor(b3d, 'player', heroTex, { home: st.playerHome, facing: 1, artUrl: heroUrl, barColor: 0xff5252, energyColor: 0x42a5f5, barWidth: 150, tooltip: 'player' });
@@ -753,6 +756,96 @@
         return ((Math.round(c.r * 255) << 16) | (Math.round(c.g * 255) << 8) | Math.round(c.b * 255)) >>> 0;
     };
 
+    // ---- S4a 命中特效（玩家：「宠物和敌人攻击没有特效」）：灵宠 → 敌人 fx-slash + 受击，敌人 → 玩家 fx-burst + 闪白 ----
+    // 场景就绪时预热的 4 张命中贴图（其余 9 张按需）；qart.js::FX_ART 没有（旧文件）→ 空数组，spawnFx 全走 Graphics 替身
+    B2D.HIT_FX_KEYS = ['fx-slash', 'fx-burst', 'fx-ring', 'fx-pillar'];
+    B2D.fxUrl = function (key) { return (typeof QArt.fxUrl === 'function' ? QArt.fxUrl(key) : null); };
+    // 躯干落点（和 _b2dSlash 同一公式）
+    B2D.torso = function (a) { return { x: a.container.x, y: (a.baseY || 0) - (a.height || 100) * 0.55 }; };
+
+    // 往场景里放一张光效贴图：有纹理 → Sprite（锚点居中）；没纹理 / key 未登记 → Graphics 光团替身（不返回 null，链路不断）。
+    // opts: { tint, scale, dur(默认 300), rot, alpha(起始透明度，默认 1), grow(结束时的放大倍率，默认 1.25), hold(前多少 ms 保持不淡) }
+    // 动画：淡出 + 轻微放大；dur 后销毁。已登记的 key 没纹理时顺手补加载（下一次命中就有真图）
+    P.spawnFx = function (b3d, key, x, y, opts) {
+        const st = b3d && b3d._b2dState;
+        if (!st) return null;
+        const o = opts || {};
+        const dur = o.dur === undefined ? 300 : o.dur;
+        const tint = o.tint === undefined ? 0xffffff : o.tint;
+        const scale = o.scale === undefined ? 1 : o.scale;
+        const url = B2D.fxUrl(key);
+        const tex = url ? B2D.peekTex(url) : null;
+        let g;
+        if (tex) {
+            g = new PIXI.Sprite(tex);
+            g.anchor.set(0.5, 0.5);
+            if (o.flipX) g.scale.x = -Math.abs(scale); else g.scale.set(scale, scale);
+        } else {
+            g = new PIXI.Graphics();
+            const R = 44 * scale;
+            g.circle(0, 0, R).fill({ color: tint, alpha: 0.35 })
+             .circle(0, 0, R * 0.55).fill({ color: tint, alpha: 0.8 })
+             .circle(0, 0, R * 0.25).fill({ color: 0xffffff, alpha: 0.95 })
+             .moveTo(-R * 1.2, -R * 0.6).quadraticCurveTo(0, R * 0.1, R * 1.2, -R * 0.6).stroke({ width: 3, color: 0xffffff, alpha: 0.9 })
+             .moveTo(-R * 1.0, R * 0.8).quadraticCurveTo(0, R * 0.3, R * 1.0, R * 0.8).stroke({ width: 2, color: tint, alpha: 0.8 });
+            g.scale.set(1, 1);
+            if (url) B2D.loadTex(url);                                       // 没到 / 还在路上：补一次，下次命中用真图
+        }
+        g.position.set(x, y);
+        g.tint = tint;
+        if (o.rot) g.rotation = o.rot;
+        g.alpha = o.alpha === undefined ? 1 : o.alpha;
+        const hold = o.hold || 0, grow = o.grow === undefined ? 1.25 : o.grow;
+        const s0x = g.scale.x, s0y = g.scale.y, a0 = g.alpha;
+        const e = B2D.pushFx(b3d, g, dur, (p) => {
+            const fade = hold > 0 ? Math.max(0, (p * dur - hold) / Math.max(1, dur - hold)) : p;
+            g.alpha = a0 * (1 - fade);
+            const k = 1 + (grow - 1) * p;
+            g.scale.set(s0x * k, s0y * k);
+        }, 'fx');
+        if (e) e.key = key;
+        return e;
+    };
+
+    // 命中特效统一出口。target = 被打的角色壳（b3d.enemy / battleEnemies[i] / b3d.player）；opts = { kind: 'pet' | 'enemy', crit, boss, tint }
+    //   灵宠 → 敌人：fx-slash（灵宠色 tint）盖在躯干 + 敌人受击（_b2dHit enemy）；暴击再叠 fx-ring
+    //   敌人 → 玩家：fx-burst 小尺寸红 tint（贴图原色是橙红，红 tint 乘法后仍偏红）+ 玩家闪白（_b2dHit player）；
+    //                 BOSS 放大 1.4× + 抖屏；暴击再叠 fx-pillar 光柱（BOSS 暴击 = 三样全上）
+    // 目标不在场景里（已死亡被移除 / 场景换了）→ 不抛不放
+    P.hitFx = function (target, opts) {
+        const b3d = this.battleScene;
+        const st = b3d && b3d._b2dState;
+        const a = st && target && st.actors.get(target);
+        if (!a) return false;
+        const o = opts || {};
+        const tp = B2D.torso(a);
+        if (o.kind === 'pet') {
+            this.spawnFx(b3d, 'fx-slash', tp.x, tp.y, { tint: o.tint === undefined ? 0xffffff : o.tint, scale: Math.max(0.8, (a.width || 60) / 160), rot: (Math.random() - 0.5) * 1.2, dur: 260, grow: 1.35 });
+            this._b2dHit(a, 'enemy');
+            if (o.crit === true) this.spawnFx(b3d, 'fx-ring', tp.x, tp.y, { tint: o.tint === undefined ? 0xffd54f : o.tint, scale: 0.9, dur: 320, grow: 1.8, alpha: 0.95 });
+            return true;
+        }
+        if (o.kind === 'enemy') {
+            const boss = o.boss === true;
+            this.spawnFx(b3d, 'fx-burst', tp.x, tp.y, { tint: 0xff5252, scale: boss ? 1.4 : 0.7, dur: boss ? 360 : 280, grow: boss ? 1.5 : 1.3 });
+            this._b2dHit(a, 'player');
+            if (boss && typeof this.cameraShake === 'function') this.cameraShake(0.12, 200);
+            if (o.crit === true) this.spawnFx(b3d, 'fx-pillar', tp.x, tp.y, { tint: 0xff8a80, scale: boss ? 1.2 : 0.9, dur: 380, grow: 1.15, hold: 80 });
+            return true;
+        }
+        return false;
+    };
+
+    // 解析攻击目标壳：优先 opts.target（多敌人时逻辑层传 battleEnemies[i]），否则 b3d.enemy / battleEnemies[0] / b3d.player
+    B2D.attackTargetShell = function (b3d, explicit) {
+        if (explicit) return explicit;
+        if (!b3d) return null;
+        if (b3d.enemy) return b3d.enemy;
+        const list = b3d.battleEnemies;
+        if (list && list.length) { for (const s of list) if (s) return s; }
+        return b3d.player || null;
+    };
+
     // 帧驱动的时间线：fn(progress) 每帧调用直到 progress ≥ 1；场景换了就停（不再调 fn / done）
     B2D.timeline = function (game, b3d, dur, fn, done) {
         const t0 = Date.now();
@@ -1168,7 +1261,9 @@
         return true;
     };
 
-    P.playEnemyAttackAnimation = function (hitCallback, endCallback) {
+    // opts（S4a，可选）：{ crit, boss, hit }——命中那一刻在玩家躯干放 fx-burst（BOSS 放大 + 抖屏，暴击叠光柱）。
+    //   hit === false（逻辑层已算出闪避 / 免疫）→ 不放命中特效，闪避文字由逻辑层 showDodge 负责。不传 opts = 普攻命中，也放
+    P.playEnemyAttackAnimation = function (hitCallback, endCallback, opts) {
         const b3d = this.battleScene;
         if (!b3d || !b3d.enemy || !b3d.player) return;
         if (b3d.isAttacking) return;
@@ -1177,12 +1272,17 @@
         const originalX = enemy.position.x;
         const attackRange = (player.position.x - originalX) * 0.72;
         const startTime = Date.now(), animationDuration = 600;
+        const o = opts || {};
         let hitFired = false;
         const step = () => {
             if (this.battleScene !== b3d) return;
             const progress = Math.min((Date.now() - startTime) / animationDuration, 1);
             rushTimeline(enemy, originalX, originalX + attackRange, progress, Math.sin(progress * Math.PI) * 0.12);
-            if (!hitFired && progress >= 0.45) { hitFired = true; this._b2dFireHit(b3d, hitCallback); }
+            if (!hitFired && progress >= 0.45) {
+                hitFired = true;
+                if (o.hit !== false) this.hitFx(player, { kind: 'enemy', crit: o.crit === true, boss: o.boss === true });
+                this._b2dFireHit(b3d, hitCallback);
+            }
             if (progress < 1) requestAnimationFrame(step);
             else { enemy.position.x = originalX; enemy.rotation.z = 0; b3d.isAttacking = false; if (endCallback) endCallback(); }
         };
@@ -1268,15 +1368,30 @@
         if (this.battleScene === b3d && b3d && b3d._b2d && typeof this.updateHealthBars === 'function') this.updateHealthBars();
     };
 
-    P.playPetAttackAnimation = function (onHit) {
+    // opts（S4a，可选）：{ target, crit, color }——命中那一刻在目标躯干放 fx-slash（灵宠色：color {r,g,b} / 场景里灵宠的 info / 兜底绿）+ 目标受击，
+    //   暴击叠 fx-ring。target = 多敌人时逻辑层传 battleEnemies[i]，不传 = b3d.enemy / battleEnemies[0]。
+    //   没灵宠模型时同步结算（伤害与击杀不能被吞），命中特效照样放——玩家反馈的正是「宠物和敌人攻击没有特效」
+    P.playPetAttackAnimation = function (onHit, opts) {
         const b3d = this.battleScene;
+        const o = opts || {};
         const pet = b3d && b3d._b2d ? b3d.pet : null;
+        const targetShell = B2D.attackTargetShell(b3d, o.target);
+        const fireHit = (cb) => {
+            if (b3d && b3d._b2d) {
+                const petA = pet && b3d._b2dState.actors.get(pet);
+                // 灵宠色：o.tint（int，直接给）> o.color（{r,g,b}，逻辑层从 pet.color 传）> 场景里灵宠 actor 的 info > petColor 兜底绿
+                const tint = o.tint !== undefined ? o.tint : B2D.rgbToInt(o.color, B2D.petColor(petA && petA.info));
+                this.hitFx(targetShell, { kind: 'pet', crit: o.crit === true, tint });
+            }
+            // 命中那一帧血条就变（_b2dFireHit = 回调 + updateHealthBars）；场景没了就直接调
+            if (cb) { if (b3d && b3d._b2d) this._b2dFireHit(b3d, cb); else cb(); }
+        };
         // 没有灵宠模型（没灵宠 / 场景没建好）：直接同步结算，和原实现一致（伤害与击杀不能被吞掉）
-        if (!pet || !b3d._b2dState.actors.has(pet)) { if (onHit) onHit(); if (b3d && b3d._b2d) this.updateHealthBars(); return; }
+        if (!pet || !b3d._b2dState.actors.has(pet)) { fireHit(onHit); if (b3d && b3d._b2d) this.updateHealthBars(); return; }
         const st = b3d._b2dState;
         const a = st.actors.get(pet);
         const originalX = pet.position.x;
-        const targetX = (b3d.enemy && b3d.enemy.position.x) || (b3d.battleEnemies && b3d.battleEnemies[0] && b3d.battleEnemies[0].position.x) || originalX + 200;
+        const targetX = (targetShell && targetShell.position.x) || originalX + 200;
         const rushRange = (targetX - originalX) * 0.6;
         const startTime = Date.now(), duration = 400;
         let hitFired = false;
@@ -1293,12 +1408,12 @@
             // 冲刺时跳跃
             pet.position.y = a.homeY + Math.sin(Math.min(progress / 0.4, 1) * Math.PI) * 40;
             // 命中点 35%：单边阈值 + hitFired 去重（掉帧也不会漏）
-            if (!hitFired && progress >= 0.35) { hitFired = true; if (onHit) { this._b2dFireHit(b3d, onHit); onHit = null; } }
+            if (!hitFired && progress >= 0.35) { hitFired = true; fireHit(onHit); onHit = null; }
             if (progress < 1) requestAnimationFrame(step);
             else {
                 pet.position.x = originalX; pet.position.y = a.homeY;
                 // 兜底：极端掉帧导致 onHit 从未触发时补一次（伤害结算与敌人死亡处理一定执行）
-                if (!hitFired && onHit) { this._b2dFireHit(b3d, onHit); onHit = null; }
+                if (!hitFired && onHit) { fireHit(onHit); onHit = null; }
             }
         };
         requestAnimationFrame(step);

@@ -78,7 +78,7 @@ export class FakeContainer extends FakeGraphics {
 }
 
 export class FakeSprite extends FakeContainer {
-    constructor(tex) { super(); this.texture = tex || null; this.anchor = { set() {} }; this.tint = 0xffffff; this.eventMode = 'auto'; this._h = {}; }
+    constructor(tex) { super(); this.texture = tex || null; this.anchor = { x: 0, y: 0, set(x, y) { if (typeof x === 'number') this.x = x; if (typeof y === 'number') this.y = y; } }; this.tint = 0xffffff; this.eventMode = 'auto'; this._h = {}; }
     get width() { return this.texture ? this.texture.width : 0; }
     get height() { return this.texture ? this.texture.height : 0; }
     on(ev, fn) { (this._h[ev] = this._h[ev] || []).push(fn); }

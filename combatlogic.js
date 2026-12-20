@@ -91,11 +91,11 @@ EndlessCultivationGame.prototype._useSkillImpl = function(skillType = 'attack', 
     // ✅ 触发事件
     // 表现字段（battle-presentation.md §一.2）：按 imageId 查 SkillFx 表，把 soundId / motion 放进 payload，
     // AudioManager / battle2d 按 payload 分发，不再靠 type + effectColor 反推猜。SkillFx 未加载 → 全 null（消费方自行 fallback）。
+    const imageId = skill.imageId !== undefined ? skill.imageId : (skillTree.baseImageId ?? null);
+    const fx = (typeof SkillFx !== 'undefined' && SkillFx && typeof SkillFx.getSkillFx === 'function') ? SkillFx.getSkillFx(imageId) : null;
     if (typeof eventManager !== 'undefined' && eventManager) {
         // getSkillFx 契约：未知 / null → 普攻项，永不 undefined（所以 imageId 缺省时 soundId / motion 也有值）
         // S2 技能名语音：voice = 这棵树要不要读（普攻 false）；voiceLine 缺省 baseDisplayName（「重击」），可配台词版；
-    const imageId = skill.imageId !== undefined ? skill.imageId : (skillTree.baseImageId ?? null);
-    const fx = (typeof SkillFx !== 'undefined' && SkillFx && typeof SkillFx.getSkillFx === 'function') ? SkillFx.getSkillFx(imageId) : null;
         // voiceUrl 预录 clip（S5），null = 走 TTS。AudioManager 只在 manual !== false 时读。
         const manual = opts.manual !== false;
         eventManager.emit('battle:skill', {
@@ -381,11 +381,6 @@ EndlessCultivationGame.prototype._useSkillImpl = function(skillType = 'attack', 
         }
     };
 
-    if (skill.defenseBonus) {
-        this.playDefenseAnimation(handleSkillEffect);
-    } else {
-        handleSkillEffect();
-    }
     // S3：非伤害技能也有起手——结算完播施法动画（cast-aura / cast-heal / cast-self，玩家不出手）。
     // 有 defenseBonus 仍走 playDefenseAnimation(cb)：点下按钮同一帧进入防御的契约不变，施法动画叠在它之后。
     // typeof 守卫：旧 battle2d.js / 沙箱没有 playCastAnimation 时结算照常
@@ -393,12 +388,17 @@ EndlessCultivationGame.prototype._useSkillImpl = function(skillType = 'attack', 
     const playCast = () => {
         if (castMotion && typeof this.playCastAnimation === 'function') this.playCastAnimation(castMotion, fx, null);
     };
+    if (skill.defenseBonus) {
+        this.playDefenseAnimation(handleSkillEffect);
+        playCast();
+    } else {
+        handleSkillEffect();
+        playCast();
+    }
 };
 // 敌人反击通用函数（供技能使用）
-        playCast();
 EndlessCultivationGame.prototype.triggerEnemyCounterattack = function() {
     // 多敌人模式： 所有存活敌人依次反击
-        playCast();
     if (this.transientState.battle.battleMode === 'multi') {
         this.processAllEnemyCounterAttacks();
         return;
@@ -510,7 +510,9 @@ EndlessCultivationGame.prototype.triggerEnemyCounterattack = function() {
             this.updateHealthBars();
             if (this.persistentState.player.hp <= 0) this.playerDefeated();
             // ✅ UI更新由UIManager通过battle:attack事件自动处理
-        }
+        },
+        // S4a：命中特效 opts（表现层在命中那一刻放 fx-burst + 玩家闪白；暴击叠光柱，BOSS 放大 + 抖屏；闪避不放）
+        { crit: enemyCrit === true, boss: this.transientState.enemy.isBoss === true, hit: enemyHit === true }
     );
 };
 
@@ -1232,7 +1234,9 @@ EndlessCultivationGame.prototype.executeSingleEnemyAttack = function(enemyIndex)
         () => {
             // 完成回调：恢复引用
             if (this.battleScene) this.battleScene.enemy = savedEnemyMesh;
-        }
+        },
+        // S4a：命中特效 opts（多敌人：攻击者临时挂在 battleScene.enemy 上，表现层放 fx-burst 到玩家躯干；闪避不放）
+        { crit: result.data.isCrit === true, boss: enemy.isBoss === true, hit: result.data.isHit !== false }
     );
 
     // 清除防御状态
@@ -1500,6 +1504,13 @@ EndlessCultivationGame.prototype.executePetAttack = function() {
                     this.enemyDefeated();
                 }
             }
+        },
+        // S4a：命中特效 opts——target = 多敌人时 battleEnemies[目标下标]，否则 battleScene.enemy（场景没建好 → undefined，表现层自己回落），
+        //   crit 来自 calculatePetAttack（灵宠必中，没有 hit），color = pets[i].color（{r,g,b}，表现层转 int 给 fx-slash tint）
+        {
+            target: (this.battleScene?.battleEnemies || [])[decision.targetIndex] || this.battleScene?.enemy,
+            crit: result.data.isCrit === true,
+            color: pet.color
         });
 
         // 每轮只让一只宠物攻击（简化动画时序）

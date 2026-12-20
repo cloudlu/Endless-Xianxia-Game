@@ -140,12 +140,12 @@ t=1100   end 回调 → 敌人反击（现有流程）
 
 | 位置 | 改动 |
 |---|---|
-| `qart.js` | 新增 `FX_ART` 资源表（**静态字符串逐条登记**，像 `SKILL_ART`——`audit-images.mjs` 对非 `DYNAMIC_PREFIX` 的前缀按静态引用审计，用模板串会被判 missing）+ `fxUrl(key)` |
+| `qart.js` | ✅ 2026-12-20（S4a）：新增 `FX_ART` 资源表（**静态字符串逐条登记**，像 `SKILL_ART`——`audit-images.mjs` 对非 `DYNAMIC_PREFIX` 的前缀按静态引用审计，用模板串会被判 missing；13 键 = `fx-slash / fx-burst / fx-pillar / fx-ring / fx-aura / fx-array / fx-sparkle / fx-clone / fx-fire-pillar / fx-lotus / fx-taiji / fx-thunder / fx-wing`）+ `fxUrl(key)`（未知 → `null`） |
 | `build_assets.py` | ~~`PREFIXES` 加 `"fx-"`；`art.md` §2.9 命名表加一行~~ ✅ 2026-12-20：新增 `FX_PREFIXES = ("fx-",)` → **`chroma_fx.py`**（alpha-only，不能用角色那套 `chroma_green.py`，见 `art.md` §4.9）；13 张 `fx-*-cut.webp` 已输出 |
-| `audit-images.mjs` | 不改。`fx-` 贴图未出图期间在 `FX_ART` 行尾加 `// 图待出`（已支持的豁免标记） |
-| `battle2d.js` | `_b2dState.effects` 驱动器**不改**——`{ g, t0, dur, update(p) }` 的 `g` 可以是任何 `DisplayObject`（Sprite / Container）。S3 新增 `B2D.pushFx(b3d, g, dur, update, tag)`（带标签的 effects 入口）与 `P.playSkillAnimationByMotion(motion, fx, isCrit, color, onHit, onComplete[, imageId])`：按 `motion` 分发到 `_b2dMotionProjectile / RushMulti / SwordRain`；`melee` / 未知 → 旧冲刺 `playSkillAttackAnimation`（保留）；`P.playCastAnimation(motion, fx, color)` 三种施法光效 |
-| `battle2d-fx.js` | 新增 `createSpriteFx(key, position, opts)`：`B2D.loadTex(QArt.fxUrl(key))` → 有纹理建 Sprite、无纹理回退同名 Graphics 版。各 `create*Effect` 改为先查贴图（S4） |
-| `combatlogic.js` | `useSkill` 里 `playSkillAttackAnimation(isLuckyStrike, color, …)` 改为 `playSkillAnimationByMotion(fx.motion, fx, isLuckyStrike, color, …, imageId)`（`imageId` 单独作第 7 参，`fx` 保持是表里的原行不往里写字段）；非伤害技能结算后 `playCastAnimation(fx.motion, fx, null)`（有 `defenseBonus` 的仍是 `playDefenseAnimation(cb)` 同帧进防御，施法动画叠在后面；`typeof` 守卫旧表现层）；`battle:skill` payload 加 `imageId` / `motion` / `soundId` |
+| `audit-images.mjs` | 不改。`fx-` 贴图未出图期间在 `FX_ART` 行尾加 `// 图待出`（已支持的豁免标记）——S4a 提交时 13 张已全部到位，`--missing` 0 |
+| `battle2d.js` | `_b2dState.effects` 驱动器**不改**——`{ g, t0, dur, update(p) }` 的 `g` 可以是任何 `DisplayObject`（Sprite / Container）。S3 新增 `B2D.pushFx(b3d, g, dur, update, tag)`（带标签的 effects 入口）与 `P.playSkillAnimationByMotion(motion, fx, isCrit, color, onHit, onComplete[, imageId])`：按 `motion` 分发到 `_b2dMotionProjectile / RushMulti / SwordRain`；`melee` / 未知 → 旧冲刺 `playSkillAttackAnimation`（保留）；`P.playCastAnimation(motion, fx, color)` 三种施法光效。**S4a 新增**：`P.spawnFx(b3d, key, x, y, { tint, scale, rot, dur, alpha, grow, hold })`（`peekTex(QArt.fxUrl(key))` 有 → `PIXI.Sprite` 锚点居中；没到 / key 未登记 → Graphics 光团替身并顺手 `loadTex`，不返回 null）+ `P.hitFx(target, { kind: 'pet' \| 'enemy', crit, boss, tint })`（命中特效统一出口，落点 = `B2D.torso(actor)`）+ `B2D.attackTargetShell`；`playPetAttackAnimation(onHit, opts)` / `playEnemyAttackAnimation(hit, end, opts)` 接 opts；`createBattleScene` 的 `Promise.all` 多等一组 `B2D.HIT_FX_KEYS`（4 张命中贴图预热） |
+| `battle2d-fx.js` | ~~新增 `createSpriteFx(key, position, opts)`~~ **S4a 改为放在 `battle2d.js::spawnFx`**（表现层主文件统一管 Sprite 生命周期；`battle2d-fx.js` 的 `create*Effect` 仍全是 Graphics，S4b 再接贴图）。S4a 顺带：`ELEMENT_COLORS` 加 `thunder` 别名（= `lightning` `#ffee58`，`SKILL_FX` 3 个雷技能写的是 `thunder`，之前落 fallback） |
+| `combatlogic.js` | `useSkill` 里 `playSkillAttackAnimation(isLuckyStrike, color, …)` 改为 `playSkillAnimationByMotion(fx.motion, fx, isLuckyStrike, color, …, imageId)`（`imageId` 单独作第 7 参，`fx` 保持是表里的原行不往里写字段）；非伤害技能结算后 `playCastAnimation(fx.motion, fx, null)`（有 `defenseBonus` 的仍是 `playDefenseAnimation(cb)` 同帧进防御，施法动画叠在后面；`typeof` 守卫旧表现层）；`battle:skill` payload 加 `imageId` / `motion` / `soundId`。**S4a**：三处攻击动画调用加 opts——单敌人回合 `playEnemyAttackAnimation(hit, end, { crit, boss, hit })`、多敌人 `executeSingleEnemyAttack` 同（`boss` 看攻击者 `enemies[i].isBoss` 不是 `transientState.enemy`）、灵宠 `playPetAttackAnimation(onHit, { target, crit, color })`（`target` = `battleEnemies[目标下标]` 回落 `enemy`，`color` = `pets[i].color` 的 `{r,g,b}` 原样，表现层转 int）。表现层旧版不认 opts 也照常（多一个参数被忽略） |
 | `index.html` | 脚本顺序：`SkillFx.js` 是 ESM 纯数据，逻辑层通过 `game.combatEngine` 或直接 `window.SkillFx` 读——与 `EnemyScaling.js` 同一位置 |
 
 ---
@@ -264,7 +264,8 @@ stop()  destroy()  setSettings(s)  get isPlaying()  get hasZhVoice()
 | **S1 音效修复**（无新资产）✅ 2026-12-20 已落地 | ① `recovery` 补键；② `battle:skill` payload 加 `imageId` + `soundId` + `motion`（从 `SKILL_FX`），`AudioManager` 优先 `soundId`；③ `battle:damage` 接 `hit-impact` / `critical-explosion`（80ms 去重）；④ 补 `battle:dodge-success` / `shield-break` / `kill` 事件 + 监听，`battle-end-sound` 叠在 victory / defeat 前；⑤ 删 mixkit 24 处 | `SkillFx.js`（新）、`combatlogic.js`、`game.js`、`AudioManager.js`、`game-metadata.js`、`realmSkillSystem.js`、`index.html`、`eslint.config.js`、`tests/utils/loadRealGame.js` | 6 个恢复技能播 `skill-heal-sound`；6 个零引用 wav 全部有触发点；`audit` 无 mixkit；`SkillFx.test.js` 18 条（新）+ `AudioManager.test.js` +11 + `combatlogic.test.js` +7 + `enemyHitCallback.test.js` +2；反向验证 19 组全红；`index.html` 20 个 `<audio>` 全部有引用（修前 6 个零引用） |
 | **S2 语音 TTS** ✅ 2026-12-20 已落地 | `SkillVoicePlayer.js`（新）+ `AudioManager` 语音通道 + `useSkill(opts)` payload 加 `voice / voiceLine / voiceUrl / manual` + `settings.audio`（`defaultSettings` + `_ensureAudioSettings` + `setAudioSetting`）+ 设置弹窗（头像菜单 → 设置）+ 技能名横幅（`_bindSkillCalloutListener`） | `src/audio/SkillVoicePlayer.js`（新 263 行）、`src/audio/AudioManager.js`、`combatlogic.js`、`battle2d-ui.js`、`battle2d-fx.js`、`audio.js`（音量按 `settings.audio` 缩放）、`game.js`、`game-metadata.js`、`index.html` | 手动释放技能：payload `voice: true` + 120ms 后 TTS 朗读技能名（本机 Chrome 3 个 zh-CN 音色实测 `onstart` 压 BGM 0.25 → 0.075、`onend` 恢复）；横幅按元素描边（重击 = wind `#81c784`）；`voiceMode='off'` / `manual:false` / 普攻 → 不读不显示；老存档无 `settings.audio` → 补默认且 `afkTime` 等自定义值保留；新号 + 老号 Playwright 实机零 pageerror。单测：`SkillVoicePlayer.test.js` 23 条（新）、`AudioManager.test.js` 30 → 38、`combatlogic.test.js` 27 → 31、`battle2d-ui.test.js` 10 → 16、`SkillFx.test.js` 18 → 23、`game.test.js` 43 → 54、`audio.test.js` 7 条（新）；逆向验证 41 组全红（§九） |
 | **S3 运动模式（纯程序，无新资产）** ✅ 2026-12-20 已落地（§十） | `playSkillAnimationByMotion`：projectile（图标当飞行物）/ rush-multi / sword-rain；`useSkill` 改调它；非伤害技能结算后 `playCastAnimation`（cast-aura / cast-heal / cast-self）；`qfacing.peekTex` 同步读已到纹理；`createBattleScene` 预热已装备技能图标（并入 `Promise.all`，慢网也要等到） | `battle2d.js`、`combatlogic.js`、`qfacing.js`、`tests/utils/loadBattle2d.js`、`tests/utils/loadRealGame.js` | 24 个技能 = 3 projectile + 2 rush-multi + 1 sword-rain + 18 cast，6 种运动模式各不相同；回调时序（hit / end）不变；`battle2d.test.js` 42 → 61、`combatlogic.test.js` 31 → 36；逆向验证 58 组全红（§十.5）；实机抓到 1 个竞态（图标预热不等，§十.3）；新号 + 老号 Playwright 零 pageerror |
-| **S4 光效贴图（出图后）** | A + B 层 7 张 → `FX_ART` 登记 → `createSpriteFx` 叠在 Graphics 上；C 层 6 张专属 | `qart.js`、`build_assets.py`、`art.md`、`battle2d-fx.js`、`Images/qstyle/fx-*-cut.webp` | `audit-images --missing` 0；贴图缺失时自动退回 Graphics（S3 行为） |
+| **S4a 命中特效（13 张图 + 灵宠 / 敌人命中链路）** ✅ 2026-12-20 已落地（§十一） | 13 张 `fx-*-cut.webp` + `chroma_fx.py`；`qart.js::FX_ART / fxUrl`；`battle2d.js::spawnFx`（贴图 → Sprite，没图 → Graphics 替身）+ `hitFx`（灵宠→敌人 `fx-slash` 灵宠色 + 受击，暴击叠 `fx-ring`；敌人→玩家 `fx-burst` 红 0.7× + 闪白，BOSS 1.4× + 抖屏，暴击叠 `fx-pillar`；闪避不放）；`playPetAttackAnimation / playEnemyAttackAnimation` 接 opts；预热 4 张命中贴图；`ELEMENT_COLORS.thunder` | `qart.js`、`battle2d.js`、`combatlogic.js`、`battle2d-fx.js`、`scripts/art/build_assets.py`、`scripts/art/chroma_fx.py`（新）、`Images/qstyle/fx-*-cut.webp`（13 新）、`docs/art.md` §4.9、`tests/regression/artSlots.test.js` | 玩家：「宠物和敌人攻击没有特效」→ 每次命中都有贴图光效 + 受击；`audit-images --missing` 0；贴图没到 / 场景没就绪自动退回 Graphics（链路不断）；`battle2d.test.js` 61 → 76、`combatlogic.test.js` 36 → 44、`battle2d-fx.test.js` 2 → 3；逆向验证 §十一.4；新号 + 老号 Playwright 零 pageerror（真实纹理 944×900 / 1326×709 等） |
+| **S4b 技能光效叠贴图** | A + B 层 7 张叠在 S3 的 Graphics 上（projectile 落点 `fx-burst`、rush-multi 斩击 `fx-slash`、sword-rain 闪白帧 `fx-sparkle`、cast-aura `fx-aura`、cast-heal `fx-lotus`、cast-self `fx-array`）；C 层专属按技能 | `battle2d.js`、`SKILL_FX[].fxKey` | 每个 motion 至少一层贴图；`fxKey` 缺失退回纯 Graphics（S3 行为）；专属主体不 tint（见 TODO S4 的 tint 注意） |
 | **S5 预录语音 + 每技能音效**（可选） | 24 条 AI 语音 + 24 条合成音效 | `assets/audio/voice/skills/`、`assets/audio/skills/`、`SKILL_FX` | `voiceMode='clip'` 能播；`both` 模式有 clip 用 clip |
 
 S1 和 S2 对应玩家诉求的前半句（声音），S3 + S4 对应后半句（特效）。**S3 是「不再直来直去」的最小闭环**——不等出图就能让 24 个技能动起来。
@@ -283,9 +284,9 @@ S1 和 S2 对应玩家诉求的前半句（声音），S3 + S4 对应后半句�
 | `tests/combat/combatlogic.test.js`（扩） | `battle:skill` payload 新增 `imageId` / `soundId` / `motion`（`toMatchObject`，旧断言不破坏）；**S2：`voice` / `voiceLine` / `voiceUrl` / `manual`；`opts.manual` 缺省 true、`{manual:false}` 透传；`SKILL_FX.voiceLine / voiceUrl` 优先于 `baseDisplayName`；普攻 `voice=false`**；沙箱默认加载 `SkillFx`（`loadRealGame`）；技能路径三处 `emitBattleFxEvent`（闪避 / 击杀 / 护盾破，真实 `triggerEnemyCounterattack`）；非伤害技能调 `playCastAnimation(motion, …)`（S3） |
 | `tests/combat/battle2d-ui.test.js`（10 → 16） | **S2 横幅**：文本 / class / 元素描边色（fire → `#e57373`、ice → `#64b5f6`、缺省墨色 `#3b2f2f`）、挂 `#battle-scene-container` 顶部中位；动画阶段（300ms 缩放 / 600ms 保持 / 600ms 上浮淡出，总时长后移除）；单例（新的顶掉旧的）；容器不在不炸；`_bindSkillCalloutListener(em)`：`voice=true && manual!==false` 才显示（**同时断言「元素没被换」**——单例会掩盖误显示）；幂等；换 em 解绑旧的；`loadBattle2d({ eventManager: true })` 注入最小 pub/sub |
 | `tests/regression/enemyHitCallback.test.js`（扩） | 普攻路径（`game.js::attackEnemy` → 敌人回合碰撞回调）三处 `emitBattleFxEvent`：击杀 / 闪避 / 护盾破 |
-| `tests/combat/battle2d.test.js`（42 → 61，S3 +19） | **S3**：① 分发——三种伤害 motion 各自的 `onHit` / `onComplete` 恰好一次且顺序 hit→end（`_b2dTick` 推帧 + `Date.now` 假时钟）；`fx` 参数按引用原样透传（`toBe(SkillFx.getSkillFx(id))`，不往表行里写字段）；`melee` / 未知 motion → 旧冲刺；场景未就绪 → 同步回调返回 `false`；② projectile——玩家全程不动、Sprite 从玩家躯干出发（首帧位置）、落点 = 敌人躯干、暴击 tint `0xffd54f`、拖尾圆点带 `trail` 标签、极端掉帧（一帧跳 2 秒）hit 仍恰好一次、图标贴图没到 → Graphics 剑形替身；③ rush-multi——冲到 `0.72×` 停住（不穿过敌人）、三道 `slash` 标签、每道抖屏 `0.08/160`、hit 在第 1 道、回程是动画不是瞬移（中途帧 x 介于两者之间）、`b3d.isAttacking` 复位；④ sword-rain——≥8 把 `sword` 标签、`e.tx` 落在对应敌人附近、**两敌人 48px 时 spread ≤ 间距×0.9**（不串到邻座）、闪白、单敌人不抛；⑤ cast-*——三种各不移动玩家、不置 `isAttacking`、600ms 后 effects 清空、`cast-heal` 的 drop 在 p=1 时 alpha 全 0（曾经 >1）、未知 motion → `cast-self`、`restore()` 后 sprite.tint 回 `tintNow || baseTint`、场景未就绪返回 false；⑥ 预热——`createBattleScene` 后 `peekTex(图标)` 可同步读、**慢网（`loadBattle2d({ holdUrls })`）：图标没到之前 `isSceneReady` 不置 true**（实机老号竞态）、没装备 / 没 metadata 返回 `[]` |
-| `tests/combat/combatlogic.test.js`（31 → 36，S3 +13） | 真实 `SkillFx` 表：`useSkill` 对 projectile / rush-multi / sword-rain 三种伤害技能调 `playSkillAnimationByMotion(motion, fx, isCrit, color, hitCb, endCb, imageId)`——`motion` 与表一致、`fx` 是表里的同一行、`imageId` 单独作第 7 参；伤害技能**不**调 `playCastAnimation`；非伤害技能按表调 `playCastAnimation(motion, fx, null)` 且**不**调伤害动画；有 `defenseBonus` 的技能同帧进防御（`playDefenseAnimation`）**且**施法动画仍出；`playCastAnimation` 不存在（旧表现层）不抛；普攻（`imageId 0` / `melee`）走旧冲刺；灵力不足 / 不在战斗中 → 两个动画都不调；回调契约——`hitCb` 写回 hp、`endCb` 触发反击（和 S1 之前一致） |
-| `tests/combat/battle2d-fx.test.js`（扩） | `createSpriteFx` 有纹理建 Sprite、无纹理回退 Graphics；每个进 `st.effects` 并在时长后销毁 |
+| `tests/combat/battle2d.test.js`（42 → 61 → **76**，S3 +19 / S4a +15） | **S3**：① 分发——三种伤害 motion 各自的 `onHit` / `onComplete` 恰好一次且顺序 hit→end（`_b2dTick` 推帧 + `Date.now` 假时钟）；`fx` 参数按引用原样透传（`toBe(SkillFx.getSkillFx(id))`，不往表行里写字段）；`melee` / 未知 motion → 旧冲刺；场景未就绪 → 同步回调返回 `false`；② projectile——玩家全程不动、Sprite 从玩家躯干出发（首帧位置）、落点 = 敌人躯干、暴击 tint `0xffd54f`、拖尾圆点带 `trail` 标签、极端掉帧（一帧跳 2 秒）hit 仍恰好一次、图标贴图没到 → Graphics 剑形替身；③ rush-multi——冲到 `0.72×` 停住（不穿过敌人）、三道 `slash` 标签、每道抖屏 `0.08/160`、hit 在第 1 道、回程是动画不是瞬移（中途帧 x 介于两者之间）、`b3d.isAttacking` 复位；④ sword-rain——≥8 把 `sword` 标签、`e.tx` 落在对应敌人附近、**两敌人 48px 时 spread ≤ 间距×0.9**（不串到邻座）、闪白、单敌人不抛；⑤ cast-*——三种各不移动玩家、不置 `isAttacking`、600ms 后 effects 清空、`cast-heal` 的 drop 在 p=1 时 alpha 全 0（曾经 >1）、未知 motion → `cast-self`、`restore()` 后 sprite.tint 回 `tintNow || baseTint`、场景未就绪返回 false；⑥ 预热——`createBattleScene` 后 `peekTex(图标)` 可同步读、**慢网（`loadBattle2d({ holdUrls })`）：图标没到之前 `isSceneReady` 不置 true**（实机老号竞态）、没装备 / 没 metadata 返回 `[]`。**S4a（+15）**：① `QArt.FX_ART` 13 键逐条 = `Images/qstyle/{key}-cut.webp`、`fxUrl` 未知 / null → null；场景就绪后 4 张命中贴图 `peekTex` 有值、`fx-lotus` 不预热；② `spawnFx`——已到 → `PIXI.Sprite`（`anchor 0.5/0.5`、`texture.url` 对、x / y / tint / scale / rotation 生效、进 `fxLayer`）、带 `fx` 标签 + `key`、中途 alpha 下降、dur 后 `destroyed` 且 `effects` 清空；没到 / 未知 key → Graphics 替身（`g.texture` undefined）不抛不返回 null、已登记 key 顺手 `loadTex`、未知 key 不发请求；场景未就绪（`b3d` null 或 `_b2dState` 未建）→ null **且不发加载请求**（早期 guard 不是靠 `pushFx` 兜底——那样会白白建一个 Graphics 再丢掉；逆向验证 B2 抓到的盲点）；③ `hitFx`——灵宠→敌人：`fx-slash` 落 `torso(enemy)`（= `_b2dSlash` 同一公式）、tint = 灵宠色、`hitAnim.kind 'enemy'`、`isEnemyHitAnimating`、不碰玩家；暴击叠 `fx-ring`；不给 tint → 白；敌人→玩家：`fx-burst` tint `0xff5252` 落 `torso(player)`、scale < 0.8、`hitAnim.kind 'player'`、敌人不受击、不抖屏、无光柱；BOSS：scale > 1.2 + `cameraShake(0.12, 200)` 恰 1 次；暴击叠 `fx-pillar` 落玩家 x、普通暴击不抖屏；目标不在场景 / 场景未就绪 / 无 opts 不抛；④ `playPetAttackAnimation(onHit, { target, crit, tint })`——35% 那一帧（第 3 帧 / 150ms）出 `fx-slash` + 目标受击，之前 1 帧都没有；回调恰 1 次；12 帧后 effects 清空、灵宠回 `homeX`；不传 opts → tint = `B2D.petColor` + 目标 = `battleEnemies[0]`（多敌人场景重建后验证）；`target` = 第二只 → 落第二只、不误伤第一只；无灵宠 → 同步回调**且仍放** `fx-slash`；⑤ `playEnemyAttackAnimation(hit, end, { crit, boss, hit })`——45% 那一帧（第 6 帧 / 300ms）出 `fx-burst` + 玩家闪白，之前没有；不传 opts 也放；end 后敌人回 `ex0`、`isAttacking false`；BOSS 放大 + 抖屏 1 次；`hit: false`（闪避）→ hit 回调照常但**无** burst / pillar / 受击 / 抖屏 |
+| `tests/combat/combatlogic.test.js`（31 → 36 → **44**，S3 +13 / S4a +8） | 真实 `SkillFx` 表：`useSkill` 对 projectile / rush-multi / sword-rain 三种伤害技能调 `playSkillAnimationByMotion(motion, fx, isCrit, color, hitCb, endCb, imageId)`——`motion` 与表一致、`fx` 是表里的同一行、`imageId` 单独作第 7 参；伤害技能**不**调 `playCastAnimation`；非伤害技能按表调 `playCastAnimation(motion, fx, null)` 且**不**调伤害动画；有 `defenseBonus` 的技能同帧进防御（`playDefenseAnimation`）**且**施法动画仍出；`playCastAnimation` 不存在（旧表现层）不抛；普攻（`imageId 0` / `melee`）走旧冲刺；灵力不足 / 不在战斗中 → 两个动画都不调；回调契约——`hitCb` 写回 hp、`endCb` 触发反击（和 S1 之前一致）。**S4a（+8，真实 `triggerEnemyCounterattack` / `executeSingleEnemyAttack` / `executePetAttack`）**：敌人回合 `playEnemyAttackAnimation(hit, end, { crit, boss, hit })` 三项都来自 `calculateEnemyAttack` + `transientState.enemy`（`toEqual` 全等）；普通敌人 = `{ false, false, true }`；闪避 → `hit: false` 且回调里 `showDodge` + 不扣血；旧表现层只收 `(hit, end)` 不抛且回调里结算 80 hp；多敌人 `executeSingleEnemyAttack(i)`——`boss` 看 `enemies[i].isBoss` **不是** `transientState.enemy`、动画期间 `battleScene.enemy` 临时指向攻击者、`endCb` 后恢复、第二只闪避 → `hit: false`；灵宠 `playPetAttackAnimation(onHit, { target, crit, color })`——多敌人 `target` = `battleEnemies[目标下标]`（不是 `enemy`）、`crit` = `isCrit`、`color` 是 `pets[i].color` **同一个对象**；单敌人 `target` = `battleScene.enemy`、多敌人 `battleEnemies` 缺下标回落 `enemy`；`battleScene` 为 null → `target` undefined 不抛、同步回调里写回 hp |
+| `tests/combat/battle2d-fx.test.js`（2 → **3**，S4a +1） | `createSpriteFx` 有纹理建 Sprite、无纹理回退 Graphics；每个进 `st.effects` 并在时长后销毁。**S4a**：真实 `SKILL_FX` × 真实 `ELEMENT_COLORS`——每个非 null `element` 都 `elementColorHex` 出非 fallback 色（≥6 种）、`thunder` = `lightning`、未知 → fallback / 自定义 fallback |
 | `tests/art/artSlots.test.js`（现有） | `audit-images --missing` 为 0（`FX_ART` 的 `图待出` 豁免生效） |
 
 ---
@@ -384,13 +385,72 @@ Babylon `ParticleSystem` 实现，贴图统一 `assets/textures/flare.png`（已
 
 ### 6. 遗留
 
-- `ELEMENT_COLORS` 没有 `thunder` 键（`SKILL_FX` 的 3 个雷技能写的是 `thunder`，表里只有 `lightning`）→ 爆点色 / 横幅描边落 fallback 蓝。S4a 一并修（已加别名，待提交）。
+- ~~`ELEMENT_COLORS` 没有 `thunder` 键（`SKILL_FX` 的 3 个雷技能写的是 `thunder`，表里只有 `lightning`）→ 爆点色 / 横幅描边落 fallback 蓝。~~ ✅ S4a 一并修（别名 `thunder = lightning #ffee58`，`battle2d-fx.test.js` 加了「真实 SKILL_FX × 真实色表」契约锁）。
 - 自动战斗仍不经 `useSkill`（S2 起记录），所以自动战斗里的普攻还是旧冲刺——这是对的（普攻就该是冲刺）。
 - `melee` 只给普攻（`imageId 0`）——普攻就该是冲刺，不走新模式；万剑归一 / 鸿蒙紫气是 `sword-rain`，多敌人时 `e.ti` 按下标轮流分配。
 
 ---
 
+## 十一、S4a 实施记录（2026-12-20）
+
+玩家：「宠物和敌人攻击没有特效」。S3 让 24 个技能动起来了，但**灵宠冲锋到 35% 只扣血、敌人冲锋到 45% 只闪血条**——没有命中帧。S4a 把已出好的 13 张光效图接进**命中链路**（技能本身的贴图叠加是 S4b）。
+
+### 1. 实现落点
+
+| 位置 | 内容 |
+|---|---|
+| `qart.js` | `FX_ART` 13 键（静态字符串，`audit-images` 按静态引用审计）+ `fxUrl(key)`（未知 / null → `null`） |
+| `battle2d.js::spawnFx(b3d, key, x, y, opts)` | `peekTex(fxUrl(key))` 有纹理 → `PIXI.Sprite`，`anchor.set(0.5, 0.5)`，`tint` / `scale` / `rot` / `alpha` 生效；`pushFx(…, 'fx')` 打标签 + `e.key`；动画 = 淡出（可 `hold` 前段不淡）+ 放大到 `grow` 倍；`dur` 后销毁。**没纹理 / key 未登记 → Graphics 光团替身**（三层同心圆 + 两道弧线，`R = 44 × scale`），已登记的 key 顺手 `loadTex`（下一次命中就是真图），未登记的不发请求；场景未就绪 → `null`。默认 `dur 300` / `grow 1.25` |
+| `battle2d.js::hitFx(target, opts)` | 命中特效统一出口。`target` 是角色壳（`b3d.enemy` / `battleEnemies[i]` / `b3d.player`），不在 `st.actors` 里（已死亡被移除 / 场景换了）→ 返回 `false` 不抛。落点 `B2D.torso(a) = { x: container.x, y: baseY − height × 0.55 }`（抽自 `_b2dSlash`，斩击和命中同一处） |
+| `battle2d.js::B2D.attackTargetShell(b3d, explicit)` | 灵宠攻击的目标壳：`opts.target` → `b3d.enemy` → `battleEnemies` 第一个非空 → `b3d.player` |
+| `battle2d.js::playPetAttackAnimation(onHit, opts)` | `opts = { target, crit, color }`。命中帧（35%）先 `hitFx(target, { kind: 'pet', crit, tint })` 再 `_b2dFireHit`（血条同步）。**无灵宠模型 → 同步回调且仍放 `fx-slash`**。tint 优先级：`o.tint`（int，测试 / 内部用）> `o.color`（`{r,g,b}`，逻辑层从 `pet.color` 传）> 场景里灵宠 actor 的 `info`（`B2D.petColor`）> 兜底绿 |
+| `battle2d.js::playEnemyAttackAnimation(hit, end, opts)` | `opts = { crit, boss, hit }`。命中帧（45%）`o.hit !== false` 才 `hitFx(player, { kind: 'enemy', crit, boss })`；hit 回调照常（闪避文字在逻辑层 `showDodge`）。不传 opts = 普攻命中，也放 |
+| `battle2d.js::createBattleScene` | `Promise.all` 第 6 项：`HIT_FX_KEYS`（slash / burst / ring / pillar）预热——**和 S3 图标预热同一个坑**（`isSceneReady` 不能早于命中贴图到达，否则第一下命中是 Graphics 替身）。其余 9 张按需 `loadTex` |
+| `combatlogic.js` | 三处调用传 opts（见 §二.4）。灵宠 `color` 传 `{r,g,b}` 对象而不是 int——逻辑层不碰 PIXI 色值，和技能 `effectColor` 同一约定 |
+| `battle2d-fx.js` | `ELEMENT_COLORS.thunder = 0xffee58`（= `lightning`） |
+
+### 2. 命中特效矩阵
+
+| 链路 | 基础 | 暴击叠加 | BOSS 叠加 | 备注 |
+|---|---|---|---|---|
+| 灵宠 → 敌人 | `fx-slash` 灵宠色 tint，scale `max(0.8, 敌人体宽 / 160)`，随机斜角 ±0.6 rad，260ms，grow 1.35 | `fx-ring`（tint 同灵宠色，缺省金 `0xffd54f`），0.9× → 1.8×，320ms | — | + `_b2dHit(enemy)` 受击后退 |
+| 敌人 → 玩家 | `fx-burst` 红 `0xff5252`，0.7×，280ms，grow 1.3 | `fx-pillar` 淡红 `0xff8a80`，0.9×，380ms，hold 80 | `fx-burst` 1.4×（360ms，grow 1.5）+ `cameraShake(0.12, 200)` | + `_b2dHit(player)` 闪白。**闪避不放任何命中特效**。BOSS + 暴击 = burst 大 + pillar + 抖屏三样全上 |
+
+设计取舍：敌人命中用 **小尺寸** burst（0.7×）——敌人打玩家每回合都有，太大会挡血条；BOSS 才放大 + 抖屏。灵宠命中用 **大尺寸** slash（≥0.8×）——灵宠色 tint 让它像「灵宠的攻击」而不是通用火花。`fx-pillar` 不给 BOSS 基础层（每回合一根光柱太重），只给暴击。
+
+### 3. 实机验证（`.oc-tmp/probe-s4a.mjs new` / `old`，headless Chrome 1259，PixiJS 8.14.3，零 pageerror / console.error）
+
+- 4 张预热贴图真实纹理：`fx-slash` **944×900**、`fx-burst` 902×900、`fx-ring` **1326×709**、`fx-pillar` 592×900；`fx-lotus` 未预热（`peekTex` null）✓。新号 / 老号一致。
+- `spawnFx('fx-slash', scale 0.5)` → `instanceof PIXI.Sprite`，宽 **472 = 944 × 0.5**，`anchor [0.5, 0.5]`，150ms 时 alpha 0.51 / scale 0.56，300ms 后 `destroyed`、`effects` 0、`fxLayer` 0。
+- `hitFx` 三条链路落点 = 躯干：敌人 (944, 468)、玩家 (281, 468)；灵宠 slash tint `0xe6b333` scale 1.22（敌人宽 195 → `max(0.8, 195/160)`）；BOSS+暴击 burst 1.4× **1263px** 宽 + pillar 1.2× + 抖屏 `(0.12, 200)` 恰 1 次。
+- 真实 `triggerEnemyCounterattack`（`CombatEngine.rand` 固定 0.5 保证命中不暴击）：`opts { crit: false, boss: false, hit: true }`，命中帧 `fx-burst` 真 Sprite + 玩家闪白，hp 100000 → 99999，敌人回位 944.24，`isAttacking` 复位——**这条同时验证了 S3 错位修复**（HEAD `a44f066` 的版本在这一步抛 `ReferenceError: playCast is not defined`）。
+- 真实 `executePetAttack`：`opts { target: enemy, crit: false, color: { r: 0.9, g: 0.7, b: 0.2 } }`，`fx-slash` tint `0xe6b333`（逻辑层传 `{r,g,b}` → 表现层 `rgbToInt`）。探针场景没灵宠模型 → 走无灵宠分支（同步回调 + 仍放特效）✓。
+- `useSkill` 四个槽（attack / defense / recovery / special）全部不抛，`attack → projectile`，三个辅助槽各走 cast。
+- 探针账号 `probe_s4a_new` / `probe_s4a_old`（及 S3 遗留的 `probe_s3_*`）用后已删。
+
+### 4. 逆向验证（`.oc-tmp/rv-s4a.mjs`，HEAD + 仅 S4a 的干净 worktree）
+
+**已跑 21 组：20 组红 + 1 个盲点已补**（B2，见下），恢复后 **131 / 131**（battle2d / combatlogic / battle2d-fx 三个文件）；其余 31 组（C1–C13 / F1 / Q1–Q2）在提交后补跑，结果记到 CHANGELOG。每组红 = 有失败且总数不变。首轮抓到 1 个盲点（B2：`spawnFx` 场景未就绪的早期 guard——撤回后 `pushFx` 兜底让返回值仍是 null，断言碰不到）→ 补「不发加载请求」断言，`.oc-tmp/tdd-b2.mjs` 验红→绿（1 failed → 5 passed）。反向验证期间不能和另一个 vitest 实例并发（共享 `node_modules/.vite` 缓存，曾挂死 60 分钟）——脚本已加 180s 单组超时 + 任何退出路径同步恢复 worktree。
+
+其中 C11–C13 三组专门锁 S3 错位修复（`playCast` 定义挪到调用之后 / `const fx` 挪回块内 / `defenseBonus` 分支不调 `playCast`），F1 锁 `thunder` 别名，Q1/Q2 锁 `FX_ART` 表。
+
+### 5. S3 提交的 `combatlogic.js` 行错位——怎么发现、怎么修
+
+worktree 上先跑出 55 个红，`ReferenceError: playCast is not defined`——不是 S4a 的：**HEAD `a44f066` 本身就坏**。S3 暂存时 `stage-mine.mjs` 用 `git apply --cached --unidiff-zero` 把 CRLF 工作树的 `-U0` patch 应用到 LF 的 index，patch 行尾的 `\r` 让 hunk 行号漂移：`const imageId / fx` 落进了 `if (eventManager)` 块内，两处 `playCast()` 落进了下一个函数。当时检查了「语法 OK + `_defeated` 0 + 行数 1509」都过——**语法能 parse 不等于行号对**。线上没坏（生产服务器直接服务工作树，同事已在工作树里手动修了；他的 4 个 hunk 正是修这个）。
+
+修法随 S4a 提交：`.oc-tmp/pick-hunks.mjs` / `build-s4a-cl.mjs` 在 **HEAD 内容上按行号直接应用选中的 hunk**（每个 hunk 的 `-` 行必须和 HEAD 对应行逐字一致，否则报错；不经 `git apply`），提交前在 **HEAD + 仅本次文件的干净 worktree** 跑全量，契约断言（`playCast` 定义 1 / 调用 2 都在 `_useSkillImpl` 内、`const fx` 在 `if (eventManager)` 前、`triggerEnemyCounterattack` 开头无游离调用）进脚本。
+
+### 6. 遗留
+
+- S4b：六种 motion 各叠一层贴图（projectile 落点 `fx-burst` / rush-multi `fx-slash` / sword-rain `fx-sparkle` / cast 三种），走 `spawnFx`，`SKILL_FX[].fxKey` 待加。
+- `fx-slash` 944 宽 > 900：出图裁边时多出一截，`-cut.webp` 不是严格 1:1；`fx-ring` 1326×709 是横长图。目前都按 scale 控制尺寸，不影响；下次出图注意画布。
+- 多敌人回合 `executeSingleEnemyAttack` 的 `hit` 看 `result.data.isHit !== false`——`calculateEnemyAttack` 闪避时 `damage = 0`，所以即使传 `hit: true` 也不会扣血；表现层和结算一致。
+
+---
+
 ## 更新历史
+
+- **v1.4（2026-12-20）** — S4a 落地。实施修正：① `createSpriteFx`（原放 `battle2d-fx.js`）改为 `battle2d.js::spawnFx` + `hitFx` 两个入口——Sprite 生命周期归表现层主文件，`hitFx` 把「什么链路放什么图」收在一张表里；② 灵宠 tint 走 `color: {r,g,b}` 对象（逻辑层不碰 PIXI 色值，和技能 `effectColor` 同约定），表现层 `rgbToInt`；③ 敌人命中加 `hit` 开关——逻辑层已算出闪避时**不放**命中特效（闪避文字已有），比表现层猜准；④ 无灵宠模型时**仍放** `fx-slash`（玩家反馈的就是「宠物攻击没特效」，没灵宠模型的局也不该空）；⑤ 命中贴图预热并入 `createBattleScene` 的 `Promise.all`（S3 图标预热同一个坑）；⑥ `ELEMENT_COLORS.thunder` 别名（S3 遗留）。§六 S4 行拆成 S4a / S4b，§二.4 接入点表、§七 测试表、§十.6 已按实际更新；新增 §十一 实施记录（含 S3 提交 `combatlogic.js` 行错位的根因与修法）。
 
 - **v1.3（2026-12-20）** — S3 落地。实施修正：① `imageId` 作第 7 个独立参数传给 `playSkillAnimationByMotion`，不往 `fx` 表行里写字段（`fx` 保持引用同一性，测试可 `toBe`）；② 图标预热并入 `createBattleScene` 的 `Promise.all`（实机老号竞态：`isSceneReady` 早于图标到达）；③ `loadBattle2d` 加 `holdUrls`、`loadRealGame` 加 `without` 两个测试基建选项；④ sword-rain 加 `spreadOf` 约束（spread ≤ 到最近友方的间距 × 0.9），多敌人 48px 并排时剑不会落到邻座身上。§一.3 时间轴改为实际常量、§二.4 接入点表、§六 S3 行、§七 测试表已按实际更新；新增 §十 实施记录。
 - **v1.2（2026-12-20）** — S2 落地。实施修正：① 横幅监听从 `battle2d-ui.js` 模块级改为 `initAfterLogin` 显式绑（ESM `event-manager-browser.js` 延迟执行，经典脚本加载时拿不到 `eventManager`）；② BGM 恢复目标改为 `getBgmVolume()` 注入（实机竞态）；③ `voiceMode` 四值 `off | tts | clip | both`（原稿「仅预录」在无 clip 时回落 TTS，名实相符）；④ `useSkill(opts.manual)` 缺省 true（原稿「自动战斗默认关」——自动战斗今天不经 `useSkill`，改为显式 `{ manual: false }` 才不朗读）；⑤ `AudioSystem.playSound / playSkillSound` 顺带按 `settings.audio` 缩放音量（`bgmVolume` / `sfxVolume`，没设置时和以前完全一样）。§四.4 模块签名、§五 绑定时机、§六 S2 行、§七 测试表已按实际更新；新增 §九 实施记录。

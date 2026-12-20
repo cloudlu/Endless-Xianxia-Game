@@ -316,9 +316,30 @@
         return (btnId && DOCK_ART[btnId]) || null;
     }
 
+    // 技能 / 命中特效贴图（docs/art.md §4.9）：key = SkillFx.SKILL_FX[].fxKey / battle2d.js 命中特效链路写死的 key。
+    // 第一批 7 张（slash / burst / pillar / ring / aura / array / sparkle）场景就绪时预热前 4 张命中用的；第二批 6 张按需加载。
+    const FX_ART = {
+        'fx-slash':       'Images/qstyle/fx-slash-cut.webp',
+        'fx-burst':       'Images/qstyle/fx-burst-cut.webp',
+        'fx-pillar':      'Images/qstyle/fx-pillar-cut.webp',
+        'fx-ring':        'Images/qstyle/fx-ring-cut.webp',
+        'fx-aura':        'Images/qstyle/fx-aura-cut.webp',
+        'fx-array':       'Images/qstyle/fx-array-cut.webp',
+        'fx-sparkle':     'Images/qstyle/fx-sparkle-cut.webp',
+        'fx-clone':       'Images/qstyle/fx-clone-cut.webp',
+        'fx-fire-pillar': 'Images/qstyle/fx-fire-pillar-cut.webp',
+        'fx-lotus':       'Images/qstyle/fx-lotus-cut.webp',
+        'fx-taiji':       'Images/qstyle/fx-taiji-cut.webp',
+        'fx-thunder':     'Images/qstyle/fx-thunder-cut.webp',
+        'fx-wing':        'Images/qstyle/fx-wing-cut.webp'
+    };
+    function fxUrl(key) {
+        return (key && FX_ART[key]) || null;
+    }
+
     const QArt = {
-        MAP_ART, MAP_ART_FALLBACK, HERO_ART, HERO_TIERS, ENEMY_ART, SKILL_ART, HUD_ART, DOCK_ART,
-        heroGender, heroTier, heroUrl, enemyUrl, skillUrl, hudUrl, dockUrl, stageOf, petUrl
+        MAP_ART, MAP_ART_FALLBACK, HERO_ART, HERO_TIERS, ENEMY_ART, SKILL_ART, HUD_ART, DOCK_ART, FX_ART,
+        heroGender, heroTier, heroUrl, enemyUrl, skillUrl, hudUrl, dockUrl, fxUrl, stageOf, petUrl
     };
     window.QArt = QArt;
 })();

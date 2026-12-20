@@ -62,3 +62,23 @@ describe('battle2d-fx · 特效与屏幕效果', () => {
         expect(st.root.y).toBe(0);
     });
 });
+
+// ==================== 元素色表 ====================
+// 真实 SkillFx 表 × 真实色表：每个技能的 element 都要能查到色，否则爆点 / 横幅描边落 fallback 蓝。
+// S4a 顺带修的 bug：SKILL_FX 的 3 个雷技能写 thunder，色表只有 lightning。
+describe('battle2d-fx · ELEMENT_COLORS 覆盖 SKILL_FX 用到的全部元素', () => {
+    it('SKILL_FX 每个非 null element 都能 elementColorHex 出非 fallback 色；thunder = lightning 同色', () => {
+        const env = load({ files: ['src/combat/SkillFx.js'] });
+        const { B2D, SkillFx } = env.sandbox;
+        const fallback = '#3b2f2f';
+        const used = new Set();
+        for (const row of Object.values(SkillFx.SKILL_FX)) if (row.element) used.add(row.element);
+        expect(used.size).toBeGreaterThan(5);
+        for (const el of used) {
+            expect(B2D.elementColorHex(el), el).not.toBe(fallback);
+        }
+        expect(B2D.elementColorHex('thunder')).toBe(B2D.elementColorHex('lightning'));
+        expect(B2D.elementColorHex('nope')).toBe(fallback);
+        expect(B2D.elementColorHex('nope', '#000000')).toBe('#000000');
+    });
+});
