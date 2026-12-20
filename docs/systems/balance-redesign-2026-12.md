@@ -195,6 +195,7 @@ level = realm.currentRealm + 1   // 所有生成入口（掉落 L120 / 商城 ja
 - 纯函数 `equipmentSystem.getRealmBadge(item)` → `{ idx, short, name, className }`，所有显示点共用；`renderRealmBadge(container, item)` 是唯一碰 DOM 的地方（放 / 更新 / 移除）。`getRealmName(item)`：`realmName` 快照 → `realmConfig` → `Lv.N`。
 
 **存档迁移**（`SaveMigration.migrateEquipmentFields(player, totalLevel, metadata, EnemyScaling)`，幂等、每次加载）：
+- **调用时机（2026-12-20 实机修正）**：`loadGame` 第二遍、`fetchGameMetadata` 之后、`initializeNewPlayer` 之后——`game.js::_migrateEquipmentFields()`。`_normalizePlayerInventory`（`loadGame` 第一遍，metadata 未到）只在 `metadata?.realmConfig` 存在时才调迁移。原因：`totalLevel` 要准确（`itemLevel` 只升不降，拿近似值会把错值固化），且新号的 `player.realm` 在 `initializeNewPlayer` 才补齐。第一版把调用放在第一遍 → `calculateTotalLevel` 取 `this.metadata.realmConfig` 抛 TypeError → **全员登录即被踢回 login.html**（禁忌 #12）。
 - `item.realm` 缺失 → `level − 1`（钳 0~5）
 - `item.itemLevel` 缺失 → 旧装备按旧公式反推等价 T：`growth` 单调 → 二分找 T 使 `growth(T, attack) ≈ level`，钳到 `[1, totalLevel]`。真实等价 T：**level 1~6 → 1 / 46 / 89 / 133 / 176 / 217**（≈ 43 × (level−1) + 1）。
 - `stats` 按新公式重算，攻防血取 `max(旧, 新)`——**只升不降**（旧存档可能被 GM / 旧 bug 给了超大数值，迁移不能削）；其它属性 / `refineLevel` / 百分比属性原值不动。
@@ -218,7 +219,7 @@ level = realm.currentRealm + 1   // 所有生成入口（掉落 L120 / 商城 ja
 | `dungeon.js::generateDungeonEnemy` | `scaleEnemy(row, L, type, 副本 enemy_types 池, realmConfig) × difficultyMod`；**删 `typeMod`**；加第 3 参 `poolNames`（两个调用方传 `dungeon.enemy_types`） | `tests/dungeon/dungeon.test.js` L172/186/229 三条改为新语义（含「查不到也不落默认值」） |
 | `game-metadata.js` | **不改**（`enemyTypes[].tier` 可选字段，不配就按池分位） | — |
 | `analyze_balance.js` | 重写：import metadata + 真实 EnemyScaling，按图 × 章 × 段 × 种族输出刀数/损血，`--player T` / `--json` | — |
-| `game.js` | L6512 死过滤删除（保留 `type !== 'consumable'`），描述用 `getRealmName`；合成传三件材料 `itemLevel` 最大值；获得弹窗 / 背包格子 / tooltip 带境界；L5517 调 `migrateEquipmentFields`（兜底分支补字段）；**删 `generateCraftedEquipment` + `calculateCraftedEquipmentStats`**（无调用方的手抄公式） | `tests/equipment/equipment.test.js`（源码断言 + 行为） |
+| `game.js` | L6512 死过滤删除（保留 `type !== 'consumable'`），描述用 `getRealmName`；合成传三件材料 `itemLevel` 最大值；获得弹窗 / 背包格子 / tooltip 带境界；`_normalizePlayerInventory` 有 `realmConfig` 才调 `migrateEquipmentFields`，`_migrateEquipmentFields()` 在 `loadGame` 第二遍（`initializeNewPlayer` 之后）补调（见 §3.3 调用时机）；**删 `generateCraftedEquipment` + `calculateCraftedEquipmentStats`**（无调用方的手抄公式） | `tests/equipment/equipment.test.js`（源码断言 + 行为）、`tests/game.test.js`（时序契约） |
 | `equipment.js` | `calculateStatsFromTemplate(…, itemLevel = 1)` 第 6 参：攻防血 `floor(base × mult × growth)`，`speed/luck/maxEnergy` 不缩放；`generateEquipment(type, level, rarity, itemLevel)` 第 4 参 + `resolveItemLevel`（缺省 / 非法 → `calculateTotalLevel()` → 1）+ 新字段 `realm` / `itemLevel`；`getRealmBadge` / `getRealmName` 纯函数；`renderRealmBadge` 唯一碰 DOM；刷新保留 `item.itemLevel`；L1406 死过滤删除；**删 `calculateEquipmentStats`**（无调用方的手抄公式） | `tests/equipment/equipment.test.js` +32：缩放数值 / T1 锚点 / 占比有界 / 字段 / 角标行为（DOM stub）/ 刷新保留 / 源码守卫 |
 | `src/combat/EnemyScaling.js` | 新增 `equipmentGrowth(T, 维, realmConfig)` + `EQUIP_GROWTH_SHARE = 0.08`（玩家曲线知识的唯一归宿） | 同上（4 组反向验证：缩放 6 红 / 字段 6 红 / 迁移 3 红 / ε 5 红） |
 | `src/core/SaveMigration.js` | 新增 `migrateEquipmentFields(player, totalLevel, metadata, EnemyScaling)`：补 `realm` / 等价 T（二分）/ 重算 stats 取 max，幂等 | `tests/equipment/equipment.test.js` 7 条：等价 T / 钳 / 幂等 / 只升不降 / 残缺条目 / game.js 调用 |

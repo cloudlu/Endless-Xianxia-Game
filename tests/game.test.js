@@ -27,7 +27,10 @@ import EquipmentSystem from '../equipment.js';
 import { CombatEngine } from '../src/combat/CombatEngine.js';
 import { eventManager } from '../src/core/EventManager.js';
 
-const { Game } = loadRealGame();
+const env = loadRealGame();
+const { Game } = env;
+/** 沙箱全局 = 浏览器 window（loadRealGame 里 sandbox.window = sandbox）。往这里挂 SaveMigration / EnemyScaling 等价于 index.html 加载的经典脚本 */
+const SANDBOX = env.sandbox;
 
 /** 真实 sizes.js（EquipmentSystem 读浏览器全局 SIZES；顶层 const 是词法绑定，用独立 vm 加载后从 module.exports 取） */
 const SIZES = (() => { const ctx = { module: { exports: {} } }; vm.runInNewContext(readFileSync(new URL('../sizes.js', import.meta.url), 'utf8'), ctx); return ctx.module.exports; })();
@@ -51,12 +54,24 @@ function parseButtons(html) {
     return out;
 }
 
-function makeGame(realm, { attempts = 0, maxAttempts = 3, cleared = false } = {}) {
+function makeGame(realm, { attempts = 0, maxAttempts = 3, cleared = false, withSaveMigration = false } = {}) {
     const game = createGameInstance(Game);
     game.metadata = metadata;
     game.persistentState = { player: { realm }, vip: { level: 0 } };
     game.dungeon = { getCurrentAttempts: () => attempts, getMaxAttempts: () => maxAttempts };
     game.hasClearedDungeon = () => cleared;
+    if (withSaveMigration) {
+        // 记录型 SaveMigration 桩：只关心 migrateEquipmentFields 有没有被调、传的 totalLevel 是多少
+        game.__migrateEquipmentCalls = 0;
+        game.__migrateEquipmentArgs = [];
+        SANDBOX.SaveMigration = {
+            normalizePlayerInventory() {},
+            migrateEnemyNames() {},
+            migrateEquipmentFields(player, totalLevel) { game.__migrateEquipmentCalls++; game.__migrateEquipmentArgs.push(totalLevel); },
+        };
+    } else if (SANDBOX.SaveMigration) {
+        delete SANDBOX.SaveMigration;   // 不带 SaveMigration 的用例必须走兜底分支，避免串台
+    }
     return game;
 }
 
@@ -72,6 +87,60 @@ describe('calculateTotalLevel', () => {
         const wuzhe = metadata.realmConfig[0].stages.reduce((s, x) => s + x.levelCap, 0);
         expect(wuzhe).toBe(210);
         expect(makeGame({ currentRealm: 1, currentStage: 1, currentLevel: 1 }).calculateTotalLevel()).toBe(211);
+    });
+
+    // 🐛 实机 2026-12-20（Playwright 复现）：登录即被踢回 login.html。loadGameState 第一次调 _normalizePlayerInventory
+    // （L5077）在 fetchGameMetadata（L5107）之前 → migrateEquipmentFields(player, this.calculateTotalLevel(), …)
+    // → this.metadata.realmConfig 抛 TypeError → catch → logout()。55164c5 平衡重构引入，之后所有账号都登不了。
+    it('🐛 metadata 未到（loadGame 第一遍）：不抛，按阶段内等级近似（与 _migratePlayerProgress 同策略）', () => {
+        const g = makeGame({ currentRealm: 1, currentStage: 3, currentLevel: 7 });
+        g.metadata = undefined;
+        expect(() => g.calculateTotalLevel()).not.toThrow();
+        expect(g.calculateTotalLevel()).toBe(7);
+        g.metadata = { realmConfig: null };
+        expect(g.calculateTotalLevel()).toBe(7);
+        g.persistentState.player = {};
+        expect(g.calculateTotalLevel()).toBe(1);
+    });
+
+    it('有 metadata 时结果与无 metadata 近似值的关系：总等级 ≥ 阶段内等级（近似值只用于防御，不用于写存档）', () => {
+        const g = makeGame({ currentRealm: 1, currentStage: 3, currentLevel: 7 });
+        const exact = g.calculateTotalLevel();
+        // 期望值从 metadata 算：武者全部 levelCap + 第二境界前 2 段 levelCap + 7
+        const wuzhe = metadata.realmConfig[0].stages.reduce((s, x) => s + x.levelCap, 0);
+        const expectExact = wuzhe + metadata.realmConfig[1].stages.slice(0, 2).reduce((s, x) => s + x.levelCap, 0) + 7;
+        expect(expectExact).toBe(237);
+        expect(exact).toBe(expectExact);
+        g.metadata = undefined;
+        expect(g.calculateTotalLevel()).toBe(7);
+        expect(exact).toBeGreaterThan(g.calculateTotalLevel());
+    });
+
+    it('🐛 _normalizePlayerInventory 在 metadata 未到时不调 migrateEquipmentFields（装备缩放要准确的总等级；等 loadGame 第二遍 metadata 到了再迁）', () => {
+        const g = makeGame({ currentRealm: 0, currentStage: 1, currentLevel: 1 }, { withSaveMigration: true });
+        g.persistentState.player.inventory = [];
+        g.metadata = undefined;
+        expect(() => g._normalizePlayerInventory()).not.toThrow();
+        expect(g.__migrateEquipmentCalls).toBe(0);
+        g.metadata = metadata;
+        g._normalizePlayerInventory();
+        expect(g.__migrateEquipmentCalls).toBe(1);
+        expect(g.__migrateEquipmentArgs[0]).toBe(1);
+    });
+
+    it('loadGame 第二遍（fetchGameMetadata 之后）调 _migrateEquipmentFields 补装备迁移——源码契约', () => {
+        expect(Game.prototype._migrateEquipmentFields.toString()).toContain('migrateEquipmentFields');
+        const src = Game.prototype.loadGame.toString();
+        const iFetch = src.indexOf('await this.fetchGameMetadata()');
+        const iEquip = src.indexOf('this._migrateEquipmentFields()');
+        expect(iFetch).toBeGreaterThan(0);
+        expect(iEquip).toBeGreaterThan(iFetch);
+        // 新号的 realm 字段在 initializeNewPlayer 里才补齐 → 装备迁移必须排在它之后（2026-12-20 实机第二层）
+        const iNewPlayer = src.indexOf('this.initializeNewPlayer()');
+        expect(iNewPlayer).toBeGreaterThan(0);
+        expect(iEquip).toBeGreaterThan(iNewPlayer);
+        // 第一遍 _normalizePlayerInventory 仍在 fetchGameMetadata 之前（顺序本身不变，靠内部守卫）
+        expect(src.indexOf('this._normalizePlayerInventory()')).toBeLessThan(iFetch);
     });
 });
 

@@ -3355,9 +3355,14 @@ class EndlessCultivationGame {
     }
 
     // 计算总等级（基于境界、阶段和当前等级）
+    // loadGame 第一遍（L5077 _normalizePlayerInventory / L5079 _migratePlayerProgress）跑在 fetchGameMetadata 之前，
+    // 此时 this.metadata 是 undefined：按阶段内等级近似（偏小），只用于防御性逻辑——写存档的调用方必须等 metadata 到了。
+    // （2026-12-20 实机：这里直接取 .realmConfig 抛 TypeError → loadGameState catch → logout → 全员登不了）
     calculateTotalLevel() {
-        const realm = this.persistentState.player.realm;
-        const realmConfig = this.metadata.realmConfig;
+        const realm = this.persistentState?.player?.realm;
+        const realmConfig = this.metadata?.realmConfig;
+        if (!realm) return 1;
+        if (!realmConfig) return Math.max(1, realm.currentLevel || 1);
 
         // 累加之前所有境界的等级
         let totalLevel = 0;
@@ -5132,6 +5137,9 @@ class EndlessCultivationGame {
                             delete this.persistentState.player.isNewPlayer; // 移除标记
                             this.saveGameState(); // 保存初始化后的状态
                         }
+                        // 装备 realm / itemLevel 迁移：第一遍 _normalizePlayerInventory 跳过了（metadata 没到、总等级不准），
+                        // 这里补——必须在新号 initializeNewPlayer 之后（realm 字段在那里才补齐）
+                        this._migrateEquipmentFields();
 
                         // 清理装备的colorClass属性
                         this.equipmentSystem.cleanupEquipmentColorClass();
@@ -5517,8 +5525,11 @@ class EndlessCultivationGame {
             window.SaveMigration.normalizePlayerInventory(player);
             // 怪物改名（图鉴 key / 剧情 key）迁移，幂等
             window.SaveMigration.migrateEnemyNames(this.persistentState);
-            // 装备补 realm / itemLevel（2026-12-20 平衡重构 §3.3：装备按掉落时的玩家等级缩放）；老装备 stats 只升不降
-            window.SaveMigration.migrateEquipmentFields(player, this.calculateTotalLevel(), this.metadata, window.EnemyScaling);
+            // 装备补 realm / itemLevel（2026-12-20 平衡重构 §3.3：装备按掉落时的玩家等级缩放）；老装备 stats 只升不降。
+            // 要准确的总等级 → metadata 没到（loadGame 第一遍）时跳过，loadGame 第二遍 _migrateEquipmentFields 补
+            if (this.metadata?.realmConfig) {
+                window.SaveMigration.migrateEquipmentFields(player, this.calculateTotalLevel(), this.metadata, window.EnemyScaling);
+            }
             return;
         }
 
@@ -5569,6 +5580,19 @@ class EndlessCultivationGame {
      * @param {boolean} clampExp - true：同时把 exp 截断到 maxExp（加载时用，最多保留一整级经验）；
      *                             false：保留溢出经验，交给 checkLevelUp 循环结算多级。
      */
+    /**
+     * 装备字段迁移（realm / itemLevel / stats 重算，SaveMigration.migrateEquipmentFields 幂等）。
+     * _normalizePlayerInventory 在 loadGame 第一遍（metadata 未到）会跳过这一步——总等级算不准会写错 itemLevel 且「只升不降」会把错值固化，
+     * 所以 loadGame 第二遍（fetchGameMetadata 之后）单独调这里。
+     */
+    _migrateEquipmentFields() {
+        const player = this.persistentState?.player;
+        if (!player || !this.metadata?.realmConfig) return false;
+        if (typeof window === 'undefined' || !window.SaveMigration) return false;
+        window.SaveMigration.migrateEquipmentFields(player, this.calculateTotalLevel(), this.metadata, window.EnemyScaling);
+        return true;
+    }
+
     _migratePlayerProgress(clampExp = true) {
         const player = this.persistentState?.player;
         if (!player || !player.realm) return;
