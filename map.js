@@ -288,6 +288,10 @@ EndlessCultivationGame.prototype.unhoverEnemy = function () {
 // 2026-12-18 用户定：之前点怪只钉卡不动，攻击按钮仍打感知范围内最近的一只——点了 A 走过去按攻击却打了 B。
 // 现在 selectEnemy 把它设为 _enemyTarget + 立刻 showAttackConfirmation（关注环 + 按钮直接绑它）+ 走过去；
 // checkSceneMonsterCollision 看到 _enemyTarget 在感知范围内就保持它，不被最近怪顶掉。点空白 deselectEnemy 取消。
+// 2026-12-20（玩家 report「最右边的 BOSS 偶尔没出现攻击按钮」）：远处点 BOSS 时 _enemyTarget 距离 ≥ 感知范围，
+// checkSceneMonsterCollision 第一拍就把它清掉（L1045 的「走出范围就放弃」），走过去的路上按钮被路过的小怪一路抢走，
+// 到了 BOSS 脚边如果有小怪更近就绑小怪。修：走路期间置 _attackWalking（和按钮走过去攻击同一个标记，movePlayerTo
+// 开头复位——键盘 / 别的移动一按就取消），checkSceneMonsterCollision 看到它在走就不按距离清。
 EndlessCultivationGame.prototype.selectEnemy = function (info) {
     if (!info) { this.deselectEnemy(); return; }
     this._enemyPin = info;
@@ -297,7 +301,8 @@ EndlessCultivationGame.prototype.selectEnemy = function (info) {
     if (!info.position || !this.mapScene || !this.mapScene.player) return;
     this._enemyTarget = info;
     this.showAttackConfirmation(info);
-    this._approachEnemy(info);
+    // 已经在攻击距离内就不走（_approachEnemy 返回 false），_attackWalking 保持 false
+    this._attackWalking = this._approachEnemy(info, () => { this._attackWalking = false; }) === true;
 };
 
 // 走到怪旁边：停在离怪 APPROACH_DISTANCE（x 单位）处——在感知范围内（到了按钮就亮）、又没踩到脚底；
@@ -1038,16 +1043,19 @@ EndlessCultivationGame.prototype.checkSceneMonsterCollision = function() {
     const playerHeightAboveGround = playerPos.y - this.mapScene.GROUND_Y;
 
     // 点选目标（selectEnemy 设的）优先：玩家点了哪只就走过去打哪只，不被路过的最近怪顶掉。
-    // 条件和下面普通怪一样——必须在场景里、飞行高度够得着、在感知范围内；任何一条不满足就退回最近怪
+    // 条件和下面普通怪一样——必须在场景里、飞行高度够得着；任何一条不满足就退回最近怪。
+    // 距离条件只在「没在走向它」时生效：正在走过去（_attackWalking）时目标本来就可能还在感知范围外（远处点 BOSS），
+    // 这时清掉 = 走过去的路上按钮被路过的小怪抢走、到了 BOSS 脚边绑给更近的小怪（2026-12-20 玩家 report）。
+    // 键盘 / 别的移动经 movePlayerTo 复位 _attackWalking，下一拍距离 ≥ 范围照常清——玩家自己走开仍然放弃。
     const target = this._enemyTarget;
     if (target && (!this.transientState.sceneMonsters.includes(target)
         || (target.isFlying && Math.abs(playerHeightAboveGround - (target.position.y || 0)) > FLY_COLLISION_THRESHOLD)
-        || this._dist(playerPos.x, playerPos.z, target.position.x, target.position.z) >= DETECTION_RANGE)) {
+        || (!this._attackWalking && this._dist(playerPos.x, playerPos.z, target.position.x, target.position.z) >= DETECTION_RANGE))) {
         this._enemyTarget = null;
     }
 
     let nearestEnemy = this._enemyTarget;
-    let nearestDistance = this._enemyTarget ? 0 : Infinity;
+    let nearestDistance = this._enemyTarget ? 0 : Infinity;   // 点选目标距离记 0：循环里不会被任何怪顶掉
 
     // 遍历所有场景怪物，找到最近的敌人
     // （碰撞距离 COLLISION_THRESHOLD 只用于障碍推挤；攻击按钮在感知范围内就亮，不用走到位）

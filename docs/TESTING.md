@@ -124,6 +124,7 @@ describe('伤害计算', () => {
 9. **写注释别用 `fa-xxx` 这种占位**——`fontAwesomeIcons.test.js` 扫全部源码里的 `fa-*` 字面量对照本地 CSS，注释里的占位名会被抓成「用了 Pro 图标」（`qchapter.js` 2026-12-20 真出过）。写成「fa- 前缀」
 10. **「看着对」的渲染代码要有一个肉眼实验兜底**——`qmap.js` 的「Sprite 当 mask 做交叉淡化」写了注释、挂了 mask、单测锁了 `s.mask` 存在，**但 PixiJS 8 的 `sprite.mask` 走 stencil 只看 alpha>0**，渐变从来没渲染出来，靠雾带盖了 10 个版本才被玩家一句话戳破。验证渲染效果的办法：把两段 `tint` 成对比色（蓝 / 红）截图——是渐变就是对的，是硬切就是没生效。单测只能锁「结构」，**视觉契约要靠截图**
 11. **「引用审计」查不出「没被引用」**——`audit-images.mjs --missing` 查的是「代码引用的文件在不在」，永远 0；玩家看到的「怪物没图」是反方向：某只怪**没有任何资源表引用它**（副本精英 `id = '精英矿石怪'`，`ENEMY_ART` 里当然没有）。所以资源覆盖要有**反向契约**：从「能生成的全集」（`enemyTypes` + 所有池子）出发，每一只都要走到「登记 → 文件在」（`artSlots.test.js`「敌人立绘覆盖」）。同理「图齐 ≠ 有图」：中间任何一段名字解析（中文名 → id）断了都白搭，端到端用真实 metadata 跑一遍（`dungeon.test.js` 遍历 4 本 × 3 难度查 `enemyUrl`），别用 `enemyTypes: []` 的 mock——那种 mock 恰好让「查不到走默认值」变成常态，bug 藏在下面
+12. **「偶尔」= 状态被别处改了——实机用 `Object.defineProperty` 给可疑字段打 setter 桩记调用栈**——「BOSS 偶尔没攻击按钮」静态读代码三条链路都「看着对」，实机 timeline（每 250ms 快照 `_enemyTarget` / `_attackButtonEnemy`）一眼看出 `_enemyTarget` 在点选后 250ms 被清、按钮被路过怪抢走；setter 栈直接指到 `checkSceneMonsterCollision → showAttackConfirmation → _focusEnemyOnMap`。两条教训：① **注释里的承诺要验**（`_approachEnemy` 写着「走近时关注目标不会变——_enemyTarget 优先」，代码从来没做到；旧测试还把 bug 行为锁成了「走出感知范围 → 清掉」契约）；② 多个写者共用的状态（`_enemyTarget` 有 4 处写）要有一个「谁在什么条件下能写」的表，否则修一处漏一处
 
 ---
 

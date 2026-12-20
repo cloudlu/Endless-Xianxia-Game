@@ -186,7 +186,8 @@ describe('敌人详情卡 · 行为（map.js / qmap.js）', () => {
         const sel = MAP.slice(MAP.indexOf('prototype.selectEnemy = function'), MAP.indexOf('\n};', MAP.indexOf('prototype.selectEnemy = function')));
         expect(sel).toContain('this._enemyTarget = info;');
         expect(sel).toContain('this.showAttackConfirmation(info);');
-        expect(sel).toContain('this._approachEnemy(info);');
+        // 2026-12-20：走过去期间置 _attackWalking（远处点 BOSS 时目标在感知范围外，checkSceneMonsterCollision 不能按距离清它）
+        expect(sel).toMatch(/this\._attackWalking = this\._approachEnemy\(info, \(\) => \{ this\._attackWalking = false; \}\) === true;/);
         expect(sel).toMatch(/if \(!info\.position \|\| !this\.mapScene \|\| !this\.mapScene\.player\) return;/);   // 没坐标只钉卡
         expect(MAP).toContain('prototype._approachEnemy = function');
         const approach = MAP.slice(MAP.indexOf('prototype._approachEnemy = function'), MAP.indexOf('\n};', MAP.indexOf('prototype._approachEnemy = function')));

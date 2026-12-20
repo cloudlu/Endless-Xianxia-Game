@@ -574,7 +574,9 @@ CMD ["node", "server.js"]
 3. 查看服务器日志
 
 ### Q: 服务端突然退出？
-**A**: 查看 `logs/crash.log`（`npm run dev` 启动时终端也会打印绝对路径）。未捕获异常、未处理的 Promise、端口占用（`EADDRINUSE`）都会带时间和堆栈追加到这里；同步写入，退出前保证落盘。
+**A**: 查看 `logs/crash.log`（`npm run dev` 启动时终端也会打印绝对路径）。未捕获异常、未处理的 Promise、端口占用（`EADDRINUSE`）都会带时间和堆栈追加到这里；同步写入，退出前保证落盘。同一个文件还记**生命周期行**：`[started]`（端口 + `DATA_ROOT`）/ `[SIGINT]`（Ctrl+C）/ `[SIGTERM]`。
+
+**「服务停了但 `crash.log` 里没有崩溃堆栈」** = 不是程序崩溃，是进程被外部终止了（任务管理器 / `Stop-Process -Force` / `taskkill /F` / 系统关机）——`TerminateProcess` 不给进程任何机会写东西，什么语言的什么 handler 都收不到。看最后一行 `[started]` 的时间就知道最后一次是谁什么时候起的、之后有没有活着。2026-12-20 就出过一次：实机验证脚本按名字全杀 `node server.js`，每跑一次杀一次正式服务。**生产用 pm2 / nssm 托管**（见上），被杀会自动拉起；同机跑测试 / 实机脚本时用 `PORT=39xx DATA_ROOT=<临时目录>`，别和正式服务抢端口和数据目录。
 
 ### Q: 如何修改游戏数值？
 **A**:

@@ -40,5 +40,23 @@ export function createCrashLog({
         }
     }
 
-    return { file, format, write };
+    /**
+     * 生命周期行（started / SIGINT / SIGTERM）：单行、无堆栈，和崩溃写同一个文件。
+     * 崩溃日志只记「崩了」，分不出「没启动过」「被外部强杀」「正常退出」——2026-12-20 运维 report
+     * 「服务端几次自动停止、没有 crash 日志」就是被 TerminateProcess 强杀（什么信号都收不到），
+     * 有了 started 行至少能看出最后一次启动是什么时候、之后有没有活着的痕迹。
+     */
+    function writeLifecycle(kind, extra) {
+        const hasExtra = extra && typeof extra === 'object' && Object.keys(extra).length > 0;
+        const entry = format(kind, null, hasExtra ? extra : null).replace(/\nnull\n\n$/, '\n');
+        try {
+            fs.mkdirSync(logDir, { recursive: true });
+            fs.appendFileSync(file, entry, 'utf8');
+            return { ok: true, entry };
+        } catch (error) {
+            return { ok: false, entry, error };
+        }
+    }
+
+    return { file, format, write, writeLifecycle };
 }

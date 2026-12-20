@@ -956,15 +956,67 @@ describe('卷轴地图 · 碰撞按屏幕距离（z 方向被压缩 14×，欧�
         expect(game._enemyTarget).toBeNull();
     });
 
-    it('点选目标走出感知范围（玩家走远了）→ 和没点选一样清掉', () => {
+    it('点选目标走出感知范围且没在走向它（玩家自己走开了）→ 和没点选一样清掉', () => {
         const far = { name: '远怪', position: { x: 100, z: 0 }, hp: 10, maxHp: 10 };
         game.transientState.sceneMonsters = [far];
         game.mapScene.player.position = { x: 0, y: 0, z: 0 };
         game._enemyTarget = far;
+        game._attackWalking = false;
         P.checkSceneMonsterCollision.call(game);
         expect(game.showAttackConfirmation).not.toHaveBeenCalled();
         expect(game.clearEnemyInfo).toHaveBeenCalled();
         expect(game._enemyTarget).toBeNull();
+    });
+
+    // ---- 2026-12-20 玩家 report：最右边的 BOSS 偶尔没出现攻击按钮 ----
+    // 复现：站在离 BOSS 60 单位处点它（selectEnemy → _enemyTarget + 走过去），第一拍 checkSceneMonsterCollision
+    // 按「距离 ≥ 感知范围」把 _enemyTarget 清掉 → 路过的小怪一路抢走按钮 → 到了 BOSS 脚边谁更近绑谁。
+    it('正在走向点选目标（_attackWalking）时，哪怕目标还在感知范围外也保留它，路过的近怪不顶掉（远处点 BOSS）', () => {
+        const boss = { name: 'BOSS山精', position: { x: 60, z: 0 }, hp: 500, maxHp: 500, isBoss: true };
+        const passerby = { name: '山魈', position: { x: 3, z: 0 }, hp: 10, maxHp: 10 };
+        game.transientState.sceneMonsters = [boss, passerby];
+        game.mapScene.player.position = { x: 0, y: 0, z: 0 };
+        game._enemyTarget = boss;
+        game._attackWalking = true;
+        P.checkSceneMonsterCollision.call(game);
+        expect(game._enemyTarget).toBe(boss);
+        expect(game.showAttackConfirmation).toHaveBeenCalledTimes(1);
+        expect(game.showAttackConfirmation).toHaveBeenCalledWith(boss);     // 不是 passerby
+        expect(game.clearEnemyInfo).not.toHaveBeenCalled();
+    });
+
+    it('selectEnemy 走过去期间 _attackWalking = true；已经在攻击距离内（不走）保持 false', () => {
+        game.transientState.sceneMonsters = [];
+        game._fillEnemyCard = vi.fn(); game._applyEnemyCardVisibility = vi.fn(); game.showAttackConfirmation = vi.fn();
+        game._approachEnemy = P._approachEnemy;                               // 真实方法：判断够不够近 + 调 movePlayerTo
+        game.mapScene.player.position = { x: 0, y: 0, z: 0 };
+        game.movePlayerTo = vi.fn((_, cb) => { game._arriveCb = cb; });      // 记录到达回调，不真走
+        const far = { name: 'BOSS', position: { x: 60, z: 0 }, hp: 1, maxHp: 1 };
+        P.selectEnemy.call(game, far);
+        expect(game._attackWalking).toBe(true);
+        expect(game.showAttackConfirmation).toHaveBeenCalledWith(far);
+        game._arriveCb();                                                     // 到了 → 复位
+        expect(game._attackWalking).toBe(false);
+        const near = { name: '近怪', position: { x: 5, z: 0 }, hp: 1, maxHp: 1 };
+        game.movePlayerTo.mockClear();
+        P.selectEnemy.call(game, near);
+        expect(game._attackWalking).toBe(false);                              // 没走
+        expect(game.movePlayerTo).not.toHaveBeenCalled();
+    });
+
+    it('走向点选目标途中玩家按了键盘（movePlayerTo 复位 _attackWalking）→ 下一拍目标出范围就照常清掉', () => {
+        const boss = { name: 'BOSS', position: { x: 60, z: 0 }, hp: 500, maxHp: 500 };
+        game.transientState.sceneMonsters = [boss];
+        game.mapScene.player.position = { x: 0, y: 0, z: 0 };
+        game._enemyTarget = boss;
+        game._attackWalking = true;
+        P.checkSceneMonsterCollision.call(game);
+        expect(game._enemyTarget).toBe(boss);
+        game.showAttackConfirmation.mockClear();
+        game._attackWalking = false;                                          // movePlayerTo 开头做的事
+        P.checkSceneMonsterCollision.call(game);
+        expect(game._enemyTarget).toBeNull();
+        expect(game.clearEnemyInfo).toHaveBeenCalled();
     });
 
     // ---- 2026-12-19 玩家 report：站着不动怪走开，关注环 / 攻击按钮要自动收 ----

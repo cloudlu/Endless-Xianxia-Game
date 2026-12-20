@@ -52,6 +52,20 @@ process.on('uncaughtException', (err) => {
     recordCrash('UncaughtException', err);
     process.exit(1);
 });
+// 生命周期：启动 / 收到 SIGINT（Ctrl+C）/ SIGTERM 各写一行到同一个日志。
+// 崩溃日志只记「崩了」，分不出「没启动过」「被强杀」「正常退出」——2026-12-20 运维 report
+// 「服务端几次自动停止、没有 crash 日志」就是被 TerminateProcess 强杀（Windows 上什么都收不到）。
+// 有了 started 行至少能看出最后一次启动是什么时候。Windows 上 SIGTERM 只在 process.kill 触发，不开 /unclean 退出收不到。
+function recordLifecycle(kind, extra) {
+    const result = crashLog.writeLifecycle(kind, extra);
+    if (!result.ok) console.error(`[CrashLog] 写入 ${crashLog.file} 失败:`, result.error);
+}
+for (const sig of ['SIGINT', 'SIGTERM']) {
+    process.on(sig, () => {
+        recordLifecycle(sig, null);
+        process.exit(0);
+    });
+}
 
 // 确保保存目录存在
 if (!fs.existsSync(SAVE_DIR)) {
@@ -761,6 +775,7 @@ app.use((err, req, res, next) => {
 const httpServer = app.listen(PORT, () => {
     console.log(`Server running on http://localhost:${PORT}`);
     console.log(`[CrashLog] 崩溃日志: ${crashLog.file}`);
+    recordLifecycle('started', { port: PORT, dataRoot: DATA_ROOT });
 });
 httpServer.on('error', (err) => {
     recordCrash('ListenError', err, { port: PORT, code: err?.code });
