@@ -3,6 +3,16 @@
 
 // ==================== 战斗控制 ====================
 
+// 表现层事件（battle-presentation.md §三.2(c)）：闪避成功 / 护盾破碎 / 击杀 三个瞬间 → 对应三个本地 wav
+// 逻辑层只发事件（带世界坐标），AudioManager 收了播音；create*Effect 仍是表现层画特效。
+// 2026-12-20 之前这三个音效 wav 零引用——视觉有、声音没有。
+// 注意 battle:dodge 是 CombatEngine.calculateDodgeSkill 的「闪避姿态激活」（技能音已由 battle:skill 播），闪避成功用 battle:dodge-success 区分。
+EndlessCultivationGame.prototype.emitBattleFxEvent = function(type, position) {
+    if (typeof eventManager === 'undefined' || !eventManager) return;
+    if (!position) position = null;
+    eventManager.emit(type, position ? { x: position.x, y: position.y, timestamp: Date.now() } : { timestamp: Date.now() });
+};
+
 // 使用技能（对外入口）：结算 + 表现收口。
 // 技能释放后立即刷一次血条 / 灵力条（命中回调里扣了 hp，不等整个回合结束）。
 // 以前这件事由 battle2d.js::_b2dWrapUseSkill 在运行时 monkey-patch 本方法完成（渲染层改逻辑层的 prototype），
@@ -78,15 +88,23 @@ EndlessCultivationGame.prototype._useSkillImpl = function(skillType = 'attack') 
     this._beginCombatTurn();
 
     // ✅ 触发事件
+    // 表现字段（battle-presentation.md §一.2）：按 imageId 查 SkillFx 表，把 soundId / motion 放进 payload，
+    // AudioManager / battle2d 按 payload 分发，不再靠 type + effectColor 反推猜。SkillFx 未加载 → 全 null（消费方自行 fallback）。
     if (typeof eventManager !== 'undefined' && eventManager) {
+        const imageId = skill.imageId !== undefined ? skill.imageId : (skillTree.baseImageId ?? null);
+        // getSkillFx 契约：未知 / null → 普攻项，永不 undefined（所以 imageId 缺省时 soundId / motion 也有值）
+        const fx = (typeof SkillFx !== 'undefined' && SkillFx && typeof SkillFx.getSkillFx === 'function') ? SkillFx.getSkillFx(imageId) : null;
         eventManager.emit('battle:skill', {
             skillType,
             skillId: equippedSkillId,
             skillName: skillDisplayName,
             energyCost: skill.energyCost,
             soundUrl: skill.soundUrl || null,
+            imageId,
+            soundId: fx ? fx.soundId : null,
+            motion: fx ? fx.motion : null,
             skillTreeType: skillTree.type || 'attack',
-            skillElement: this.getSkillElementType(skill),
+            skillElement: this.getSkillElementType(skill),   // S1 不动：battle2d 仍按它着色；S3 改读 fx.element
             timestamp: Date.now()
         });
     }
@@ -183,6 +201,7 @@ EndlessCultivationGame.prototype._useSkillImpl = function(skillType = 'attack') 
                         const dodgePosition = this.battleScene.enemy.position.clone();
                         dodgePosition.y = 1.0;
                         this.createDodgeEffect(dodgePosition);
+                        this.emitBattleFxEvent('battle:dodge-success', dodgePosition);
                     }
                 }
                 // 血条 / 灵力条：扣血、扣蓝与飘字同一回调刷新
@@ -199,6 +218,7 @@ EndlessCultivationGame.prototype._useSkillImpl = function(skillType = 'attack') 
                             const killPosition = this.battleScene.enemy.position.clone();
                             killPosition.y = 1.0;
                             this.createKillEffect(killPosition);
+                            this.emitBattleFxEvent('battle:kill', killPosition);
                         }
                         // ✅ 技能击杀时强烈震动 + 彩色闪光
                         this.cameraShake(0.12, 400);
@@ -445,6 +465,7 @@ EndlessCultivationGame.prototype.triggerEnemyCounterattack = function() {
                             const shieldBreakPosition = this.battleScene.player.position.clone();
                             shieldBreakPosition.y = 1.0;
                             this.createShieldBreakEffect(shieldBreakPosition);
+                            this.emitBattleFxEvent('battle:shield-break', shieldBreakPosition);
                         }
                     }
                 }

@@ -164,9 +164,11 @@ t=1100   end 回调 → 敌人反击（现有流程）
 
 **(b) 命中音效接 `battle:damage`**：`showDamage` 已在每次飘字时发 `{ type, amount }`。监听器改为：`type === 'crit'` → `critical-explosion-sound`，其余红 / 白 → `hit-impact-sound`（音量 0.5）。多敌人 AOE 一回合会有多次飘字 → 同一帧内只触发一次（按 `timestamp` 去重，窗口值实施时按实测定，不预设）。逻辑层零改动。
 
-**(c) 补三个事件**（表现层发、表现层收）：`battle:dodge`（`createDodgeEffect` 处）、`battle:shield-break`（`combatlogic.js:461` 现有的 `createShieldBreakEffect` 调用点旁）、`battle:kill`（`createKillEffect` 处）→ 对应 `dodge` / `shield-break` / `enemy-death` 三个零引用 wav。`battle-end-sound` 在战斗结束时叠在 victory / defeat 前 150ms。
+**(c) 补三个事件**（逻辑层发、`AudioManager` 收）：`battle:dodge-success`（`createDodgeEffect` 处——注意**不是** `battle:dodge`，那是 `CombatEngine.calculateDodgeSkill` 发的「闪避姿态激活」，技能音已由 `battle:skill` 播）、`battle:shield-break`（`createShieldBreakEffect` 调用点旁，单敌人 `combatlogic.js` / 多敌人 `game.js` 各一处）、`battle:kill`（`createKillEffect` 处，同样两处）→ 对应 `dodge` / `shield-break` / `enemy-death` 三个零引用 wav。六个调用点统一走 `emitBattleFxEvent(type, position)`（`combatlogic.js`，`typeof eventManager` 守卫）。`battle-end-sound` 在 `battle:victory` / `battle:defeat` 时先出 150ms（`END_SOUND_LEAD_MS`），再叠胜利 / 失败音；`destroy()` 取消未到点的延迟。
 
-**(d) 清理 mixkit**：`realmSkills[].baseSoundUrl` 24 处删除，`realmSkillSystem.js` L158 / L196 的 `soundUrl` 继承改为从 `SKILL_FX` 取本地 `soundId`；`docs/systems/skill-system.md` 示例同步。`audio.js::playSkillSound(url)` 保留（预录技能音效 / 语音 clip 要用）。
+**(d) 清理 mixkit**：`realmSkills[].baseSoundUrl` 24 处删除，`realmSkillSystem.js` 两处的 `soundUrl` 继承改为从 `SKILL_FX` 取本地 `soundId`（`skillSoundId(imageId)` helper，`typeof SkillFx` 守卫）；`docs/systems/skill-system.md` 示例同步。`audio.js::playSkillSound(url)` 保留（预录技能音效 / 语音 clip 要用）。
+
+**(e) 实施记录（2026-12-20，commit 见 CHANGELOG）**：`battle:damage` 去重窗口实测定 **80ms**（`HIT_SOUND_WINDOW_MS`）——多敌人 AOE 的多次飘字在同一同步调用栈里发出（`Date.now()` 几乎相同），不同回合的飘字至少隔几百毫秒，80ms 能分开两者。`soundId` 白名单 = `skillSoundMap` 的值集合（`knownSkillSounds`），payload 带了不认识的 `soundId` 时 `console.warn` + 回落 type / element。`SkillFx.js` 是经典脚本（`<script src>`，紧挨 `EnemyScaling.js`），`index.html` 里 `AudioManager.js` 的 module 标签位置在它之前也没关系——module 天然 defer，运行时一定晚于同步脚本。
 
 ### 3. 音效矩阵（24 棵树，实施后）
 
@@ -251,7 +253,7 @@ class SkillVoicePlayer {
 
 | 步 | 内容 | 改动面 | 验收 |
 |---|---|---|---|
-| **S1 音效修复**（无新资产） | ① `recovery` 补键；② `battle:skill` payload 加 `imageId` + `soundId`（从 `SKILL_FX`），`AudioManager` 优先 `soundId`；③ `battle:damage` 接 `hit-impact` / `critical-explosion`；④ 补 `battle:dodge` / `shield-break` / `kill` 事件 + 监听；⑤ 删 mixkit 24 处 | `SkillFx.js`（新）、`combatlogic.js`、`battle2d-fx.js`、`battle2d-ui.js`、`AudioManager.js`、`game-metadata.js`、`realmSkillSystem.js` | 6 个恢复技能播 `skill-heal-sound`；6 个零引用 wav 全部有触发点；`audit` 无 mixkit |
+| **S1 音效修复**（无新资产）✅ 2026-12-20 已落地 | ① `recovery` 补键；② `battle:skill` payload 加 `imageId` + `soundId` + `motion`（从 `SKILL_FX`），`AudioManager` 优先 `soundId`；③ `battle:damage` 接 `hit-impact` / `critical-explosion`（80ms 去重）；④ 补 `battle:dodge-success` / `shield-break` / `kill` 事件 + 监听，`battle-end-sound` 叠在 victory / defeat 前；⑤ 删 mixkit 24 处 | `SkillFx.js`（新）、`combatlogic.js`、`game.js`、`AudioManager.js`、`game-metadata.js`、`realmSkillSystem.js`、`index.html`、`eslint.config.js`、`tests/utils/loadRealGame.js` | 6 个恢复技能播 `skill-heal-sound`；6 个零引用 wav 全部有触发点；`audit` 无 mixkit；`SkillFx.test.js` 18 条（新）+ `AudioManager.test.js` +11 + `combatlogic.test.js` +7 + `enemyHitCallback.test.js` +2；反向验证 19 组全红；`index.html` 20 个 `<audio>` 全部有引用（修前 6 个零引用） |
 | **S2 语音 TTS** | `SkillVoicePlayer.js` + `settings.audio` + 设置面板 UI + 技能名横幅 | `src/audio/SkillVoicePlayer.js`（新）、`AudioManager.js`、`game-metadata.js`（defaultSettings）、`index.html`（设置面板）、`game.js`（启动合并默认） | 手动释放技能能听到技能名；`voiceMode='off'` 静默；自动战斗 1.5s 节流 |
 | **S3 运动模式（纯程序，无新资产）** | `playSkillAnimationByMotion`：projectile（图标当飞行物）/ rush-multi / sword-rain / cast-aura / cast-heal / cast-self；`useSkill` 改调它；非伤害技能有起手动画 | `battle2d.js`、`battle2d-fx.js`、`combatlogic.js` | 24 个技能 6 种运动模式各不相同；回调时序（hit / end）不变，`combatlogic.test.js` 全绿 |
 | **S4 光效贴图（出图后）** | A + B 层 7 张 → `FX_ART` 登记 → `createSpriteFx` 叠在 Graphics 上；C 层 6 张专属 | `qart.js`、`build_assets.py`、`art.md`、`battle2d-fx.js`、`Images/qstyle/fx-*-cut.webp` | `audit-images --missing` 0；贴图缺失时自动退回 Graphics（S3 行为） |
@@ -266,9 +268,10 @@ S1 和 S2 对应玩家诉求的前半句（声音），S3 + S4 对应后半句�
 | 测试文件 | 锁的契约 |
 |---|---|
 | `tests/combat/SkillFx.test.js`（新） | 24 棵树每个 `imageId` 都有 `SKILL_FX` 条目；`motion ∈ MOTIONS`；`soundId` 对应的 `<audio id>` 在 `index.html` 里存在；`fxKey` 若非 null 则在 `qart.js::FX_ART` 里登记（或行尾带 `图待出`）；`getSkillFx(未知)` 返回 `SKILL_FX[0]` |
-| `tests/audio/AudioManager.test.js`（扩） | `soundId` 优先于 type fallback；`recovery` → `skill-heal-sound`；`battle:damage` crit → `critical-explosion`、其它 → `hit-impact`；`battle:dodge` / `shield-break` / `kill` 各播对应音 |
+| `tests/audio/AudioManager.test.js`（扩） | `soundId` 优先于 type fallback、优先于 `soundUrl`；不认识的 `soundId` 回落；`recovery` → `skill-heal-sound`（含 `skillSoundMap.recovery` 键）；`battle:damage` crit → `critical-explosion`、red / white → `hit-impact`、green 不响、同帧去重（80ms）；`battle:dodge-success` / `shield-break` / `kill` 各播对应音；`battle:dodge`（姿态激活）**不**播；victory / defeat 前 `battle-end-sound` 先出 150ms，`destroy()` 取消延迟 |
 | `tests/audio/SkillVoicePlayer.test.js`（新） | 假 `speechSynthesis`：`speak` 调 `SpeechSynthesisUtterance(lang='zh-CN')`；无 zh 音色不发声；新 speak 先 `cancel`；`onstart` 压 BGM、`onend` 恢复；超时恢复（fake timers）；`stop()`；`clipUrl` 有值走 `<audio>` 不走 synth；`voiceMode='off'` 不发声 |
-| `tests/combat/combatlogic.test.js`（扩） | `battle:skill` payload 新增 `imageId` / `soundId` / `motion`（`toMatchObject`，旧断言不破坏）；非伤害技能调 `playCastAnimation(motion, …)` |
+| `tests/combat/combatlogic.test.js`（扩） | `battle:skill` payload 新增 `imageId` / `soundId` / `motion`（`toMatchObject`，旧断言不破坏）；沙箱默认加载 `SkillFx`（`loadRealGame`）；技能路径三处 `emitBattleFxEvent`（闪避 / 击杀 / 护盾破，真实 `triggerEnemyCounterattack`）；非伤害技能调 `playCastAnimation(motion, …)`（S3） |
+| `tests/regression/enemyHitCallback.test.js`（扩） | 普攻路径（`game.js::attackEnemy` → 敌人回合碰撞回调）三处 `emitBattleFxEvent`：击杀 / 闪避 / 护盾破 |
 | `tests/combat/battle2d.test.js`（扩） | 每个 motion 的 `onHit` / `onComplete` 调用次数与时序（`_b2dTick` 推帧）；projectile 的 Sprite 从玩家位置到敌人位置；`cast-*` 不移动玩家 |
 | `tests/combat/battle2d-fx.test.js`（扩） | `createSpriteFx` 有纹理建 Sprite、无纹理回退 Graphics；每个进 `st.effects` 并在时长后销毁 |
 | `tests/art/artSlots.test.js`（现有） | `audit-images --missing` 为 0（`FX_ART` 的 `图待出` 豁免生效） |
@@ -291,5 +294,6 @@ Babylon `ParticleSystem` 实现，贴图统一 `assets/textures/flare.png`（已
 
 ## 更新历史
 
+- **v1.1（2026-12-20）** — S1 落地。实施修正：① 闪避成功的事件改名 `battle:dodge-success`（原稿写 `battle:dodge`，但那个名字已被 `calculateDodgeSkill` 用作「闪避姿态激活」，`UIManager` 在听）；② 去重窗口实测定 80ms；③ `battle-end-sound` 接入 victory / defeat；④ `SkillFx.js` 定为经典脚本挂 `window`（逻辑层是经典脚本，不能 import）。§三.2 加 (e) 实施记录。
 - **v1.0（2026-12-20）** — 初稿。现状审计（脚本 `.oc-tmp/fx-design-facts.mjs`）：24 棵树同一条冲刺、`recovery` 音效键缺失、元素颜色反推、mixkit 死配置、6 个 wav 零引用、特效零贴图。路线评审：分两步落地 / TTS 先行 / 贴图资产（单帧光效 + 程序运动，不做序列帧）。提出 `SKILL_FX` 表、六种运动模式、13 张光效贴图清单、S1~S5 分步、测试计划。
 

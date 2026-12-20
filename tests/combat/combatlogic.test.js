@@ -168,6 +168,33 @@ describe('useSkill → battle:skill 事件（真实源码）', () => {
         expect(payload).toMatchObject({ skillType: 'defense', skillId: 'iron_body', skillName: '铁躯', energyCost: 10, soundUrl: null, skillTreeType: 'defense' });
     });
 
+    it('S1：payload 带 imageId（skillTree.baseImageId）+ soundId + motion（从 SkillFx 表按 imageId 查）', () => {
+        const { SkillFx } = env.sandbox;                 // loadRealGame 已加载 src/combat/SkillFx.js（与 index.html 一致）
+        let payload = null; eventManager.on('battle:skill', (e) => { payload = e.data; });
+        g.metadata.realmSkills[0].baseImageId = 13;          // 蓄力击 → 用紫焰掌的 id 查表
+        g.useSkill('attack');
+        expect(payload.imageId).toBe(13);
+        expect(payload.soundId).toBe(SkillFx.getSkillFx(13).soundId);
+        expect(payload.motion).toBe(SkillFx.getSkillFx(13).motion);
+    });
+
+    it('S1：skillTree 没有 baseImageId（测试桩 / 旧配置）→ imageId null，soundId / motion 退回普攻项（getSkillFx 契约）', () => {
+        const { SkillFx } = env.sandbox;
+        let payload = null; eventManager.on('battle:skill', (e) => { payload = e.data; });
+        g.useSkill('attack');
+        expect(payload.imageId).toBeNull();
+        expect(payload.soundId).toBe(SkillFx.SKILL_FX[0].soundId);
+        expect(payload.motion).toBe('melee');
+    });
+
+    it('S1：沙箱与 index.html 一致默认加载 SkillFx（loadRealGame），payload 的 soundId / motion 一定有值（getSkillFx 永不 undefined 契约）', () => {
+        let payload = null; eventManager.on('battle:skill', (e) => { payload = e.data; });
+        g.useSkill('attack');
+        expect(payload.soundId).toBeTypeOf('string');
+        expect(payload.motion).toBe('melee');
+        expect(payload.soundId).toBe('attack-sound');
+    });
+
     it('energyCost 是减耗后的值：减耗 50% → 20 变 10', () => {
         let payload = null; eventManager.on('battle:skill', (e) => { payload = e.data; });
         g.getSkillCostReduce = () => 0.5;
@@ -270,8 +297,8 @@ describe('伤害技能回调时序（血条 / 飘字同步）', () => {
             enemy: { position: { clone() { return { x: 1, y: 0 }; } } },
         };
         g.createSkillChargeEffect = vi.fn(); g.lightFlash = vi.fn(); g.createSkillBurstEffect = vi.fn();
-        g.playEnemyHitAnimation = vi.fn(); g.showDamage = vi.fn(); g.showEnergyChange = vi.fn();
-        g.cameraShake = vi.fn(); g.createCriticalHitEffect = vi.fn(); g.createKillEffect = vi.fn();
+        g.playEnemyHitAnimation = vi.fn(); g.showDamage = vi.fn(); g.showDodge = vi.fn(); g.showEnergyChange = vi.fn();
+        g.cameraShake = vi.fn(); g.createCriticalHitEffect = vi.fn(); g.createKillEffect = vi.fn(); g.createDodgeEffect = vi.fn();
         g.triggerEnemyCounterattack = vi.fn(); g.removeDefenseEffect = vi.fn();
         g.addBattleLog = vi.fn();
         g.playSkillAttackAnimation = vi.fn((lucky, color, hit, end) => { g._hitCb = hit; g._endCb = end; });
@@ -310,6 +337,81 @@ describe('伤害技能回调时序（血条 / 飘字同步）', () => {
         g._endCb();
         expect(g.enemyDefeated).toHaveBeenCalledTimes(1);
         expect(g.updateHealthBars.mock.calls.length).toBeGreaterThan(before);   // enemyDefeated 置位后再刷一次
+    });
+
+    // ===== S1 音效：表现层事件（battle-presentation.md §三.2(c)）=====
+    // 这三个事件由 create*Effect 调用点发出，AudioManager 接 → dodge / shield-break / enemy-death 三个原本零引用的 wav
+
+    function mkEventEnv() {
+        const env = loadRealGame({ files: ['combatlogic.js'] });
+        env.sandbox.eventManager = eventManager;
+        return env;
+    }
+
+    it('S1：技能被敌人闪避 → 发 battle:dodge-success（带 position）；不是 battle:dodge（那是闪避姿态激活的技能事件）', () => {
+        const env = mkEventEnv();
+        const { g } = mkDamageSkillGame(env);
+        g.combatEngine.calculateSkillDamage = vi.fn(() => ({
+            success: true, data: { hit: false, damage: 0, isCrit: false, isLuckyStrike: false, critResult: {} },
+            updatedEnemy: { hp: 100 }, updatedPlayer: { energy: 30 }, logs: [], events: [],
+        }));
+        const dodgeOk = vi.fn(), dodgePose = vi.fn();
+        eventManager.on('battle:dodge-success', dodgeOk);
+        eventManager.on('battle:dodge', dodgePose);
+        g.useSkill('attack');
+        g._hitCb();
+        expect(g.createDodgeEffect).toHaveBeenCalledTimes(1);
+        expect(dodgeOk).toHaveBeenCalledTimes(1);
+        expect(dodgePose).not.toHaveBeenCalled();
+        expect(dodgeOk.mock.calls[0][0].data).toMatchObject({ x: 1, y: 1 });   // enemy.position.clone() 后 y 抬到躯干高度
+    });
+
+    it('S1：技能击杀 → 发 battle:kill（带 position）', () => {
+        const env = mkEventEnv();
+        const { g } = mkDamageSkillGame(env, { hpAfterHit: 0 });
+        g.enemyDefeated = vi.fn();
+        const kill = vi.fn();
+        eventManager.on('battle:kill', kill);
+        g.useSkill('attack');
+        g._hitCb();
+        expect(kill).not.toHaveBeenCalled();           // 命中回调不发，结束回调才发（和 createKillEffect 同点）
+        g._endCb();
+        expect(g.createKillEffect).toHaveBeenCalledTimes(1);
+        expect(kill).toHaveBeenCalledTimes(1);
+    });
+
+    it('S1：技能命中但未击杀 → 不发 battle:kill', () => {
+        const env = mkEventEnv();
+        const { g } = mkDamageSkillGame(env);
+        const kill = vi.fn();
+        eventManager.on('battle:kill', kill);
+        g.useSkill('attack');
+        g._hitCb(); g._endCb();
+        expect(kill).not.toHaveBeenCalled();
+    });
+
+    it('S1：敌人反击把玩家护盾打爆 → 发 battle:shield-break（真实 triggerEnemyCounterattack + CombatEngine，护盾 5 < 伤害）', async () => {
+        const env = mkEventEnv();
+        const { g } = mkDamageSkillGame(env);
+        const { CombatEngine: Real } = await import('../../src/combat/CombatEngine.js');
+        env.sandbox.CombatEngine = Real;
+        g.combatEngine = Real;
+        g.buildCombatContext = () => ({ player: { ...g.persistentState.player, name: '玩家', defense: 0, dodgeRate: 0 }, enemy: { ...g.transientState.enemy, attack: 60, accuracy: 1, criticalRate: 0 }, config: {} });
+        delete g.triggerEnemyCounterattack;              // 用原型上的真实方法（mkDamageSkillGame 默认打了桩）
+        g.persistentState.player.shieldValue = 5;
+        g.persistentState.player.defenseActive = false;
+        g.audioSystem = { playSound: vi.fn() };             // 真实 triggerEnemyCounterattack 会播敌人攻击音
+        g.createShieldBreakEffect = vi.fn();
+        const brk = vi.fn();
+        eventManager.on('battle:shield-break', brk);
+        vi.spyOn(Real, 'rng').mockReturnValue(0.5);     // 命中（50 < 95）、不暴击（criticalRate 0）
+        g.playEnemyAttackAnimation = (hitCb) => hitCb();   // 敌人攻击动画：同步触发碰撞回调（护盾结算在里面）
+        g.useSkill('attack');
+        g._hitCb(); g._endCb();                        // end 回调 → triggerEnemyCounterattack → 护盾破
+        expect(g.createShieldBreakEffect).toHaveBeenCalledTimes(1);
+        expect(brk).toHaveBeenCalledTimes(1);
+        expect(brk.mock.calls[0][0].data).toMatchObject({ x: 0, y: 1 });
+        Real.rng.mockRestore();
     });
 });
 

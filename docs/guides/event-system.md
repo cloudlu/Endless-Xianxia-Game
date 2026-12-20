@@ -39,7 +39,11 @@
 |------|--------|--------|------|
 | `battle:attack` | `combatlogic.js`（普攻） | `AudioManager`、`UIManager`（playerStats） | 攻击信息 |
 | `battle:skill` | `combatlogic.js`（用技能） | `AudioManager`、`UIManager`（playerStats） | 技能信息 |
-| `battle:damage` | `battle2d-ui.js`（飘字时） | `UIManager`（healthBars） | `{ target, amount, type, timestamp }` |
+| `battle:damage` | `battle2d-ui.js`（飘字时） | `AudioManager`（命中 / 暴击音，80ms 去重）、`UIManager`（healthBars） | `{ target, amount, type, timestamp }` |
+| `battle:dodge` | `combatlogic.js`（`calculateSupportSkill` 闪避效果结算 = **闪避姿态激活**，不是闪避成功） | `UIManager`（healthBars） | `{ skillName, dodgeBonus, timestamp }` |
+| `battle:dodge-success` | `combatlogic.js` / `game.js`（敌方攻击被闪避，`createDodgeEffect` 调用点） | `AudioManager`（`dodge-sound`） | `{ x, y, timestamp }` |
+| `battle:shield-break` | `combatlogic.js`（单敌人反击）/ `game.js`（多敌人回合），`createShieldBreakEffect` 调用点 | `AudioManager`（`shield-break-sound`） | `{ x, y, timestamp }` |
+| `battle:kill` | `combatlogic.js`（技能击杀）/ `game.js`（普攻击杀），`createKillEffect` 调用点 | `AudioManager`（`enemy-death-sound`） | `{ x, y, timestamp }` |
 | `battle:energy` | `battle2d-ui.js`（灵力飘字） | `UIManager`（energy） | `{ target, amount, timestamp }` |
 | `battle:log` | `game.js::addBattleLog` | `UIManager`（battleLog） | 日志文本 |
 | `battle:victory` | `combatlogic.js`、`dungeon.js` | `mainQuest`、`dailyQuest`、`collectionSystem`、`UIManager`（exp/资源/属性） | 敌人信息 |
@@ -56,7 +60,8 @@
 | `dungeon:complete` | `dungeon.js` | `mainQuest`、`dailyQuest` | `{ dungeon, difficulty, rewards }` |
 
 **有监听、无发送（死监听）**：
-- `battle:start`、`battle:dodge`、`battle:multiEnemyUpdate`、`battle:targetSelected`：只有 `UIManager` / `AudioManager` 注册，无 `emit`（`battle:dodge` 仅作为 `CombatEngine` 结果对象的 `type` 字段出现，不是事件）
+- `battle:start`、`battle:multiEnemyUpdate`、`battle:targetSelected`：只有 `UIManager` / `AudioManager` 注册，无 `emit`
+- `battle:dodge` 曾在这张表里（文档当时记「只作为 `CombatEngine` 结果对象的 `type` 字段出现」——实际 `handleSkillEffect` 三个分支都会 `emit` `result.events`，审计脚本漏了）：它是「闪避**姿态**激活」。闪避**成功**（敌方攻击被闪开）是 2026-12-20 新增的另一个事件 `battle:dodge-success`，两者不要混。
 
 > 历史（2026-12-16 已清理）：曾有 `map:visit`（`mainQuest` / `dailyQuest` / `story-beat-engine` 三处监听）和 `resource:collect`（`mainQuest`）两组死监听——全项目从未 `emit`。「访问地图」进度一直由 `game.js::travelToMap` / `loadGame` 直接调用 `track*Progress('map_visited', …)` 驱动，监听是冗余的；`collect` 类任务早已改成副本任务（`dungeon_stone / herb / iron`）。现已删除。`story-beat-engine` 的叙事节拍因此只由 `quest:complete` 触发（`interQuestBeats` 的条件本来也只有 `realm / stageRange / chance`，不按地图区分）。
 

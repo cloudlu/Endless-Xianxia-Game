@@ -37,6 +37,7 @@ const PROJECT = {
     StoryEngine: 'readonly', StoryBeatEngine: 'readonly', AffinitySystem: 'readonly', RealmSkillSystem: 'readonly', VipSystem: 'readonly', JadeShop: 'readonly',
     StoryData: 'readonly', storyScenes: 'readonly', game: 'readonly',
     QArt: 'readonly', QFacing: 'readonly', QBar: 'readonly', B2D: 'readonly',
+    EnemyScaling: 'readonly', SkillFx: 'readonly',      // src/combat/ 经典脚本（index.html <script src>），挂 window
     // 模块守卫（if (typeof module !== 'undefined' && module.exports)）
     module: 'readonly', require: 'readonly',
 };

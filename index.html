@@ -2404,6 +2404,8 @@
     <script src="src/combat/AutoBattleController.js"></script>
     <!-- 怪物数值标尺（2026-12-20 平衡重构）：怪 = 同级标准玩家 × 系数 × 种族档；map.js / dungeon.js 的生成点都走它 -->
     <script src="src/combat/EnemyScaling.js"></script>
+    <!-- 技能表现配置表（运动模式 / 元素 / 音效 / 语音开关）：逻辑层查表后把 soundId 放进 battle:skill payload，AudioManager 不直接依赖它 -->
+    <script src="src/combat/SkillFx.js"></script>
     <!-- 启动配置自检 -->
     <script src="src/core/ConfigValidator.js"></script>
     <script src="src/core/Progression.js"></script>

@@ -13,11 +13,16 @@
 
 import { describe, test, expect, beforeEach, afterEach, vi } from 'vitest';
 import { CombatEngine } from '../../src/combat/CombatEngine.js';
+import { EventManager } from '../../src/core/EventManager.js';
 import { loadRealGame, createGameInstance } from '../utils/loadRealGame.js';
 
 /** 创建一个带真实原型的游戏实例，并打桩所有特效/UI 相关方法（战斗壳用最小 stub） */
-function createGame(Game) {
+function createGame(Game, sandbox) {
     const game = createGameInstance(Game);
+    // S1 音效：表现层事件（battle:dodge-success / battle:shield-break / battle:kill）由 attackEnemy 流程发出
+    const eventManager = new EventManager();
+    sandbox.eventManager = eventManager;
+    game.__events = eventManager;
 
     game.transientState = {
         battle: { inBattle: true, battleMode: 'single', selectedTargetIndex: 0 },
@@ -63,8 +68,8 @@ function createGame(Game) {
     game.showDodge = vi.fn();
     game.createAttackEffect = noop;
     game.createCriticalHitEffect = noop;
-    game.createDodgeEffect = noop;
-    game.createKillEffect = noop;
+    game.createDodgeEffect = vi.fn();
+    game.createKillEffect = vi.fn();
     game.cameraShake = noop;
     game.lightFlash = noop;
     game.removeDefenseEffect = vi.fn();
@@ -120,10 +125,11 @@ describe('敌方攻击命中回调（真实 attackEnemy 流程）', () => {
     let Game, game, flushRaf;
 
     beforeEach(() => {
-        const loaded = loadRealGame({ frameMs: 250 });
+        // combatlogic.js：emitBattleFxEvent（S1 表现层事件）定义在那里，game.js 的 attackEnemy 运行时调用
+        const loaded = loadRealGame({ frameMs: 250, files: ['combatlogic.js'] });
         Game = loaded.Game;
         flushRaf = loaded.flushRaf;
-        game = createGame(Game);
+        game = createGame(Game, loaded.sandbox);
     });
 
     afterEach(() => {
@@ -246,6 +252,8 @@ describe('敌方攻击命中回调（真实 attackEnemy 流程）', () => {
         vi.spyOn(CombatEngine, 'rng').mockReturnValue(0.5);
         game.persistentState.player.shieldValue = 5; // 敌人伤害 = 30 - 5 = 25 > 5
         const hpBefore = game.persistentState.player.hp;
+        const brk = vi.fn();
+        game.__events.on('battle:shield-break', brk);
 
         const errors = runOneRound(game, flushRaf);
 
@@ -254,10 +262,42 @@ describe('敌方攻击命中回调（真实 attackEnemy 流程）', () => {
         expect(game.persistentState.player.hp).toBeLessThan(hpBefore);
         expect(game.createShieldBreakEffect).toHaveBeenCalledTimes(1);
         expect(game.playPlayerHitAnimation).toHaveBeenCalledTimes(1);
+        // S1：护盾破碎音效事件（AudioManager → shield-break-sound），与特效同点发出
+        expect(brk).toHaveBeenCalledTimes(1);
+        expect(brk.mock.calls[0][0].data).toMatchObject({ x: 0, y: 1 });
         // 伤害数字显示的是护盾之后的实际伤害
         const shown = damageShownOnPlayer(game);
         expect(shown).toHaveLength(1);
         expect(shown[0]).toBe(hpBefore - game.persistentState.player.hp);
+    });
+
+    test('S1 普攻击杀：发 battle:kill（与 createKillEffect 同点，带敌人躯干坐标）', () => {
+        vi.spyOn(CombatEngine, 'rng').mockReturnValue(0.5);
+        game.transientState.enemy.hp = 1;                  // 玩家 atk 10 − def 5 = 5 > 1
+        const kill = vi.fn();
+        game.__events.on('battle:kill', kill);
+
+        runOneRound(game, flushRaf);
+
+        expect(game.enemyDefeated).toHaveBeenCalledTimes(1);
+        expect(game.createKillEffect).toHaveBeenCalledTimes(1);
+        expect(kill).toHaveBeenCalledTimes(1);
+        expect(kill.mock.calls[0][0].data).toMatchObject({ x: 5, y: 1 });
+    });
+
+    test('S1 普攻被敌人闪避：发 battle:dodge-success（不是 battle:dodge——那是闪避姿态技能事件）', () => {
+        vi.spyOn(CombatEngine, 'rng').mockReturnValue(0.5);
+        game.transientState.enemy.dodgeRate = 1;           // 0.5 < 1 → 必闪
+        const dodgeOk = vi.fn(), dodgePose = vi.fn();
+        game.__events.on('battle:dodge-success', dodgeOk);
+        game.__events.on('battle:dodge', dodgePose);
+
+        runOneRound(game, flushRaf);
+
+        expect(game.showDodge).toHaveBeenCalledWith(game.battleScene.enemy, '闪避！');
+        expect(game.createDodgeEffect).toHaveBeenCalledTimes(1);
+        expect(dodgeOk).toHaveBeenCalledTimes(1);
+        expect(dodgePose).not.toHaveBeenCalled();
     });
 
     test('护盾 + 防御：先防御减免、再护盾吸收', () => {

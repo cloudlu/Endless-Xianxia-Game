@@ -134,7 +134,7 @@
 
 - [x] ~~死监听清理：`map:visit`（3 处）、`resource:collect`（1 处）~~ 2026-12-16 已删（全项目从未 `emit`；进度由 `game.js::travelToMap` / `loadGame` 直接调用驱动）
 - [x] ~~`story-beat-engine` 的「进入地图触发叙事」路径~~ 已删该监听；`interQuestBeats` 条件本来就不按地图区分，行为不变
-- [ ] `battle:start` / `battle:dodge` / `battle:multiEnemyUpdate` / `battle:targetSelected`：`UIManager` / `AudioManager` 注册了但无人发——待步 5 整理战斗事件时一并处理
+- [ ] `battle:start` / `battle:multiEnemyUpdate` / `battle:targetSelected`：`UIManager` / `AudioManager` 注册了但无人发——待步 5 整理战斗事件时一并处理（`battle:dodge` 2026-12-20 已核实不是死监听：`handleSkillEffect` 一直有 emit，是「闪避姿态激活」；闪避成功另立 `battle:dodge-success`）
 - [ ] `mainQuest` / `dailyQuest` / `collectionSystem` 构造函数直接 `window.eventManager.on(...)` 不判空（只有 `story-beat-engine` 有延迟重试）；当前靠 `game.js` 在 `window.onload` 才实例化才没出事 → 加判空或把注册延后
 - [x] `mainQuest.js::selectCollectResource` → `selectDungeonTemplate(levelInStage)`（2026-12-16）；同时删掉 `generateQuestFromTemplate` / `getQuestName` 里不可达的 `collect_*` case 和 `trackMainQuestProgress` 的 `case 'collect'`
 
@@ -156,6 +156,11 @@
 - [ ] qmap 的 `ART_FACING`（114 张立绘朝向表）手工维护，目前靠测试比对 `Images/qstyle/` 文件数兜底 → 考虑从文件名/侧车文件生成
 - [ ] 飘字 / tooltip 仍是 HTML 元素挂在 Pixi 容器上（`battle2d-ui.js`），依赖容器 `position: relative`，缩放/多分辨率时坐标需复核
 - [ ] **战斗技能表现重做**（玩家：「战斗场景太简单了，技能释放能不能播放技能的声音（读技能名 / 特定技能声音），能不能多做一些攻击特效，不要只是直来直去」）。设计稿 [`docs/systems/battle-presentation.md`](docs/systems/battle-presentation.md) v1.0（2026-12-20 评审：分两步落地 / TTS 先行 / 单帧光效贴图 + 程序运动，不做序列帧）。现状：24 棵树同一条冲刺、`recovery` 音效键缺失（6 个恢复技能没有一个播 `skill-heal-sound`）、元素从 `effectColor` 反推、mixkit 外链死配置、6 个 wav 零引用、特效零贴图。落地顺序 **S1** 音效修复 → **S2** 语音 TTS → **S3** 六种运动模式（不等出图）→ **S4** 13 张光效贴图 → **S5** 预录语音。数字由 `.oc-tmp/fx-design-facts.mjs` 产出、`fx-doc-verify.mjs` 反向验证
+  - [x] ~~**S1 音效修复**~~ 2026-12-20：`src/combat/SkillFx.js`（新，`SKILL_FX[imageId]` 纯数据表 + `getSkillFx`）、`battle:skill` payload 带 `imageId` / `soundId` / `motion`、`AudioManager` 优先 `soundId`（白名单回落）+ `recovery` 键 + `battle:damage` 命中 / 暴击音（80ms 去重）+ 新事件 `battle:dodge-success` / `shield-break` / `kill` + `battle-end-sound` 叠 victory / defeat、删 `baseSoundUrl` ×24、`realmSkillSystem` 改继承 `soundId`。20 个 `<audio>` 全部有引用、源码零 mixkit。测试 +38（`SkillFx.test.js` 新 18）、反向验证 19 组全红。详见 `battle-presentation.md` §三.2(e)
+  - [ ] **S2 语音 TTS**：`SkillVoicePlayer.js` + `settings.audio` + 技能名横幅
+  - [ ] **S3 六种运动模式**：`playSkillAnimationByMotion`，`useSkill` 改调它，`SKILL_FX[].motion` 开始被消费
+  - [ ] **S4 光效贴图**：13 张 `fx-*`，`FX_ART` 登记，`build_assets.py` 加前缀
+  - [ ] **S5 预录语音 + 每技能音效**（可选）
 - [x] ~~🐛 **`handleSkillEffect` 只结算第一种效果**（写 battle-presentation.md 时顺带发现，是逻辑 bug 不是表现问题）。`combatlogic.js` 非伤害技能走 `if (defenseBonus) … else if (healPercentage) … else if (dodgeBonus)`，而 **15 个技能等级配了两种效果**：春风化雨 / 涅槃之光 / 五行神护 / 彩羽凰涅槃 / 混沌神盾 / 天道神佑 的 lv3~4（`defenseBonus + healPercentage` → **治疗永远不生效**）、追风步 / 分身术 / 丹火焚天的 lv2~4（`defenseBonus + dodgeBonus` → **闪避永远不生效**）。技能说明写了、实际没发生。~~ 2026-12-20 修：`CombatEngine.calculateSupportSkill` 组合结算（防御 → 治疗 → 闪避 串行、灵力只扣一次、`data.effects[]`），`useSkill` 按 effects 各出一次飘字 / 特效；「未知技能效果」（只有 `damageBuff` 的万象归一）不再 `return` 跳掉 `energyRecover` / `buffs`。顺手删 `calculateHealSkill` 两处 `console.log` DEBUG。测试 +12、反向验证 5 组全红
 
 ---

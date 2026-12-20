@@ -34,16 +34,27 @@ class AudioManager {
             }
         };
 
-        // 技能类型 → 音效ID映射
+        // 技能类型 → 音效ID映射（payload 没带 soundId 时的 fallback，同时是 soundId 的白名单）
+        // 2026-12-20：键是 realmSkills[].type，恢复系是 'recovery' 不是 'heal'——之前写错导致 skill-heal-sound 播放次数为 0
         this.skillSoundMap = {
+            'attack': 'attack-sound',
             'defense': 'skill-defense-sound',
-            'heal': 'skill-heal-sound',
+            'recovery': 'skill-heal-sound',      // realmSkills[].type 的真实值（2026-12-20 修：之前只有下面的 'heal' 别名，真实技能匹配不到）
+            'heal': 'skill-heal-sound',          // 别名，保留给旧调用方 / 测试
             'special': 'skill-special-sound',
             '1': 'skill-1-sound',
             '2': 'skill-2-sound',
             '3': 'skill-3-sound',
             '0': 'skill-0-sound'
         };
+        this.knownSkillSounds = new Set(Object.values(this.skillSoundMap));
+
+        // battle:damage 去重：多敌人 AOE 同一回合多次飘字只响一次命中音（窗口内按 timestamp 去重）
+        this.lastHitSoundAt = -Infinity;
+        this.HIT_SOUND_WINDOW_MS = 80;
+        // 战斗结束：battle-end-sound 先出这么久，再叠 victory / defeat
+        this.END_SOUND_LEAD_MS = 150;
+        this.endSoundTimers = new Set();
     }
 
     /**
@@ -73,8 +84,18 @@ class AudioManager {
         });
 
         // 技能音效
+        // 优先级：payload.soundId（combatlogic 按 SkillFx 表查出的每技能专属音效，须在白名单内）
+        //        > soundUrl（预录 clip）> type / element fallback
         this.addListener('battle:skill', (event) => {
-            const { soundUrl, skillTreeType, skillElement } = event.data;
+            const { soundUrl, soundId, skillTreeType, skillElement } = event.data;
+
+            if (soundId && this.knownSkillSounds.has(soundId)) {
+                this.playSound(soundId, 0.8, 300);
+                return;
+            }
+            if (soundId) {
+                console.warn(`AudioManager: payload.soundId "${soundId}" 不在已知列表，回落 type/element`);
+            }
 
             // 如果有自定义音效URL，使用playSkillSound
             if (soundUrl) {
@@ -85,7 +106,7 @@ class AudioManager {
             // 根据技能类型和元素选择音效
             if (skillTreeType === 'defense') {
                 this.playSound('skill-defense-sound', 0.7, 300);
-            } else if (skillTreeType === 'heal') {
+            } else if (skillTreeType === 'recovery' || skillTreeType === 'heal') {
                 this.playSound('skill-heal-sound', 0.6, 300);
             } else if (skillTreeType === 'special') {
                 this.playSound('skill-special-sound', 0.6, 300);
@@ -104,27 +125,50 @@ class AudioManager {
             }
         });
 
-        // 胜利音效
-        this.addListener('battle:victory', (event) => {
-            this.playSound('victory-sound', 1, 1000);
-        });
+        // 胜利 / 失败：battle-end-sound 先出头（150ms），再叠胜利 / 失败音（battle-presentation.md §三.2(c)，原本零引用的 wav）
+        const playEndThen = (soundId) => {
+            this.playSound('battle-end-sound', 0.8, 600);
+            const t = setTimeout(() => {
+                this.endSoundTimers.delete(t);
+                this.playSound(soundId, 1, 1000);
+            }, this.END_SOUND_LEAD_MS);
+            this.endSoundTimers.add(t);
+        };
+        this.addListener('battle:victory', (event) => playEndThen('victory-sound'));
 
         // 失败音效
-        this.addListener('battle:defeat', (event) => {
-            this.playSound('defeat-sound', 1, 1000);
-        });
+        this.addListener('battle:defeat', (event) => playEndThen('defeat-sound'));
 
-        // 伤害音效（可选，根据类型播放不同音效）
+        // 命中音效（battle-presentation.md §三.2(b)）：showDamage 每次飘字都发 battle:damage
+        //   crit → critical-explosion-sound；red / white（受伤 / 免伤白字）→ hit-impact-sound；green（治疗）/ 其它不响
+        //   多敌人 AOE 同一回合多次飘字 → HIT_SOUND_WINDOW_MS 内只响一次
         this.addListener('battle:damage', (event) => {
-            const { type, amount } = event.data;
-            // 可以根据伤害类型播放不同音效
-            // 例如：暴击音效、普通伤害音效等
+            const { type, timestamp } = event.data || {};
+            if (type !== 'crit' && type !== 'red' && type !== 'white') return;
+            const now = typeof timestamp === 'number' ? timestamp : Date.now();
+            if (now - this.lastHitSoundAt < this.HIT_SOUND_WINDOW_MS) return;
+            this.lastHitSoundAt = now;
+            if (type === 'crit') {
+                this.playSound('critical-explosion-sound', 0.6, 400);
+            } else {
+                this.playSound('hit-impact-sound', 0.5, 300);
+            }
         });
 
-        // 闪避音效
-        this.addListener('battle:dodge', (event) => {
-            // 可以添加闪避音效
-            // this.playSound('dodge-sound', 0.5, 300);
+        // 闪避成功（敌方攻击被玩家闪避，battle2d / game.js 的 createDodgeEffect 调用点发）
+        // 注意：battle:dodge 是 CombatEngine.calculateDodgeSkill 的「闪避姿态激活」事件（技能音已由 battle:skill 播），不在这里接
+        this.addListener('battle:dodge-success', () => {
+            this.playSound('dodge-sound', 0.5, 300);
+        });
+
+        // 护盾破碎
+        this.addListener('battle:shield-break', () => {
+            this.playSound('shield-break-sound', 0.6, 400);
+        });
+
+        // 击杀
+        this.addListener('battle:kill', () => {
+            this.playSound('enemy-death-sound', 0.6, 400);
         });
     }
 
@@ -204,6 +248,10 @@ class AudioManager {
         this.listeners.forEach(({ eventName, callback }) => {
             this.eventManager.off(eventName, callback);
         });
+
+        // 取消还没到点的 victory / defeat 延迟音（destroy 后不再出声）
+        this.endSoundTimers.forEach(t => clearTimeout(t));
+        this.endSoundTimers.clear();
 
         this.listeners = [];
         console.log('AudioManager 已清理');

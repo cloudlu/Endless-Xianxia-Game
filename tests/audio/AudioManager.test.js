@@ -93,21 +93,26 @@ describe('AudioManager', () => {
       expect(mockGame.audioSystem.playSound).toHaveBeenCalledWith('attack-sound', 1, 200);
     });
 
-    test('battle:victory 事件应该触发胜利音效', () => {
-      eventManager.emit('battle:victory', {
-        enemy: 'test-enemy',
-        isBoss: false
-      });
-
-      expect(mockGame.audioSystem.playSound).toHaveBeenCalledWith('victory-sound', 1, 1000);
+    test('battle:victory 事件应该触发胜利音效（battle-end-sound 先出 150ms）', () => {
+      vi.useFakeTimers();
+      try {
+        eventManager.emit('battle:victory', { enemy: 'test-enemy', isBoss: false });
+        vi.advanceTimersByTime(150);
+        expect(mockGame.audioSystem.playSound).toHaveBeenCalledWith('victory-sound', 1, 1000);
+      } finally {
+        vi.useRealTimers();
+      }
     });
 
-    test('battle:defeat 事件应该触发失败音效', () => {
-      eventManager.emit('battle:defeat', {
-        enemy: 'test-enemy'
-      });
-
-      expect(mockGame.audioSystem.playSound).toHaveBeenCalledWith('defeat-sound', 1, 1000);
+    test('battle:defeat 事件应该触发失败音效（battle-end-sound 先出 150ms）', () => {
+      vi.useFakeTimers();
+      try {
+        eventManager.emit('battle:defeat', { enemy: 'test-enemy' });
+        vi.advanceTimersByTime(150);
+        expect(mockGame.audioSystem.playSound).toHaveBeenCalledWith('defeat-sound', 1, 1000);
+      } finally {
+        vi.useRealTimers();
+      }
     });
 
     test('battle:skill 事件应该根据技能类型播放音效', () => {
@@ -128,6 +133,102 @@ describe('AudioManager', () => {
       });
 
       expect(mockGame.audioSystem.playSkillSound).toHaveBeenCalledWith(testUrl);
+    });
+
+    // ========== S1 音效修复（battle-presentation.md §三） ==========
+
+    test('🐛 recovery 类型：skillTreeType=recovery → skill-heal-sound（修前匹配不到 heal 键，落到元素分支播攻击 / 雷音）', () => {
+      eventManager.emit('battle:skill', { skillType: 'recovery', skillTreeType: 'recovery', skillElement: 'thunder' });
+      expect(mockGame.audioSystem.playSound).toHaveBeenCalledWith('skill-heal-sound', 0.6, 300);
+      expect(mockGame.audioSystem.playSound).not.toHaveBeenCalledWith('skill-3-sound', expect.anything(), expect.anything());
+    });
+
+    test('skillSoundMap 的键 = realmSkills[].type（attack / defense / recovery / special），recovery → skill-heal-sound（修前只有 heal 别名）', () => {
+      expect(audioManager.skillSoundMap.recovery).toBe('skill-heal-sound');
+      expect(audioManager.skillSoundMap.defense).toBe('skill-defense-sound');
+      expect(audioManager.skillSoundMap.special).toBe('skill-special-sound');
+      expect(audioManager.skillSoundMap.attack).toBe('attack-sound');
+    });
+
+    test('payload 带 soundId（SkillFx 表查出来的每技能专属音效）时优先用它，不再走 type / element 猜测', () => {
+      eventManager.emit('battle:skill', { skillType: 'attack', skillTreeType: 'attack', skillElement: 'thunder', soundId: 'skill-1-sound' });
+      expect(mockGame.audioSystem.playSound).toHaveBeenCalledWith('skill-1-sound', 0.8, 300);
+      expect(mockGame.audioSystem.playSound).toHaveBeenCalledTimes(1);
+    });
+
+    test('soundId 优先于 soundUrl（预录 clip 是 voice 通道，不再劫持释放音效）', () => {
+      eventManager.emit('battle:skill', { skillType: 'attack', soundUrl: 'https://x/s.mp3', soundId: 'skill-2-sound' });
+      expect(mockGame.audioSystem.playSkillSound).not.toHaveBeenCalled();
+      expect(mockGame.audioSystem.playSound).toHaveBeenCalledWith('skill-2-sound', expect.anything(), expect.anything());
+    });
+
+    test('soundId 不认识（不在已知列表）→ 回落 type / element fallback，不抛', () => {
+      eventManager.emit('battle:skill', { skillTreeType: 'defense', soundId: 'not-a-real-sound' });
+      expect(mockGame.audioSystem.playSound).toHaveBeenCalledWith('skill-defense-sound', 0.7, 300);
+    });
+
+    test('battle:damage：type=crit → critical-explosion-sound；其它 → hit-impact-sound（6 个零引用 wav 之二）', () => {
+      const t0 = Date.now();
+      eventManager.emit('battle:damage', { target: 'enemy', amount: 50, type: 'crit', timestamp: t0 });
+      eventManager.emit('battle:damage', { target: 'enemy', amount: 20, type: 'red', timestamp: t0 + 1000 });   // 不同回合，不被去重
+      const ids = mockGame.audioSystem.playSound.mock.calls.map(c => c[0]);
+      expect(ids).toEqual(['critical-explosion-sound', 'hit-impact-sound']);
+    });
+
+    test('battle:damage：type=green（治疗飘字）/ blue（灵力）不播命中音', () => {
+      eventManager.emit('battle:damage', { amount: 30, type: 'green' });
+      eventManager.emit('battle:damage', { amount: 10, type: 'blue' });
+      expect(mockGame.audioSystem.playSound).not.toHaveBeenCalled();
+    });
+
+    test('battle:damage：多敌人 AOE 同一帧多次飘字只触发一次（按 timestamp 去重）', () => {
+      const ts = Date.now();
+      eventManager.emit('battle:damage', { amount: 10, type: 'red', timestamp: ts });
+      eventManager.emit('battle:damage', { amount: 10, type: 'red', timestamp: ts + 5 });
+      eventManager.emit('battle:damage', { amount: 10, type: 'red', timestamp: ts + 10 });
+      expect(mockGame.audioSystem.playSound).toHaveBeenCalledTimes(1);
+    });
+
+    test('battle:dodge-success / battle:shield-break / battle:kill → dodge-sound / shield-break-sound / enemy-death-sound（零引用 wav 之三）', () => {
+      eventManager.emit('battle:dodge-success', { position: {} });
+      eventManager.emit('battle:shield-break', { position: {} });
+      eventManager.emit('battle:kill', { position: {} });
+      const ids = mockGame.audioSystem.playSound.mock.calls.map(c => c[0]);
+      expect(ids).toEqual(['dodge-sound', 'shield-break-sound', 'enemy-death-sound']);
+    });
+
+    test('battle:dodge（calculateDodgeSkill 发的「闪避姿态激活」）不播 dodge-sound——那是技能音，不是闪避成功', () => {
+      eventManager.emit('battle:dodge', { skillName: '追风步', dodgeBonus: 0.25, timestamp: 1 });
+      expect(mockGame.audioSystem.playSound).not.toHaveBeenCalled();
+    });
+
+    test('battle:victory / battle:defeat：先播 battle-end-sound（零引用 wav 之四），150ms 后再叠胜利 / 失败音', () => {
+      vi.useFakeTimers();
+      try {
+        eventManager.emit('battle:victory', { enemy: 'e', isBoss: false });
+        expect(mockGame.audioSystem.playSound).toHaveBeenCalledTimes(1);
+        expect(mockGame.audioSystem.playSound).toHaveBeenCalledWith('battle-end-sound', 0.8, 600);
+        vi.advanceTimersByTime(149);
+        expect(mockGame.audioSystem.playSound).toHaveBeenCalledTimes(1);   // 结束音先单独出头，胜利音还没叠上来
+        vi.advanceTimersByTime(1);
+        expect(mockGame.audioSystem.playSound).toHaveBeenCalledWith('victory-sound', 1, 1000);
+        expect(mockGame.audioSystem.playSound).toHaveBeenCalledTimes(2);
+
+        mockGame.audioSystem.playSound.mockClear();
+        eventManager.emit('battle:defeat', { enemy: 'e' });
+        expect(mockGame.audioSystem.playSound).toHaveBeenCalledWith('battle-end-sound', 0.8, 600);
+        vi.advanceTimersByTime(150);
+        expect(mockGame.audioSystem.playSound).toHaveBeenCalledWith('defeat-sound', 1, 1000);
+
+        // destroy 取消还没到点的延迟音
+        mockGame.audioSystem.playSound.mockClear();
+        eventManager.emit('battle:victory', { enemy: 'e' });
+        audioManager.destroy();
+        vi.advanceTimersByTime(300);
+        expect(mockGame.audioSystem.playSound).toHaveBeenCalledTimes(1);   // 只有 battle-end，没有 victory
+      } finally {
+        vi.useRealTimers();
+      }
     });
   });
 

@@ -155,7 +155,7 @@ class RealmSkillSystem {
             displayName: skillData.displayName !== undefined ? skillData.displayName : (skillTree.baseDisplayName || skillData.name),
             // 资源继承（向后兼容level覆盖）
             imageId: skillData.imageId !== undefined ? skillData.imageId : skillTree.baseImageId,
-            soundUrl: skillData.soundUrl !== undefined ? skillData.soundUrl : skillTree.baseSoundUrl,
+            soundId: skillData.soundId !== undefined ? skillData.soundId : skillSoundId(skillTree.baseImageId),
             effectColor: skillData.effectColor !== undefined ? skillData.effectColor : skillTree.baseEffectColor,
             skillTreeId: equippedSkillId,
             skillTreeName: skillTree.name,
@@ -193,7 +193,7 @@ class RealmSkillSystem {
                 displayName: skillData.displayName !== undefined ? skillData.displayName : (tree.baseDisplayName || skillData.name),
                 // 资源继承（向后兼容level覆盖）
                 imageId: skillData.imageId !== undefined ? skillData.imageId : tree.baseImageId,
-                soundUrl: skillData.soundUrl !== undefined ? skillData.soundUrl : tree.baseSoundUrl,
+                soundId: skillData.soundId !== undefined ? skillData.soundId : skillSoundId(tree.baseImageId),
                 effectColor: skillData.effectColor !== undefined ? skillData.effectColor : tree.baseEffectColor,
                 skillTreeId: tree.id,
                 skillTreeName: tree.name,
@@ -280,6 +280,17 @@ class RealmSkillSystem {
             });
         }
     }
+}
+
+/**
+ * 按 imageId 查技能释放音效（SkillFx 表，2026-12-20 起取代 realmSkills 上的外链音效字段）。
+ * SkillFx 是经典脚本（index.html 在本文件之后加载），运行时才调用所以一定存在；typeof 守卫只为测试沙箱 / 旧页面。
+ * @param {number|string} imageId
+ * @returns {string|null} index.html 里 <audio id>；表没加载时 null
+ */
+function skillSoundId(imageId) {
+    if (typeof SkillFx === 'undefined' || !SkillFx || typeof SkillFx.getSkillFx !== 'function') return null;
+    return SkillFx.getSkillFx(imageId).soundId;
 }
 
 // 导出境界技能系统

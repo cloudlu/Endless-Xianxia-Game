@@ -8078,6 +8078,7 @@ class EndlessCultivationGame {
                             const deathPosition = this.battleScene.enemy.position.clone();
                             deathPosition.y = 1.0;
                             this.createKillEffect(deathPosition);
+                            this.emitBattleFxEvent('battle:kill', deathPosition);
                         }
                         
                         // 击杀震动和闪光
@@ -8095,6 +8096,7 @@ class EndlessCultivationGame {
                         const dodgePosition = this.battleScene.enemy.position.clone();
                         dodgePosition.y = 1.0;
                         this.createDodgeEffect(dodgePosition);
+                        this.emitBattleFxEvent('battle:dodge-success', dodgePosition);
                     }
                 }
 
@@ -8207,6 +8209,7 @@ class EndlessCultivationGame {
                                         const shieldBreakPosition = this.battleScene.player.position.clone();
                                         shieldBreakPosition.y = 1.0;
                                         this.createShieldBreakEffect(shieldBreakPosition);
+                                        this.emitBattleFxEvent('battle:shield-break', shieldBreakPosition);
                                     }
                                 }
                             }

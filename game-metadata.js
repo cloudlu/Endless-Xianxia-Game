@@ -1990,7 +1990,6 @@ const gameMetadata = {
             // 统一资源配置
             baseDisplayName: '重击',
             baseImageId: 1,
-            baseSoundUrl: 'https://assets.mixkit.co/active_storage/sfx/2569/2569-preview.mp3',
             baseEffectColor: { r: 1, g: 0.3, b: 0 },
             levels: [
                 {
@@ -2038,7 +2037,6 @@ const gameMetadata = {
             // 统一资源配置
             baseDisplayName: '铁布衫',
             baseImageId: 2,
-            baseSoundUrl: 'https://assets.mixkit.co/active_storage/sfx/2571/2571-preview.mp3',
             baseEffectColor: { r: 1, g: 0.8, b: 0 },
             levels: [
                 {
@@ -2066,7 +2064,6 @@ const gameMetadata = {
             type: 'recovery',
             baseDisplayName: '耐力恢复',
             baseImageId: 3,
-            baseSoundUrl: 'https://assets.mixkit.co/active_storage/sfx/2570/2570-preview.mp3',
             baseEffectColor: { r: 0.2, g: 1, b: 0.2 },
             levels: [
                 {
@@ -2103,7 +2100,6 @@ const gameMetadata = {
             type: 'special',
             baseDisplayName: '武者直觉',
             baseImageId: 4,
-            baseSoundUrl: 'https://assets.mixkit.co/active_storage/sfx/2573/2573-preview.mp3',
             baseEffectColor: { r: 0.5, g: 0.8, b: 1 },
             levels: [
                 {
@@ -2135,7 +2131,6 @@ const gameMetadata = {
             type: 'attack',
             baseDisplayName: '气刃斩',
             baseImageId: 5,
-            baseSoundUrl: 'https://assets.mixkit.co/active_storage/sfx/2574/2574-preview.mp3',
             baseEffectColor: { r: 0, g: 0.6, b: 1 },
             levels: [
                 {
@@ -2185,7 +2180,6 @@ const gameMetadata = {
             type: 'defense',
             baseDisplayName: '真气护盾',
             baseImageId: 6,
-            baseSoundUrl: 'https://assets.mixkit.co/active_storage/sfx/2575/2575-preview.mp3',
             baseEffectColor: { r: 1, g: 1, b: 0 },
             levels: [
                 {
@@ -2234,7 +2228,6 @@ const gameMetadata = {
             type: 'recovery',
             baseDisplayName: '回春术',
             baseImageId: 7,
-            baseSoundUrl: 'https://assets.mixkit.co/active_storage/sfx/2577/2577-preview.mp3',
             baseEffectColor: { r: 0.5, g: 0.5, b: 1 },
             levels: [
                 {
@@ -2273,7 +2266,6 @@ const gameMetadata = {
             type: 'special',
             baseDisplayName: '追风步',
             baseImageId: 8,
-            baseSoundUrl: 'https://assets.mixkit.co/active_storage/sfx/2576/2576-preview.mp3',
             baseEffectColor: { r: 0.7, g: 0.9, b: 1 },
             levels: [
                 {
@@ -2315,7 +2307,6 @@ const gameMetadata = {
             type: 'attack',
             baseDisplayName: '玄剑诀',
             baseImageId: 9,
-            baseSoundUrl: 'https://assets.mixkit.co/active_storage/sfx/2574/2574-preview.mp3',
             baseEffectColor: { r: 0.5, g: 0.8, b: 1 },
             levels: [
                 {
@@ -2367,7 +2358,6 @@ const gameMetadata = {
             type: 'defense',
             baseDisplayName: '灵甲术',
             baseImageId: 10,
-            baseSoundUrl: 'https://assets.mixkit.co/active_storage/sfx/2571/2571-preview.mp3',
             baseEffectColor: { r: 0.5, g: 0.8, b: 0.9 },
             levels: [
                 {
@@ -2415,7 +2405,6 @@ const gameMetadata = {
             type: 'recovery',
             baseDisplayName: '春风化雨',
             baseImageId: 11,
-            baseSoundUrl: 'https://assets.mixkit.co/active_storage/sfx/2570/2570-preview.mp3',
             baseEffectColor: { r: 0.3, g: 1, b: 0.3 },
             levels: [
                 {
@@ -2465,7 +2454,6 @@ const gameMetadata = {
             type: 'special',
             baseDisplayName: '分身术',
             baseImageId: 12,
-            baseSoundUrl: 'https://assets.mixkit.co/active_storage/sfx/2580/2580-preview.mp3',
             baseEffectColor: { r: 0.8, g: 0.8, b: 1 },
             levels: [
                 {
@@ -2517,7 +2505,6 @@ const gameMetadata = {
             type: 'attack',
             baseDisplayName: '紫焰掌',
             baseImageId: 13,
-            baseSoundUrl: 'https://assets.mixkit.co/active_storage/sfx/2574/2574-preview.mp3',
             baseEffectColor: { r: 1, g: 0.8, b: 0 },
             levels: [
                 {
@@ -2570,7 +2557,6 @@ const gameMetadata = {
             type: 'defense',
             baseDisplayName: '金光护体',
             baseImageId: 14,
-            baseSoundUrl: 'https://assets.mixkit.co/active_storage/sfx/2571/2571-preview.mp3',
             baseEffectColor: { r: 1, g: 0.9, b: 0.3 },
             levels: [
                 {
@@ -2622,7 +2608,6 @@ const gameMetadata = {
             type: 'recovery',
             baseDisplayName: '涅槃之光',
             baseImageId: 15,
-            baseSoundUrl: 'https://assets.mixkit.co/active_storage/sfx/2570/2570-preview.mp3',
             baseEffectColor: { r: 0.6, g: 1, b: 0.6 },
             levels: [
                 {
@@ -2672,7 +2657,6 @@ const gameMetadata = {
             type: 'special',
             baseDisplayName: '丹火焚天',
             baseImageId: 16,
-            baseSoundUrl: 'https://assets.mixkit.co/active_storage/sfx/2580/2580-preview.mp3',
             baseEffectColor: { r: 1, g: 0.9, b: 0.5 },
             levels: [
                 {
@@ -2726,7 +2710,6 @@ const gameMetadata = {
             type: 'attack',
             baseDisplayName: '寂灭一击',
             baseImageId: 17,
-            baseSoundUrl: 'https://assets.mixkit.co/active_storage/sfx/2574/2574-preview.mp3',
             baseEffectColor: { r: 0.8, g: 0.2, b: 1 },
             levels: [
                 {
@@ -2778,7 +2761,6 @@ const gameMetadata = {
             type: 'defense',
             baseDisplayName: '五行神护',
             baseImageId: 18,
-            baseSoundUrl: 'https://assets.mixkit.co/active_storage/sfx/2571/2571-preview.mp3',
             baseEffectColor: { r: 0.9, g: 0.5, b: 1 },
             levels: [
                 {
@@ -2835,7 +2817,6 @@ const gameMetadata = {
             type: 'recovery',
             baseDisplayName: '彩羽凰涅槃',
             baseImageId: 19,
-            baseSoundUrl: 'https://assets.mixkit.co/active_storage/sfx/2570/2570-preview.mp3',
             baseEffectColor: { r: 0.8, g: 1, b: 0.8 },
             levels: [
                 {
@@ -2889,7 +2870,6 @@ const gameMetadata = {
             type: 'special',
             baseDisplayName: '神识感应',
             baseImageId: 20,
-            baseSoundUrl: 'https://assets.mixkit.co/active_storage/sfx/2580/2580-preview.mp3',
             baseEffectColor: { r: 0.9, g: 0.8, b: 1 },
             levels: [
                 {
@@ -2947,7 +2927,6 @@ const gameMetadata = {
             type: 'attack',
             baseDisplayName: '鸿蒙紫气',
             baseImageId: 21,
-            baseSoundUrl: 'https://assets.mixkit.co/active_storage/sfx/2574/2574-preview.mp3',
             baseEffectColor: { r: 1, g: 0.5, b: 0.5 },
             levels: [
                 {
@@ -3000,7 +2979,6 @@ const gameMetadata = {
             type: 'defense',
             baseDisplayName: '混沌神盾',
             baseImageId: 22,
-            baseSoundUrl: 'https://assets.mixkit.co/active_storage/sfx/2571/2571-preview.mp3',
             baseEffectColor: { r: 1, g: 0.9, b: 0.7 },
             levels: [
                 {
@@ -3058,7 +3036,6 @@ const gameMetadata = {
             type: 'recovery',
             baseDisplayName: '天道神佑',
             baseImageId: 23,
-            baseSoundUrl: 'https://assets.mixkit.co/active_storage/sfx/2570/2570-preview.mp3',
             baseEffectColor: { r: 0.95, g: 1, b: 0.95 },
             levels: [
                 {
@@ -3115,7 +3092,6 @@ const gameMetadata = {
             type: 'special',
             baseDisplayName: '万象归一',
             baseImageId: 24,
-            baseSoundUrl: 'https://assets.mixkit.co/active_storage/sfx/2580/2580-preview.mp3',
             baseEffectColor: { r: 1, g: 0.9, b: 0.9 },
             levels: [
                 {
