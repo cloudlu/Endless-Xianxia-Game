@@ -106,6 +106,21 @@ class ConfigValidator {
                             errors.push(`${where}.level 应为 [lo, hi]（两个 ≥ 1 的整数且 lo ≤ hi），实际 ${JSON.stringify(lv)}`);
                         }
                     }
+                    // landmarks（2026-12-20 地标）：数组；每项 x ∈ [0, 1]、name / desc 非空字符串、icon 以 fa- 开头
+                    if (c.landmarks !== undefined) {
+                        if (!Array.isArray(c.landmarks)) {
+                            errors.push(`${where}.landmarks 应为数组，实际 ${typeof c.landmarks}`);
+                        } else {
+                            c.landmarks.forEach((l, li) => {
+                                const lw = `${where}.landmarks[${li}]`;
+                                if (!l || typeof l !== 'object') { errors.push(`${lw} 不是对象`); return; }
+                                if (!(Number.isFinite(l.x) && l.x >= 0 && l.x <= 1)) errors.push(`${lw}.x 应在 [0, 1]，实际 ${JSON.stringify(l.x)}`);
+                                if (typeof l.name !== 'string' || !l.name.trim()) errors.push(`${lw}.name 缺失（悬浮标 / 小地图要用）`);
+                                if (typeof l.desc !== 'string' || !l.desc.trim()) errors.push(`${lw}.desc 缺失（走近日志要用）`);
+                                if (typeof l.icon !== 'string' || !/^fa-[a-z0-9-]+$/.test(l.icon)) errors.push(`${lw}.icon 应为 fa- 图标名，实际 ${JSON.stringify(l.icon)}`);
+                            });
+                        }
+                    }
                     if (c.tintAlpha !== undefined && !(Number.isFinite(c.tintAlpha) && c.tintAlpha >= 0 && c.tintAlpha <= 1)) errors.push(`${where}.tintAlpha 应在 [0, 1]`);
                 });
             }

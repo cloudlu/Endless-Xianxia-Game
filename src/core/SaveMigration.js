@@ -198,6 +198,31 @@ class SaveMigration {
             persistentState.clearedChapters = out;
         }
 
+        // 2026-12-20 地标 / 迷雾（mapChapter.js）：
+        //   explored = { [mapType]: number[] }  每章已探索比例 0~1（非数字 → 0；越界钳位）
+        //   visitedLandmarks = { [mapType]: number[][] }  每章已到访地标下标（非负整数，去重）
+        const normRatioArr = (v) => Array.isArray(v) ? v.map(n => Number.isFinite(n) ? Math.max(0, Math.min(1, n)) : 0) : [];
+        const rawEx = persistentState.explored;
+        if (!rawEx || typeof rawEx !== 'object' || Array.isArray(rawEx)) {
+            if (rawEx !== undefined) console.warn('[SaveMigration] explored 非法，已重置:', rawEx);
+            persistentState.explored = {};
+        } else {
+            const out = {};
+            for (const [k, v] of Object.entries(rawEx)) out[k] = normRatioArr(v);
+            persistentState.explored = out;
+        }
+        const rawVl = persistentState.visitedLandmarks;
+        if (!rawVl || typeof rawVl !== 'object' || Array.isArray(rawVl)) {
+            if (rawVl !== undefined) console.warn('[SaveMigration] visitedLandmarks 非法，已重置:', rawVl);
+            persistentState.visitedLandmarks = {};
+        } else {
+            const out = {};
+            for (const [k, v] of Object.entries(rawVl)) {
+                out[k] = Array.isArray(v) ? v.map(ch => Array.isArray(ch) ? [...new Set(ch.filter(n => Number.isInteger(n) && n >= 0))] : []) : [];
+            }
+            persistentState.visitedLandmarks = out;
+        }
+
         return persistentState;
     }
 

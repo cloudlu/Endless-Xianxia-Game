@@ -434,6 +434,143 @@ describe('mapChapter.js · checkChapterEdge（走到边界 → 切章）', () =>
     });
 });
 
+// 2026-12-20 地标 / 迷雾（建议.md §5 的另一半）：章节内按 x 放地标给「走过去」一个目标；小地图未走过的区域遮雾、走近揭开。
+// 逻辑全在 mapChapter.js（不碰 PIXI / DOM），表现 qchapter.js（悬浮标）/ map.js::renderMiniMap（雾 + 地标点）
+describe('mapChapter.js · 地标 landmarks', () => {
+    const P = loadPrototype('mapChapter.js');
+    const mapP = loadPrototype('map.js');   // _mapBoundary / _placeZoneMonsters 在 map.js
+    let game;
+    beforeEach(() => {
+        game = mkGame(P, mapP);
+        game.metadata.mapChapters.m1[0].landmarks = [
+            { x: 0.3, name: '断桥', icon: 'fa-archway', desc: '桥断了，下面是冰河。' },
+            { x: 0.75, name: '石碑', icon: 'fa-monument', desc: '石碑上刻着「寒极山门」四字。' }
+        ];
+    });
+
+    it('getChapterLandmarks()：解析当前章配置 → 绝对世界 x（x 0~1 → −B ~ +B）+ 相对 x + 已到访；没配 → []；宗门 → []', () => {
+        const list = P.getChapterLandmarks.call(game);
+        expect(list).toHaveLength(2);
+        expect(list[0]).toMatchObject({ name: '断桥', icon: 'fa-archway', desc: '桥断了，下面是冰河。', rx: 0.3, wx: -37 + 0.3 * 74, index: 0, visited: false });
+        expect(list[1].wx).toBeCloseTo(-37 + 0.75 * 74);
+        game.persistentState.mapChapter = { m1: 1 };   // 第 2 章没配地标
+        expect(P.getChapterLandmarks.call(game)).toEqual([]);
+        game.isSectMap = vi.fn(() => true);
+        expect(P.getChapterLandmarks.call(game)).toEqual([]);
+    });
+
+    it('landmarks 配置容错：x 非法（<0 / >1 / 非数）→ 钳位；name 缺 → 不收；数组非数组 → []', () => {
+        game.metadata.mapChapters.m1[0].landmarks = [
+            { x: -0.5, name: 'A' }, { x: 2, name: 'B' }, { x: 'x', name: 'C' }, { x: 0.5 }, null, { x: 0.6, name: 'D', icon: 'fa-tree', desc: '' }
+        ];
+        const list = P.getChapterLandmarks.call(game);
+        expect(list.map(l => l.name)).toEqual(['A', 'B', 'C', 'D']);
+        expect(list[0].rx).toBe(0); expect(list[1].rx).toBe(1); expect(list[2].rx).toBe(0.5);
+        expect(list[3]).toMatchObject({ icon: 'fa-tree', desc: '' });
+        game.metadata.mapChapters.m1[0].landmarks = 'nope';
+        expect(P.getChapterLandmarks.call(game)).toEqual([]);
+    });
+
+    it('checkLandmarkProximity(playerX)：走到 ±LANDMARK_REACH 内 → 第一次触发：记 visitedLandmarks[图][章] + 日志 desc + 返回地标；再来不重复', () => {
+        const wx = -37 + 0.3 * 74;   // 断桥 ≈ −14.8
+        expect(P.checkLandmarkProximity.call(game, wx + 20)).toBeNull();   // 远：不触发
+        expect(game.addBattleLog).not.toHaveBeenCalled();
+        const hit = P.checkLandmarkProximity.call(game, wx + 4);
+        expect(hit && hit.name).toBe('断桥');
+        expect(game.persistentState.visitedLandmarks).toEqual({ m1: [[0]] });
+        expect(game.addBattleLog).toHaveBeenCalledTimes(1);
+        expect(game.addBattleLog.mock.calls[0][0]).toContain('断桥');
+        expect(game.addBattleLog.mock.calls[0][0]).toContain('冰河');
+        // 已到访：再走近不触发、不重复记
+        expect(P.checkLandmarkProximity.call(game, wx)).toBeNull();
+        expect(game.addBattleLog).toHaveBeenCalledTimes(1);
+        expect(P.getChapterLandmarks.call(game)[0].visited).toBe(true);
+    });
+
+    it('到访记录按章隔离、按图隔离；老存档没有 visitedLandmarks 字段 → 现场建', () => {
+        const wx = -37 + 0.3 * 74;
+        P.checkLandmarkProximity.call(game, wx);
+        expect(game.persistentState.visitedLandmarks.m1).toEqual([[0]]);
+        game.persistentState.mapChapter = { m1: 2 };
+        game.metadata.mapChapters.m1[2].landmarks = [{ x: 0.3, name: '巢穴石', desc: '爪痕遍布。' }];
+        expect(P.checkLandmarkProximity.call(game, wx) && game.persistentState.visitedLandmarks.m1[2]).toEqual([0]);
+        expect(game.persistentState.visitedLandmarks.m1[0]).toEqual([0]);   // 第 1 章的不受影响
+        game.persistentState.visitedLandmarks = undefined;
+        expect(P.getChapterLandmarks.call(game)[0].visited).toBe(false);
+        expect(P.checkLandmarkProximity.call(game, wx).name).toBe('巢穴石');
+    });
+
+    it('战斗中 / 非数字 x → 不触发', () => {
+        game.transientState.battle.inBattle = true;
+        expect(P.checkLandmarkProximity.call(game, -37 + 0.3 * 74)).toBeNull();
+        game.transientState.battle.inBattle = false;
+        expect(P.checkLandmarkProximity.call(game, NaN)).toBeNull();
+        expect(P.checkLandmarkProximity.call(game, 'x')).toBeNull();
+    });
+});
+
+describe('mapChapter.js · 迷雾 explored', () => {
+    const P = loadPrototype('mapChapter.js');
+    const mapP = loadPrototype('map.js');
+    let game;
+    beforeEach(() => { game = mkGame(P, mapP); });
+
+    it('getExploredRatio()：当前图当前章的已探索比例；老存档没字段 / 没这章 → 0（整条雾）', () => {
+        expect(P.getExploredRatio.call(game)).toBe(0);
+        game.persistentState.explored = { m1: [0.4] };
+        expect(P.getExploredRatio.call(game)).toBe(0.4);
+        game.persistentState.mapChapter = { m1: 1 };
+        expect(P.getExploredRatio.call(game)).toBe(0);
+        game.isSectMap = vi.fn(() => true);
+        expect(P.getExploredRatio.call(game)).toBe(1);   // 宗门 / 单章图不遮雾
+    });
+
+    it('updateExploration(playerX)：把当前 x 换成比例（0~1）取 max 写入——只往右涨，往回走不缩；重载保持', () => {
+        const B = 37;
+        P.updateExploration.call(game, -B + 0.25 * 2 * B);   // 25%
+        expect(game.persistentState.explored).toEqual({ m1: [0.25] });
+        P.updateExploration.call(game, B);                      // 100%
+        expect(game.persistentState.explored.m1[0]).toBeCloseTo(1);
+        P.updateExploration.call(game, -B + 0.1 * 2 * B);      // 回到 10%：不缩
+        expect(game.persistentState.explored.m1[0]).toBeCloseTo(1);
+        // 第 2 章独立
+        game.persistentState.mapChapter = { m1: 1 };
+        P.updateExploration.call(game, 0);
+        expect(game.persistentState.explored.m1[1]).toBeCloseTo(0.5);
+        expect(game.persistentState.explored.m1[0]).toBeCloseTo(1);
+    });
+
+    it('updateExploration：越界 x 钳位到 0~1；非数字 → 不动；每章最低 0.03（出生点不算 0）', () => {
+        P.updateExploration.call(game, 999);
+        expect(game.persistentState.explored.m1[0]).toBe(1);
+        game.persistentState.explored = {};
+        P.updateExploration.call(game, -999);
+        expect(game.persistentState.explored.m1[0]).toBeGreaterThanOrEqual(0.03);
+        game.persistentState.explored = {};
+        P.updateExploration.call(game, 'x');
+        expect(game.persistentState.explored).toEqual({});
+    });
+
+    it('真实 metadata：30 章每章 ≥ 2 个地标，x 严格递增且都在 (0,1)，name / desc 非空，icon 是 fa- 前缀；第 1 章没有地标在出生点 ±10% 内', async () => {
+        const md = (await import('../../game-metadata.js')).default;
+        for (const [mapId, chapters] of Object.entries(md.mapChapters)) {
+            chapters.forEach((c, ci) => {
+                const lms = c.landmarks;
+                expect(Array.isArray(lms), `${mapId}[${ci}]`).toBe(true);
+                expect(lms.length, `${mapId}[${ci}] 地标数`).toBeGreaterThanOrEqual(2);
+                lms.forEach((l, li) => {
+                    expect(typeof l.name === 'string' && l.name.length >= 2, `${mapId}[${ci}][${li}] name`).toBe(true);
+                    expect(typeof l.desc === 'string' && l.desc.length >= 6, `${mapId}[${ci}][${li}] desc`).toBe(true);
+                    expect(/^fa-[a-z0-9-]+$/.test(l.icon), `${mapId}[${ci}][${li}] icon=${l.icon}`).toBe(true);
+                    expect(l.x > 0 && l.x < 1, `${mapId}[${ci}][${li}] x`).toBe(true);
+                    if (li > 0) expect(l.x, `${mapId}[${ci}][${li}] x 应递增`).toBeGreaterThan(lms[li - 1].x);
+                });
+                if (ci === 0) expect(lms[0].x, `${mapId} 第 1 章第一个地标离出生点远点`).toBeGreaterThan(0.1);
+            });
+        }
+    });
+});
+
 describe('mapChapters（真实 metadata）', () => {
     const P = loadPrototype('mapChapter.js');
     const mapP = loadPrototype('map.js');

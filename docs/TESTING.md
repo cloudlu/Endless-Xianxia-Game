@@ -120,6 +120,8 @@ describe('伤害计算', () => {
 5. **改了老存档会走的路径（`loadGame` / 迁移 / 归一），一定要实机 reload 一次**——单测 fixture 往往一开始就把 `metadata` / 依赖系统塞齐，掩盖「加载顺序」这一类 bug。2026-12-20 经验曲线改造：单测全绿，实机重新登录直接「加载游戏失败」（`_migratePlayerProgress` 在 `fetchGameMetadata` 之前被调，读 `realmConfig` 崩）——**所有老玩家登录即崩**，单测一条都没抓到。写法：用 `delete g.metadata` 构造「metadata 没到」的时刻，锁「不崩、不夹 exp」
 6. **反向验证工具不能并行跑**（`rv-edit.mjs` 共用 bak 会互相覆盖、恢复错文件——真出过一次：`EXP_BASE` 被留在注入值上）。串行跑，或确认工具已有串行锁
 7. **改了「怪等级 / 经验 / 掉落」这一类数值公式，实机脚本里别用「玩家不会变」当前提**——新号一进游戏就在自动战斗，等到你断言时已经升了 1~2 级（`lv-check.mjs` 第一版断言「T=1 怪 ≤ 6」红：实际 T=2、怪 ≤ 7，行为对、断言错）。写法：断言用 `≤ s.T + 5` 这种相对式，或者先 `stopAutoBattle`
+8. **实机脚本里「切章 / 进图后等固定毫秒再读 DOM」不可靠**——场景重建是异步的（`initMapScene` + 贴图加载，机器慢时远超 800ms），`lm-check.mjs` 第一版 ⑥ 就这样红过一次。写法：`page.waitForFunction(() => DOM 到了预期态, null, { timeout: 5000 })`，超时再报具体读到了什么
+9. **写注释别用 `fa-xxx` 这种占位**——`fontAwesomeIcons.test.js` 扫全部源码里的 `fa-*` 字面量对照本地 CSS，注释里的占位名会被抓成「用了 Pro 图标」（`qchapter.js` 2026-12-20 真出过）。写成「fa- 前缀」
 
 ---
 

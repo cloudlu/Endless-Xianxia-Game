@@ -1,9 +1,10 @@
 // qchapter.js — 地图章节表现层（PixiJS + DOM）
-// 逻辑在 mapChapter.js（切章 / 首通 / 分布），这里只画四样东西，全部挂在本文件自己的原型方法上：
+// 逻辑在 mapChapter.js（切章 / 首通 / 分布 / 地标 / 迷雾），这里只画五样东西，全部挂在本文件自己的原型方法上：
 //   1. 章节色调叠层：当前章 config.tint / tintAlpha → 一张盖满卷轴的乘法矩形（场景整体变冷 / 变暗，角色也不例外 = 氛围）
 //   2. 章节标题卡：切章 / 进图时 DOM 卡片「第 N 章 · 名字」淡入停 2.2s 淡出（#q-chapter-title）
 //   3. 边界出口标：右边界「深入 →」（最后一章「尽头」）、非第 1 章的左边界「← 返回」；DOM 悬浮标随摄像机滚动
 //   4. 章节名：左上角地图名旁（#q-chapter-label）+ 小地图弹窗顶部的章节点条（#q-chapter-dots：①②③，当前高亮、已通打勾）
+//   5. 地标木牌（2026-12-20）：本章 landmarks 各一块 .q-landmark（icon + 名字）随摄像机滚动；走近到访后变淡打勾
 // 依赖 qmap.js：建场景时把 mapLayer 挂到 mapScene.layer、帧循环每帧调 _qchapterTick、_qmapWorldToLayer 做坐标换算。
 // 宗门 / 单章图（没配 mapChapters）：全部不画。
 (function () {
@@ -39,10 +40,13 @@
     P._qchapterBuild = function () {
         const b3d = this.mapScene, layer = b3d && b3d.layer;
         if (!layer) return;
+        const canvas = el('map-canvas');
+        const host = canvas ? canvas.parentElement : document.body;
         // 清旧 DOM（mapLayer 本身已被 initMapScene 重建；这些挂在 canvas 容器 / 面板里，不随层销毁）
         for (const id of ['q-chapter-title', 'q-chapter-exit', 'q-chapter-entry', 'q-chapter-label', 'q-chapter-dots']) {
             const n = el(id); if (n) n.remove();
         }
+        host.querySelectorAll('.q-landmark').forEach(n => n.remove());
         const cfg = chapterOf(this);
         if (!cfg) return;
 
@@ -56,15 +60,25 @@
             b3d.chapterTint = g;
         }
 
-        // 2 + 3. 标题卡 / 出口标：挂在 canvas 容器上（和 #sect-feature-layer 同宿主、同原点）
-        const canvas = el('map-canvas');
-        const host = canvas ? canvas.parentElement : document.body;
+        // 2 + 3. 标题卡 / 出口标 / 地标：挂在 canvas 容器上（和 #sect-feature-layer 同宿主、同原点）
         for (const [id, cls] of [['q-chapter-title', 'q-chapter-title'], ['q-chapter-exit', 'q-chapter-sign q-chapter-sign-exit'], ['q-chapter-entry', 'q-chapter-sign q-chapter-sign-entry']]) {
             const n = document.createElement('div');
             n.id = id;
             n.className = cls;
             if (id === 'q-chapter-title') n.setAttribute('aria-live', 'polite');
             host.appendChild(n);
+        }
+        // 5. 地标木牌（2026-12-20）：每章配置的地标各一块，data-lm=下标；位置 / 到访态在 _qchapterSync 每帧同步
+        if (typeof this.getChapterLandmarks === 'function') {
+            for (const lm of this.getChapterLandmarks()) {
+                const n = document.createElement('div');
+                n.className = 'q-landmark' + (lm.visited ? ' is-visited' : '');   // 初态按存档：切章 / 重载回来的木牌不闪一帧「未到访」
+                n.dataset.lm = String(lm.index);
+                n.dataset.visited = String(lm.visited);
+                // name / icon 来自配置（ConfigValidator 校验：icon 必须是 fa- 前缀的 FA6 free solid 图标名）
+                n.innerHTML = `<i class="fa-solid ${lm.visited ? 'fa-check' : lm.icon}"></i><span>${lm.name.replace(/[<>&]/g, '')}</span>`;
+                host.appendChild(n);
+            }
         }
 
         // 4. 章节名：地图名旁 + 小地图弹窗章节点条（#mini-map 里，canvas 上方）
@@ -96,6 +110,8 @@
         const idx = this.getCurrentChapterIndex();
         const last = this.getMapChapterCount() - 1;
         const B = (this.mapScene && this.mapScene.PLAYER_BOUNDARY) || SIZES.PLAYER_BOUNDARY;
+        const canvas = el('map-canvas');
+        const host = canvas ? canvas.parentElement : document.body;
 
         setText(el('q-chapter-label'), ` · 第 ${idx + 1} 章 ${cfg.name}`);
 
@@ -115,6 +131,23 @@
         const entry = el('q-chapter-entry');
         if (entry) entry.style.display = idx > 0 ? '' : 'none';
         if (idx > 0) { place(entry, -B + EXIT_SIGN_X); setText(entry, '← 返回'); }
+
+        // 地标木牌：位置随摄像机；到访后变淡打勾（icon 换成 fa-check）。到访态只在变化时写 DOM
+        if (typeof this.getChapterLandmarks === 'function') {
+            const lms = this.getChapterLandmarks();
+            for (const lm of lms) {
+                const node = host.querySelector(`.q-landmark[data-lm="${lm.index}"]`);
+                if (!node) continue;
+                place(node, lm.wx);
+                if (node.dataset.visited !== String(lm.visited)) {
+                    node.dataset.visited = String(lm.visited);
+                    node.classList.toggle('is-visited', lm.visited);
+                    node.title = lm.visited ? '已到访' : '';
+                    const ic = node.querySelector('i');
+                    if (ic) { ic.className = lm.visited ? 'fa-solid fa-check' : `fa-solid ${lm.icon}`; }
+                }
+            }
+        }
 
         // 小地图章节点条：①②③… 当前章高亮，已首通的打勾（弹窗关着时 sync 不跑 renderMiniMap，但这里只改 DOM，便宜）
         const dots = el('q-chapter-dots');

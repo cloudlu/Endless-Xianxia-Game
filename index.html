@@ -931,6 +931,15 @@
         .q-chapter-sign-end   { color: #6B5B5B; border-color: #6B5B5B; background: #EDE6DC; animation: none; }
         .q-chapter-sign-entry { color: #2F5D8A; border-color: #2F5D8A; background: #DCEBFA; }
         @keyframes qChapterBob { 0%, 100% { margin-top: 0; } 50% { margin-top: -6px; } }
+        /* 章节地标（qchapter.js）：小木牌，icon + 名字；站在可行走带上沿。到访后变淡打勾、停止浮动 */
+        .q-landmark { position: absolute; top: 50%; z-index: 11; transform: translate(-50%, -100%); padding: 3px 10px 3px 8px;
+                      font-size: 12px; font-weight: 700; color: #3D2B2B; white-space: nowrap; pointer-events: none;
+                      background: #F7E9C4; border: 2px solid #6B4A2A; border-radius: 10px; box-shadow: 0 2px 0 0 rgba(61, 43, 43, 0.3);
+                      animation: qChapterBob 2.4s ease-in-out infinite; }
+        .q-landmark i { margin-right: 4px; color: #8A4B1A; }
+        .q-landmark.is-visited { opacity: 0.55; background: #EDE6DC; border-color: #8C7B6B; color: #6B5B5B; animation: none; }
+        .q-landmark.is-visited i { color: #4E7A4E; }
+        /* 小地图章节点条下的地标小行（可选，先不做） */
         /* 小地图弹窗顶部章节点条：①②③ + 章名，当前章金底、已通打勾绿字 */
         .q-chapter-dots { display: flex; gap: 4px; margin: -2px 0 4px; overflow: hidden; }
         .q-chapter-dot { flex: 1 1 0; min-width: 0; display: flex; align-items: center; gap: 3px; padding: 2px 6px; font-size: 11px; font-weight: 700; color: #9A8E80;

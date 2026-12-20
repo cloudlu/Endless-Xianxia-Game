@@ -204,6 +204,24 @@ describe('ConfigValidator', () => {
             expect(errors.some(e => e.includes('level'))).toBe(false);
         });
 
+        it('2026-12-20 landmarks（地标）：数组；每项 x ∈ [0,1]、name / desc 非空字符串、icon 以 fa- 开头；非法报错；不配不报', () => {
+            const m = goodMetadata();
+            const mk = (landmarks) => ({ name: 'a', zones: [['雪原狼'], ['冰原熊'], ['冰原熊']], landmarks });
+            const bads = [
+                'nope', [{ x: 0.5 }], [{ x: 0.5, name: 'a' }], [{ x: 0.5, name: 'a', desc: 'b' }],
+                [{ x: 1.5, name: 'a', desc: 'bbbbbb', icon: 'fa-x' }], [{ x: 0.5, name: '', desc: 'bbbbbb', icon: 'fa-x' }],
+                [{ x: 0.5, name: 'a', desc: 'bbbbbb', icon: 'star' }], [null]
+            ];
+            for (const lms of bads) {
+                m.mapChapters = { 'm1': [mk(lms)] };
+                const { errors } = ConfigValidator.validate(m, {});
+                expect(errors.some(e => e.includes('mapChapters') && e.includes('landmarks')), JSON.stringify(lms)).toBe(true);
+            }
+            m.mapChapters = { 'm1': [mk([{ x: 0.2, name: '断桥', desc: '桥断了。', icon: 'fa-archway' }]), mk(undefined)] };
+            const { errors } = ConfigValidator.validate(m, {});
+            expect(errors.some(e => e.includes('landmarks'))).toBe(false);
+        });
+
         it('真实 game-metadata.js：10 张野外图都有 ≥ 3 章，且第 1 章 zones = mapEnemyZones（老玩家进图无感）', () => {
             const maps = Object.keys(realMetadata.mapEnemyMapping);
             expect(Object.keys(realMetadata.mapChapters).sort()).toEqual(maps.sort());

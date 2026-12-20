@@ -650,7 +650,7 @@ EndlessCultivationGame.prototype.createEnemyDistribution = function() {
 };
 
 // 卷轴小地图长条（#minimap-canvas）：x 轴 = 世界 x 轴（左→右 = 弱→强），z 轴用点的上下偏移表示远近。
-// 元素：3 段主题色背景条 · 当前视野框 · 怪物点（红=普通 / 橙=精英 / 金=BOSS / 灰=已击败）· 玩家白点 · 任务 BOSS 脉冲圈
+// 元素：3 段主题色背景条 · 当前视野框 · 地标菱形（到访绿 / 未到访金）· 怪物点（红=普通 / 橙=精英 / 金=BOSS / 灰=已击败）· 迷雾（未走过的右侧，雾里怪 / 地标不画）· 玩家白点 · 任务 BOSS 脉冲圈
 // 点击长条 → 走到对应 x（z 取点击处的上下位置），保留"点小地图走过去"的交互
 // 由 qmap.animateMapScene 每 ~6 帧调用（玩家移动时视野框/白点要跟着动）；弹窗隐藏时直接跳过
 const MINIMAP_W = 640, MINIMAP_H = 128;
@@ -685,10 +685,14 @@ EndlessCultivationGame.prototype.renderMiniMap = function(force) {
     grad.addColorStop(1.00, theme[2]);
     ctx.fillStyle = grad;
     ctx.fillRect(0, H / 2 - 14, W, 28);
-    // 背景条上下描一层暗边，立体感
+    // ---- 背景条上下描一层暗边，立体感 ----
     ctx.fillStyle = 'rgba(0,0,0,0.25)';
     ctx.fillRect(0, H / 2 - 14, W, 3);
     ctx.fillRect(0, H / 2 + 11, W, 3);
+
+    // ---- 迷雾（2026-12-20，mapChapter.js::getExploredRatio）：未走过的右侧盖半透明雾，边缘羽化；雾里的怪 / 地标不画 ----
+    const explored = typeof this.getExploredRatio === 'function' ? this.getExploredRatio() : 1;
+    const fogX = Math.max(0, Math.min(W, explored * W));
 
     // ---- 视野框：当前屏幕能看到的 x 范围（qmap 提供 camX / viewW，单位像素；没有就画出生点附近）----
     const cam = b3d.minimapCamera;
@@ -701,6 +705,21 @@ EndlessCultivationGame.prototype.renderMiniMap = function(force) {
         ctx.strokeRect(vx + 1, 1, Math.max(0, vw - 2), H - 2);
     }
 
+    // ---- 地标点（2026-12-20）：小菱形站在雾边上方；到访绿、未到访金 ----
+    if (typeof this.getChapterLandmarks === 'function') {
+        for (const lm of this.getChapterLandmarks()) {
+            const x = toX(lm.wx);
+            if (x > fogX + 2) continue;   // 雾里不画
+            ctx.save();
+            ctx.translate(x, H / 2);
+            ctx.rotate(Math.PI / 4);
+            ctx.fillStyle = lm.visited ? '#7CB342' : '#FFD54F';
+            ctx.strokeStyle = '#3D2B2B'; ctx.lineWidth = 1.5;
+            ctx.fillRect(-4, -4, 8, 8); ctx.strokeRect(-4, -4, 8, 8);
+            ctx.restore();
+        }
+    }
+
     // ---- 怪物点 ----
     const zToY = wz => H / 2 - 2 + (wz / B) * (H / 2 - 14);   // z 远(+B)在上、近(-B)在下；范围 ±(H/2-14)
     const now = performance.now();
@@ -708,6 +727,7 @@ EndlessCultivationGame.prototype.renderMiniMap = function(force) {
     for (const m of (this.transientState.sceneMonsters || [])) {
         if (!m.position) continue;
         const x = toX(m.position.x), y = zToY(m.position.z);
+        if (x > fogX + 2) continue;   // 雾里的怪不画（迷雾的意义）
         if (m.isBoss) {
             // BOSS：金点 + 白边 + 常驻呼吸光圈
             const pulse = 1 + Math.sin(now / 300 + x) * 0.15;
@@ -733,6 +753,21 @@ EndlessCultivationGame.prototype.renderMiniMap = function(force) {
             ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2);
             ctx.lineWidth = 3; ctx.strokeStyle = `rgba(255,255,255,${1 - (r - 12) / 10})`; ctx.stroke();
         }
+    }
+
+    // ---- 雾：右侧未探索区盖半透明雾 + 左缘羽化（在怪点之上、玩家点之下：玩家永远站在雾边上，看得见自己）----
+    if (fogX < W) {
+        const fade = 18;
+        const g = ctx.createLinearGradient(fogX - fade, 0, fogX, 0);
+        g.addColorStop(0, 'rgba(62,39,35,0)');
+        g.addColorStop(1, 'rgba(62,39,35,0.78)');
+        ctx.fillStyle = g;
+        ctx.fillRect(Math.max(0, fogX - fade), 0, Math.min(fade, fogX), H);
+        ctx.fillStyle = 'rgba(62,39,35,0.78)';
+        ctx.fillRect(fogX, 0, W - fogX, H);
+        // 雾边一道暖光：告诉玩家「雾从这里开始」
+        ctx.fillStyle = 'rgba(255,236,179,0.5)';
+        ctx.fillRect(fogX - 1, 0, 2, H);
     }
 
     // ---- 玩家：白点 + 蓝边 + 外圈 ----

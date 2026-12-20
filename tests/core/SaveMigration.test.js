@@ -260,6 +260,49 @@ describe('SaveMigration.ensureMapState() - 当前地图索引迁移', () => {
         SaveMigration.ensureMapState(ps, MAPS);
         expect(JSON.stringify(ps)).toBe(snap);
     });
+
+    // 2026-12-20 地标 / 迷雾（mapChapter.js）：
+    //   explored = { [mapType]: number[] }   每章「已探索到的最远 x 比例」0~1（小地图右侧遮雾）；单调递增，玩家往回走不缩
+    //   visitedLandmarks = { [mapType]: number[][] }   每章已到访的地标下标
+    it('explored（迷雾）：每图是 0~1 数组，非数字 / 越界钳位；非对象 → {}；缺字段 → {}；幂等', () => {
+        const good = { currentBackgroundIndex: 0, mapIndexVersion: V2, explored: { a: [0.3, 1], b: [] } };
+        SaveMigration.ensureMapState(good, MAPS);
+        expect(good.explored).toStrictEqual({ a: [0.3, 1], b: [] });
+        for (const bad of [null, 'x', 42, []]) {
+            const ps = { currentBackgroundIndex: 0, mapIndexVersion: V2, explored: bad };
+            SaveMigration.ensureMapState(ps, MAPS);
+            expect(ps.explored, `bad=${String(bad)}`).toStrictEqual({});
+        }
+        const dirty = { currentBackgroundIndex: 0, mapIndexVersion: V2, explored: { a: [0.5, -1, 2, 'x', NaN, 1.5], b: 'nope' } };
+        SaveMigration.ensureMapState(dirty, MAPS);
+        expect(dirty.explored).toStrictEqual({ a: [0.5, 0, 1, 0, 0, 1], b: [] });
+        const old = { currentBackgroundIndex: 0, mapIndexVersion: V2 };
+        SaveMigration.ensureMapState(old, MAPS);
+        expect(old.explored).toStrictEqual({});
+        const snap = JSON.stringify(dirty);
+        SaveMigration.ensureMapState(dirty, MAPS);
+        expect(JSON.stringify(dirty)).toBe(snap);
+    });
+
+    it('visitedLandmarks（地标）：每图是「非负整数数组的数组」；嵌套里非整数 → 过滤；非对象 → {}；缺字段 → {}；幂等', () => {
+        const good = { currentBackgroundIndex: 0, mapIndexVersion: V2, visitedLandmarks: { a: [[0], [], [1, 2]] } };
+        SaveMigration.ensureMapState(good, MAPS);
+        expect(good.visitedLandmarks).toStrictEqual({ a: [[0], [], [1, 2]] });
+        for (const bad of [null, 'x', []]) {
+            const ps = { currentBackgroundIndex: 0, mapIndexVersion: V2, visitedLandmarks: bad };
+            SaveMigration.ensureMapState(ps, MAPS);
+            expect(ps.visitedLandmarks, `bad=${String(bad)}`).toStrictEqual({});
+        }
+        const dirty = { currentBackgroundIndex: 0, mapIndexVersion: V2, visitedLandmarks: { a: [[0, -1, 'x', 1.5, 1], 'nope', null], b: 7 } };
+        SaveMigration.ensureMapState(dirty, MAPS);
+        expect(dirty.visitedLandmarks).toStrictEqual({ a: [[0, 1], [], []], b: [] });
+        const old = { currentBackgroundIndex: 0, mapIndexVersion: V2 };
+        SaveMigration.ensureMapState(old, MAPS);
+        expect(old.visitedLandmarks).toStrictEqual({});
+        const snap = JSON.stringify(dirty);
+        SaveMigration.ensureMapState(dirty, MAPS);
+        expect(JSON.stringify(dirty)).toBe(snap);
+    });
 });
 
 describe('SaveMigration.sanitizeCollection() - 图鉴脏数据清理', () => {

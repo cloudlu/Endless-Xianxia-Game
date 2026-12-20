@@ -1857,57 +1857,89 @@ const gameMetadata = {
     //                10 张图 30 章按门槛表推导：每图第 1 章下限 = 该图门槛的总等级，上一张图第 3 章上限 + 1；最后一章封顶 2009（化神大圆满 65 级前）
     //   levelOffset  （旧字段，被 level 取代）没配 level 的章：怪等级 = 玩家总等级 ± 1 + levelOffset；不填 = 0
     //   tint/tintAlpha  本章全屏色调叠层（qmap.js 画，纯表现；不填 = 不叠）
+    //   landmarks    [{ x: 0~1 相对位置, name, icon: "fa-*", desc }]（2026-12-20）章节内地标：给「走过去」一个目标。走近第一次 → 日志 desc
+    //                （mapChapter.js::checkLandmarkProximity）；表现 qchapter.js 悬浮标 + map.js::renderMiniMap 点。每章 2 个，x 递增、避开出生点 ±10%
     // 第 1 章 = mapEnemyZones 原样（老存档进图落在第 1 章，行为不变）。未配 mapChapters 的地图退化为单章。
     mapChapters: {
         "xianxia-mountain": [
-            { name: "雪原入口", zones: [["雪原狼", "冰原熊"], ["山精", "山魈", "山妖", "岩怪", "石精"], ["神雕", "麒麟", "冰霜巨人"]], level: [1, 10], tintAlpha: 0 },
-            { name: "冰封瀑布", zones: [["雪原狼", "山精", "石精"], ["冰原熊", "山魈", "岩怪"], ["冰霜巨人", "神雕"]], level: [11, 20], tint: 0x9fd8ff, tintAlpha: 0.16 },
-            { name: "寒极山门", zones: [["冰原熊", "岩怪", "山妖"], ["石精", "麒麟", "山魈"], ["冰霜巨人", "麒麟"]], level: [21, 30], tint: 0x6a3fa0, tintAlpha: 0.24 }
+            { name: "雪原入口", zones: [["雪原狼", "冰原熊"], ["山精", "山魈", "山妖", "岩怪", "石精"], ["神雕", "麒麟", "冰霜巨人"]], level: [1, 10], tintAlpha: 0,
+                landmarks: [{ x: 0.22, name: "猎户木屋", icon: "fa-house-chimney", desc: "屋檐挂着风干的兽肉，主人不知去向。" }, { x: 0.68, name: "结冰溪流", icon: "fa-water", desc: "溪面冻得结实，冰下有鱼影游动。" }] },
+            { name: "冰封瀑布", zones: [["雪原狼", "山精", "石精"], ["冰原熊", "山魈", "岩怪"], ["冰霜巨人", "神雕"]], level: [11, 20], tint: 0x9fd8ff, tintAlpha: 0.16,
+                landmarks: [{ x: 0.2, name: "断桥", icon: "fa-archway", desc: "桥断了，下面是冰河。" }, { x: 0.66, name: "冻住的路标", icon: "fa-sign-hanging", desc: "路标被冰封住，只认得出「山门」二字。" }] },
+            { name: "寒极山门", zones: [["冰原熊", "岩怪", "山妖"], ["石精", "麒麟", "山魈"], ["冰霜巨人", "麒麟"]], level: [21, 30], tint: 0x6a3fa0, tintAlpha: 0.24,
+                landmarks: [{ x: 0.24, name: "石灯笼", icon: "fa-fire-flame-simple", desc: "灯笼里的火是冷的，摸一下手指发麻。" }, { x: 0.72, name: "寒极山门", icon: "fa-torii-gate", desc: "山门上刻着「寒极」二字，门后风雪更急。" }] }
         ],
         "xianxia-beach": [
-            { name: "渔村小船", zones: [["鱼精", "虾兵", "蟹将"], ["贝壳精", "海马精", "鲛人"], ["海妖", "海怪", "龙王"]], level: [31, 50], tintAlpha: 0 },
-            { name: "码头礁石", zones: [["虾兵", "贝壳精", "海马精"], ["鱼精", "蟹将", "海妖"], ["鲛人", "海怪"]], level: [51, 70], tint: 0xffd9a8, tintAlpha: 0.14 },
-            { name: "珊瑚龙宫", zones: [["蟹将", "海马精", "海妖"], ["鲛人", "海怪", "贝壳精"], ["龙王", "鲛人", "海妖"]], level: [71, 90], tint: 0x3f6fb0, tintAlpha: 0.24 }
+            { name: "渔村小船", zones: [["鱼精", "虾兵", "蟹将"], ["贝壳精", "海马精", "鲛人"], ["海妖", "海怪", "龙王"]], level: [31, 50], tintAlpha: 0,
+                landmarks: [{ x: 0.2, name: "晒网架", icon: "fa-fish", desc: "渔网破了个大洞，像是被什么东西咬的。" }, { x: 0.64, name: "搁浅的小船", icon: "fa-ship", desc: "船底有爪痕，一直延伸到海里。" }] },
+            { name: "码头礁石", zones: [["虾兵", "贝壳精", "海马精"], ["鱼精", "蟹将", "海妖"], ["鲛人", "海怪"]], level: [51, 70], tint: 0xffd9a8, tintAlpha: 0.14,
+                landmarks: [{ x: 0.22, name: "旧码头", icon: "fa-anchor", desc: "木桩上系着断掉的缰绳，潮水一涨就淹。" }, { x: 0.7, name: "礁石群", icon: "fa-water", desc: "礁石间有不少闪闪发光的鳞片。" }] },
+            { name: "珊瑚龙宫", zones: [["蟹将", "海马精", "海妖"], ["鲛人", "海怪", "贝壳精"], ["龙王", "鲛人", "海妖"]], level: [71, 90], tint: 0x3f6fb0, tintAlpha: 0.24,
+                landmarks: [{ x: 0.26, name: "珊瑚门", icon: "fa-diamond", desc: "红珊瑚长成拱门的形状，穿过时耳边有歌声。" }, { x: 0.74, name: "龙宫殿柱", icon: "fa-dungeon", desc: "一根盘着龙的殿柱半埋在沙里。" }] }
         ],
         "xianxia-plains": [
-            { name: "部落帐篷", zones: [["草原狼", "鹰妖", "野牛精"], ["游侠", "草原狮", "花豹", "风狼"], ["草原巨兽", "草原之王"]], level: [211, 220], tintAlpha: 0 },
-            { name: "图腾柱林", zones: [["草原狼", "风狼", "野牛精"], ["鹰妖", "花豹", "草原巨兽"], ["草原狮", "游侠"]], level: [221, 230], tint: 0xffe9b0, tintAlpha: 0.12 },
-            { name: "兽骨王庭", zones: [["风狼", "花豹", "游侠"], ["草原狮", "草原巨兽", "鹰妖"], ["草原之王", "草原巨兽", "草原狮"]], level: [231, 240], tint: 0xc0632a, tintAlpha: 0.22 }
+            { name: "部落帐篷", zones: [["草原狼", "鹰妖", "野牛精"], ["游侠", "草原狮", "花豹", "风狼"], ["草原巨兽", "草原之王"]], level: [211, 220], tintAlpha: 0,
+                landmarks: [{ x: 0.2, name: "部落帐篷", icon: "fa-tent", desc: "帐篷里灶火还温着，人却一个不见。" }, { x: 0.66, name: "勒勒车", icon: "fa-cart-flatbed", desc: "车轮陷进草皮里，车上堆着风干的奶酪。" }] },
+            { name: "图腾柱林", zones: [["草原狼", "风狼", "野牛精"], ["鹰妖", "花豹", "草原巨兽"], ["草原狮", "游侠"]], level: [221, 230], tint: 0xffe9b0, tintAlpha: 0.12,
+                landmarks: [{ x: 0.24, name: "图腾柱", icon: "fa-monument", desc: "柱上刻着狼、鹰、牛，眼睛都被人抠掉了。" }, { x: 0.72, name: "风向旗", icon: "fa-flag", desc: "旗子朝着风走的方向，猎人说跟着旗走不会迷路。" }] },
+            { name: "兽骨王庭", zones: [["风狼", "花豹", "游侠"], ["草原狮", "草原巨兽", "鹰妖"], ["草原之王", "草原巨兽", "草原狮"]], level: [231, 240], tint: 0xc0632a, tintAlpha: 0.22,
+                landmarks: [{ x: 0.26, name: "巨兽肋骨", icon: "fa-bone", desc: "一对肋骨比人还高，草从骨缝里长出来。" }, { x: 0.74, name: "王庭石座", icon: "fa-chair", desc: "石座上铺着兽皮，坐上去能听到远处的兽吼。" }] }
         ],
         "xianxia-canyon": [
-            { name: "谷口风口", zones: [["峡谷蜥蜴", "秃鹫", "岩蛇", "峡谷巨鹰"], ["风灵", "裂石兽", "石巨人"], ["鹰王", "峡谷领主"]], level: [411, 433], tintAlpha: 0 },
-            { name: "石柱迷阵", zones: [["岩蛇", "风灵", "峡谷蜥蜴"], ["秃鹫", "石巨人", "峡谷巨鹰"], ["裂石兽", "鹰王"]], level: [434, 456], tint: 0xd9c5a0, tintAlpha: 0.14 },
-            { name: "崖顶鹰巢", zones: [["峡谷巨鹰", "裂石兽", "风灵"], ["石巨人", "峡谷蜥蜴", "秃鹫"], ["峡谷领主", "裂石兽", "鹰王"]], level: [457, 480], tint: 0x8a5a2a, tintAlpha: 0.22 }
+            { name: "谷口风口", zones: [["峡谷蜥蜴", "秃鹫", "岩蛇", "峡谷巨鹰"], ["风灵", "裂石兽", "石巨人"], ["鹰王", "峡谷领主"]], level: [411, 433], tintAlpha: 0,
+                landmarks: [{ x: 0.22, name: "风蚀岩人", icon: "fa-person", desc: "风把石头吹成了人形，远看像在招手。" }, { x: 0.68, name: "悬空栈道", icon: "fa-route", desc: "栈道只剩几根木桩，底下是看不见底的谷。" }] },
+            { name: "石柱迷阵", zones: [["岩蛇", "风灵", "峡谷蜥蜴"], ["秃鹫", "石巨人", "峡谷巨鹰"], ["裂石兽", "鹰王"]], level: [434, 456], tint: 0xd9c5a0, tintAlpha: 0.14,
+                landmarks: [{ x: 0.24, name: "刻字的石柱", icon: "fa-scroll", desc: "每根石柱都刻着字，拼起来是一句「别抬头」。" }, { x: 0.72, name: "秃鹫巢", icon: "fa-feather", desc: "巢里散落着鹰羽，和几块啃干净的骨头。" }] },
+            { name: "崖顶鹰巢", zones: [["峡谷巨鹰", "裂石兽", "风灵"], ["石巨人", "峡谷蜥蜴", "秃鹫"], ["峡谷领主", "裂石兽", "鹰王"]], level: [457, 480], tint: 0x8a5a2a, tintAlpha: 0.22,
+                landmarks: [{ x: 0.26, name: "鹰王栖木", icon: "fa-crow", desc: "一根被爪子磨得发亮的枯木。" }, { x: 0.74, name: "崖顶裂谷", icon: "fa-mountain-sun", desc: "裂谷对面就是峡谷出口，风从那里灌进来。" }] }
         ],
         "xianxia-desert": [
-            { name: "水井绿洲", zones: [["沙虫", "蛇怪", "仙人掌精", "土妖"], ["蝎精", "沙暴魔", "沙漠巨蜥"], ["沙妖", "沙漠之王"]], level: [481, 540], tintAlpha: 0 },
-            { name: "石柱神道", zones: [["沙虫", "蝎精", "土妖"], ["蛇怪", "沙暴魔", "沙妖"], ["沙漠巨蜥", "仙人掌精"]], level: [541, 600], tint: 0xffc98a, tintAlpha: 0.14 },
-            { name: "沙王神殿", zones: [["蛇怪", "沙漠巨蜥", "沙暴魔"], ["蝎精", "沙妖", "仙人掌精"], ["沙漠之王", "沙妖", "沙漠巨蜥"]], level: [601, 660], tint: 0xa0602a, tintAlpha: 0.24 }
+            { name: "水井绿洲", zones: [["沙虫", "蛇怪", "仙人掌精", "土妖"], ["蝎精", "沙暴魔", "沙漠巨蜥"], ["沙妖", "沙漠之王"]], level: [481, 540], tintAlpha: 0,
+                landmarks: [{ x: 0.22, name: "枯水井", icon: "fa-bucket", desc: "井绳垂到底也打不上水，井壁刻满了名字。" }, { x: 0.66, name: "仙人掌花", icon: "fa-seedling", desc: "沙里唯一开花的仙人掌，花瓣能入药。" }] },
+            { name: "石柱神道", zones: [["沙虫", "蝎精", "土妖"], ["蛇怪", "沙暴魔", "沙妖"], ["沙漠巨蜥", "仙人掌精"]], level: [541, 600], tint: 0xffc98a, tintAlpha: 0.14,
+                landmarks: [{ x: 0.24, name: "半埋石柱", icon: "fa-monument", desc: "石柱大半埋在沙里，顶上的太阳图腾还看得清。" }, { x: 0.72, name: "风蚀拱门", icon: "fa-archway", desc: "拱门下风声像诵经，穿过去就听不到了。" }] },
+            { name: "沙王神殿", zones: [["蛇怪", "沙漠巨蜥", "沙暴魔"], ["蝎精", "沙妖", "仙人掌精"], ["沙漠之王", "沙妖", "沙漠巨蜥"]], level: [601, 660], tint: 0xa0602a, tintAlpha: 0.24,
+                landmarks: [{ x: 0.26, name: "蝎纹石阶", icon: "fa-stairs", desc: "每一级台阶都刻着蝎子，越往上蝎子越大。" }, { x: 0.74, name: "沙王宝座", icon: "fa-crown", desc: "宝座是沙子堆的，却怎么吹也吹不散。" }] }
         ],
         "xianxia-lake": [
-            { name: "石桥柳岸", zones: [["水仙", "湖怪", "鲤鱼精", "淡水鲛人"], ["水怪", "龟妖", "湖妖"], ["蛟蛇", "碧湖龙王"]], level: [241, 296], tintAlpha: 0 },
-            { name: "九曲回廊", zones: [["水仙", "水怪", "龟妖"], ["湖怪", "湖妖", "蛟蛇"], ["淡水鲛人", "鲤鱼精"]], level: [297, 353], tint: 0xa8d8ff, tintAlpha: 0.14 },
-            { name: "湖心龙宫", zones: [["龟妖", "湖妖", "水怪"], ["蛟蛇", "淡水鲛人", "鲤鱼精"], ["碧湖龙王", "蛟蛇", "湖妖"]], level: [354, 410], tint: 0x2a5fa0, tintAlpha: 0.24 }
+            { name: "石桥柳岸", zones: [["水仙", "湖怪", "鲤鱼精", "淡水鲛人"], ["水怪", "龟妖", "湖妖"], ["蛟蛇", "碧湖龙王"]], level: [241, 296], tintAlpha: 0,
+                landmarks: [{ x: 0.2, name: "石桥", icon: "fa-archway", desc: "桥栏上系满红绳，风一吹像一排小旗。" }, { x: 0.66, name: "老柳树", icon: "fa-tree", desc: "柳条垂进水里，树洞塞满了鱼骨。" }] },
+            { name: "九曲回廊", zones: [["水仙", "水怪", "龟妖"], ["湖怪", "湖妖", "蛟蛇"], ["淡水鲛人", "鲤鱼精"]], level: [297, 353], tint: 0xa8d8ff, tintAlpha: 0.14,
+                landmarks: [{ x: 0.24, name: "水上回廊", icon: "fa-route", desc: "回廊九曲，每一曲的柱子都刻着不同的水兽。" }, { x: 0.72, name: "沉船", icon: "fa-ship", desc: "半截船身露出水面，桅杆上停着一只不肯走的鹭。" }] },
+            { name: "湖心龙宫", zones: [["龟妖", "湖妖", "水怪"], ["蛟蛇", "淡水鲛人", "鲤鱼精"], ["碧湖龙王", "蛟蛇", "湖妖"]], level: [354, 410], tint: 0x2a5fa0, tintAlpha: 0.24,
+                landmarks: [{ x: 0.26, name: "龙门石阶", icon: "fa-stairs", desc: "台阶一直伸进湖底，鱼游到这儿会掉头。" }, { x: 0.74, name: "碧湖龙柱", icon: "fa-dungeon", desc: "一根青玉柱子立在湖心，水面绕着它转。" }] }
         ],
         "xianxia-forest": [
-            { name: "小桥花香", zones: [["树精", "花妖", "鹿灵", "木怪"], ["狐仙", "藤蔓怪", "森林蜘蛛"], ["百花仙子", "妖狐王", "森林守护者"]], level: [91, 130], tintAlpha: 0 },
-            { name: "古树密林", zones: [["树精", "狐仙", "森林蜘蛛"], ["花妖", "藤蔓怪", "鹿灵"], ["木怪", "妖狐王"]], level: [131, 170], tint: 0x9fe0a8, tintAlpha: 0.14 },
-            { name: "树根深渊", zones: [["藤蔓怪", "木怪", "森林蜘蛛"], ["狐仙", "百花仙子", "鹿灵"], ["森林守护者", "妖狐王", "百花仙子"]], level: [171, 210], tint: 0x2a6a3a, tintAlpha: 0.24 }
+            { name: "小桥花香", zones: [["树精", "花妖", "鹿灵", "木怪"], ["狐仙", "藤蔓怪", "森林蜘蛛"], ["百花仙子", "妖狐王", "森林守护者"]], level: [91, 130], tintAlpha: 0,
+                landmarks: [{ x: 0.2, name: "花间小桥", icon: "fa-archway", desc: "桥缝里长满了花，踩上去软软的。" }, { x: 0.66, name: "鹿群蹄印", icon: "fa-paw", desc: "泥地上一串蹄印通向林子深处，蹄印里落满花瓣。" }] },
+            { name: "古树密林", zones: [["树精", "狐仙", "森林蜘蛛"], ["花妖", "藤蔓怪", "鹿灵"], ["木怪", "妖狐王"]], level: [131, 170], tint: 0x9fe0a8, tintAlpha: 0.14,
+                landmarks: [{ x: 0.24, name: "千年古树", icon: "fa-tree", desc: "树干粗得十个人抱不拢，树皮上有爪痕。" }, { x: 0.72, name: "蛛网洞口", icon: "fa-spider", desc: "洞口被蛛网封了大半，网里有几件旧兵器。" }] },
+            { name: "树根深渊", zones: [["藤蔓怪", "木怪", "森林蜘蛛"], ["狐仙", "百花仙子", "鹿灵"], ["森林守护者", "妖狐王", "百花仙子"]], level: [171, 210], tint: 0x2a6a3a, tintAlpha: 0.24,
+                landmarks: [{ x: 0.26, name: "树根拱门", icon: "fa-dungeon", desc: "两条树根绞成拱门，门后光线暗得像夜里。" }, { x: 0.74, name: "狐仙祠堂", icon: "fa-fire-flame-simple", desc: "小祠堂里香灰还热，供着一尊没脸的狐像。" }] }
         ],
         "xianxia-volcano": [
-            { name: "熔岩窟口", zones: [["火灵", "熔岩史莱姆", "火焰精"], ["熔岩巨兽", "彩羽凰"], ["火凤凰", "火山领主"]], level: [1111, 1409], tintAlpha: 0 },
-            { name: "熔岩河", zones: [["火灵", "熔岩巨兽", "火焰精"], ["熔岩史莱姆", "彩羽凰", "火凤凰"], ["火山领主", "熔岩巨兽"]], level: [1410, 1709], tint: 0xff9a6a, tintAlpha: 0.14 },
-            { name: "魔像熔殿", zones: [["熔岩史莱姆", "火焰精", "彩羽凰"], ["火灵", "熔岩巨兽", "火凤凰"], ["火山领主", "火凤凰", "彩羽凰"]], level: [1710, 2009], tint: 0x8a1a1a, tintAlpha: 0.26 }
+            { name: "熔岩窟口", zones: [["火灵", "熔岩史莱姆", "火焰精"], ["熔岩巨兽", "彩羽凰"], ["火凤凰", "火山领主"]], level: [1111, 1409], tintAlpha: 0,
+                landmarks: [{ x: 0.22, name: "黑曜石柱", icon: "fa-monument", desc: "石柱被熔岩磨得发亮，摸上去是温的。" }, { x: 0.68, name: "凤凰巢", icon: "fa-fire-flame-curved", desc: "巢里只剩一根凤凰羽，落地不熄。" }] },
+            { name: "熔岩河", zones: [["火灵", "熔岩巨兽", "火焰精"], ["熔岩史莱姆", "彩羽凰", "火凤凰"], ["火山领主", "熔岩巨兽"]], level: [1410, 1709], tint: 0xff9a6a, tintAlpha: 0.14,
+                landmarks: [{ x: 0.24, name: "石索桥", icon: "fa-route", desc: "桥板被烤得发白，过桥得踮着脚。" }, { x: 0.72, name: "熔岩瀑布", icon: "fa-fire-flame-simple", desc: "熔岩从崖顶淌下来，对岸的石头都被烤化了。" }] },
+            { name: "魔像熔殿", zones: [["熔岩史莱姆", "火焰精", "彩羽凰"], ["火灵", "熔岩巨兽", "火凤凰"], ["火山领主", "火凤凰", "彩羽凰"]], level: [1710, 2009], tint: 0x8a1a1a, tintAlpha: 0.26,
+                landmarks: [{ x: 0.26, name: "魔像残躯", icon: "fa-chess-rook", desc: "半截魔像倒在殿前，胸口还有一个烧红的洞。" }, { x: 0.74, name: "熔殿大门", icon: "fa-door-open", desc: "门框上刻着「入者无出」，门却是开着的。" }] }
         ],
         "xianxia-cave": [
-            { name: "洞口篝火", zones: [["洞穴蝙蝠", "蜘蛛精", "蚯蚓怪", "洞穴幽灵"], ["泥浆怪", "钟乳怪", "萤石精", "钻地怪"], ["影魔仔"]], level: [661, 715], tintAlpha: 0 },
-            { name: "水晶地脉", zones: [["洞穴蝙蝠", "泥浆怪", "萤石精"], ["蜘蛛精", "钟乳怪", "洞穴幽灵"], ["钻地怪", "蚯蚓怪"]], level: [716, 770], tint: 0x8a6ad0, tintAlpha: 0.16 },
-            { name: "影魔祭坛", zones: [["蚯蚓怪", "钻地怪", "钟乳怪"], ["萤石精", "泥浆怪", "蜘蛛精"], ["影魔仔", "钻地怪", "钟乳怪"]], level: [771, 825], tint: 0x3a1a5a, tintAlpha: 0.28 }
+            { name: "洞口篝火", zones: [["洞穴蝙蝠", "蜘蛛精", "蚯蚓怪", "洞穴幽灵"], ["泥浆怪", "钟乳怪", "萤石精", "钻地怪"], ["影魔仔"]], level: [661, 715], tintAlpha: 0,
+                landmarks: [{ x: 0.22, name: "熄灭的篝火", icon: "fa-fire-flame-simple", desc: "灰里还埋着半块没烤熟的芋头。" }, { x: 0.68, name: "萤石矿脉", icon: "fa-gem", desc: "矿脉在黑暗里发着淡蓝的光，走近更亮。" }] },
+            { name: "水晶地脉", zones: [["洞穴蝙蝠", "泥浆怪", "萤石精"], ["蜘蛛精", "钟乳怪", "洞穴幽灵"], ["钻地怪", "蚯蚓怪"]], level: [716, 770], tint: 0x8a6ad0, tintAlpha: 0.16,
+                landmarks: [{ x: 0.24, name: "水晶丛", icon: "fa-diamond", desc: "水晶丛长得比人高，轻轻一碰就发出嗡嗡声。" }, { x: 0.72, name: "地脉裂口", icon: "fa-water", desc: "裂口里往外冒热气，底下有水流的声音。" }] },
+            { name: "影魔祭坛", zones: [["蚯蚓怪", "钻地怪", "钟乳怪"], ["萤石精", "泥浆怪", "蜘蛛精"], ["影魔仔", "钻地怪", "钟乳怪"]], level: [771, 825], tint: 0x3a1a5a, tintAlpha: 0.28,
+                landmarks: [{ x: 0.26, name: "影魔石像", icon: "fa-chess-knight", desc: "石像的脸被磨平了，影子却还在动。" }, { x: 0.74, name: "祭坛", icon: "fa-circle-notch", desc: "祭坛上刻着一圈名字，最后一个还没刻完。" }] }
         ],
         "xianxia-heaven": [
-            { name: "云桥仙树", zones: [["仙鹤", "天女", "云兽", "雷兽"], ["风神", "天将", "仙人"], ["元始天尊"]], level: [826, 920], tintAlpha: 0 },
-            { name: "仙殿回廊", zones: [["仙鹤", "风神", "天将"], ["天女", "云兽", "仙人"], ["雷兽", "风神"]], level: [921, 1015], tint: 0xfff0b0, tintAlpha: 0.12 },
-            { name: "天门天尊", zones: [["云兽", "天将", "仙人"], ["雷兽", "天女", "仙鹤"], ["元始天尊", "天将", "仙人"]], level: [1016, 1110], tint: 0xd4a017, tintAlpha: 0.18 }
+            { name: "云桥仙树", zones: [["仙鹤", "天女", "云兽", "雷兽"], ["风神", "天将", "仙人"], ["元始天尊"]], level: [826, 920], tintAlpha: 0,
+                landmarks: [{ x: 0.2, name: "云桥", icon: "fa-route", desc: "桥是云做的，踩上去像踩在棉花上。" }, { x: 0.66, name: "仙桃树", icon: "fa-seedling", desc: "树上只结了一个桃子，怎么够也够不着。" }] },
+            { name: "仙殿回廊", zones: [["仙鹤", "风神", "天将"], ["天女", "云兽", "仙人"], ["雷兽", "风神"]], level: [921, 1015], tint: 0xfff0b0, tintAlpha: 0.12,
+                landmarks: [{ x: 0.24, name: "仙殿廊柱", icon: "fa-monument", desc: "廊柱上盘着金龙，龙眼跟着人转。" }, { x: 0.72, name: "风神旗", icon: "fa-flag", desc: "旗面无风自动，旗角指着天门的方向。" }] },
+            { name: "天门天尊", zones: [["云兽", "天将", "仙人"], ["雷兽", "天女", "仙鹤"], ["元始天尊", "天将", "仙人"]], level: [1016, 1110], tint: 0xd4a017, tintAlpha: 0.18,
+                landmarks: [{ x: 0.26, name: "天门", icon: "fa-torii-gate", desc: "门后雷云翻滚，每一道闪电都像在写字。" }, { x: 0.74, name: "天尊法座", icon: "fa-crown", desc: "法座空着，座前的香炉却是满的。" }] }
         ]
     },
 

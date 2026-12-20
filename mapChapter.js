@@ -206,3 +206,78 @@ EndlessCultivationGame.prototype.onChapterExitReached = function () {
     this.addBattleLog(`首通 ${this.getChapterConfig(cur).name}：经验 +${exp}，灵石 +${stones}`);
     return true;
 };
+
+// ==================== 地标（2026-12-20，建议.md §5）====================
+// 每章可配 landmarks: [{ x: 0~1 相对位置, name, icon, desc }]，给「走过去」一个目标：走近第一次 → 日志 desc + 记到访；
+// 表现层 qchapter.js 画悬浮标，map.js::renderMiniMap 画小地图点。存档 visitedLandmarks = { [mapType]: number[][] }（每章已到访的地标下标）
+// 走近判定半径（逻辑单位）：卷轴宽 234 / 2.77 屏 ≈ 84/屏，半径 6 ≈ 屏宽 7%
+const LANDMARK_REACH = 6;
+
+// 当前章地标（解析后）：rx 相对位置 0~1、wx 绝对世界 x、index、visited。宗门 / 没配 → []
+EndlessCultivationGame.prototype.getChapterLandmarks = function () {
+    const id = this._chapterMapId();
+    if (!id) return [];
+    const chapter = this.getChapterConfig(this.getCurrentChapterIndex()) || {};
+    const raw = chapter.landmarks;
+    if (!Array.isArray(raw)) return [];
+    const B = this._mapBoundary();
+    const ci = this.getCurrentChapterIndex();
+    const all = this.persistentState.visitedLandmarks;
+    const visited = new Set(all && Array.isArray(all[id]) && Array.isArray(all[id][ci]) ? all[id][ci] : []);
+    const out = [];
+    raw.forEach((l, i) => {
+        if (!l || typeof l !== 'object' || typeof l.name !== 'string' || !l.name) return;
+        const rx = Number.isFinite(l.x) ? Math.max(0, Math.min(1, l.x)) : 0.5;
+        out.push({ index: i, rx, wx: -B + rx * 2 * B, name: l.name, icon: typeof l.icon === 'string' && l.icon ? l.icon : 'fa-map-pin', desc: typeof l.desc === 'string' ? l.desc : '', visited: visited.has(i) });
+    });
+    return out;
+};
+
+// 玩家走近地标（qmap 帧循环每帧调）：第一次到 ±LANDMARK_REACH 内 → 记 visitedLandmarks[图][章] + 日志「{name}：desc」，返回地标；否则 null。
+// 战斗中 / 非数字 x / 已到访 → null
+EndlessCultivationGame.prototype.checkLandmarkProximity = function (playerX) {
+    if (typeof playerX !== 'number' || !isFinite(playerX)) return null;
+    if (this.transientState.battle && this.transientState.battle.inBattle) return null;
+    const id = this._chapterMapId();
+    if (!id) return null;
+    const hit = this.getChapterLandmarks().find(l => !l.visited && Math.abs(l.wx - playerX) <= LANDMARK_REACH);
+    if (!hit) return null;
+    const ci = this.getCurrentChapterIndex();
+    const all = this.persistentState.visitedLandmarks;
+    if (!all || typeof all !== 'object') this.persistentState.visitedLandmarks = {};
+    const perMap = this.persistentState.visitedLandmarks[id];
+    if (!Array.isArray(perMap)) this.persistentState.visitedLandmarks[id] = [];
+    const perCh = this.persistentState.visitedLandmarks[id][ci];
+    if (!Array.isArray(perCh)) this.persistentState.visitedLandmarks[id][ci] = [];
+    this.persistentState.visitedLandmarks[id][ci].push(hit.index);
+    this.addBattleLog(hit.desc ? `${hit.name}：${hit.desc}` : hit.name);
+    return hit;
+};
+
+// ==================== 迷雾（2026-12-20，建议.md §5）====================
+// 小地图未走过的区域遮雾：explored = { [mapType]: number[] }，每章「已探索到的最远 x 比例」0~1，单调递增（往回走不缩）。
+// 出生点在最左 → 每章最低 EXPLORED_MIN。宗门 / 单章图不遮雾（= 1）。表现层 map.js::renderMiniMap 读
+const EXPLORED_MIN = 0.03;
+
+EndlessCultivationGame.prototype.getExploredRatio = function () {
+    const id = this._chapterMapId();
+    if (!id) return 1;
+    const all = this.persistentState.explored;
+    const v = all && Array.isArray(all[id]) ? all[id][this.getCurrentChapterIndex()] : undefined;
+    return Number.isFinite(v) ? Math.max(0, Math.min(1, v)) : 0;
+};
+
+EndlessCultivationGame.prototype.updateExploration = function (playerX) {
+    if (typeof playerX !== 'number' || !isFinite(playerX)) return;
+    const id = this._chapterMapId();
+    if (!id) return;
+    const B = this._mapBoundary();
+    const r = Math.max(EXPLORED_MIN, Math.min(1, (playerX + B) / (2 * B)));
+    const all = this.persistentState.explored;
+    if (!all || typeof all !== 'object') this.persistentState.explored = {};
+    const arr = this.persistentState.explored[id];
+    if (!Array.isArray(arr)) this.persistentState.explored[id] = [];
+    const ci = this.getCurrentChapterIndex();
+    const perMap = this.persistentState.explored[id];
+    perMap[ci] = Math.max(Number.isFinite(perMap[ci]) ? perMap[ci] : 0, r);
+};

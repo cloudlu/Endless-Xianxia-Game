@@ -897,6 +897,9 @@
         //      切章会 refreshSceneEnemies → initMapScene 重建场景，本帧循环到此为止（场景已被销毁）----
         if (typeof this.checkChapterEdge === 'function' && this.checkChapterEdge(p.x)) return;
         if (typeof this._qchapterTick === 'function') this._qchapterTick();
+        // ---- 地标 / 迷雾（mapChapter.js，2026-12-20）：探索比例只涨不缩；走近地标第一次 → 日志。都在逻辑层，这里只每帧喂数据 ----
+        if (typeof this.updateExploration === 'function') this.updateExploration(p.x);
+        if (typeof this.checkLandmarkProximity === 'function') this.checkLandmarkProximity(p.x);
 
         // ---- 摄像机 ----
         const sw2 = pixiApp.screen.width, sh2 = pixiApp.screen.height;
