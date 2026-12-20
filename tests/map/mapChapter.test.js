@@ -148,7 +148,7 @@ describe('mapChapter.js · 章节内分布（每章都有普通 / 精英 / BOSS�
         for (const z of d99.zones) expect(z.filter(t => t === 'normal').length).toBeGreaterThanOrEqual(1);
     });
 
-    it('章节等级偏移：真实 createEnemy 下，第 3 章（offset 4）的怪等级 − 第 1 章 = 4（同种子随机）', () => {
+    it('章节等级偏移（未配 level 的章）：真实 createEnemy 下，第 3 章（offset 4）的怪等级 − 第 1 章 = 4（同种子随机）', () => {
         // createEnemy 用 Math.random 决定 ±1 抖动：固定随机数，两章只差 levelOffset
         const origRandom = Math.random;
         try {
@@ -161,6 +161,83 @@ describe('mapChapter.js · 章节内分布（每章都有普通 / 精英 / BOSS�
             });
             expect(levels).toEqual([20, 22, 24]);
         } finally { Math.random = origRandom; }
+    });
+
+    it('2026-12-20 敌人等级固定区间：配了 level: [lo, hi] 的章，怪等级只取区间内随机，不再跟玩家等级走', () => {
+        game.metadata.mapChapters.m1[1].level = [40, 60];
+        game.calculateTotalLevel = vi.fn(() => 200);   // 玩家远强于区间
+        const origRandom = Math.random;
+        try {
+            game.persistentState.mapChapter = { m1: 1 };
+            Math.random = () => 0;     // 区间下限
+            P.generateChapterMonsters.call(game);
+            expect(game.transientState.sceneMonsters[0].level).toBe(40);
+            Math.random = () => 0.999; // 区间上限
+            P.generateChapterMonsters.call(game);
+            expect(game.transientState.sceneMonsters[0].level).toBe(60);
+        } finally { Math.random = origRandom; }
+    });
+
+    it('固定区间 · 软上限：怪等级 ≤ 玩家 + 5——误入高图的低级玩家不被秒；但玩家远低于区间时不往下压（不低于下限，高图怪不能比低图还弱）', () => {
+        game.metadata.mapChapters.m1[1].level = [40, 60];
+        const origRandom = Math.random;
+        try {
+            game.persistentState.mapChapter = { m1: 1 };
+            Math.random = () => 0.999;   // 区间随机 → 上限 60
+            game.calculateTotalLevel = vi.fn(() => 50);   // 玩家 T=50 → 软上限 55：60 被压到 55
+            P.generateChapterMonsters.call(game);
+            expect(game.transientState.sceneMonsters[0].level).toBe(55);
+            Math.random = () => 0;       // 区间随机 → 下限 40；玩家 T=50 → 不压
+            P.generateChapterMonsters.call(game);
+            expect(game.transientState.sceneMonsters[0].level).toBe(40);
+            game.calculateTotalLevel = vi.fn(() => 10);   // 玩家 T=10 → 软上限 15 < 下限 40：取下限 40
+            Math.random = () => 0.999;
+            P.generateChapterMonsters.call(game);
+            expect(game.transientState.sceneMonsters[0].level).toBe(40);
+        } finally { Math.random = origRandom; }
+    });
+
+    it('getEnemyLevelRange：配了 level → { lo, hi, fixed: true }；没配 → { lo: 玩家+offset−1, hi: 玩家+offset+1, fixed: false }；宗门 / 单章 → fixed false', () => {
+        game.calculateTotalLevel = vi.fn(() => 20);
+        game.metadata.mapChapters.m1[1].level = [40, 60];
+        game.persistentState.mapChapter = { m1: 1 };
+        expect(P.getEnemyLevelRange.call(game)).toEqual({ lo: 40, hi: 60, fixed: true });
+        game.persistentState.mapChapter = { m1: 2 };
+        expect(P.getEnemyLevelRange.call(game)).toEqual({ lo: 23, hi: 25, fixed: false });
+        game.persistentState.mapChapter = { m1: 0 };
+        expect(P.getEnemyLevelRange.call(game)).toEqual({ lo: 19, hi: 21, fixed: false });
+        game.isSectMap = vi.fn(() => true);
+        expect(P.getEnemyLevelRange.call(game)).toEqual({ lo: 19, hi: 21, fixed: false });
+    });
+
+    it('真实 metadata：10 张图 30 章全部配了 level 区间；每图第 1 章下限 = 该图门槛的总等级；区间严格递增不重叠；最后一章封顶 2009', async () => {
+        const md = (await import('../../game-metadata.js')).default;
+        const caps = r => md.realmConfig[r].stages.map(s => s.levelCap);
+        const totalAt = (r, s, lv = 1) => { let t = lv; for (let i = 0; i < r; i++) for (const c of caps(i)) t += c; for (let i = 0; i < s - 1; i++) t += caps(r)[i]; return t; };
+        const gates = Object.entries(md.mapRealmRequirements).map(([k, v]) => [k, totalAt(v.realm, v.stage)]).sort((a, b) => a[1] - b[1]);
+        const MAXT = totalAt(5, 10, 65);
+        const byMap = {};
+        for (const [k, T] of gates) {
+            const chapters = md.mapChapters[k];
+            expect(chapters, k).toHaveLength(3);
+            chapters.forEach((c, i) => {
+                expect(Array.isArray(c.level), `${k}[${i}]`).toBe(true);
+                expect(c.level, `${k}[${i}]`).toHaveLength(2);
+                const [lo, hi] = c.level;
+                expect(Number.isInteger(lo) && Number.isInteger(hi) && lo >= 1 && hi >= lo, `${k}[${i}] level=${c.level}`).toBe(true);
+                if (i > 0) expect(lo, `${k}[${i}] 下限应紧接上一章上限`).toBe(chapters[i - 1].level[1] + 1);
+            });
+            expect(chapters[0].level[0], `${k} 第 1 章下限 = 门槛总等级`).toBe(T);
+            byMap[k] = chapters;
+        }
+        // 跨图不重叠：按门槛顺序，下一张图的第 1 章下限 = 上一张图第 3 章上限 + 1（最后一张封顶 MAXT − 1：化神大圆满 65 级留给满级前最后一步）
+        for (let i = 1; i < gates.length; i++) {
+            const prev = byMap[gates[i - 1][0]][2].level[1];
+            expect(byMap[gates[i][0]][0].level[0], `${gates[i][0]} 第 1 章应紧接 ${gates[i - 1][0]} 第 3 章`).toBe(prev + 1);
+        }
+        expect(byMap['xianxia-volcano'][2].level[1]).toBe(MAXT - 1);
+        expect(byMap['xianxia-mountain'][0].level).toEqual([1, 10]);
+        expect(byMap['xianxia-beach'][0].level).toEqual([31, 50]);
     });
 
     it('每章生成的怪只出该章三段池里的名字；右段的怪都是该章右段池的', () => {

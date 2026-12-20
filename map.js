@@ -769,12 +769,12 @@ EndlessCultivationGame.prototype.highlightMiniMapBoss = function(bossName) {
 
 // 创建敌人实体并返回信息对象。
 // zone = 0/1/2 → 只从该段种族池选；可选 pool 直接指定种族池（章节化：mapChapter.js::getChapterZonePool），优先于 zone。
-// 怪等级 = 玩家总等级 ± 1（封顶 +3）+ 当前章 levelOffset（章节化：越深入越强；单章图 offset = 0）
+// 怪等级：mapChapter.js::rollEnemyLevel（2026-12-20 起章节配 level: [lo, hi] 固定区间 + 软上限 玩家 + 5；没配 → 玩家总等级 ± 1 + levelOffset）。
+// 没挂 mapChapter.js 的环境退化为原式：玩家总等级 ± 1（封顶 +3）
 EndlessCultivationGame.prototype.createEnemy = function(enemyDistribution, enemyIndex, x, z, i, zone, pool) {
-    const playerLevel = this.calculateTotalLevel(this.persistentState.player);
-    const chapterOffset = typeof this.getCurrentChapterIndex === 'function'
-        ? ((this.getChapterConfig(this.getCurrentChapterIndex()) || {}).levelOffset || 0) : 0;
-    const enemyLevel = Math.max(1, Math.min(playerLevel + 3, playerLevel + Math.floor(Math.random() * 3) - 1) + chapterOffset);
+    const enemyLevel = typeof this.rollEnemyLevel === 'function'
+        ? this.rollEnemyLevel()
+        : (() => { const p = this.calculateTotalLevel(this.persistentState.player); return Math.max(1, Math.min(p + 3, p + Math.floor(Math.random() * 3) - 1)); })();
 
     const enemyType = enemyDistribution[enemyIndex];
     let isElite = false;

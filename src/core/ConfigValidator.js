@@ -99,6 +99,13 @@ class ConfigValidator {
                         }
                     });
                     if (c.levelOffset !== undefined && !Number.isFinite(c.levelOffset)) errors.push(`${where}.levelOffset 应为有限数`);
+                    // level（2026-12-20）：怪等级固定区间 [lo, hi]，两个 ≥ 1 的整数且 lo ≤ hi
+                    if (c.level !== undefined) {
+                        const lv = c.level;
+                        if (!Array.isArray(lv) || lv.length !== 2 || !lv.every(n => Number.isInteger(n) && n >= 1) || lv[0] > lv[1]) {
+                            errors.push(`${where}.level 应为 [lo, hi]（两个 ≥ 1 的整数且 lo ≤ hi），实际 ${JSON.stringify(lv)}`);
+                        }
+                    }
                     if (c.tintAlpha !== undefined && !(Number.isFinite(c.tintAlpha) && c.tintAlpha >= 0 && c.tintAlpha <= 1)) errors.push(`${where}.tintAlpha 应在 [0, 1]`);
                 });
             }

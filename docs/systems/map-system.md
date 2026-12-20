@@ -166,10 +166,25 @@ map.js（逻辑层，不含 PIXI）                 qmap.js（渲染层，IIFE�
 
 玩家反馈「一个地图一下就走完了」——卷轴只有 2.77 屏，走到右边界就没了，且怪等级永远 = 玩家 ±1，走完一遍什么都没变。章节化后**一张野外图 = N 章**（目前 10 张图各 3 章），每章有自己的一套三段种族池，**每章都有普通 / 精英 / BOSS**；走到右边界不是「图走完了」而是「进入下一章」。
 
-- **配置** `metadata.mapChapters[mapType] = [{ name, zones: [[左],[中],[右]], levelOffset?, tint?, tintAlpha? }]`。**第 1 章永远 = `mapEnemyZones` 原样**（`ConfigValidator` 锁定）——老玩家进图无感；未配 `mapChapters` 的图退化为单章
+- **配置** `metadata.mapChapters[mapType] = [{ name, zones: [[左],[中],[右]], level: [lo, hi], tint?, tintAlpha? }]`。**第 1 章永远 = `mapEnemyZones` 原样**（`ConfigValidator` 锁定）——老玩家进图无感；未配 `mapChapters` 的图退化为单章
 - **池**：`getChapterZonePool(zone)` 优先当前章配置（按 `enemyTypes` 过滤），退化到 `getEnemyZonePool`。普通 = 三段池并集；精英 = 左 + 中段；BOSS = 右段。后续章**重新分组**（例：山峰第 2 章右段 = 冰霜巨人 / 神雕，第 3 章 = 冰霜巨人 / 麒麟），每种怪都能在某一章当 BOSS / 精英 → 图鉴对应格可达（洞穴 / 仙境原来右段只 1 种怪，BOSS 格只有 1 个）
 - **分布** `createChapterDistribution()`：配比沿用 `createEnemyDistribution` 的境界公式（`bossRatio = 0.08 + 境界 × 0.02`、`eliteRatio = 0.25 + 境界 × 0.05`），但**保底每章 ≥ 1 普通 / 精英 / BOSS**（`Math.max(1, …)`；上限 BOSS ≤ 右段 − 2、精英 ≤ 左中段 − 2）。宗门全空
-- **等级**：`createEnemy` 在原「玩家等级 ±1（上限 +3）」之上加本章 `levelOffset`（0 / 2 / 4）
+- **等级（2026-12-20 固定区间）**：每章配 `level: [lo, hi]`，怪等级 = 区间内随机整数，再过**软上限「玩家总等级 + 5」**（误入高图的低级玩家不被秒），但**不低于区间下限**（高图怪不能比低图还弱）。`mapChapter.js::getEnemyLevelRange()` → `{ lo, hi, fixed }`，`rollEnemyLevel()` 掷点；`createEnemy` 只调它。没配 `level` 的章退化为旧行为（玩家总等级 ± 1，先封顶 +3，再 + `levelOffset`）。区间按门槛表推导（`mapChapter.test.js` 锁：每图第 1 章下限 = 该图门槛的总等级，上一张图第 3 章上限 + 1；最后一章封顶 2009）：
+
+  | 地图 | 第 1 章 | 第 2 章 | 第 3 章 |
+  |------|------|------|------|
+  | 山峰 | 1–10 | 11–20 | 21–30 |
+  | 海滩 | 31–50 | 51–70 | 71–90 |
+  | 森林 | 91–130 | 131–170 | 171–210 |
+  | 平原 | 211–220 | 221–230 | 231–240 |
+  | 湖泊 | 241–296 | 297–353 | 354–410 |
+  | 峡谷 | 411–433 | 434–456 | 457–480 |
+  | 沙漠 | 481–540 | 541–600 | 601–660 |
+  | 洞穴 | 661–715 | 716–770 | 771–825 |
+  | 仙境 | 826–920 | 921–1015 | 1016–1110 |
+  | 火山 | 1111–1409 | 1410–1709 | 1710–2009 |
+
+  **为什么**：改前怪等级永远 = 玩家 ±1，玩家变强怪跟着变强，「回旧图碾压」不成立、门槛前移后「换图只换皮不换难度」。固定后：怪属性 / 经验（`怪等级 × 20`）/ 掉落都按区间算 → 回旧图怪弱经验少，**深入**（第 3 章 ≈ 下一张图门槛 − 1）怪强经验多。刚解锁时第 1 章怪 = 玩家同级（和改前完全一样），第 3 章在玩家练上去之前被软上限压到「玩家 + 5」。经验 / 掉落公式不动。
 - **布点** `generateChapterMonsters()`：复用 `_placeZoneMonsters`（种子固定，布局稳定），种族池经可选参数 `poolOf(zone)` 透传到 `createEnemy`——**不**运行时改写 `getEnemyZonePool`。`generateMiniMap` 挂了 `mapChapter.js` 就委托给它；`refreshZoneIfEmpty` 同样走章节分布 + 章节池。怪对象带 `chapter` 字段
 - **切章** `switchChapter(dir)`：写 `persistentState.mapChapter[mapType]`，`refreshSceneEnemies()` 重摆怪 + 重建场景，玩家落到新章村口（`SPAWN_X`，`mapZone = 0`），`mapScene.chapterFx = { index, name, dir }` 交给表现层。到头 / 宗门 / 战斗中 → false
 - **边界触发** `checkChapterEdge(playerX)`（qmap 帧循环每帧调）：`|x| ≥ B − 4` 算走到头；右边界 → `onChapterExitReached()`（首通）+ `switchChapter(+1)`；左边界（第 1 章的村口不算）→ `switchChapter(−1)`。冷却 2.5s 防刷屏
@@ -254,6 +269,7 @@ map.js（逻辑层，不含 PIXI）                 qmap.js（渲染层，IIFE�
 
 | 日期 | 内容 |
 |------|------|
+| 2026-12-20 | **敌人等级固定区间**（`mapChapters[].level: [lo, hi]` 取代 `levelOffset`）：改前怪等级永远 = 玩家 ±1，玩家变强怪跟着变强。10 张图 30 章按门槛表推导（山峰 1–10/11–20/21–30 … 火山 1111–1409/1410–1709/1710–2009），`mapChapter.js::getEnemyLevelRange / rollEnemyLevel`，软上限「玩家 + 5」防误入高图被秒、不低于下限。经验 / 掉落公式不动（按怪等级算，回旧图自然递减）。`ConfigValidator` 校验 `level` 形状；没配 `level` 的章退化旧行为。测试 `mapChapter.test.js` +4 / `ConfigValidator.test.js` +1；反向验证 3 处；实机 `lv-check.mjs` 9/9 |
 | 2026-12-20 | **门槛细化到阶段**（`mapRealmRequirements` 加 `stage`）：经验曲线改总等级后海滩 = 炼气要 2,127 杀 / 5.9h，新号前 6 小时只能待在山峰。10 张图按击杀节奏重排（海滩武者中期 163 杀、森林武者后期、平原炼气前期 … 火山元婴中期 ≈ 54% 进度）；`getMapUnlockHint` 返回 `stageRequired / stageName`，文案「需武者中期」；比较「realm 高 → 开，同 realm 看 stage」。配比 / 图鉴分类跟 realm 走。测试 `game.test.js` describe 重写（+2：配置形状 / 节奏契约）；反向验证 2 处；实机 `gate-check.mjs` 8/8 |
 | 2026-12-19 | **老存档地图下标迁移 v2**：宗门插到 `mapBackgrounds[0]` 后旧档 `0 = 山峰` 落地变宗门、其余错一张——`SaveMigration.ensureMapState` 对无 `mapIndexVersion` 标记的存档做一次合法下标 +1（越界钳最后一张），新号 `initializeNewPlayer` 直接带标记 = 2。反向验证 3 处（去 +1 / 去标记 / 去新号标记）全红 |
 | 2026-12-19 | **地图章节化**（`mapChapter.js` + `qchapter.js`）：每张野外图 3 章、每章自己的三段种族池（普通 / 精英 / BOSS 齐全）+ `levelOffset` 0/2/4；走到右边界进下一章、左边界退回；每章首通经验 / 灵石；章节色调叠层 + 标题卡 + 出口标 + 小地图章节点。第 1 章 = 原 `mapEnemyZones`，老玩家进图无感；图鉴 BOSS / 精英格按所有章并集（205 地图格，洞穴 / 仙境 BOSS 格 1 → 4~5）。**场景壳契约新增 `mapScene.layer`**（mapLayer 引用，表现层叠层用；逻辑层不读）|

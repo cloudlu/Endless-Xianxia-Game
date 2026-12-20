@@ -53,6 +53,32 @@ EndlessCultivationGame.prototype.getCurrentChapterIndex = function () {
     return Number.isInteger(c) && c >= 0 && c < this.getMapChapterCount() ? c : 0;
 };
 
+// 当前章的怪等级区间。2026-12-20 起章节可配 level: [lo, hi]（固定区间：怪等级不再跟玩家走，回旧图能碾压）；
+// 没配的章退化到旧行为（玩家总等级 ± 1 + levelOffset）。返回 { lo, hi, fixed }
+EndlessCultivationGame.prototype.getEnemyLevelRange = function () {
+    const chapter = this._chapterMapId() ? (this.getChapterConfig(this.getCurrentChapterIndex()) || {}) : {};
+    const lv = chapter.level;
+    if (Array.isArray(lv) && lv.length === 2 && Number.isFinite(lv[0]) && Number.isFinite(lv[1]) && lv[1] >= lv[0]) {
+        return { lo: Math.max(1, Math.floor(lv[0])), hi: Math.max(1, Math.floor(lv[1])), fixed: true };
+    }
+    const playerLevel = this.calculateTotalLevel(this.persistentState.player);
+    const offset = Number.isFinite(chapter.levelOffset) ? chapter.levelOffset : 0;
+    return { lo: playerLevel + offset - 1, hi: playerLevel + offset + 1, fixed: false };
+};
+
+// 怪等级：固定区间 → 区间内随机整数，再过「软上限 = 玩家总等级 + 5」（误入高图的低级玩家不被秒），
+// 但不低于区间下限（高图怪不能比低图还弱）；旧行为 → 玩家 ± 1（先封顶 玩家 + 3）再 + levelOffset，和 2026-12-19 章节化原式一致。
+EndlessCultivationGame.prototype.rollEnemyLevel = function () {
+    const r = this.getEnemyLevelRange();
+    const playerLevel = this.calculateTotalLevel(this.persistentState.player);
+    if (r.fixed) {
+        const lv = r.lo + Math.floor(Math.random() * (r.hi - r.lo + 1));
+        return Math.max(r.lo, Math.min(lv, playerLevel + 5));
+    }
+    const base = Math.min(playerLevel + 3, playerLevel + Math.floor(Math.random() * 3) - 1);
+    return Math.max(1, base + (r.hi - playerLevel - 1));
+};
+
 // 当前章的某一段（zone 0/1/2）种族池：优先章节配置，退化到 map.js::getEnemyZonePool（含 enemyTypes 过滤）
 EndlessCultivationGame.prototype.getChapterZonePool = function (zone) {
     const chapter = this.getChapterConfig(this.getCurrentChapterIndex());

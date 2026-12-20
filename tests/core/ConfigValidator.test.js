@@ -191,6 +191,19 @@ describe('ConfigValidator', () => {
             expect(errors.some(e => e.includes('mapChapters') && e.includes('tintAlpha'))).toBe(true);
         });
 
+        it('2026-12-20 level（怪等级固定区间）：必须是 [lo, hi] 两个 ≥ 1 的整数且 lo ≤ hi，否则报错；合法的不报', () => {
+            const m = goodMetadata();
+            const bad = (level) => ({ name: 'a', zones: [['雪原狼'], ['冰原熊'], ['冰原熊']], level });
+            for (const lv of [[10, 5], [0, 5], [1], [1, 2, 3], '10-20', [1.5, 20], [5, 'x']]) {
+                m.mapChapters = { 'm1': [bad(lv)] };
+                const { errors } = ConfigValidator.validate(m, {});
+                expect(errors.some(e => e.includes('mapChapters') && e.includes('level')), JSON.stringify(lv)).toBe(true);
+            }
+            m.mapChapters = { 'm1': [bad([1, 10]), bad([11, 30])] };
+            const { errors } = ConfigValidator.validate(m, {});
+            expect(errors.some(e => e.includes('level'))).toBe(false);
+        });
+
         it('真实 game-metadata.js：10 张野外图都有 ≥ 3 章，且第 1 章 zones = mapEnemyZones（老玩家进图无感）', () => {
             const maps = Object.keys(realMetadata.mapEnemyMapping);
             expect(Object.keys(realMetadata.mapChapters).sort()).toEqual(maps.sort());
