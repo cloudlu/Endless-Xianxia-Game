@@ -1909,18 +1909,22 @@ const gameMetadata = {
         ]
     },
 
-    // 地图境界需求（替代旧的 mapLevelRanges）- 按线性路线配置
+    // 地图门槛（realm + stage）：2026-12-20 从「大境界」细化到「阶段」。
+    // 背景：经验曲线改按总等级后（40 × T^1.35），海滩 = 炼气 要 2,127 杀 / 5.9h，新号前 6 小时只能待在山峰——玩家「一直开不了第二张地图」更严重了。
+    // 现在按击杀节奏分布：海滩 163 杀 / 0.5h、森林 693 / 1.5h、平原 2,127 / 4h … 火山 19,705 / 18h（满级 43,683），之后是元婴 / 化神的 endgame 养成。
+    // name 仍是境界名（图鉴分类 / 拒绝提示用）；阶段名从 realmConfig[realm].stages[stage-1].name 取，不在这里重复。
+    // 怪物配比（map.js / mapChapter.js：BOSS 8%+2%/境、精英 25%+5%/境）跟 realm 走——门槛前移的图配比也随之下降，和玩家进度匹配。
     mapRealmRequirements: {
-        "xianxia-mountain":  { realm: 0, name: "武者" },   // 起始地图
-        "xianxia-beach":     { realm: 1, name: "炼气" },
-        "xianxia-plains":    { realm: 2, name: "筑基" },
-        "xianxia-canyon":    { realm: 3, name: "金丹" },
-        "xianxia-desert":    { realm: 3, name: "金丹" },
-        "xianxia-lake":      { realm: 4, name: "元婴" },
-        "xianxia-forest":    { realm: 4, name: "元婴" },
-        "xianxia-volcano":   { realm: 4, name: "元婴" },
-        "xianxia-cave":      { realm: 5, name: "化神" },
-        "xianxia-heaven":    { realm: 5, name: "化神" }
+        "xianxia-mountain":  { realm: 0, stage: 1, name: "武者" },   // 起始地图
+        "xianxia-beach":     { realm: 0, stage: 4, name: "武者" },
+        "xianxia-forest":    { realm: 0, stage: 7, name: "武者" },
+        "xianxia-plains":    { realm: 1, stage: 1, name: "炼气" },
+        "xianxia-lake":      { realm: 1, stage: 4, name: "炼气" },
+        "xianxia-canyon":    { realm: 2, stage: 3, name: "筑基" },
+        "xianxia-desert":    { realm: 2, stage: 6, name: "筑基" },
+        "xianxia-cave":      { realm: 3, stage: 2, name: "金丹" },
+        "xianxia-heaven":    { realm: 3, stage: 7, name: "金丹" },
+        "xianxia-volcano":   { realm: 4, stage: 4, name: "元婴" }
     },
 
     // 地图连接关系

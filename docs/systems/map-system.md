@@ -49,38 +49,39 @@
 
 来源：`game-metadata.js` → `realmConfig`
 
-### 地图境界需求与路线（`mapRealmRequirements` / `mapConnections`）
+### 地图门槛与路线（`mapRealmRequirements` / `mapConnections`）
 
-```
-仙境 ← 洞穴 ← 火山 ← 森林 ← 湖泊 ← 沙漠 ← 峡谷 ← 平原 ← 海滩 ← 山峰
-(化神)  (化神) (元婴) (元婴) (元婴) (金丹) (金丹) (筑基) (炼气) (武者)
-```
+**2026-12-20 门槛从「大境界」细化到「阶段」**（`{ realm, stage, name }`）。背景：经验曲线改按总等级（`40 × T^1.35`）后，海滩 = 炼气 要 **2,127 杀 / 5.9h**——新号前 6 小时只能待在山峰，玩家「一直开不了第二张地图」比改曲线前更严重了（10 张图挤在 6 个境界点上，最后一张 1451 级才开）。现在按击杀节奏分布，10 张图覆盖到元婴中期（≈ 54% 击杀进度），之后是元婴 / 化神的 endgame 养成：
 
-| 地图 id | 名称 | 境界需求 | Q 版资源（`Images/qstyle/map-*-{1,2,3}.webp`） | 氛围粒子 |
-|---------|------|---------|------|------|
-| `sect` | 青云宗（宗门） | **无**（永远可进） | `sect`（`map-sect-{1,2,3}.webp`，自己的三段图） | 无（无 BOSS） |
-| `xianxia-mountain` | 山峰 | 武者 | snow | 雪 `snow` |
-| `xianxia-beach` | 海滩 | 炼气 | beach | 水泡 `bubble` |
-| `xianxia-plains` | 平原 | 筑基 | plains | 落叶 `leaf` |
-| `xianxia-canyon` | 峡谷 | 金丹 | canyon | 沙尘 `sand` |
-| `xianxia-desert` | 沙漠 | 金丹 | desert | 沙尘 `sand` |
-| `xianxia-lake` | 湖泊 | 元婴 | lake | 水泡 `bubble` |
-| `xianxia-forest` | 森林 | 元婴 | forest | 落叶 / 萤光 `leaf` |
-| `xianxia-volcano` | 火山 | 元婴 | volcano | 火星 `ember` |
-| `xianxia-cave` | 洞穴 | 化神 | cave | 闪烁 `spark` |
-| `xianxia-heaven` | 仙境 | 化神 | heaven | 晶尘 `spark` |
+| 地图 id | 名称 | 门槛 | 总等级 | 累计击杀 | 间隔 | Q 版资源（`Images/qstyle/map-*-{1,2,3}.webp`） | 氛围粒子 |
+|---------|------|------|------|------|------|------|------|
+| `sect` | 青云宗（宗门） | **无**（永远可进） | — | — | — | `sect`（`map-sect-{1,2,3}.webp`，自己的三段图） | 无（无 BOSS） |
+| `xianxia-mountain` | 山峰 | 武者初期（stage 1） | 1 | 0 | — | snow | 雪 `snow` |
+| `xianxia-beach` | 海滩 | **武者中期**（stage 4） | 31 | 163 | 0.5h | beach | 水泡 `bubble` |
+| `xianxia-forest` | 森林 | 武者后期（stage 7） | 91 | 693 | 1.5h | forest | 落叶 / 萤光 `leaf` |
+| `xianxia-plains` | 平原 | 炼气前期（stage 1） | 211 | 2,127 | 4.0h | plains | 落叶 `leaf` |
+| `xianxia-lake` | 湖泊 | 炼气中期（stage 4） | 241 | 2,547 | 1.2h | lake | 水泡 `bubble` |
+| `xianxia-canyon` | 峡谷 | 筑基前期（stage 3） | 411 | 5,202 | 7.4h | canyon | 沙尘 `sand` |
+| `xianxia-desert` | 沙漠 | 筑基后期（stage 7） | 481 | 6,420 | 3.4h | desert | 沙尘 `sand` |
+| `xianxia-cave` | 洞穴 | 金丹前期（stage 2） | 661 | 9,827 | 9.5h | cave | 闪烁 `spark` |
+| `xianxia-heaven` | 仙境 | 金丹后期（stage 7） | 826 | 13,233 | 9.5h | heaven | 晶尘 `spark` |
+| `xianxia-volcano` | 火山 | 元婴中期（stage 4） | 1,111 | 19,705 | 18h | volcano | 火星 `ember` |
 
-金丹 2 张、元婴 3 张，其余各 1 张。资源表在 `qart.js::MAP_ART`（`window.QArt`，按 `mapBackgrounds[i].type` 索引，11 条全部登记（10 野外 + 宗门）；`MAP_ART_FALLBACK` 指向雪景，仅供将来新增地图未配资源时兜底 + `console.warn`）。每张野外地图还登记 `walk`（可行走带）、`heroH`（远/近立绘高度）、`seam`（接缝雾色）、`minimap`（三段主题色）、`fx`（BOSS 粒子）；宗门条目没有 `fx`（无 BOSS），`placeholder: 'xianxia-mountain'` 标记当前是借图。
+击杀按「同等级普通怪 = 总等级 × 20 经验」算（精英 1.5× / BOSS 2× 会再快些），自动战斗 10 秒/只。门槛表 `game.test.js` 锁：10 张全带 `stage`、严格递增、海滩 ≤ 200 杀 / 森林 ≤ 800 / 平原 ≤ 2,200 / 最后一张 ≤ 满级 60%。**比较规则**：realm 高 → 开；同 realm → `currentStage ≥ stage`；`stage` 缺省（老配置形状 `{ realm }`）= 1。
 
-**门槛文案单一真相源**：`game.getMapUnlockHint(mapType)` → `{ ok, text, realmRequired, realmName }`，锁定时 `text` =「需炼气期」（和顶栏 `${name}期` 同款），已解锁 / 宗门 / 无配置为 `''`。三个出口都从这里取，不各拼各的：
+**怪物配比跟 realm 走**（`map.js::createEnemyDistribution` / `mapChapter.js::createChapterDistribution`：BOSS 8%+2%/境、精英 25%+5%/境）——门槛前移的图配比也随之下降，和玩家进度匹配；`collectionSystem` 图鉴分类的 `realm / realmName` 同理。`name` 字段仍是境界名，阶段名从 `realmConfig[realm].stages[stage-1].name` 取（不在门槛表重复写）。
+
+路线（`mapConnections`，网状不是线性）：山峰 ↔ 海滩 ↔ 森林 ↔ 平原 ↔ 峡谷 / 湖泊 ↔ 沙漠 / 洞穴 ↔ 仙境 / 火山；从宗门出发不限相邻、0 灵力。
+
+资源表在 `qart.js::MAP_ART`（`window.QArt`，按 `mapBackgrounds[i].type` 索引，11 条全部登记（10 野外 + 宗门）；`MAP_ART_FALLBACK` 指向雪景，仅供将来新增地图未配资源时兜底 + `console.warn`）。每张野外地图还登记 `walk`（可行走带）、`heroH`（远/近立绘高度）、`seam`（接缝雾色）、`minimap`（三段主题色）、`fx`（BOSS 粒子）；宗门条目没有 `fx`（无 BOSS），`placeholder: 'xianxia-mountain'` 标记当前是借图。
+
+**门槛文案单一真相源**：`game.getMapUnlockHint(mapType)` → `{ ok, text, realmRequired, stageRequired, realmName, stageName }`，锁定时 `text` =「需武者中期」（境界名 + 门槛阶段的名称，如「中期」「大圆满」），已解锁 / 宗门 / 无配置为 `''`。三个出口都从这里取，不各拼各的：
 
 | 出口 | 用法 |
 |------|------|
-| 世界地图节点（`showMapSelectionPanel`） | `getAvailableMaps()[].unlockText` → 锁定节点圆下方挂金色小字 `.req`「需炼气期」；2026-12-19 前只有「🔒名字」不写条件（玩家 report「不知道第二张图怎么解锁」） |
-| `travelToMap` 拒绝提示 | 「境界不足！仙侠海滩 需炼气期（当前 武者初期）才能进入。」（原来「需要达到 炼气 期」：中间多个空格、不说当前是什么） |
+| 世界地图节点（`showMapSelectionPanel`） | `getAvailableMaps()[].unlockText` → 锁定节点圆下方挂金色小字 `.req`「需武者中期」；2026-12-19 前只有「🔒名字」不写条件（玩家 report「不知道第二张图怎么解锁」） |
+| `travelToMap` 拒绝提示 | 「境界不足！仙侠海滩 需武者中期（当前 武者初期）才能进入。」（需要什么 + 当前是什么） |
 | 以后传送点列表 / 任务目标 | 直接读 `unlockText` |
-
-门槛数值本身不动。
 
 ---
 
@@ -209,7 +210,7 @@ map.js（逻辑层，不含 PIXI）                 qmap.js（渲染层，IIFE�
 
 ## 🎮 UI
 
-- 世界地图面板：显示连接线、可到达地图、境界需求、传送点解锁状态；**不含宗门**（宗门有自己的 🏠 入口）；从宗门打开时图例写「传送阵出发：不耗灵力、不限相邻」。**锁定节点写明条件**：🔒名字 + 圆下方金色小字「需炼气期」（`.map-node-abs.locked .req`，2026-12-19），境界够了小字消失、节点变蓝可点
+- 世界地图面板：显示连接线、可到达地图、门槛、传送点解锁状态；**不含宗门**（宗门有自己的 🏠 入口）；从宗门打开时图例写「传送阵出发：不耗灵力、不限相邻」。**锁定节点写明条件**：🔒名字 + 圆下方金色小字「需武者中期」（`.map-node-abs.locked .req`，2026-12-19），境界够了小字消失、节点变蓝可点
 - 探索区域：PixiJS 画布 + 底部卷轴长条小地图（三段主题色 + 视野框 + 白点玩家 / 红点怪）；**小地图弹窗顶部章节点条** ①②③ + 章名（当前金底、已通绿字 `.q-chapter-dot`）
 - **章节化 HUD**（`qchapter.js`，2026-12-19）：左上角地图名旁「仙侠山峰 · 第 2 章 冰封瀑布」；切章 / 进图时居中标题卡（纸片风，2.2s 淡出）；右边界「深入 →」出口标（最后一章灰字「尽头」）、非第 1 章左边界「← 返回」；后续章整张卷轴乘法色调叠层（`mapChapters[].tint / tintAlpha`）
 - 点击怪 → 头顶敌人详情卡；靠近自动进入战斗（弹窗见 [UI 设计](../ui/design.md)）
@@ -253,6 +254,7 @@ map.js（逻辑层，不含 PIXI）                 qmap.js（渲染层，IIFE�
 
 | 日期 | 内容 |
 |------|------|
+| 2026-12-20 | **门槛细化到阶段**（`mapRealmRequirements` 加 `stage`）：经验曲线改总等级后海滩 = 炼气要 2,127 杀 / 5.9h，新号前 6 小时只能待在山峰。10 张图按击杀节奏重排（海滩武者中期 163 杀、森林武者后期、平原炼气前期 … 火山元婴中期 ≈ 54% 进度）；`getMapUnlockHint` 返回 `stageRequired / stageName`，文案「需武者中期」；比较「realm 高 → 开，同 realm 看 stage」。配比 / 图鉴分类跟 realm 走。测试 `game.test.js` describe 重写（+2：配置形状 / 节奏契约）；反向验证 2 处；实机 `gate-check.mjs` 8/8 |
 | 2026-12-19 | **老存档地图下标迁移 v2**：宗门插到 `mapBackgrounds[0]` 后旧档 `0 = 山峰` 落地变宗门、其余错一张——`SaveMigration.ensureMapState` 对无 `mapIndexVersion` 标记的存档做一次合法下标 +1（越界钳最后一张），新号 `initializeNewPlayer` 直接带标记 = 2。反向验证 3 处（去 +1 / 去标记 / 去新号标记）全红 |
 | 2026-12-19 | **地图章节化**（`mapChapter.js` + `qchapter.js`）：每张野外图 3 章、每章自己的三段种族池（普通 / 精英 / BOSS 齐全）+ `levelOffset` 0/2/4；走到右边界进下一章、左边界退回；每章首通经验 / 灵石；章节色调叠层 + 标题卡 + 出口标 + 小地图章节点。第 1 章 = 原 `mapEnemyZones`，老玩家进图无感；图鉴 BOSS / 精英格按所有章并集（205 地图格，洞穴 / 仙境 BOSS 格 1 → 4~5）。**场景壳契约新增 `mapScene.layer`**（mapLayer 引用，表现层叠层用；逻辑层不读）|
 | 2026-12-19 | 锁定节点写明解锁条件：`game.getMapUnlockHint` 单一真相源 → 世界地图节点金色小字「需炼气期」/ `getAvailableMaps().unlockText` / `travelToMap` 拒绝提示「需要什么 + 当前是什么」；门槛数值不动 |

@@ -359,6 +359,8 @@ const finalDefense = Math.floor((baseDefense + (enemyLevel - 1) * baseDefense * 
 
 ### 10个地图敌人配置详情
 
+> **2026-12-20 起下面各节标题里的「Realm N」是地图的配比 / 分类等级，不再是解锁门槛**。门槛已细化到阶段（`mapRealmRequirements.{realm, stage}`）：海滩武者中期、森林武者后期、平原炼气前期、湖泊炼气中期、峡谷筑基前期、沙漠筑基后期、洞穴金丹前期、仙境金丹后期、火山元婴中期——完整表见 `map-system.md` §地图门槛与路线。
+
 #### 1. 山峰地图 (Realm 0 - 武者期)
 
 **敌人列表**：

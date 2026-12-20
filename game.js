@@ -959,18 +959,22 @@ class EndlessCultivationGame {
     }
 
     /**
-     * 某张地图的境界门槛（单一真相源：世界地图节点 / travelToMap 拒绝提示 / 以后传送点列表都从这里取文案）。
+     * 某张地图的门槛（单一真相源：世界地图节点 / travelToMap 拒绝提示 / 传送点列表都从这里取文案）。
      * 2026-12-19 玩家 report「不知道第二张图怎么解锁」：原来锁定的世界地图节点只有「🔒名字」，不写条件。
-     * 门槛本身不动（metadata.mapRealmRequirements）；宗门没有门槛（不在表里 → ok）。
-     * @returns {{ ok: boolean, text: string, realmRequired: number, realmName: string }}
-     *   text：锁定时「需炼气期」（和顶栏 `${name}期` 同款），已解锁 / 无配置为 ''
+     * 2026-12-20 门槛从大境界细化到阶段（metadata.mapRealmRequirements.{realm, stage, name}）：
+     *   经验曲线改按总等级后，海滩 = 炼气 要 2,127 杀 / 5.9h——新号前 6 小时只能待在山峰。现在海滩 = 武者中期（163 杀 / 0.5h）。
+     *   比较规则：realm 高 → 开；同 realm → stage ≥ 门槛；stage 缺省（老配置形状）= 1。宗门没有门槛（不在表里 → ok）。
+     * @returns {{ ok: boolean, text: string, realmRequired: number, stageRequired: number, realmName: string, stageName: string }}
+     *   text：锁定时「需武者中期」（境界 + 阶段名，阶段名取 realmConfig），已解锁 / 无配置为 ''
      */
     getMapUnlockHint(mapType) {
         const req = this.metadata.mapRealmRequirements?.[mapType];
-        if (!req) return { ok: true, text: '', realmRequired: 0, realmName: '' };
-        const playerRealm = this.persistentState.player.realm.currentRealm;
-        const ok = playerRealm >= req.realm;
-        return { ok, text: ok ? '' : `需${req.name}期`, realmRequired: req.realm, realmName: req.name };
+        if (!req) return { ok: true, text: '', realmRequired: 0, stageRequired: 1, realmName: '', stageName: '' };
+        const realm = this.persistentState.player.realm;
+        const stageRequired = Math.max(1, req.stage ?? 1);
+        const ok = realm.currentRealm > req.realm || (realm.currentRealm === req.realm && (realm.currentStage ?? 1) >= stageRequired);
+        const stageName = this.metadata.realmConfig?.[req.realm]?.stages?.[stageRequired - 1]?.name || '';
+        return { ok, text: ok ? '' : `需${req.name}${stageName}`, realmRequired: req.realm, stageRequired, realmName: req.name, stageName };
     }
 
     // 获取当前可进入的地图列表（宗门不是"可进入的野外图"，不在这里——它有自己的入口：#return-sect-btn）
@@ -989,9 +993,11 @@ class EndlessCultivationGame {
                     type: mapBg.type,
                     name: mapBg.name,
                     realmRequired: hint.realmRequired,
+                    stageRequired: hint.stageRequired,
                     realmName: hint.realmName,
+                    stageName: hint.stageName,
                     isUnlocked: hint.ok,
-                    unlockText: hint.text,       // 锁定时的条件文案（「需炼气期」），面板直接显示
+                    unlockText: hint.text,       // 锁定时的条件文案（「需武者中期」），面板直接显示
                     isCurrent
                 };
             });

@@ -351,18 +351,19 @@ describe('存档统计字段（真实 game.js 行为 + 源码契约）', () => {
 
 // ---------- 世界地图：锁定的节点显示解锁条件（2026-12-19 玩家 report「不知道第二张图怎么解锁」） ----------
 // 背景：世界地图上未解锁的节点只显示「🔒仙侠海滩」，没有任何条件说明；玩家只能瞎猜（升级？做任务？找入口？）。
-// travelToMap 的拒绝提示也不说当前是什么境界。境界门槛本身不动（mapRealmRequirements 维持）。
+// 2026-12-20 门槛从「大境界」细化到「阶段」（mapRealmRequirements 加 stage）：经验曲线改总等级后，海滩 = 炼气 要 2,127 杀 / 5.9h，
+// 新号前 6 小时只能待在山峰——玩家「一直开不了第二张地图」更严重了。细化后：海滩武者中期 163 杀 / 0.5h，10 张图覆盖到元婴中期。
 describe('世界地图解锁条件可见（真实 game.js 行为）', () => {
     const REQ = gameMetadata.mapRealmRequirements;
     const BGS = gameMetadata.mapBackgrounds;
     const REALMS = gameMetadata.realmConfig;
-    function mkMapGame(currentRealm = 0) {
+    function mkMapGame(currentRealm = 0, currentStage = 1) {
         const env = loadRealGame();
         const g = createGameInstance(env.Game);
         g.metadata = { ...gameMetadata, realmConfig: REALMS, mapBackgrounds: BGS, mapRealmRequirements: REQ };
         g.persistentState = {
             currentBackgroundIndex: 1, mapZone: 0,
-            player: { energy: 50, maxEnergy: 100, realm: { currentRealm, currentStage: 1, currentLevel: 1 }, waypoints: ['xianxia-mountain'] },
+            player: { energy: 50, maxEnergy: 100, realm: { currentRealm, currentStage, currentLevel: 1 }, waypoints: ['xianxia-mountain'] },
             resources: { spiritStones: 0 }
         };
         g.transientState = { battle: { inBattle: false }, sceneMonsters: [], enemy: null };
@@ -372,60 +373,101 @@ describe('世界地图解锁条件可见（真实 game.js 行为）', () => {
         return g;
     }
 
-    test('getMapUnlockHint：锁定 → { ok: false, text: "需炼气期" }；已解锁 → { ok: true, text: "" }；无配置 → ok（不拦）', () => {
-        const g = mkMapGame(0);
-        expect(g.getMapUnlockHint('xianxia-beach')).toEqual({ ok: false, text: '需炼气期', realmRequired: 1, realmName: '炼气' });
-        expect(g.getMapUnlockHint('xianxia-mountain')).toEqual({ ok: true, text: '', realmRequired: 0, realmName: '武者' });
-        expect(g.getMapUnlockHint('xianxia-heaven')).toMatchObject({ ok: false, text: '需化神期' });
+    test('门槛配置：10 张野外图全部带 stage，覆盖到元婴中期；第 1 张 = 山峰武者初期、第 2 张 = 海滩武者中期', () => {
+        const wild = Object.keys(REQ);
+        expect(wild).toHaveLength(10);
+        for (const t of wild) {
+            expect(REQ[t].stage, t).toBeGreaterThanOrEqual(1);
+            expect(REQ[t].stage, t).toBeLessThanOrEqual(10);
+            expect(REQ[t].name, t).toBe(REALMS[REQ[t].realm].name);
+        }
+        expect(REQ['xianxia-mountain']).toMatchObject({ realm: 0, stage: 1 });
+        expect(REQ['xianxia-beach']).toMatchObject({ realm: 0, stage: 4 });
+        // 门槛严格递增（按 realm × 10 + stage 排）
+        const rank = t => REQ[t].realm * 10 + REQ[t].stage;
+        const sorted = Object.fromEntries(Object.entries(REQ).sort((a, b) => rank(a[0]) - rank(b[0])));
+        const ranks = Object.keys(sorted).map(rank);
+        for (let i = 1; i < ranks.length; i++) expect(ranks[i], `${Object.keys(sorted)[i - 1]} → ${Object.keys(sorted)[i]}`).toBeGreaterThan(ranks[i - 1]);
+    });
+
+    test('门槛节奏（新经验曲线下）：海滩 ≤ 200 杀、森林 ≤ 800、平原 ≤ 2,200；最后一张 ≤ 满级的 60%', () => {
+        const need = T => Math.floor(40 * Math.pow(T, 1.35));
+        const totalAt = (r, s) => { let t = 1; for (let i = 0; i < r; i++) for (const st of REALMS[i].stages) t += st.levelCap; for (let i = 0; i < s - 1; i++) t += REALMS[r].stages[i].levelCap; return t; };
+        const killsTo = T => { let k = 0; for (let t = 1; t < T; t++) k += Math.ceil(need(t) / Math.floor(t * 20)); return k; };
+        const full = killsTo(totalAt(5, 10) + REALMS[5].stages[9].levelCap);
+        const k = t => killsTo(totalAt(REQ[t].realm, REQ[t].stage));
+        expect(k('xianxia-beach')).toBeLessThanOrEqual(200);
+        expect(k('xianxia-forest')).toBeLessThanOrEqual(800);
+        expect(k('xianxia-plains')).toBeLessThanOrEqual(2200);
+        expect(k('xianxia-volcano')).toBeLessThanOrEqual(full * 0.6);
+    });
+
+    test('getMapUnlockHint：锁定 → { ok: false, text: "需武者中期" }；已解锁 → { ok: true, text: "" }；无配置 → ok（不拦）', () => {
+        const g = mkMapGame(0, 2);
+        expect(g.getMapUnlockHint('xianxia-beach')).toEqual({ ok: false, text: '需武者中期', realmRequired: 0, stageRequired: 4, realmName: '武者', stageName: '中期' });
+        expect(g.getMapUnlockHint('xianxia-mountain')).toMatchObject({ ok: true, text: '', realmRequired: 0, stageRequired: 1, realmName: '武者', stageName: '初期' });
+        expect(g.getMapUnlockHint('xianxia-heaven')).toMatchObject({ ok: false, text: '需金丹后期' });
         expect(g.getMapUnlockHint('sect')).toMatchObject({ ok: true, text: '' });          // 宗门没有门槛
         expect(g.getMapUnlockHint('no-such-map')).toMatchObject({ ok: true, text: '' });
     });
 
-    test('getAvailableMaps() 每张图带 unlockText（锁定 = 条件文案，已解锁 = 空串），面板 / 传送点列表都从这里取', () => {
-        const maps = mkMapGame(0).getAvailableMaps();
+    test('阶段门槛比较：同境界看 stage（武者 3 阶锁 / 4 阶开）；高境界任意阶段都满足低境界的门槛；stage 缺省 = 1', () => {
+        expect(mkMapGame(0, 3).getMapUnlockHint('xianxia-beach').ok).toBe(false);
+        expect(mkMapGame(0, 4).getMapUnlockHint('xianxia-beach').ok).toBe(true);
+        expect(mkMapGame(0, 9).getMapUnlockHint('xianxia-beach').ok).toBe(true);
+        expect(mkMapGame(1, 1).getMapUnlockHint('xianxia-beach').ok).toBe(true);   // 炼气初期 > 武者任何阶段
+        expect(mkMapGame(0, 1).getMapUnlockHint('xianxia-plains').ok).toBe(false);
+        expect(mkMapGame(1, 1).getMapUnlockHint('xianxia-plains').ok).toBe(true);
+        const g = mkMapGame(0, 1);
+        g.metadata.mapRealmRequirements = { 'xianxia-beach': { realm: 0 } };       // 老配置形状（只有 realm）→ stage 1
+        expect(g.getMapUnlockHint('xianxia-beach')).toMatchObject({ ok: true, stageRequired: 1, stageName: '初期' });
+    });
+
+    test('getAvailableMaps() 每张图带 unlockText / stageRequired / stageName（锁定 = 条件文案，已解锁 = 空串），面板 / 传送点列表都从这里取', () => {
+        const maps = mkMapGame(0, 1).getAvailableMaps();
         const beach = maps.find(m => m.type === 'xianxia-beach');
-        expect(beach).toMatchObject({ isUnlocked: false, unlockText: '需炼气期' });
+        expect(beach).toMatchObject({ isUnlocked: false, unlockText: '需武者中期', realmRequired: 0, stageRequired: 4, realmName: '武者', stageName: '中期' });
         expect(maps.find(m => m.type === 'xianxia-mountain')).toMatchObject({ isUnlocked: true, unlockText: '' });
     });
 
-    test('世界地图：锁定节点显示「🔒名字」+ 条件小字「需炼气期」；已解锁 / 当前节点不带条件', () => {
-        const g = mkMapGame(0);
+    test('世界地图：锁定节点显示「🔒名字」+ 条件小字「需武者中期」；已解锁 / 当前节点不带条件', () => {
+        const g = mkMapGame(0, 1);
         g.showMapSelectionPanel();
         const html = g.showSimpleMapModal.mock.calls[0][0];
         const beachNode = html.match(/<div class="map-node-abs locked"[^>]*>[\s\S]*?<\/div>/)?.[0] || '';
         expect(beachNode).toContain('🔒海滩');
-        expect(beachNode).toMatch(/<span class="req">需炼气期<\/span>/);
-        expect(html).toMatch(/<span class="req">需化神期<\/span>/);
-        // 已解锁（当前图）和未解锁但 realm 0 的图不带条件
+        expect(beachNode).toMatch(/<span class="req">需武者中期<\/span>/);
+        expect(html).toMatch(/<span class="req">需金丹后期<\/span>/);
+        // 已解锁（当前图）和未解锁但门槛已满足的图不带条件
         const unlockedNodes = html.match(/<div class="map-node-abs (unlocked|current)"[^>]*>[\s\S]*?<\/div>/g) || [];
         expect(unlockedNodes.length).toBeGreaterThan(0);
         for (const n of unlockedNodes) expect(n).not.toContain('class="req"');
     });
 
     test('世界地图：锁定节点不可点（没有 onclick）', () => {
-        const g = mkMapGame(0);
+        const g = mkMapGame(0, 1);
         g.showMapSelectionPanel();
         const html = g.showSimpleMapModal.mock.calls[0][0];
         const beachNode = html.match(/<div class="map-node-abs locked"[^>]*>[\s\S]*?<\/div>/)?.[0] || '';
         expect(beachNode).not.toContain('onclick');
     });
 
-    test('境界够时节点不带条件（炼气玩家看海滩是可点的，没有 req）', () => {
-        const g = mkMapGame(1);
+    test('境界够时节点不带条件（武者中期玩家看海滩是可点的，没有 req）', () => {
+        const g = mkMapGame(0, 4);
         g.showMapSelectionPanel();
         const html = g.showSimpleMapModal.mock.calls[0][0];
-        expect(html).not.toContain('需炼气期');        // 海滩已解锁
-        expect(html).toContain('需筑基期');            // 平原仍锁
-        expect(html).toContain('需化神期');            // 仙境仍锁
+        expect(html).not.toContain('需武者中期');        // 海滩已解锁
+        expect(html).toContain('需武者后期');            // 森林仍锁
+        expect(html).toContain('需金丹后期');            // 仙境仍锁
         // 海滩节点可点
         expect(html).toMatch(/map-node-abs unlocked"[^>]*onclick="game\.travelToMap\('xianxia-beach'/);
     });
 
-    test('travelToMap 境界不足的拒绝提示说清「需要什么 + 当前是什么」', () => {
-        const g = mkMapGame(0);
+    test('travelToMap 门槛不足的拒绝提示说清「需要什么 + 当前是什么」（阶段级；当前 = 武者 2 阶 = 初期）', () => {
+        const g = mkMapGame(0, 2);
         expect(g.travelToMap('xianxia-beach')).toBe(false);
         const msg = g.addBattleLog.mock.calls.map(c => c[0]).find(s => /境界不足/.test(s));
-        expect(msg).toBe('境界不足！仙侠海滩 需炼气期（当前 武者初期）才能进入。');
+        expect(msg).toBe('境界不足！仙侠海滩 需武者中期（当前 武者初期）才能进入。');
     });
 
     test('源码契约：travelToMap / getAvailableMaps / showMapSelectionPanel 都走 getMapUnlockHint，不各拼各的', () => {

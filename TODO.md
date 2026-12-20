@@ -72,6 +72,8 @@
 - [x] ~~**存档 · 补统计字段（创建时间 / 累计在线秒 / 累计击杀）→ 才能「跑存档漏斗」代替整晚模拟**~~ 2026-12-19：`src/core/PlayerStats.js` + `game.js` 三个钩子（新号写 `created`、`saveGameState` / `beforeunload` 累加在线秒、`battle:victory` 计击杀）+ 只读脚本 `scripts/analysis/funnel.mjs`。老存档补 0 = 未知，不拿 mtime 冒充。实机 `ps-check.mjs` 8/8。**注意**：本地 4 个老存档都没有统计字段，漏斗数据要等玩家登录新版后才有意义；顺手修了升级纸贴 `Lv.N` 还是阶段内等级的漏网之鱼。
 - [x] ~~**世界地图 · 锁定节点不写解锁条件（玩家不知道第二张图怎么解锁）**~~ 2026-12-19：节点只有「🔒海滩」，没有条件；`travelToMap` 的拒绝提示「需要达到 炼气 期」中间多个空格、也不说当前是什么境界。新增 `game.getMapUnlockHint(mapType)` 单一真相源（`{ ok, text: '需炼气期', realmRequired, realmName }`），三个出口都从它取：世界地图锁定节点圆下方挂金色小字 `.req`、`getAvailableMaps()[].unlockText`、拒绝提示「境界不足！仙侠海滩 需炼气期（当前 武者初期）才能进入。」。**门槛数值不动**（海滩仍炼气）。`game.test.js` +7（hint / unlockText / 节点渲染 / 锁定不可点 / 境界够了小字消失 / 拒绝文案 / 三出口走同一函数）。实机 `wm-check.mjs` 5/5。
 - [x] ~~**地图 · 「一个地图一下就走完了」→ 章节化**（用户追加要求：「保证每一章节都有对应的普通，精英和 boss 怪物」）~~ 2026-12-19 晚：分析——卷轴 2.77 屏 / 24 只 / 8.2s 走完，问题不是「太短」而是**走完一遍什么都没变**（段级刷新循环、怪等级 = 玩家 ±1、`mapRewardMultipliers` 死配置）。方案：每张野外图 **3 章**（`metadata.mapChapters`），每章自己的三段种族池 + `levelOffset` 0/2/4；第 1 章 = 原 `mapEnemyZones` 原样（老玩家无感）；走到右边界 → 首通 + 进下一章，左边界 → 退回。逻辑层新文件 `mapChapter.js`（章节表 / 分布（保底 ≥ 1 普通 / 精英 / BOSS）/ 切章 / 边界触发（冷却）/ 首通），表现层新文件 `qchapter.js`（色调叠层 / 标题卡 / 出口标 / 章节点），`map.js` 只加 `poolOf` 透传 + 委托（1533 行不再膨胀），`qmap.js` 只加 3 处钩子。存档 `mapChapter { [mapType]: 章 }` / `clearedChapters { [mapType]: [] }`（`SaveMigration` 幂等）。图鉴 key 改并集所有章的池（洞穴 / 仙境 BOSS 格 1 → 4~5，总数 208 → 235）。`ConfigValidator` 校验 `mapChapters`（每章 3 段非空、右段 = BOSS 区、名字在本图 mapping、第 1 章 = `mapEnemyZones`）。测试 `mapChapter.test.js` 29 条 + SaveMigration 3 + ConfigValidator 6 + 图鉴 2 + sectMap 行为锁定；反向验证 6 处全红（**抓到一个缺口**：去掉 `Math.max(1, …)` BOSS 保底测试仍绿——当前配比 `ceil(24 × 0.08) = 2` 恰好掩盖，补「负境界保底」用例锁死）。实机 `ch-check.mjs` **12/12**（第 1 章 24 只 chapter=0 + BOSS 在右段池 → 小地图 3 节点当前 ① → 右边界切第 2 章：存档 / cleared=[0] / 标题卡 / 返回标 / tint / 怪重摆 chapter=1 / `player.exp` 真加 / x=−108 → 第 3 章「尽头」+ 再走「最深处」不切 → 左边界退回不发奖 → 刷新持久化 → 宗门不画 → 零 JS 错误）。**实机前抓到的 bug**：首通奖励第一版写 `this.addExp()`——游戏里根本没这个方法，单测 mock 了它才绿，实机一分经验没发；改成项目惯例 `player.exp += …; checkLevelUp()`。**教训**：单测不要 mock 不存在的封装——`typeof this.xxx === 'function'` 守卫 + mock 会让「没发奖」看起来像「发了」。
+- [x] ~~**地图 · 「一直开不了第二张地图」→ 门槛细化到阶段**~~ 2026-12-20（经验曲线改总等级后的连锁）：海滩 = 炼气从 ~250 杀变成 **2,127 杀 / 5.9h**，10 张图挤在 6 个境界点上（最后一张 1451 级 / 78h）。修法：`mapRealmRequirements` 加 `stage`，10 张图按击杀节奏重排（海滩武者中期 163 杀 / 0.5h → 森林武者后期 → 平原炼气前期 → 湖泊炼气中期 → 峡谷筑基前期 → 沙漠筑基后期 → 洞穴金丹前期 → 仙境金丹后期 → 火山元婴中期 ≈ 54% 进度）；`getMapUnlockHint` 比较「realm 高 → 开；同 realm 看 stage」，文案「需武者中期」；配比 / 图鉴分类跟 realm 走。测试 `game.test.js` describe 重写（+2 节奏契约）；反向验证 2 处；实机 `gate-check.mjs` 8/8。**没动**：`mapRewardMultipliers` 死配置、敌人等级固定区间（见「地图章节化」区）
+- [ ] **地图 · 「刚解锁就能打」体感**：门槛前移后海滩怪配比按武者算（BOSS 8% / 精英 25%），但怪等级仍 = 玩家 ±1，和山峰一样难——「换图」只换皮不换难度。和「敌人等级固定区间」一起做（建议.md §2.2D）
 - [x] ~~**等级 · 「打一两个怪就能升级」→ 经验曲线按总等级算**（用户定「业界标准 / 中档」）~~ 2026-12-20：**根因**是升级需求按阶段内等级（突破归 1）算、杀怪经验按总等级（×20）给——两头不是同一个数，每次突破后暴涨：炼气 1 级一杀升 6 级，炼气 10 阶段共 55 杀 vs 武者 407。12-19 只统一了显示层，当时文档还写「重置不改变击杀数」（认知错误，已改）。修法：`Progression.expRequiredForLevel(总等级) = 40 × T^1.35`，`game.js` 四调用点全传 `calculateTotalLevel()`；满级 43,683 杀（≈ 100 小时），`EXP_BASE` 唯一旋钮 + 平衡契约锁形状。**实机抓到两个单测 mock 掩盖的 bug**：① `loadGame` 在 `fetchGameMetadata` 之前调 `_migratePlayerProgress` → 读 `realmConfig` 崩，**所有老玩家登录即「加载游戏失败」**；② 无 metadata 时按近似曲线夹 exp，4220 → 40。修法：无 metadata 只做防御性清理，metadata 到了再调一次。实机 `exp-check.mjs` 6/6。**教训**：① 单测 fixture 一开始就给 `metadata`，掩盖了「加载顺序」这一类 bug——老存档路径一定要实机 reload 一次；② `rv-edit.mjs` 不能并行（共用 `.bak`），已加锁。
 
 ---
@@ -184,10 +186,17 @@
 
 ### 地图章节化（2026-12-19 落地，`mapChapter.js` + `qchapter.js`；文档 `docs/systems/map-system.md` §章节）
 - [x] ~~每张野外图 3 章、每章自己的三段种族池（普通 / 精英 / BOSS 齐全）+ 等级偏移；走到右边界进下一章 / 左边界退回；首通经验 / 灵石；色调叠层 + 标题卡 + 出口标 + 小地图章节点~~ 契约 `tests/map/mapChapter.test.js` 29 条 + 实机 `ch-check.mjs` 12/12
-- [ ] **地标 / 迷雾**（`建议.md` §5 的另一半）：章节内按 x 放 2~3 个地标（石碑 / 营地 / 传送点）给「走过去」一个目标；小地图未走过的区域遮雾、走近揭开。现在只有边界出口标
-- [ ] **敌人等级固定区间**：现在怪等级仍 = 玩家等级 ±1（+ `levelOffset`），玩家变强怪跟着变强，「回旧图碾压」不成立。改成每章固定区间（`levelOffset` 已是雏形）要重调经验 / 掉落公式，单开一项
+- [ ] **地标 / 迷雾**（`建议.md` §5 的另一半，**用户 2026-12-20 排序：本轮做**）：章节内按 x 放 2~3 个地标（石碑 / 营地 / 传送点）给「走过去」一个目标；小地图未走过的区域遮雾、走近揭开。现在只有边界出口标
+- [ ] **敌人等级固定区间**（用户排序：和地标一起做）：现在怪等级仍 = 玩家等级 ±1（+ `levelOffset`），玩家变强怪跟着变强，「回旧图碾压」不成立；门槛前移后「换图只换皮不换难度」也是它。改成每图 / 每章固定区间（`levelOffset` 已是雏形）要重调经验 / 掉落公式 + 跑 `analyze_balance.js` 确认越级边界
 - [ ] **加宽卷轴**：章节化解决了「走完没变化」，但每章仍是 2.77 屏；段图 `2048×1152 × 3`，加宽 = 出图 + `qart.js` 分段 + 接缝，成本高，等玩家反馈
-- [ ] `mapRewardMultipliers`（`game-metadata.js`）仍是死配置——没有任何代码读它。章节化后每章首通奖励走 `mapChapter.js` 常量，这张表要么接上（按章掉落倍率）要么删
+- [ ] `mapRewardMultipliers`（`game-metadata.js`）仍是死配置——没有任何代码读它。章节化后每章首通奖励走 `mapChapter.js` 常量，这张表要么接上（按章掉落倍率）要么删。**用户 2026-12-20 决定：删**（接上会再破坏刚修好的经验曲线——仙境 4× = 每 7 杀升一级）；`dropRate` 想分地图再单独设计
+- [ ] **突破石对照表**（用户 2026-12-20：先观察不改）：`breakthroughStoneRequirementScale` 已把炼气 125 → 13、全境 ~49；等级变慢 25 倍后石头不再是瓶颈。把「每阶段升级击杀 vs 攒够石头击杀」的对照写进 `balance.md` 作调参基线
+
+### 减法项（`建议.md` §1 / §7，用户 2026-12-20：**本轮不做，留 TODO**）
+- [ ] **VIP 12 → 6 档**（`vipSystem.js` L40-52：13 档累计仙玉 0~30,000，attack 3→40 / def 0→30 / hp 0→30 / crit 0→12；零单测）。压缩后老玩家 `vip.level` 按 `totalRecharged` 重算（存档有字段，幂等）。单机 + 卡密没有 PvP，12 档是页游模板
+- [ ] **技能分支 + 灵力百分比消耗**（`建议.md` §1.2.2）：24 棵「树」实际是线性升级无分支；`maxEnergy` 每级 +10（武者）~ +80（化神）、初始 100 → 化神满级数万，技能耗能固定几十 → 后期「耗蓝」策略消失。加内容不是修 bug：24 棵 × 2 路线设计 + 技能等级迁移。灵力百分比可以单独立项（`energyCost` → `ceil(maxEnergy × ratio)`）
+- [ ] **装备 8 槽 → 6 槽**（`equipmentSlotConfig`：weapon / helmet / armor / spiritTreasure / pants / boots / magicArtifact / amulet，建议.md 说三个饰品定位重叠）。合并意味着老玩家身上 2/3 饰品要处理，槽位 / 背包 / 图鉴 / 精炼 / UI 全改——风险收益比差；要做先从「新饰品不再掉落」软着陆
+- [ ] **活跃度 / 好感度**（`建议.md` §1.2.1）：`dailyQuest.js` 只累加 `activityPoints` 无兑换出口（假奖励）；`affinitySystem.js` 只写 `affinity` 解锁 34 个支线，对战斗零反馈（设计选择不是 bug）。建议：活跃度先隐藏数字（半天），商店留到有策划案；好感度不动
 
 ### 自动战斗
 - [ ] 智能技能选择 AI（当前为固定策略，`startAutoBattle`）
