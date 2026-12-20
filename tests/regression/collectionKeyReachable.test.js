@@ -138,22 +138,35 @@ describe('图鉴 key ⊆ 实际可生成集合（真实 game-metadata.js）', ()
         }
     });
 
-    it('总数：山峰（首图）图鉴格数 = 10 普通 + 8 精英 + 3 BOSS = 21（章节化后岩怪 / 山妖在后续章能当精英；原来 20 / 30）', () => {
+    it('每张地图的每种怪都有 普通 / 精英 / BOSS 三格：章节分组把每种怪都放进左或中（精英）+ 右（BOSS）', () => {
+        for (const cat of categories.filter(c => c.realmName !== '副本')) {
+            const keys = new Set(cat.enemyKeys);
+            const all = metadata.mapEnemyMapping[cat.mapId];
+            for (const name of all) {
+                expect(keys.has(name), `${cat.name} 缺「${name}」普通格`).toBe(true);
+                expect(keys.has(name + '_elite'), `${cat.name} 缺「${name}」精英格`).toBe(true);
+                expect(keys.has('BOSS' + name), `${cat.name} 缺「BOSS${name}」格`).toBe(true);
+            }
+            expect(cat.enemyKeys, cat.name).toHaveLength(all.length * 3);
+        }
+    });
+
+    it('总数：山峰（首图）图鉴格数 = 10 × 3 = 30；每种怪都能当 BOSS', () => {
         const mountain = categories.find(c => c.mapId === 'xianxia-mountain');
-        expect(mountain.enemyKeys).toHaveLength(21);
+        expect(mountain.enemyKeys).toHaveLength(30);
         // 顺序跟 mapEnemyMapping（按怪分组），不是 mapEnemyZones 右段的顺序
-        expect(mountain.enemyKeys.filter(k => k.startsWith('BOSS'))).toEqual(['BOSS神雕', 'BOSS冰霜巨人', 'BOSS麒麟']);
+        expect(mountain.enemyKeys.filter(k => k.startsWith('BOSS'))).toEqual(metadata.mapEnemyMapping['xianxia-mountain'].map(n => 'BOSS' + n));
     });
 
     it('全图鉴合计条目数：记录当前值，以后加怪 / 调池 / 加章时这个数字要有意识地改', () => {
         const total = cs().getEnemyTotal();
         const breakdown = categories.map(c => `${c.mapId}:${c.enemyKeys.length}`).join(' ');
-        // 地图：Σ(mapping 数 + 各章左中段并集 + 各章右段并集) = 205；副本：Σ(enemy_types × 2 + 1) 不变
+        // 地图：每图每种怪 3 格（普通 / 精英 / BOSS）；副本：Σ(enemy_types × 2 + 1) 不变
         const expected = categories.reduce((s, c) => s + c.enemyKeys.length, 0);
         expect(total, breakdown).toBe(expected);
         const mapTotal = categories.filter(c => c.realmName !== '副本').reduce((s, c) => s + c.enemyKeys.length, 0);
-        expect(mapTotal, breakdown).toBe(205);
-        expect(total, breakdown).toBe(235);   // 地图 205 + 副本 30（副本不受章节化影响）
+        expect(mapTotal, breakdown).toBe(267);   // 89 种地图怪 × 3
+        expect(total, breakdown).toBe(297);      // 地图 267 + 副本 30（副本不受章节化影响）
     });
 
     it('章节化前不可达的 BOSS 格现在可达：洞穴「BOSS钻地怪」、仙境「BOSS天将」都在图鉴里（洞穴 / 仙境原来右段只有 1 种）', () => {

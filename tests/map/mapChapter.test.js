@@ -314,6 +314,41 @@ describe('mapChapter.js · generateChapterMonsters / switchChapter', () => {
         expect(game.mapScene.player.position.z).toBe(0);
         expect(game.refreshSceneEnemies).toHaveBeenCalledTimes(1);
     });
+
+    it('自动寻怪：canAutoHuntAdvanceChapter 仅在有下一章时为 true；宗门 / 最后一章为 false', () => {
+        expect(P.canAutoHuntAdvanceChapter.call(game)).toBe(true);        // 第 1 / 3 章
+        game.persistentState.mapChapter = { m1: 1 };
+        expect(P.canAutoHuntAdvanceChapter.call(game)).toBe(true);        // 第 2 / 3 章
+        game.persistentState.mapChapter = { m1: 2 };
+        expect(P.canAutoHuntAdvanceChapter.call(game)).toBe(false);       // 最后一章
+        game.persistentState.mapChapter = { m1: 0 };
+        game.isSectMap = vi.fn(() => true);
+        expect(P.canAutoHuntAdvanceChapter.call(game)).toBe(false);
+    });
+
+    it('advanceAutoHuntChapter：走到右边界；走路期间不重复发起；战斗 / 最后一章返回 false', () => {
+        game.movePlayerTo = vi.fn();
+        game.mapScene.PLAYER_BOUNDARY = 117;
+        game.mapScene.GROUND_Y = 0;
+        expect(P.advanceAutoHuntChapter.call(game)).toBe(true);
+        expect(game.movePlayerTo).toHaveBeenCalledTimes(1);
+        const target = game.movePlayerTo.mock.calls[0][0];
+        expect(target.x).toBe(117);
+        expect(game._autoAdvanceWalking).toBe(true);
+        // 下一个 tick 仍在走：不重新调 movePlayerTo（不会覆盖手动移动）
+        expect(P.advanceAutoHuntChapter.call(game)).toBe(true);
+        expect(game.movePlayerTo).toHaveBeenCalledTimes(1);
+        // 战斗中不推进
+        game._autoAdvanceWalking = false;
+        game.transientState.battle.inBattle = true;
+        expect(P.advanceAutoHuntChapter.call(game)).toBe(false);
+        expect(game.movePlayerTo).toHaveBeenCalledTimes(1);
+        // 最后一章不推进
+        game.transientState.battle.inBattle = false;
+        game.persistentState.mapChapter = { m1: 2 };
+        expect(P.advanceAutoHuntChapter.call(game)).toBe(false);
+        expect(game.movePlayerTo).toHaveBeenCalledTimes(1);
+    });
 });
 
 describe('mapChapter.js · 首通（clearedChapters）', () => {
@@ -621,11 +656,29 @@ describe('mapChapters（真实 metadata）', () => {
         }
     });
 
-    it('章节 BOSS 轮换：每张图的 BOSS 池（各章右段并集）≥ 3 种——不再只有右段 1 种', async () => {
+    it('章节怪物分布（2026-12-20 重排）：3 章各用一组互不重复的怪，并集 = 该图 mapEnemyMapping；组内每种怪都出现在左/中（可当精英）和右（可当 BOSS）', async () => {
         const md = (await import('../../game-metadata.js')).default;
         for (const [mapId, chapters] of Object.entries(md.mapChapters)) {
-            const bosses = new Set(chapters.flatMap(c => c.zones[2]));
-            expect(bosses.size, mapId).toBeGreaterThanOrEqual(3);
+            const mapping = md.mapEnemyMapping[mapId];
+            const byChapter = chapters.map(c => new Set(c.zones.flat()));
+            // 并集 = mapping，交集为空：不同章节不会重复出现同一种怪
+            const union = new Set(byChapter.flatMap(s => [...s]));
+            expect([...union].sort(), mapId).toEqual([...mapping].sort());
+            for (let i = 0; i < byChapter.length; i++) {
+                for (let j = i + 1; j < byChapter.length; j++) {
+                    const overlap = [...byChapter[i]].filter(n => byChapter[j].has(n));
+                    expect(overlap, `${mapId} 第${i + 1}/${j + 1}章重复怪`).toEqual([]);
+                }
+            }
+            // 每组里每种怪：左或中出现（精英池）且右段出现（BOSS 池）
+            chapters.forEach((c, ci) => {
+                const elitePool = new Set([...c.zones[0], ...c.zones[1]]);
+                const bossPool = new Set(c.zones[2]);
+                for (const name of byChapter[ci]) {
+                    expect(elitePool.has(name), `${mapId}#${ci + 1} ${name} 不能当精英`).toBe(true);
+                    expect(bossPool.has(name), `${mapId}#${ci + 1} ${name} 不能当 BOSS`).toBe(true);
+                }
+            });
         }
     });
 });

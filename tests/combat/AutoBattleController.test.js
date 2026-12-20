@@ -92,6 +92,61 @@ describe('AutoBattleController（真实源码 + 假定时器）', () => {
         vi.advanceTimersByTime(1000);
         expect(g.attackEnemy).toHaveBeenCalledTimes(1);
     });
+
+    function mkMapGame({ monsters = [], canAdvance = false, enabled = true, energy = 50, targetColors = ['green', 'yellow', 'red'], playerPos = { x: 0, z: 0 } } = {}) {
+        const g = mkGame(env, { inBattle: false, enabled, energy });
+        g.persistentState.settings.autoBattleSettings.targetColors = targetColors;
+        g.transientState.sceneMonsters = monsters;
+        g.mapScene = { player: { position: playerPos } };
+        g.canAutoHuntAdvanceChapter = vi.fn(() => canAdvance);
+        g._attackTarget = vi.fn();
+        g.advanceAutoHuntChapter = vi.fn();
+        g.onAutoHuntIdle = vi.fn();
+        return g;
+    }
+
+    it('地图上：有目标颜色匹配的怪 → 调用 game._attackTarget(target) 走过去开战（不调 attackEnemy）', () => {
+        const target = { name: '狼', attack: 5, defense: 0, maxHp: 0, position: { x: 12, z: 0 } };
+        const g = mkMapGame({ monsters: [target] });
+        const decision = g.autoBattleController.tick();
+        expect(decision.action).toBe('hunt');
+        expect(decision.target).toBe(target);
+        expect(g._attackTarget).toHaveBeenCalledWith(target);
+        expect(g.attackEnemy).not.toHaveBeenCalled();
+        expect(g.advanceAutoHuntChapter).not.toHaveBeenCalled();
+    });
+
+    it('地图上：勾选 Boss（purple）后 Boss 会被寻怪并开战；未勾选时 Boss 被跳过', () => {
+        const king = { name: '麒麟', isBoss: true, attack: 999, position: { x: 10, z: 0 } };
+        const off = mkMapGame({ monsters: [king], canAdvance: true });
+        expect(off.autoBattleController.tick().action).toBe('advance');
+        expect(off._attackTarget).not.toHaveBeenCalled();
+
+        const on = mkMapGame({ monsters: [king], targetColors: ['green', 'yellow', 'red', 'purple'] });
+        expect(on.autoBattleController.tick()).toMatchObject({ action: 'hunt', enemyColor: 'purple', target: king });
+        expect(on._attackTarget).toHaveBeenCalledWith(king);
+    });
+
+    it('地图上：没有可打目标 → 还有下一章则调 advanceAutoHuntChapter；最后一章则 onAutoHuntIdle(no-target)', () => {
+        const boss = { name: '麒麟', isBoss: true, attack: 999, position: { x: 5, z: 0 } };
+        const g = mkMapGame({ monsters: [boss], canAdvance: true });
+        expect(g.autoBattleController.tick()).toMatchObject({ action: 'advance', reason: 'no-target-advance' });
+        expect(g.advanceAutoHuntChapter).toHaveBeenCalledTimes(1);
+
+        const last = mkMapGame({ monsters: [boss], canAdvance: false });
+        expect(last.autoBattleController.tick()).toMatchObject({ action: 'idle', reason: 'no-target' });
+        expect(last.advanceAutoHuntChapter).not.toHaveBeenCalled();
+        expect(last.onAutoHuntIdle).toHaveBeenCalledWith('no-target');
+    });
+
+    it('战斗中不寻怪（即使 mapScene / sceneMonsters 还在）', () => {
+        const target = { name: '狼', attack: 5, defense: 0, maxHp: 0, position: { x: 1, z: 0 } };
+        const g = mkMapGame({ monsters: [target] });
+        g.transientState.battle.inBattle = true;
+        g.autoBattleController.tick();
+        expect(g._attackTarget).not.toHaveBeenCalled();
+        expect(g.attackEnemy).toHaveBeenCalledTimes(1);
+    });
 });
 
 describe('game.js 自动战斗门面（combatlogic.js 不再覆盖）', () => {
@@ -167,5 +222,34 @@ describe('game.js 自动战斗门面（combatlogic.js 不再覆盖）', () => {
         expect(g.autoBattleController).toBeInstanceOf(env.sandbox.AutoBattleController);
         expect(g.autoBattleController.isRunning).toBe(true);
         g.autoBattleController.stop();
+    });
+
+    it('弹窗目标颜色读写包含 Boss（purple）：勾选 / 取消会同步进 autoBattleSettings.targetColors 与弹窗复选框', () => {
+        const g = mkGame(env, { enabled: false });
+        const box = (checked) => ({ checked, classList: { add() {}, remove() {} } });
+        const els = {
+            'modal-auto-battle-green': box(true),
+            'modal-auto-battle-yellow': box(true),
+            'modal-auto-battle-red': box(true),
+            'modal-auto-battle-purple': box(false),
+            'modal-toggle-auto-battle-btn': { innerHTML: '', classList: { add() {}, remove() {} } }
+        };
+        env.sandbox.document = { getElementById: id => els[id] || null };
+
+        g.updateAutoBattleTargetColorsFromModal();
+        expect(g.persistentState.settings.autoBattleSettings.targetColors).toEqual(['green', 'yellow', 'red']);
+
+        els['modal-auto-battle-purple'].checked = true;
+        g.updateAutoBattleTargetColorsFromModal();
+        expect(g.persistentState.settings.autoBattleSettings.targetColors).toEqual(['green', 'yellow', 'red', 'purple']);
+
+        g.syncAutoBattleSettingsToModal();
+        expect(els['modal-auto-battle-purple'].checked).toBe(true);
+        g.persistentState.settings.autoBattleSettings.targetColors = ['green', 'purple'];
+        g.syncAutoBattleSettingsToModal();
+        expect(els['modal-auto-battle-purple'].checked).toBe(true);
+        expect(els['modal-auto-battle-green'].checked).toBe(true);
+        expect(els['modal-auto-battle-yellow'].checked).toBe(false);
+        expect(els['modal-auto-battle-red'].checked).toBe(false);
     });
 });

@@ -1,6 +1,6 @@
 # 战斗架构：CombatEngine 与 combatlogic 的分层现状
 
-**最后更新**: 2026-12-16
+**最后更新**: 2026-12-20
 **相关文档**: [平衡性公式](../systems/balance.md) | [事件系统](./event-system.md) | [技能系统](../systems/skill-system.md) | [TODO](../../TODO.md)
 
 > 本文替代 `docs/refactor/` 下的 10 份迁移报告（2026-03，互相矛盾：有的写「100% 完成」，实际 `enemyDefeated` 等仍走旧路径）。只写现状。
@@ -90,12 +90,18 @@
 
 ### 🟢 自动战斗已拆出（2026-12-18）
 以前 `combatlogic.js` 末尾用 `EndlessCultivationGame.prototype.toggle/start/stopAutoBattle` 覆盖了 `game.js` 的 class 方法，且旧版读写已废弃的 `settings.autoBattle`、非战斗时 `startAutoBattle` 直接 return、不看 `enabled` / 目标颜色 / 灵力门槛。现在：
-- `src/combat/AutoBattlePolicy.js`：纯决策（不持有状态、不碰计时器 / DOM），`decide({ inBattle, enemy, playerStats, energy, settings })` 返回 `{ shouldAttack, enemyColor, reason }`；敌人颜色规则与原逻辑一致（Boss `purple` 不在弹窗三色内，默认不自动打）
-- `src/combat/AutoBattleController.js`：只持有定时器，`start/stop/isRunning` + `tick()`（调 Policy → `game.attackEnemy()`）
-- `game.js` 的 `toggle/start/stopAutoBattle` 保留为唯一门面：同步 `autoBattleSettings.enabled` 与 UI，转发给 controller；`initAfterLogin` 从存档恢复开关与调度器
+- `src/combat/AutoBattlePolicy.js`：纯决策（不持有状态、不碰计时器 / DOM）
+  - 战斗内 `decide({ inBattle, enemy, playerStats, energy, settings })` → `{ shouldAttack, enemyColor, reason }`；敌人颜色 Boss `purple` / 精英 `yellow` / 普通按战力比 `green` / `yellow` / `red`；每次普攻最低灵力 `MIN_ENERGY = 10`；弹窗勾选「Boss（紫色）」把 `purple` 加进 `targetColors` 后自动战斗也会打 Boss（默认不含 `purple`）
+  - 地图侧（2026-12-20）`decideHunt({ monsters, playerPos, playerStats, energy, settings, canAdvanceChapter })` → `{ action: 'hunt' | 'advance' | 'idle', reason, target, enemyColor }`：`enabled && energy >= 10 && playerPos` 时，从 `sceneMonsters` 选颜色在 `targetColors` 内、坐标合法且存活的最近怪（`hp` 未定义或 `> 0`）；无目标且 `canAdvanceChapter` → `advance`，否则 `idle`
+- `src/combat/AutoBattleController.js`：只持有定时器，`start/stop/isRunning` + `tick()`（每秒一拍）：
+  - 战斗中：调 `decide` → `game.attackEnemy()`
+  - 地图上：调 `decideHunt` → `hunt` 时 `game._attackTarget(target)`（离得近直接开战，远则走过去到了自动开战）；`advance` 时 `game.advanceAutoHuntChapter()`（走到当前章右边界触发切章，`mapChapter.js::canAutoHuntAdvanceChapter` 判非宗门 / 非最后一章）；`idle` 时 `game.onAutoHuntIdle(reason)`（同一 reason 只写一次日志）
+  - 战斗结束回到地图后调度器仍在跑：清完本章可打怪 → 自动接着找下一只 / 下一章，形成完整循环
+- `mapChapter.js`：`canAutoHuntAdvanceChapter()` / `advanceAutoHuntChapter()`（`_autoAdvanceWalking` 走路期间不重复发起；`switchChapter` / 手动移动复位）
+- `game.js` 的 `toggle/start/stopAutoBattle` 保留为唯一门面：同步 `autoBattleSettings.enabled` 与 UI，转发给 controller；`initAfterLogin` 从存档恢复开关与调度器；弹窗 `#modal-auto-battle-purple` 与 `syncAutoBattleSettingsToModal` / `updateAutoBattleTargetColorsFromModal` 读写 `purple`
 - `combatlogic.js` 不再定义这三个同名 prototype 方法
 - **Escape 不是停自动战斗的入口**：战斗中 Escape 由 `game.js` keydown 接管 = `closeBattleModal`（退出战斗）；自动战斗开关是跨战斗的，退出一场不关（下一场自动打）。`qmap.js::handleKeyPress` 里战斗分支先 `return`，原来写在后面 `switch` 里的 `case 'Escape': stopAutoBattle()` 是死代码，已删
-- 契约：`tests/combat/AutoBattlePolicy.test.js`、`tests/combat/AutoBattleController.test.js`、`tests/map/qmap.test.js`（战斗中只认技能键）
+- 契约：`tests/combat/AutoBattlePolicy.test.js`（`decide` / `decideHunt` / Boss 选项）、`tests/combat/AutoBattleController.test.js`（战斗内调度 + 地图寻怪 / 跨章 / 弹窗紫色读写）、`tests/map/mapChapter.test.js`（自动推进章）、`tests/map/qmap.test.js`（战斗中只认技能键 / 攻击按钮锚点）
 
 ## 四、写新的战斗逻辑时
 

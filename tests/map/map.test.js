@@ -39,7 +39,7 @@ function loadMap() {
     const drawCalls = [];
     const ctx2d = new Proxy({}, {
         get(_, prop) {
-            if (prop === 'createLinearGradient') return () => ({ addColorStop() {} });
+            if (prop === 'createLinearGradient') return () => ({ addColorStop: (...a) => { drawCalls.push(['addColorStop', ...a]); } });
             return (...args) => { drawCalls.push([prop, ...args]); };
         },
         set(_, prop, v) { drawCalls.push(['set:' + String(prop), v]); return true; }
@@ -54,7 +54,7 @@ function loadMap() {
         // setTimeout 记录但不立即执行：测试要断言 restoreMapScene 不依赖延迟回调（延迟恢复位置会让镜头先回出生点再滑过来）
         setTimeout: (fn) => { pendingTimers.push(fn); return 0; },
         document: {
-            getElementById: id => (id === 'minimap-canvas' ? canvas : id === 'mini-map-popup' ? popup : id === 'dock-attack-btn' ? attackBtn : null),
+            getElementById: id => (id === 'minimap-canvas' ? canvas : id === 'mini-map-popup' ? popup : id === 'enemy-attack-btn' ? attackBtn : null),
             querySelector: () => null, querySelectorAll: () => []
         },
         requestAnimationFrame: () => 0, cancelAnimationFrame: () => {},
@@ -292,7 +292,7 @@ describe('卷轴地图 · generateMiniMap 布局', () => {
 
 describe('卷轴地图 · mapEnemyZones（真实 metadata）', () => {
     const P = loadMap();
-    it('10 张地图都配了 3 段分区；每段是 mapEnemyMapping 的子集，并集 = mapping；名字都在 enemyTypes 里', async () => {
+    it('10 张地图都配了 3 段分区（= 第 1 章）；每段是 mapEnemyMapping 的子集，各章并集 = mapping；名字都在 enemyTypes 里', async () => {
         const md = (await import('../../game-metadata.js')).default;
         const maps = Object.keys(md.mapEnemyMapping);
         expect(maps.length).toBe(10);
@@ -302,7 +302,8 @@ describe('卷轴地图 · mapEnemyZones（真实 metadata）', () => {
             const zones = md.mapEnemyZones[key];
             expect(zones, key).toBeDefined();
             expect(zones.length, key).toBe(3);
-            const union = new Set(zones.flat());
+            expect(zones, `${key} 第 1 章应与 mapEnemyZones 一致`).toEqual(md.mapChapters[key][0].zones);
+            const union = new Set(md.mapChapters[key].flatMap(c => c.zones.flat()));
             expect(all.filter(n => !union.has(n)), `${key} 未分区的怪`).toEqual([]);
             expect(zones.flat().filter(n => !all.includes(n)), `${key} 分区里多出的怪`).toEqual([]);
             for (const n of zones.flat()) expect(typeNames.has(n), `${key}/${n}`).toBe(true);
@@ -480,6 +481,25 @@ describe('卷轴地图 · 小地图长条 renderMiniMap', () => {
         const fills = calls.filter(c => c[0] === 'set:fillStyle').map(c => c[1]);
         expect(fills).toContain('#ffb300');
         expect(fills).toContain('#ff8a65');
+    });
+
+    it('迷雾：雾色 = 第 3 段主题色压暗 55%（不用统一暗褐）；羽化 = 长条宽 12%；不画雾边亮线', () => {
+        game.getExploredRatio = () => 0.4;                 // 40% 已探索
+        P.renderMiniMap.call(game);
+        const calls = P.__drawCalls;
+        const fills = calls.filter(c => c[0] === 'set:fillStyle').map(c => c[1]);
+        const stops = calls.filter(c => c[0] === 'addColorStop').map(c => c[2]);
+        // theme[2] = '#333333' × 0.55 → 28,28,28
+        const fogRgb = '28,28,28';
+        expect(stops).toContain(`rgba(${fogRgb},0.62)`);   // 雾边
+        expect(stops).toContain(`rgba(${fogRgb},0.86)`);   // 最右更浓
+        // 羽化条：x = fogX − round(640×0.12) = 256 − 77 = 179，宽 77（不是固定 18）
+        const fade = calls.find(c => c[0] === 'fillRect' && c[1] === 179);
+        expect(fade).toBeTruthy();
+        expect(fade[3]).toBe(77);
+        // 旧的暖光亮线 rgba(255,236,179,…) 和统一暗褐 rgba(62,39,35,…) 都不再出现
+        const all = [...fills, ...stops];
+        expect(all.some(f => /255,236,179|62,39,35/.test(String(f)))).toBe(false);
     });
 
     it('弹窗隐藏时不绘制但标记脏；重新可见后绘制一次并清脏', () => {
@@ -998,7 +1018,7 @@ describe('卷轴地图 · 碰撞按屏幕距离（z 方向被压缩 14×，欧�
 });
 
 // ==================== 敌人关注目标：头顶详情卡 + 地图高亮 + dock 攻击按钮（L2 ② 删除常驻敌人面板之后）====================
-/** 单独加载 map.js，沙箱带记录式 DOM（enemy-hover-card / dock-attack-btn 等都是带 classList 的假元素） */
+/** 单独加载 map.js，沙箱带记录式 DOM（enemy-hover-card / enemy-attack-btn 等都是带 classList 的假元素） */
 function loadMapWithDom() {
     const src = readFileSync(new URL('../../map.js', import.meta.url), 'utf8');
     const sizes = loadRealSizes();
@@ -1014,7 +1034,7 @@ function loadMapWithDom() {
         setAttribute(k, v) { this.attrs[k] = v; },
         appendChild(c) { this.children.push(c); },
     }, extra || {}));
-    ['enemy-hover-card', 'dock-attack-btn', 'enemy-threat', 'enemy-combat-power', 'enemy-drop-rates'].forEach(id => el(id));
+    ['enemy-hover-card', 'enemy-attack-btn', 'enemy-threat', 'enemy-combat-power', 'enemy-drop-rates'].forEach(id => el(id));
     const ctx = {
         console, Math, JSON, Date, performance,
         setTimeout: () => 0,
@@ -1028,15 +1048,15 @@ function loadMapWithDom() {
     return { P: ctx.EndlessCultivationGame.prototype, els };
 }
 
-describe('卷轴地图 · 敌人关注目标（头顶详情卡 + 地图高亮 + dock 攻击按钮）', () => {
+describe('卷轴地图 · 敌人关注目标（头顶详情卡 + 地图高亮 + 敌人身旁双剑攻击按钮）', () => {
     const { P, els } = loadMapWithDom();
-    const card = els['enemy-hover-card'], attackBtn = els['dock-attack-btn'], threat = els['enemy-threat'], power = els['enemy-combat-power'], drops = els['enemy-drop-rates'];
+    const card = els['enemy-hover-card'], attackBtn = els['enemy-attack-btn'], threat = els['enemy-threat'], power = els['enemy-combat-power'], drops = els['enemy-drop-rates'];
     let game, focusCalls;
     beforeEach(() => {
         focusCalls = [];
         game = createMockGame();
         for (const n of ['showEnemyInfo', 'clearEnemyInfo', 'showAttackConfirmation', '_enemyDropRates',
-                         '_enemyCardSubject', '_fillEnemyCard', '_enemyThreat', '_focusEnemyOnMap', '_applyEnemyCardVisibility', '_positionEnemyCard', '_approachEnemy', '_attackTarget', '_dist',
+                         '_enemyCardSubject', '_fillEnemyCard', '_enemyThreat', '_focusEnemyOnMap', '_applyEnemyCardVisibility', '_positionEnemyCard', '_positionEnemyAttackButton', '_approachEnemy', '_attackTarget', '_dist',
                          'hoverEnemy', 'unhoverEnemy', 'selectEnemy', 'deselectEnemy']) game[n] = P[n];
         game._enemyTarget = null;
         game._attackWalking = false;
@@ -1053,7 +1073,7 @@ describe('卷轴地图 · 敌人关注目标（头顶详情卡 + 地图高亮 + 
         P.showAttackConfirmation.call(game, wolf);
         expect(game.transientState.enemy).toBe(wolf);
         expect(card.classList.contains('hidden')).toBe(true);          // 接近：只亮地图关注环 + 攻击按钮
-        expect(attackBtn.classList.contains('attack-ready-off')).toBe(false);
+        expect(attackBtn.classList.contains('hidden')).toBe(false);
         expect(focusCalls).toEqual([wolf]);
     });
 
@@ -1120,12 +1140,12 @@ describe('卷轴地图 · 敌人关注目标（头顶详情卡 + 地图高亮 + 
 
     it('hoverEnemy / unhoverEnemy：鼠标移到怪身上弹卡、移开消失；可以悬停非关注目标（地图远处的怪）；悬停不改关注目标 / 不动攻击按钮；同一只已显示时不重填', () => {
         const far = { name: '远处的狼', level: 9, hp: 90, maxHp: 90, attack: 20 };
-        const focusBefore = focusCalls.length, btnBefore = attackBtn.className + attackBtn.classList.contains('attack-ready-off') + attackBtn.onclick;
+        const focusBefore = focusCalls.length, btnBefore = attackBtn.className + attackBtn.classList.contains('hidden') + attackBtn.onclick;
         P.hoverEnemy.call(game, far);
         expect(card.classList.contains('hidden')).toBe(false);
         expect(power.textContent).toBe('战力 120');
         expect(focusCalls.length).toBe(focusBefore);                    // 悬停不改关注目标
-        expect(attackBtn.className + attackBtn.classList.contains('attack-ready-off') + attackBtn.onclick).toBe(btnBefore);   // 也不动攻击按钮（按钮只认关注目标）
+        expect(attackBtn.className + attackBtn.classList.contains('hidden') + attackBtn.onclick).toBe(btnBefore);   // 也不动攻击按钮（按钮只认关注目标）
         game.calculateEnemyCombatPower = () => 999;                      // 同一只再 hover：已显示 → 不重填
         P.hoverEnemy.call(game, far);
         expect(power.textContent).toBe('战力 120');
@@ -1142,7 +1162,7 @@ describe('卷轴地图 · 敌人关注目标（头顶详情卡 + 地图高亮 + 
         P.showEnemyInfo.call(game, a);
         expect(card.classList.contains('hidden')).toBe(true);
         expect(focusCalls).toEqual([a]);
-        expect(attackBtn.classList.contains('attack-ready-off')).toBe(false);
+        expect(attackBtn.classList.contains('hidden')).toBe(false);
         expect(attackBtn.attrs['aria-disabled']).toBe('false');
         attackBtn.onclick();
         expect(game.encounterEnemy).toHaveBeenCalledWith(a);
@@ -1253,7 +1273,7 @@ describe('卷轴地图 · 敌人关注目标（头顶详情卡 + 地图高亮 + 
             });
 
             it('已经够近（≤ ATTACK_RANGE）→ 按下去直接进战斗，不走', () => {
-                game.mapScene.player.position = { x: 30 - 15, y: 0, z: 12 };   // 离怪 15（阈值 15.78）
+                game.mapScene.player.position = { x: 30 - 10, y: 0, z: 12 };   // 离怪 10（阈值 26.3 × 0.42 ≈ 11.05）
                 attackBtn.onclick();
                 expect(game.encounterEnemy).toHaveBeenCalledWith(wolf);
                 expect(game.movePlayerTo).toHaveBeenCalledTimes(1);           // 只有 selectEnemy 那一次
@@ -1284,7 +1304,7 @@ describe('卷轴地图 · 敌人关注目标（头顶详情卡 + 地图高亮 + 
                 attackBtn.onclick();
                 expect(game.encounterEnemy).not.toHaveBeenCalled();
                 expect(game.movePlayerTo).toHaveBeenCalledTimes(2);
-                game.mapScene.player.position = { x: 8, y: 0, z: 0 };        // 离怪 12：够近
+                game.mapScene.player.position = { x: 10, y: 0, z: 0 };       // 离怪 10：够近（阈值 ≈ 11.05）
                 attackBtn.onclick();
                 expect(game.encounterEnemy).toHaveBeenCalledWith(near);
                 expect(game.movePlayerTo).toHaveBeenCalledTimes(2);
@@ -1379,7 +1399,7 @@ describe('卷轴地图 · 敌人关注目标（头顶详情卡 + 地图高亮 + 
         expect(game._enemyHover).toBeNull();
         expect(game._enemyPin).toBeNull();
         expect(focusCalls.at(-1)).toBeNull();
-        expect(attackBtn.classList.contains('attack-ready-off')).toBe(true);
+        expect(attackBtn.classList.contains('hidden')).toBe(true);
         expect(attackBtn.attrs['aria-disabled']).toBe('true');
         expect(attackBtn.onclick).toBeNull();
     });
@@ -1398,7 +1418,50 @@ describe('卷轴地图 · 敌人关注目标（头顶详情卡 + 地图高亮 + 
         P.showEnemyInfo.call(game, { name: '雪原狼', level: 3, hp: 30, maxHp: 30 });
         P.hoverEnemy.call(game, { name: '雪原狼', level: 3, hp: 30, maxHp: 30 });
         expect(power.textContent).toBe('战力 120');
-        expect(attackBtn.classList.contains('attack-ready-off')).toBe(false);
+        expect(attackBtn.classList.contains('hidden')).toBe(false);
+    });
+
+    it('_positionEnemyAttackButton：按 qmap 锚点摆到敌人身旁，钳进视口并让开顶部状态条；按钮隐藏 / 没锚点时不动', () => {
+        const wolf = { name: '雪原狼', level: 3, hp: 30, maxHp: 30 };
+        game._qmapEnemyAttackAnchor = () => ({ x: 640, y: 300 });
+        P.showEnemyInfo.call(game, wolf);
+        expect(attackBtn.style.left).toBe('640px');
+        expect(attackBtn.style.top).toBe('300px');
+        game._qmapEnemyAttackAnchor = () => ({ x: -100, y: 10 });
+        P._positionEnemyAttackButton.call(game);
+        expect(attackBtn.style.left).toBe('24px');
+        expect(attackBtn.style.top).toBe('68px');                       // 44px 状态条 + 24 边距
+        game._qmapEnemyAttackAnchor = () => ({ x: 9999, y: 9999 });
+        P._positionEnemyAttackButton.call(game);
+        expect(attackBtn.style.left).toBe('1256px');                    // 1280 - 24
+        expect(attackBtn.style.top).toBe('776px');                      // 800 - 24
+        attackBtn.style.left = 'keep';
+        game._qmapEnemyAttackAnchor = () => null;
+        P._positionEnemyAttackButton.call(game);
+        expect(attackBtn.style.left).toBe('keep');                      // 没锚点不动
+        P.clearEnemyInfo.call(game);
+        attackBtn.style.left = 'stay';
+        game._qmapEnemyAttackAnchor = () => ({ x: 640, y: 300 });
+        P._positionEnemyAttackButton.call(game);
+        expect(attackBtn.style.left).toBe('stay');                      // 按钮隐藏不动
+    });
+
+    it('_positionEnemyAttackButton：地图上的怪只有走到攻击距离内（≤ 感知范围 × 0.42）才显示按钮，远了隐藏', () => {
+        const wolf = { name: '雪原狼', level: 3, hp: 30, maxHp: 30, position: { x: 20, z: 0 } };
+        game.mapScene = { player: { position: { x: 0, y: 0, z: 0 } }, GROUND_Y: 0, PLAYER_BOUNDARY: 117, DETECTION_RANGE: 26.3 };
+        game._qmapSetFocusEnemy = () => true;
+        game._qmapEnemyAttackAnchor = () => ({ x: 640, y: 300 });
+        P._focusEnemyOnMap.call(game, wolf);                            // 距离 20 > 11.05：还在感知范围（关注环亮）但按钮不出现
+        expect(attackBtn.classList.contains('hidden')).toBe(true);
+        expect(attackBtn.attrs['aria-disabled']).toBe('true');
+        game.mapScene.player.position = { x: 12, y: 0, z: 0 };          // 距离 8 ≤ 11.05：够近才亮
+        P._positionEnemyAttackButton.call(game);
+        expect(attackBtn.classList.contains('hidden')).toBe(false);
+        expect(attackBtn.attrs['aria-disabled']).toBe('false');
+        expect(attackBtn.style.left).toBe('640px');
+        game.mapScene.player.position = { x: 6, y: 0, z: 0 };           // 又走远（距离 14）→ 自动收起
+        P._positionEnemyAttackButton.call(game);
+        expect(attackBtn.classList.contains('hidden')).toBe(true);
     });
 });
 

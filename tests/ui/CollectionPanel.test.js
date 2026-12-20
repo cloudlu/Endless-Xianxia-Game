@@ -41,7 +41,7 @@ function mkGame(keys, unlocked = []) {
 
 describe('CollectionPanel · 敌人格子', () => {
     const wolf = metadata.mapEnemyMapping['xianxia-mountain'][0];          // 雪原狼（左段 → 普通 + 精英）
-    const eagle = metadata.mapEnemyZones['xianxia-mountain'][2][0];         // 右段（→ 普通 + BOSS）
+    const eagle = metadata.mapEnemyZones['xianxia-mountain'][2].find(n => n !== wolf);   // 右段另一只（→ 普通 + BOSS）
     const KEYS = [wolf, wolf + '_elite', eagle, 'BOSS' + eagle];
 
     it('精英格标签带「精英」前缀、BOSS 格标签带「BOSS」前缀，普通格是原名（以前三格同名）', () => {

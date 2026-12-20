@@ -44,8 +44,8 @@
     // ==================== 地图 ====================
     // 按 mapBackgrounds[i].type 索引；未配置的地图走 MAP_ART_FALLBACK 的资源 + console.warn（qmap.js 负责）
     // 每张地图：segments 三段 2048×1152；walk 可行走带（相对段高）；heroH 角色高度（相对段高）；
-    // seam.color 接缝雾带颜色（取该地图远景主色）；seam.fog 雾量倍率（碗状构图/边缘明暗跳变大的地图调高）；
     // minimap 小地图长条的三段主题色（取该段地面平均色压暗到 78%，保证白点/红点有对比）
+    // 接缝：段图边缘暗角 / 段间色差由 scripts/art/seam_fix.py 在资产侧处理（2026-12-20），运行时只做交叉淡化，不再有 seam 配置
     // fx BOSS 周身飘浮粒子的主题（kind 决定运动方式：snow 飘落 / ember 升腾 / bubble 上升 / spark 闪烁 / leaf 飘落打转 / sand 横飞）
     const MAP_ART = {
         // 宗门（可行走枢纽，无怪）：青云宗——左段「青云宗」石碑 + 桃花 + 悬空仙岛（出生点在掌门前，x=−4），
@@ -54,7 +54,6 @@
             segments: ['Images/qstyle/map-sect-1.webp', 'Images/qstyle/map-sect-2.webp', 'Images/qstyle/map-sect-3.webp'],
             walk: { yMin: 0.58, yMax: 0.96 },   // 三段地面都从 y≈0.61 开始，和山峰同带（DOM 悬浮标脚踩中线 0.77 = 石板路）
             heroH: { far: 0.13, near: 0.24 },
-            seam: { color: 0xf0f8f6, fog: 1.4 },   // 云白色（盖中段两侧的前景山石硬切），加浓；1→2 实测 diff 34.9（野外 ≈14–22）
             minimap: ['#A2AB99', '#9FB19E', '#A1AA97']   // 行走带实测均色（process 后 seam-check.py 采样）
         },
         'xianxia-mountain': {
@@ -62,7 +61,6 @@
             segments: ['Images/qstyle/map-snow-1.webp', 'Images/qstyle/map-snow-2.webp', 'Images/qstyle/map-snow-3.webp'],
             walk: { yMin: 0.58, yMax: 0.96 },   // 上界对齐雪地边缘，远处怪不飘在山腰
             heroH: { far: 0.13, near: 0.24 },
-            seam: { color: 0xffffff },          // 雪雾
             minimap: ['#b4b5b1', '#acafac', '#b6b7b3'],
             fx: { kind: 'snow',   colors: [0xffffff, 0xe3f2fd], size: [2.5, 4.5] }   // 雪花
         },
@@ -71,7 +69,6 @@
             segments: ['Images/qstyle/map-forest-1.webp', 'Images/qstyle/map-forest-2.webp', 'Images/qstyle/map-forest-3.webp'],
             walk: { yMin: 0.58, yMax: 0.96 },
             heroH: { far: 0.13, near: 0.24 },
-            seam: { color: 0xd8f0e8 },          // 林间青白雾
             minimap: ['#5c8845', '#48683d', '#4e7740'],
             fx: { kind: 'leaf',   colors: [0xa5d6a7, 0xfff59d, 0xffcc80], size: [3, 5] }   // 萤光/花瓣
         },
@@ -80,7 +77,6 @@
             segments: ['Images/qstyle/map-lake-1.webp', 'Images/qstyle/map-lake-2.webp', 'Images/qstyle/map-lake-3.webp'],
             walk: { yMin: 0.58, yMax: 0.96 },
             heroH: { far: 0.13, near: 0.24 },
-            seam: { color: 0xfde8e0 },          // 水面粉霞雾
             minimap: ['#638256', '#458361', '#4a8061'],
             fx: { kind: 'bubble', colors: [0xb3e5fc, 0xe1f5fe], size: [2, 4] }   // 水泡
         },
@@ -89,16 +85,14 @@
             segments: ['Images/qstyle/map-desert-1.webp', 'Images/qstyle/map-desert-2.webp', 'Images/qstyle/map-desert-3.webp'],
             walk: { yMin: 0.58, yMax: 0.96 },
             heroH: { far: 0.13, near: 0.24 },
-            seam: { color: 0xf2d9a8 },          // 沙尘
             minimap: ['#bc9346', '#b88e44', '#bc974c'],
             fx: { kind: 'sand',   colors: [0xffe082, 0xffd54f], size: [2, 3.5] }   // 沙尘
         },
         'xianxia-cave': {
-            // 洞穴：出生点（洞口+篝火）→ 中段（水晶+水潭）→ BOSS 区（魔像祭坛）。碗状构图，接缝两侧岩壁弧线要靠浓雾遮
+            // 洞穴：出生点（洞口+篝火）→ 中段（水晶+水潭）→ BOSS 区（魔像祭坛）。碗状构图
             segments: ['Images/qstyle/map-cave-1.webp', 'Images/qstyle/map-cave-2.webp', 'Images/qstyle/map-cave-3.webp'],
             walk: { yMin: 0.58, yMax: 0.96 },
             heroH: { far: 0.13, near: 0.24 },
-            seam: { color: 0x6a5a9e, fog: 1.5 }, // 暗紫洞雾，加浓
             minimap: ['#263a4e', '#2b3e4c', '#233845'],
             fx: { kind: 'spark',  colors: [0xce93d8, 0xb39ddb, 0x80deea], size: [2, 4] }   // 晶尘
         },
@@ -107,7 +101,6 @@
             segments: ['Images/qstyle/map-heaven-1.webp', 'Images/qstyle/map-heaven-2.webp', 'Images/qstyle/map-heaven-3.webp'],
             walk: { yMin: 0.58, yMax: 0.96 },
             heroH: { far: 0.13, near: 0.24 },
-            seam: { color: 0xfff4dc },          // 金白云霞
             minimap: ['#bbbcb8', '#bebcb5', '#babbb7'],
             fx: { kind: 'spark',  colors: [0xfff59d, 0xffffff, 0xffe082], size: [2.5, 4.5] }   // 仙光
         },
@@ -116,7 +109,6 @@
             segments: ['Images/qstyle/map-volcano-1.webp', 'Images/qstyle/map-volcano-2.webp', 'Images/qstyle/map-volcano-3.webp'],
             walk: { yMin: 0.63, yMax: 0.97 },
             heroH: { far: 0.13, near: 0.24 },
-            seam: { color: 0x9a6a5a, fog: 1.5 }, // 暗红褐烟尘，加浓（浅粉在深橙红画面里太突兀）
             minimap: ['#453737', '#444441', '#463832'],
             fx: { kind: 'ember',  colors: [0xff7043, 0xffab40, 0xffe082], size: [2.5, 4.5] }   // 火星
         },
@@ -125,25 +117,22 @@
             segments: ['Images/qstyle/map-beach-1.webp', 'Images/qstyle/map-beach-2.webp', 'Images/qstyle/map-beach-3.webp'],
             walk: { yMin: 0.58, yMax: 0.96 },
             heroH: { far: 0.13, near: 0.24 },
-            seam: { color: 0xeaf6ff },          // 海面蓝白雾
             minimap: ['#c3b89c', '#c1b699', '#c0b492'],
             fx: { kind: 'bubble', colors: [0xb3e5fc, 0xffffff, 0x80deea], size: [2, 4] }   // 水泡/浪花
         },
         'xianxia-plains': {
-            // 平原：出生点（帐篷+花车）→ 中段（图腾柱）→ BOSS 区（兽骨图腾）。段边缘明暗跳变大（亮雾↔深树），雾加浓
+            // 平原：出生点（帐篷+花车）→ 中段（图腾柱）→ BOSS 区（兽骨图腾）
             segments: ['Images/qstyle/map-plains-1.webp', 'Images/qstyle/map-plains-2.webp', 'Images/qstyle/map-plains-3.webp'],
             walk: { yMin: 0.58, yMax: 0.96 },
             heroH: { far: 0.13, near: 0.24 },
-            seam: { color: 0xe4f4dc, fog: 1.3 }, // 绿白晨雾
             minimap: ['#698524', '#758638', '#65782a'],
             fx: { kind: 'leaf',   colors: [0xfff59d, 0xffcc80, 0xc5e1a5], size: [3, 5] }   // 花瓣/草屑
         },
         'xianxia-canyon': {
-            // 峡谷：出生点（吊桥）→ 中段（蘑菇石+石门）→ BOSS 区（巨鹰神殿）。碗状构图，雾加浓
+            // 峡谷：出生点（吊桥）→ 中段（蘑菇石+石门）→ BOSS 区（巨鹰神殿）。碗状构图
             segments: ['Images/qstyle/map-canyon-1.webp', 'Images/qstyle/map-canyon-2.webp', 'Images/qstyle/map-canyon-3.webp'],
             walk: { yMin: 0.58, yMax: 0.96 },
             heroH: { far: 0.13, near: 0.24 },
-            seam: { color: 0xe8c4a8, fog: 1.5 }, // 红褐沙雾，加浓
             minimap: ['#6a311f', '#793723', '#753524'],
             fx: { kind: 'sand',   colors: [0xffcc80, 0xffab91, 0xe6ee9c], size: [2.5, 4] }   // 沙尘/红叶屑
         }
@@ -314,7 +303,8 @@
         return (key && HUD_ART[key]) || null;
     }
 
-    // dock 图标（B9）：key = index.html 里 `.dock-btn` 的 id。出一张登记一行；没登记 → FA 原样顶着（_applyDockArt 不注入 img）
+    // 顶部随身按钮图标（B9，沿用 DOCK_ART 命名）：key = index.html 里 `.hud-top-btn` 的 id。出一张登记一行；没登记 → FA 原样顶着（_applyDockArt 不注入 img）。
+    // 'dock-attack-btn' 是 2026-12-20 前底部 dock 攻击按钮的旧图；攻击按钮已改成敌人身旁的双剑按钮（FA），此条仅留兼容不加载。
     const DOCK_ART = {
         'open-inventory-btn': 'Images/qstyle/dock-inventory-cut.webp',
         'skill-tree-btn':     'Images/qstyle/dock-skill-tree-cut.webp',

@@ -138,7 +138,7 @@ const flush = () => new Promise(r => setTimeout(r, 0));
 /** 建一个完整的 env 并把场景建好 */
 const buildScene = async () => { const env = loadQmap(); const g = mkGame(env.Game); g.initMapScene(); await flush(); await flush(); return { ...env, g }; };
 
-/** mapLayer = stage 最后一个子节点；[bg, fogLayer, hero, ...enemies] */
+/** mapLayer = stage 最后一个子节点；[bg, hero, ...enemies]（雾层 / mask 已删：接缝在资产侧 seam_fix.py 处理） */
 const layers = (env) => env.pixi.apps[0].stage.children.at(-1).children;
 
 describe('qmap.js · initMapScene → buildScene', () => {
@@ -202,24 +202,16 @@ describe('qmap.js · initMapScene → buildScene', () => {
         expect(g.mapScene.FLY_COLLISION_THRESHOLD).toBeCloseTo(heroUnits * 1.5, 9);
     });
 
-    it('背景三段拼接：sprite 位置 0 / 1808 / 3616；首段只淡出、中段双向、末段只淡入；接缝雾带 2 条 × 3 层', async () => {
+    it('背景三段拼接：sprite 位置 0 / 1808 / 3616；无 mask（交叉淡化在纹理 alpha 里，PixiJS 8 的 mask 走 stencil 不做渐变）', async () => {
         const env = await buildScene();
-        const [bg, fogLayer, hero] = layers(env);
+        const [bg, hero] = layers(env);
         expect(bg.children).toHaveLength(3);
         const step = SEG_W - SEAM;
         expect(bg.children.map(s => s.position.x)).toEqual([0, step, 2 * step]);
-        // 每个非首尾段都有 mask（首段 fadeOut 也有；三段全部有：首段只淡出、末段只淡入）
-        for (const s of bg.children) expect(s.mask).toBeTruthy();
-        expect(bg.children[0].children).toHaveLength(1);
-        expect(bg.children[2].children).toHaveLength(1);
-        // 雾带：2 条接缝 × 3 层 = 6 个 sprite，都在接缝中心 ±dx
-        expect(fogLayer.children).toHaveLength(6);
-        const xs = fogLayer.children.map(f => f.position.x);
-        const seam1 = step + SEAM / 2, seam2 = 2 * step + SEAM / 2;
-        expect(xs).toEqual([seam1, seam1 - 40, seam1 + 60, seam2, seam2 - 40, seam2 + 60]);
-        // 宽度 = SEAM × 层系数 × 地图雾量
-        const fogMul = env.sandbox.QArt.MAP_ART['xianxia-mountain'].seam.fog || 1;        expect(fogLayer.children[0].width).toBeCloseTo(SEAM * 4.0 * fogMul, 9);
-        expect(fogLayer.children[1].width).toBeCloseTo(SEAM * 3.4 * fogMul, 9);
+        // 淡化在资产侧做进 WebP 的 alpha（seam_fix.py），运行时不能再挂 mask——v8 的 sprite.mask 是 stencil，alpha 渐变会被变成硬切
+        for (const s of bg.children) { expect(s.mask).toBeNull(); expect(s.children).toHaveLength(0); }
+        expect(layers(env)[1]).toBe(hero);
+        expect(env.sandbox.QArt.MAP_ART['xianxia-mountain']).not.toHaveProperty('seam');
         // 英雄：阴影 + 立绘
         expect(hero.children).toHaveLength(2);
         expect(hero.children[1].anchor).toBeTruthy();
@@ -291,7 +283,8 @@ describe('qmap.js · initMapScene → buildScene', () => {
     it('SEAM_OVERLAP 常量回归：源码里必须有定义（步 6 曾切丢）', () => {
         const src = readFileSync(new URL('../../qmap.js', import.meta.url), 'utf8');
         expect(src).toMatch(/const SEAM_OVERLAP\s*=\s*240;/);
-        expect([...src.matchAll(/\bSEAM_OVERLAP\b/g)].length).toBeGreaterThanOrEqual(7);
+        // 定义 + 注释 + makeMapper/buildScene 各处引用；删 mask 后从 7 降到 6（2026-12-20）
+        expect([...src.matchAll(/\bSEAM_OVERLAP\b/g)].length).toBeGreaterThanOrEqual(6);
     });
 });
 

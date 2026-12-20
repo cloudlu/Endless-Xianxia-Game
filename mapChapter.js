@@ -139,6 +139,12 @@ EndlessCultivationGame.prototype.switchChapter = function (dir) {
         this.addBattleLog(next < 0 ? '身后已是入口，无路可退。' : '已到本图最深处，前方再无去路。');
         return false;
     }
+    // 切章会重建地图壳：旧场景的点击移动 / 自动寻路 rAF 必须停掉，否则它会继续用旧目标把新章的角色拖到边界
+    if (this.moveAnimationId && typeof cancelAnimationFrame === 'function') cancelAnimationFrame(this.moveAnimationId);
+    this.moveAnimationId = null;
+    this.isMoving = false;
+    this._attackWalking = false;
+    this._autoAdvanceWalking = false;
     const goingDeeper = next > cur;
     const mapId = this._chapterMapId();
     if (!this.persistentState.mapChapter || typeof this.persistentState.mapChapter !== 'object') this.persistentState.mapChapter = {};
@@ -155,6 +161,29 @@ EndlessCultivationGame.prototype.switchChapter = function (dir) {
     this.addBattleLog(goingDeeper ? `深入 ${cfg.name}……` : `退回 ${cfg.name}。`);
     this.addBattleLog(`—— 第 ${next + 1} 章 · ${cfg.name} ——`);
     this.mapScene.chapterFx = { index: next, name: cfg.name, dir, config: cfg };
+    return true;
+};
+
+// ==================== 自动战斗 · 地图寻怪（2026-12-20）====================
+// 自动战斗在地图上把本章可打的怪清完后：还有下一章 → 自动走到右边界切章继续；
+// 已是最后一章 / 宗门 / 单章图 → false（由 map.js::onAutoHuntIdle 停住并提示一次）。
+EndlessCultivationGame.prototype.canAutoHuntAdvanceChapter = function () {
+    if (!this._chapterMapId()) return false;
+    return this.getCurrentChapterIndex() + 1 < this.getMapChapterCount();
+};
+
+// 走到本章右边界（qmap 帧循环的 checkChapterEdge 会在 x ≥ 边界 − EXIT_MARGIN 时切章）。
+// 走路期间返回 true；_autoAdvanceWalking 防止每个 tick 重新发起 / 覆盖手动移动。
+EndlessCultivationGame.prototype.advanceAutoHuntChapter = function () {
+    if (!this.canAutoHuntAdvanceChapter()) return false;
+    if (!this.mapScene || !this.mapScene.player) return false;
+    if (this.transientState && this.transientState.battle && this.transientState.battle.inBattle) return false;
+    this._autoHuntIdleKey = null;
+    if (this._autoAdvanceWalking) return true;
+    const boundary = this._mapBoundary();
+    const target = { x: boundary, y: this.mapScene.GROUND_Y || 0, z: 0 };
+    this.movePlayerTo(target);
+    this._autoAdvanceWalking = true;
     return true;
 };
 

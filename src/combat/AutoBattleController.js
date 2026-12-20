@@ -3,10 +3,12 @@
  *
  * 职责只有两件事：
  *   1. 持有 / 清理自动战斗定时器（start / stop / isRunning）
- *   2. 每一拍读取游戏状态，交给 AutoBattlePolicy 决策；命中时调用 game.attackEnemy()
+ *   2. 每一拍读取游戏状态，交给 AutoBattlePolicy 决策；命中时执行：
+ *      - 战斗内：game.attackEnemy()
+ *      - 地图上：game._attackTarget(target)（走到怪旁边并进战斗）
+ *      - 本图无目标且还有下一章：game.advanceAutoHuntChapter()（走到右边界切章）
  *
- * 不直接改 UI（dock 按钮 / 弹窗由 game.js 的薄包装同步），也不写存档开关字段。
- * 是否在战斗中由 Policy 判断，因此可以安全地「在战斗外开启、进入战斗后自动生效」。
+ * 不直接改 UI（顶部自动按钮 / 弹窗由 game.js 的薄包装同步），也不写存档开关字段。
  */
 class AutoBattleController {
     /**
@@ -39,6 +41,7 @@ class AutoBattleController {
 
     /**
      * 执行一拍决策。返回 Policy 的决策结果，便于测试与调试。
+     * 战斗内返回 decide() 的结果；地图上返回 decideHunt() 的结果。
      */
     tick() {
         const game = this.game;
@@ -48,16 +51,38 @@ class AutoBattleController {
             ? game.getActualStats()
             : game?.persistentState?.player;
 
-        const decision = AutoBattlePolicy.decide({
-            inBattle: !!(battle && battle.inBattle),
-            enemy: game?.transientState?.enemy || null,
+        if (battle && battle.inBattle) {
+            const decision = AutoBattlePolicy.decide({
+                inBattle: true,
+                enemy: game?.transientState?.enemy || null,
+                playerStats,
+                energy: game?.persistentState?.player?.energy,
+                settings
+            });
+
+            if (decision.shouldAttack) {
+                game.attackEnemy();
+            }
+            return decision;
+        }
+
+        const decision = AutoBattlePolicy.decideHunt({
+            monsters: game?.transientState?.sceneMonsters || [],
+            playerPos: game?.mapScene?.player?.position || null,
             playerStats,
             energy: game?.persistentState?.player?.energy,
-            settings
+            settings,
+            canAdvanceChapter: typeof game?.canAutoHuntAdvanceChapter === 'function'
+                ? game.canAutoHuntAdvanceChapter()
+                : false
         });
 
-        if (decision.shouldAttack) {
-            game.attackEnemy();
+        if (decision.action === 'hunt') {
+            if (typeof game._attackTarget === 'function') game._attackTarget(decision.target);
+        } else if (decision.action === 'advance') {
+            if (typeof game.advanceAutoHuntChapter === 'function') game.advanceAutoHuntChapter();
+        } else if (typeof game.onAutoHuntIdle === 'function') {
+            game.onAutoHuntIdle(decision.reason);
         }
         return decision;
     }

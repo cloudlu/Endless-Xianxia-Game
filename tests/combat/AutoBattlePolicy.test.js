@@ -84,4 +84,74 @@ describe('AutoBattlePolicy.decide', () => {
         expect(decide({ settings: { enabled: true } }).shouldAttack).toBe(false);
         expect(decide({ settings: { enabled: true, targetColors: null } }).shouldAttack).toBe(false);
     });
+
+    it('勾选 Boss（targetColors 含 purple）→ 自动攻击 Boss', () => {
+        const r = decide({
+            settings: { enabled: true, targetColors: ['green', 'yellow', 'red', 'purple'] },
+            enemy: { isBoss: true }
+        });
+        expect(r).toEqual({ shouldAttack: true, enemyColor: 'purple', reason: 'target-matched' });
+    });
+});
+
+describe('AutoBattlePolicy.decideHunt（地图自动寻怪 / 跨章）', () => {
+    const hunt = (overrides = {}) => AutoBattlePolicy.decideHunt({
+        monsters: [],
+        playerPos: { x: 0, z: 0 },
+        playerStats,
+        energy: 50,
+        settings: defaultSettings(),
+        canAdvanceChapter: false,
+        ...overrides
+    });
+    const wolf = (x, z, over = {}) => ({ name: '狼', attack: 5, defense: 0, maxHp: 0, position: { x, z }, ...over });
+    const boss = (x, z) => ({ name: '麒麟', isBoss: true, attack: 999, position: { x, z } });
+
+    it('开关关闭 / 灵力不足 / 不在 map 场景 → idle 且不动', () => {
+        expect(hunt({ settings: { enabled: false, targetColors: ['green'] }, monsters: [wolf(1, 0)] }))
+            .toMatchObject({ action: 'idle', reason: 'disabled', target: null });
+        expect(hunt({ energy: 9, monsters: [wolf(1, 0)] }))
+            .toMatchObject({ action: 'idle', reason: 'insufficient-energy', target: null });
+        expect(hunt({ playerPos: null, monsters: [wolf(1, 0)] }))
+            .toMatchObject({ action: 'idle', reason: 'no-map', target: null });
+        expect(hunt({ energy: 10, monsters: [wolf(1, 0)] }).action).toBe('hunt');
+    });
+
+    it('选颜色在 targetColors 内的最近活怪；跳过已死 / 坐标非法 / 颜色不符的怪', () => {
+        const nearRed = wolf(2, 0, { attack: 100 });                 // red，不在默认目标
+        const farGreen = wolf(20, 0);
+        const midYellowElite = { name: '精英', isElite: true, attack: 1, position: { x: 10, z: 0 } };
+        const dead = wolf(1, 0, { hp: 0 });
+        const invalid = wolf(NaN, 0);
+        const r = hunt({
+            monsters: [nearRed, dead, invalid, midYellowElite, farGreen],
+            settings: { enabled: true, targetColors: ['green', 'yellow'] }   // red 不在目标里
+        });
+        expect(r.action).toBe('hunt');
+        expect(r.target).toBe(midYellowElite);
+        expect(r.enemyColor).toBe('yellow');
+        expect(r.reason).toBe('target-found');
+    });
+
+    it('Boss（purple）默认不寻；勾选 purple 后会被寻怪选中，即使距离更远', () => {
+        const small = wolf(1, 0);
+        const king = boss(50, 0);
+        expect(hunt({ monsters: [small, king] }).target).toBe(small);
+        const r = hunt({
+            monsters: [king],
+            settings: { enabled: true, targetColors: ['purple'] }
+        });
+        expect(r.action).toBe('hunt');
+        expect(r.target).toBe(king);
+        expect(r.enemyColor).toBe('purple');
+    });
+
+    it('没有可打目标：还有下一章 → advance；已是最后一章 / 单章 → idle no-target', () => {
+        const untargetedBoss = boss(1, 0);   // purple 默认不在三色目标里
+        expect(hunt({ monsters: [untargetedBoss], canAdvanceChapter: true }))
+            .toEqual({ action: 'advance', reason: 'no-target-advance', target: null, enemyColor: null });
+        expect(hunt({ monsters: [untargetedBoss], canAdvanceChapter: false }))
+            .toEqual({ action: 'idle', reason: 'no-target', target: null, enemyColor: null });
+        expect(hunt({ monsters: [], canAdvanceChapter: true }).action).toBe('advance');
+    });
 });

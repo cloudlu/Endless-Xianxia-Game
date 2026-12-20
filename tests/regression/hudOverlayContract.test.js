@@ -31,7 +31,7 @@ const slice = (start, endMarker, from = 0) => {
     return HTML.slice(i, j);
 };
 const CARD = slice('<div id="enemy-hover-card"', '<!-- ===== 战斗日志');
-const LOG = slice('<!-- ===== 战斗日志', '<!-- ===== 底部 dock');
+const LOG = slice('<!-- ===== 战斗日志', '<!-- ===== 底部 dock');   // 底部 dock 已删，注释保留作结束锚点前先到敌人卡后的日志段
 // 最后一个 <style> 块 = Q 版词汇表（第一个是 @font-face）。
 // 注意按「行首 <style」定位：L419 的注释文字里也有 "<style"，裸 lastIndexOf 会切到注释上（storyOverlayContract 侥幸通过是因为它切出来的片段够长）
 const styleStart = HTML.lastIndexOf('\n    <style>');
@@ -56,13 +56,14 @@ describe('战斗日志 · 壳（index.html）', () => {
         expect(cls).not.toMatch(/\bbg-paper\b|\bshadow-q\b|\bborder-ink\b/);
         expect(cls).toMatch(/\bleft-3\b/);
         expect(cls).not.toMatch(/\bright-3\b/);
-        expect(LOG).toMatch(/--hud-dock/);          // 窄屏横栏模式时仍在 dock 之上
+        expect(LOG).toMatch(/bottom:\s*8px/);       // dock 已移除，贴底 8px
+        expect(LOG).not.toMatch(/--hud-dock/);
     });
     test('入口是一个 hud-icon-btn（#battle-log-fab），贴左下（右下留给 dock 竖排）；内容区 #battle-log-content 默认展开（窗口本身 hidden，不再两层 hidden）', () => {
         expect(LOG).toMatch(/<button id="battle-log-fab" class="[^"]*\bhud-icon-btn\b[^"]*"/);
         expect(LOG).toMatch(/<i class="fa fa-scroll[^"]*"><\/i>/);
         const fab = slice('<button id="battle-log-fab"', '</button>');
-        expect(fab).toMatch(/--hud-dock/);
+        expect(fab).toMatch(/bottom:\s*8px/);
         const content = classOf(LOG, 'battle-log-content');
         expect(content).not.toMatch(/\bhidden\b/);
         expect(classOf(LOG, 'close-battle-log-btn')).toMatch(/\bhud-icon-btn\b/);
@@ -191,7 +192,7 @@ describe('敌人详情卡 · 行为（map.js / qmap.js）', () => {
         const approach = MAP.slice(MAP.indexOf('prototype._approachEnemy = function'), MAP.indexOf('\n};', MAP.indexOf('prototype._approachEnemy = function')));
         expect(approach).toContain('this.movePlayerTo(target, () => {');          // 走到怪旁边
         expect(approach).toContain('this.checkSceneMonsterCollision();');          // 到了重判
-        expect(approach).toMatch(/if \(this\._dist\(pp\.x, pp\.z, ep\.x, ep\.z\) < range \* 0\.6\) \{ if \(onArrive\) onArrive\(\); return false; \}/);   // 已经够近不走
+        expect(approach).toMatch(/if \(this\._dist\(pp\.x, pp\.z, ep\.x, ep\.z\) < attackRangeFor\(ms\)\) \{ if \(onArrive\) onArrive\(\); return false; \}/);   // 已经在攻击距离内不走
         const col = MAP.slice(MAP.indexOf('prototype.checkSceneMonsterCollision = function'), MAP.indexOf('\n};', MAP.indexOf('prototype.checkSceneMonsterCollision = function')));
         expect(col).toContain('const target = this._enemyTarget;');
         expect(col).toContain('let nearestEnemy = this._enemyTarget;');
@@ -202,12 +203,12 @@ describe('敌人详情卡 · 行为（map.js / qmap.js）', () => {
         }
         expect(MAP).not.toMatch(/prototype\.APPROACH_DISTANCE/);   // 常量在模块级，不挂 prototype（mock game 上会是 undefined）
     });
-    test('攻击按钮按下去（方案 a+）：够近（≤ 感知范围 × 0.6）直接打，不够近先走过去、到了直接进战斗；别的移动 / 点空白复位 _attackWalking；encounterEnemy 本身不判距离', () => {
+    test('攻击按钮按下去（方案 a+）：够近（≤ 攻击距离 = 感知范围 × 0.42）直接打，不够近先走过去、到了直接进战斗；别的移动 / 点空白复位 _attackWalking；encounterEnemy 本身不判距离', () => {
         const focus = MAP.slice(MAP.indexOf('prototype._focusEnemyOnMap = function'), MAP.indexOf('\n};', MAP.indexOf('prototype._focusEnemyOnMap = function')));
         expect(focus).toContain('attackBtn.onclick = () => this._attackTarget(enemy);');   // 按钮不再直接绑 encounterEnemy
         expect(focus).not.toContain('this.encounterEnemy(enemy)');
         const atk = MAP.slice(MAP.indexOf('prototype._attackTarget = function'), MAP.indexOf('\n};', MAP.indexOf('prototype._attackTarget = function')));
-        expect(atk).toContain('* 0.6');                                        // 阈值和 _approachEnemy 的「已近不走」一致
+        expect(atk).toContain('attackRangeFor(this.mapScene)');                // 阈值和 _approachEnemy / 按钮显隐共用 attackRangeFor
         expect(atk).toContain('this.encounterEnemy(enemy); return;');          // 够近直接打
         expect(atk).toContain('if (this._attackWalking) return;');             // 走路途中再按不重复发起
         expect(atk).toContain('if (!this._attackWalking) return;');            // 到了但中途被打断 → 不打

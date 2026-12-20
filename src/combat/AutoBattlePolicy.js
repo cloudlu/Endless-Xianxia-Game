@@ -2,15 +2,21 @@
  * AutoBattlePolicy - 自动战斗的纯决策规则
  *
  * 只做判定，不持有状态、不碰计时器 / DOM / 存档写入：
- *   输入当前战斗上下文 + autoBattleSettings，输出「这一拍要不要普攻」。
+ *   1. 战斗内 decide()      —— 这一拍要不要普攻
+ *   2. 地图上 decideHunt()  —— 这一拍打哪只怪 / 没怪可打时是否前往下一章
  *
- * 判定顺序：
+ * 战斗内判定顺序：
  *   1. 在战斗中且自动战斗已开启
  *   2. 灵力足够（>= MIN_ENERGY）
  *   3. 当前敌人颜色在 targetColors 内
  *
+ * 地图寻怪判定顺序：
+ *   1. 自动战斗已开启、灵力足够、在地图场景里
+ *   2. 选出当前章节里颜色属于 targetColors 的最近一只活怪（hp > 0）
+ *   3. 一只都没有时：还有下一章 → advance（走到右边界切章）；否则 idle
+ *
  * 敌人颜色规则与原 game.js 内联逻辑保持一致：
- *   - Boss  → purple（弹窗没有 purple 选项，因此默认不会被自动攻击）
+ *   - Boss  → purple
  *   - 精英  → yellow
  *   - 普通  → 按敌我战力比：< 0.7 green，< 1.3 yellow，否则 red
  */
@@ -78,6 +84,52 @@ class AutoBattlePolicy {
         }
 
         return { shouldAttack: true, enemyColor, reason: 'target-matched' };
+    }
+
+    /**
+     * 地图寻怪：从当前场景怪里选一只可自动战斗的最近目标；没有目标时决定是否前往下一章。
+     *
+     * @param {object} input
+     * @param {object[]} input.monsters             transientState.sceneMonsters
+     * @param {{x:number,z:number}|null} input.playerPos  mapScene.player.position
+     * @param {object|null} input.playerStats       getActualStats()
+     * @param {number} input.energy                 persistentState.player.energy
+     * @param {object|null} input.settings          settings.autoBattleSettings
+     * @param {boolean} [input.canAdvanceChapter]   当前章节后面还有没有下一章
+     * @returns {{ action: 'hunt'|'advance'|'idle', reason: string, target: object|null, enemyColor: string|null }}
+     */
+    static decideHunt({ monsters, playerPos, playerStats, energy, settings, canAdvanceChapter = false }) {
+        if (!settings || !settings.enabled) {
+            return { action: 'idle', reason: 'disabled', target: null, enemyColor: null };
+        }
+        if (!(Number(energy) >= AutoBattlePolicy.MIN_ENERGY)) {
+            return { action: 'idle', reason: 'insufficient-energy', target: null, enemyColor: null };
+        }
+        if (!playerPos || !Number.isFinite(playerPos.x) || !Number.isFinite(playerPos.z)) {
+            return { action: 'idle', reason: 'no-map', target: null, enemyColor: null };
+        }
+
+        const targetColors = Array.isArray(settings.targetColors) ? settings.targetColors : [];
+        let best = null;
+        for (const monster of Array.isArray(monsters) ? monsters : []) {
+            if (!monster || !monster.position) continue;
+            if (monster.hp !== undefined && !(Number(monster.hp) > 0)) continue;
+            if (!Number.isFinite(monster.position.x) || !Number.isFinite(monster.position.z)) continue;
+
+            const enemyColor = AutoBattlePolicy.computeEnemyColor(monster, playerStats);
+            if (!targetColors.includes(enemyColor)) continue;
+
+            const distance = Math.hypot(monster.position.x - playerPos.x, monster.position.z - playerPos.z);
+            if (!best || distance < best.distance) best = { target: monster, enemyColor, distance };
+        }
+
+        if (best) {
+            return { action: 'hunt', reason: 'target-found', target: best.target, enemyColor: best.enemyColor };
+        }
+        if (canAdvanceChapter) {
+            return { action: 'advance', reason: 'no-target-advance', target: null, enemyColor: null };
+        }
+        return { action: 'idle', reason: 'no-target', target: null, enemyColor: null };
     }
 }
 

@@ -8,6 +8,7 @@ import { fileURLToPath } from 'url';
 import bcrypt from 'bcrypt';
 import AuthPolicy from './src/core/AuthPolicy.js';
 import RechargeCodes from './src/server/RechargeCodes.js';
+import { createCrashLog } from './src/server/CrashLog.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -33,6 +34,24 @@ app.use((req, _res, next) => { if (req.body === undefined) req.body = {}; next()
 const DATA_ROOT = process.env.DATA_ROOT ? path.resolve(process.env.DATA_ROOT) : __dirname;
 const SAVE_DIR = path.join(DATA_ROOT, 'saves');
 const USERS_DIR = path.join(DATA_ROOT, 'users');
+
+// 崩溃日志（本地 npm run dev 排查用）：未捕获异常 / 未处理 Promise / 端口监听失败都追加到 logs/crash.log。
+// 同步写入，process.exit(1) 前保证落盘；写日志失败只在终端报错，绝不再抛。
+const crashLog = createCrashLog({ logDir: path.join(DATA_ROOT, 'logs') });
+function recordCrash(kind, err, extra) {
+    const result = crashLog.write(kind, err, extra);
+    console.error(result.entry.trimEnd());
+    if (!result.ok) console.error(`[CrashLog] 写入 ${crashLog.file} 失败:`, result.error);
+}
+// 兜底：未处理的 Promise 只记录（保持原行为，不让一个坏请求拖垮服务）
+process.on('unhandledRejection', (err) => {
+    recordCrash('UnhandledRejection', err);
+});
+// 未捕获同步异常：记录后退出（状态已不可信，留给本地手动重启）
+process.on('uncaughtException', (err) => {
+    recordCrash('UncaughtException', err);
+    process.exit(1);
+});
 
 // 确保保存目录存在
 if (!fs.existsSync(SAVE_DIR)) {
@@ -738,12 +757,12 @@ app.use((err, req, res, next) => {
     res.status(500).json({ error: 'Internal server error' });
 });
 
-// 兜底：进程级未捕获异常只记录，不让一个坏请求拖垮服务
-process.on('unhandledRejection', (err) => {
-    console.error('[UnhandledRejection]', err);
-});
-
-// 启动服务器
-app.listen(PORT, () => {
+// 启动服务器；端口被占等 listen 错误会触发 error 事件，记录后退出（否则是裸 EADDRINUSE 栈）
+const httpServer = app.listen(PORT, () => {
     console.log(`Server running on http://localhost:${PORT}`);
+    console.log(`[CrashLog] 崩溃日志: ${crashLog.file}`);
+});
+httpServer.on('error', (err) => {
+    recordCrash('ListenError', err, { port: PORT, code: err?.code });
+    process.exit(1);
 });

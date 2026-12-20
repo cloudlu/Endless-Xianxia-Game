@@ -73,7 +73,7 @@
 
 路线（`mapConnections`，网状不是线性）：山峰 ↔ 海滩 ↔ 森林 ↔ 平原 ↔ 峡谷 / 湖泊 ↔ 沙漠 / 洞穴 ↔ 仙境 / 火山；从宗门出发不限相邻、0 灵力。
 
-资源表在 `qart.js::MAP_ART`（`window.QArt`，按 `mapBackgrounds[i].type` 索引，11 条全部登记（10 野外 + 宗门）；`MAP_ART_FALLBACK` 指向雪景，仅供将来新增地图未配资源时兜底 + `console.warn`）。每张野外地图还登记 `walk`（可行走带）、`heroH`（远/近立绘高度）、`seam`（接缝雾色）、`minimap`（三段主题色）、`fx`（BOSS 粒子）；宗门条目没有 `fx`（无 BOSS），`placeholder: 'xianxia-mountain'` 标记当前是借图。
+资源表在 `qart.js::MAP_ART`（`window.QArt`，按 `mapBackgrounds[i].type` 索引，11 条全部登记（10 野外 + 宗门）；`MAP_ART_FALLBACK` 指向雪景，仅供将来新增地图未配资源时兜底 + `console.warn`）。每张野外地图还登记 `walk`（可行走带）、`heroH`（远/近立绘高度）、`minimap`（三段主题色）、`fx`（BOSS 粒子）；宗门条目没有 `fx`（无 BOSS）。接缝**不再有运行时配置**（v2.37 删 `seam` 雾色 / 雾量：交叉淡化做进了 WebP 的 alpha，见 §拼接）。
 
 **门槛文案单一真相源**：`game.getMapUnlockHint(mapType)` → `{ ok, text, realmRequired, stageRequired, realmName, stageName }`，锁定时 `text` =「需武者中期」（境界名 + 门槛阶段的名称，如「中期」「大圆满」），已解锁 / 宗门 / 无配置为 `''`。三个出口都从这里取，不各拼各的：
 
@@ -153,7 +153,7 @@ map.js（逻辑层，不含 PIXI）                 qmap.js（渲染层，IIFE�
 - 唯一基准 `SIZES.MAP_HALF_WIDTH = 117`（可行走半宽）；`GROUND_Y = −25`、`PLAYER_HEIGHT = 2`。`PLAYER_BOUNDARY` 是同值别名（3D 时代的名字，`map.js` / `qmap.js` / `dungeon.js` 仍在读）
 - 逻辑坐标：`x ∈ [−117, 117]` 横向、`z` 纵深（可行走带）、`y` 高度（飞行）。渲染层把 `(x, z)` 映射到卷轴像素
 - **三等分段**：左 `[−B, −B/3)`、中 `[−B/3, B/3)`、右 `[B/3, B]`。`map.js::getZoneBounds`、`map.js` 的玩家段判定、`qmap.js` 的跨段检测三处必须用同一套边界（注释已互相锁定）；`battle2d.js::_b2dLoadBg` 选战斗底图时优先读怪物对象的 `zone` 字段，没有时按同一分界三分
-- 每张地图 3 张 2048×1152 的段图拼接，相邻段重叠 `SEAM_OVERLAP = 240px`（`qmap.js` 顶层常量，交叉淡化 + 雾带遮盖；`tests/map/qmap.test.js` 锁拼接坐标）
+- 每张地图 3 张 2048×1152 的段图拼接，相邻段重叠 `SEAM_OVERLAP = 240px`（`qmap.js` 顶层常量；`tests/map/qmap.test.js` 锁拼接坐标）。**交叉淡化在资产侧做进 WebP 的 alpha**（`scripts/art/seam_fix.py`，v2.37）：接缝侧边缘 240px 内 alpha 线性渐变（seg1 右 1→0、seg2 左 0→1 右 1→0、seg3 左 0→1），同一步还去边缘暗角（AI 出图 vignette，火山边缘只有中间 39% 亮度）+ 段间亮度对齐（每段整张对到第 1 段中间亮度）。运行时直接叠三段，重叠区 α = (1−t) + t = 1，无黑缝。**不能用 `sprite.mask`**：PixiJS 8 的 mask 走 stencil（只看 alpha>0），v7「Sprite 当 mask 有软边」在 v8 不成立——实测 mask 纹理 alpha 0→255 正确、渲染仍是硬切，所以原来的交叉淡化从未生效，才靠 3 层程序雾带盖接缝（雾柱比暗带更扎眼，玩家：「拼接地图的迷雾很奇怪」）。雾层 / `getFadeMaskTexture` / `MAP_ART.seam` 全部删除。`scripts/art/seam_probe.py` 量段图边缘列亮度（诊断用）。**重出段图后必须重跑 `seam_fix.py`**（从原始 webp 读，已处理过的不能叠乘）
 - 出生点 `SPAWN_X = −108`（左段村口，离左边界 9 单位），出生点右侧 `SPAWN_CLEAR_X = 12` 内不放怪；中/右段入口带 `ZONE_ENTRY_CLEAR_X = 17`。**宗门例外**：`getSpawnX()` 返回 −4（掌门 x = 0 前），所有「回到出生点」的地方（`initMapScene` / `onMapChanged`）都经它，不用在别处硬编码
 
 ### 怪物分布
@@ -204,7 +204,7 @@ map.js（逻辑层，不含 PIXI）                 qmap.js（渲染层，IIFE�
 - **到访** `checkLandmarkProximity(playerX)`（qmap 帧循环每帧调，`LANDMARK_REACH = 6` ≈ 屏宽 7%）：第一次进半径 → `visitedLandmarks[mapType][章].push(index)` + 日志「名：desc」，返回地标；已到访 / 战斗中 / 非数字 → `null`。**不给奖励**——首通已有经验 / 灵石，地标再发会把「走过去」变成刷奖励
 - **探索** `updateExploration(playerX)`（帧循环每帧调）：`explored[mapType][章] = max(旧, (x + B) / 2B)`，下限 `EXPLORED_MIN = 0.03`（出生点不算 0）、**单调递增**（往回走不缩）。`getExploredRatio()` 读当前章；宗门 / 单章 → 1（不遮雾）
 - **存档** `visitedLandmarks = { [mapType]: number[][] }`（每章已到访下标，非负整数去重）、`explored = { [mapType]: number[] }`（每章 0~1 比例，越界钳位）。`SaveMigration.ensureMapState` 幂等兜底，缺字段 → `{}`；不改章数上界
-- **表现**：`qchapter.js` 每个地标一块 `.q-landmark` 木牌（FA icon + 名字，纸黄小牌、2.4s 浮动），随摄像机滚动；初态按存档（切章 / 重载回来不闪一帧「未到访」），到访后 `.is-visited`（变淡、icon 换 `fa-check`、停止浮动）。`map.js::renderMiniMap`：`explored` 比例右侧盖雾（暗褐 0.78 + 18px 羽化边 + 暖光线），**雾里的怪点 / 地标点不画**；地标画小菱形（到访绿 / 未到访金）。雾只在小地图上，主场景不遮——主场景有跨段刷怪，遮了会「看不见怪却被打」
+- **表现**：`qchapter.js` 每个地标一块 `.q-landmark` 木牌（FA icon + 名字，纸黄小牌、2.4s 浮动），随摄像机滚动；初态按存档（切章 / 重载回来不闪一帧「未到访」），到访后 `.is-visited`（变淡、icon 换 `fa-check`、停止浮动）。`map.js::renderMiniMap`：`explored` 比例右侧盖雾（**雾色 = 第 3 段主题色压暗 55%**（`darkenHex`），雾边 0.62 → 最右 0.86 越深越浓，羽化 = 长条宽 12%；v2.37 改——原来统一暗褐 + 18px 羽化 + 暖光亮线，在雪地 / 海滩这类冷色图上发脏、像「拼接」），**雾里的怪点 / 地标点不画**；地标画小菱形（到访绿 / 未到访金）。雾只在小地图上，主场景不遮——主场景有跨段刷怪，遮了会「看不见怪却被打」
 - **减法**（用户定）：不按章重置迷雾（重进图全亮，没有「再探一次」的价值）；地标不发奖励；主场景不遮雾；点小地图雾区允许走过去（这就是探索）
 
 ### 帧循环（`animateMapScene`）每帧做什么
@@ -258,6 +258,7 @@ map.js（逻辑层，不含 PIXI）                 qmap.js（渲染层，IIFE�
 - `tests/core/SaveMigration.test.js`：`mapChapter` / `clearedChapters` / `explored` / `visitedLandmarks` 幂等兜底；**地图下标 v2 迁移**（老档 +1 / 越界钳最后一张 / +1 前越界回 0 / 只做一次 / 已打标记不动）；`tests/game/game.test.js` 锁新号 `initializeNewPlayer` 带标记
 - `tests/regression/fontAwesomeIcons.test.js`：扫全部源码里的 `fa-*` 名字（含 metadata 地标 `icon`）对照本地 `all.min.css`——Pro 图标静默空白，这里抓
 - 浏览器渲染（PixiJS / 立绘加载 / 摄像机）靠 `npm run test:smoke`；宗门实机流程靠 Playwright 脚本 `sect-check.mjs`（出生 → 悬浮标 → 传送阵 → 世界地图 → 山峰 → 回宗门 → 刷新）；地标 / 迷雾实机 `lm-check.mjs`（木牌 → 走近日志 + 到访态 → 探索单调 → 小地图雾区像素 → 切章重建 → 重载保持 → 宗门无）
+- **接缝**：单测只能锁「段 sprite 无 mask / 无雾层」契约——淡化在纹理 alpha 里，单测看不见。实机两招：① 玩家站在接缝处（世界 x = (segW − 120) / pxPerUnit − B）截图；② 把 `bg.children[0].tint = 0x4040ff`、`[1].tint = 0xff4040`——两段之间必须是**渐变**（硬切 = mask 又回来了 / 资产没跑 `seam_fix.py`）。资产侧 `python scripts/art/seam_probe.py <主题>` 看边缘列亮度 / 接缝叠加区 vs 两侧
 - 手动：山峰 → 海滩应成功、山峰 → 沙漠应失败；首访新图得 100 exp + 50 灵石；传送到未解锁地图应失败；**野外任意位置点 🏠 应回宗门且灵力不变**
 
 ---
@@ -276,8 +277,9 @@ map.js（逻辑层，不含 PIXI）                 qmap.js（渲染层，IIFE�
 | `mapChapter.js` → `getMapChapterCount` / `getChapterConfig` / `getCurrentChapterIndex` / `getChapterZonePool` / `createChapterDistribution` / `generateChapterMonsters` / `switchChapter` / `checkChapterEdge` / `onChapterExitReached` / `getChapterLandmarks` / `checkLandmarkProximity` / `getExploredRatio` / `updateExploration` | 章节逻辑层（切章 / 首通 / 分布 / 地标 / 迷雾） |
 | `qmap.js` → `MAP_ART` / `ENEMY_ART` / `ART_FACING` / `initMapScene` / `animateMapScene` / `_qmapBuildSectLayer` / `_qmapSyncSectLayer` / `_qmapWorldToLayer` | 渲染层 |
 | `qchapter.js` → `_qchapterBuild` / `_qchapterSync` / `_qchapterTick` / `_qchapterShowTitle` | 章节表现层（色调 / 标题卡 / 出口标 / 章节点 / 地标木牌） |
-| `map.js` → `renderMiniMap` | 小地图（视野框 / 怪点 / 地标菱形 / 迷雾 / 玩家点） |
+| `map.js` → `renderMiniMap` / `darkenHex` | 小地图（视野框 / 怪点 / 地标菱形 / 迷雾 / 玩家点） |
 | `sizes.js` → `MAP_HALF_WIDTH` / `GROUND_Y` / `PLAYER_BOUNDARY`（别名） | 坐标基准 |
+| `scripts/art/process_maps.py` → 缩放 + 修水印 → WebP；`scripts/art/seam_fix.py` → 去暗角 + 段间对齐 + alpha 交叉淡化（**缩放后、上线前必跑**）；`seam_probe.py` → 量边缘亮度（诊断） | 资产预处理 |
 
 ---
 
@@ -285,6 +287,7 @@ map.js（逻辑层，不含 PIXI）                 qmap.js（渲染层，IIFE�
 
 | 日期 | 内容 |
 |------|------|
+| 2026-12-20 | **接缝修复——删雾带 / 修交叉淡化 / 小地图雾**（玩家：「拼接地图的迷雾很奇怪」）：根因两条——① AI 出图 vignette（火山边缘亮度只有中间 39%）+ 段间色差，两段暗边叠成暗带；② **PixiJS 8 的 `sprite.mask` 走 stencil 不做 alpha 渐变**，原「Sprite 当 mask 交叉淡化」从未生效（实测 mask alpha 0→255 正确、渲染硬切），所以才有 3 层雾带盖接缝。修法：`scripts/art/seam_fix.py` 资产侧「去暗角 + 段间亮度对齐 + 接缝侧 alpha 渐变」33 张 webp 全部重生成（RGBA，体积持平）；`qmap.js` 删雾层 / `getFadeMaskTexture` / mask，直接叠；`qart.js` 删 `seam` 配置。小地图雾改主题色暗版 + 12% 羽化 + 无亮线。`map.test.js` +1（雾色 / 羽化 / 无亮线），`qmap.test.js` 改「无 mask / 无雾层」契约；反向验证 3 处；实机 11 张图接缝各截 1 张 + tint 实验（蓝→红渐变确认）|
 | 2026-12-20 | **地标 / 迷雾**（`建议.md` §5 的另一半）：每章 2 个地标 `mapChapters[].landmarks: [{ x, name, icon, desc }]`（30 章 60 个，主题化：山峰 猎户木屋 / 寒极山门 … 火山 魔像残躯 / 熔殿大门）；`mapChapter.js::getChapterLandmarks / checkLandmarkProximity`（走近 ±6 第一次 → `visitedLandmarks[图][章]` + 日志 desc，不给奖励）/ `getExploredRatio / updateExploration`（`explored[图][章]` 最远 x 比例，单调不缩，下限 0.03）。表现 `qchapter.js` 木牌（到访变淡打勾）+ `map.js::renderMiniMap` 右侧雾 + 雾里怪 / 地标不画 + 地标菱形。`SaveMigration` 两字段幂等、`ConfigValidator` 校验 `landmarks` 形状。测试 `mapChapter.test.js` +9 / `SaveMigration.test.js` +2 / `ConfigValidator.test.js` +1；反向验证 4 处；实机 `lm-check.mjs` 10/10 |
 | 2026-12-20 | **敌人等级固定区间**（`mapChapters[].level: [lo, hi]` 取代 `levelOffset`）：改前怪等级永远 = 玩家 ±1，玩家变强怪跟着变强。10 张图 30 章按门槛表推导（山峰 1–10/11–20/21–30 … 火山 1111–1409/1410–1709/1710–2009），`mapChapter.js::getEnemyLevelRange / rollEnemyLevel`，软上限「玩家 + 5」防误入高图被秒、不低于下限。经验 / 掉落公式不动（按怪等级算，回旧图自然递减）。`ConfigValidator` 校验 `level` 形状；没配 `level` 的章退化旧行为。测试 `mapChapter.test.js` +4 / `ConfigValidator.test.js` +1；反向验证 3 处；实机 `lv-check.mjs` 9/9 |
 | 2026-12-20 | **门槛细化到阶段**（`mapRealmRequirements` 加 `stage`）：经验曲线改总等级后海滩 = 炼气要 2,127 杀 / 5.9h，新号前 6 小时只能待在山峰。10 张图按击杀节奏重排（海滩武者中期 163 杀、森林武者后期、平原炼气前期 … 火山元婴中期 ≈ 54% 进度）；`getMapUnlockHint` 返回 `stageRequired / stageName`，文案「需武者中期」；比较「realm 高 → 开，同 realm 看 stage」。配比 / 图鉴分类跟 realm 走。测试 `game.test.js` describe 重写（+2：配置形状 / 节奏契约）；反向验证 2 处；实机 `gate-check.mjs` 8/8 |

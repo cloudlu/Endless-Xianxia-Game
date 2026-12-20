@@ -343,7 +343,7 @@ class EndlessCultivationGame {
             this.updateMapBackground(); // 设置初始地图背景
             this._syncSectHud();        // 宗门 / 野外的 HUD 差异（登录时按存档所在图）
             this._applyHudArt();        // HUD 资源胶囊 → Q 版图标（没出图的 FA 原样顶着）
-            this._applyDockArt();       // dock 图标 → Q 版图标（同上；qart.js::DOCK_ART 登记一张换一张）
+            this._applyDockArt();       // 顶部随身按钮图标 → Q 版图标（同上；qart.js::DOCK_ART 登记一张换一张）
             this.updateCharacterBodyImage();
             this.updateUI();
             this.updateAdminControls(); // 根据用户角色更新管理控制按钮
@@ -778,10 +778,10 @@ class EndlessCultivationGame {
         if (typeof document === 'undefined' || !document.body) return;
         const inSect = this.isSectMap();
         document.body.classList.toggle('in-sect', inSect);
-        // 攻击按钮：宗门里永远灭（没怪可打）；回野外由 map.js::showEnemyInfo 按距离重新点亮（切图后 enemy 本来就清空）
+        // 敌人身旁的攻击按钮：宗门里永远隐藏（没怪可打）；回野外由 map.js::showEnemyInfo 按距离重新亮起（切图后 enemy 本来就清空）
         if (inSect) {
-            const atk = document.getElementById('dock-attack-btn');
-            if (atk) atk.classList.add('attack-ready-off');
+            const atk = document.getElementById('enemy-attack-btn');
+            if (atk) atk.classList.add('hidden');
         }
     }
 
@@ -810,15 +810,15 @@ class EndlessCultivationGame {
     }
 
     /**
-     * dock 按钮换 Q 版图标（B9）：`#hud-dock .dock-btn` 按 id 查 qart.js::DOCK_ART，有图就往按钮里插一个
-     * `<img class="dock-icon-img">`（CSS：有 img 时 FA 隐掉、文字挪到底边）。没登记 / QArt 没挂 → FA 原样顶着，不多发请求。
+     * 顶部随身按钮换 Q 版图标（B9）：`.hud-top-btn` 按 id 查 qart.js::DOCK_ART，有图就往按钮里插一个
+     * `<img class="dock-icon-img">`（CSS：有 img 时 FA / 文字隐掉，图居中）。没登记 / QArt 没挂 → FA 原样顶着，不多发请求。
      * 幂等：已有 img 的按钮跳过。
      */
     _applyDockArt() {
         if (typeof document === 'undefined' || !document.querySelectorAll) return;
         const QArt = typeof window !== 'undefined' ? window.QArt : null;
         if (!QArt || typeof QArt.dockUrl !== 'function') return;
-        document.querySelectorAll('#hud-dock .dock-btn').forEach(btn => {
+        document.querySelectorAll('.hud-top-btn').forEach(btn => {
             if (btn.querySelector('img.dock-icon-img')) return;
             const url = QArt.dockUrl(btn.id);
             if (!url) return;
@@ -1886,6 +1886,9 @@ class EndlessCultivationGame {
         bindEvent('#modal-auto-battle-red', 'change', () => {
             this.updateAutoBattleTargetColorsFromModal();
         });
+        bindEvent('#modal-auto-battle-purple', 'change', () => {
+            this.updateAutoBattleTargetColorsFromModal();
+        });
 
         // 弹窗内的开始/停止自动战斗按钮
         bindEvent('#modal-toggle-auto-battle-btn', 'click', () => {
@@ -2147,7 +2150,7 @@ class EndlessCultivationGame {
         });
         this.restoreBattleLogWindow();
 
-        // dock 攻击按钮 #dock-attack-btn 由 map.js::showEnemyInfo / clearEnemyInfo 直接绑 onclick（感知范围内有怪就亮）
+        // 敌人身旁的双剑攻击按钮 #enemy-attack-btn 由 map.js::_focusEnemyOnMap / clearEnemyInfo 直接绑 onclick（有关注目标就出现）
 
         // 小地图弹窗切换
         bindEvent('#toggle-mini-map-btn', 'click', () => {
@@ -4195,6 +4198,7 @@ class EndlessCultivationGame {
         const modalGreen = document.getElementById('modal-auto-battle-green');
         const modalYellow = document.getElementById('modal-auto-battle-yellow');
         const modalRed = document.getElementById('modal-auto-battle-red');
+        const modalPurple = document.getElementById('modal-auto-battle-purple');
 
         if (modalGreen) {
             modalGreen.checked = settings.targetColors.includes('green');
@@ -4204,6 +4208,9 @@ class EndlessCultivationGame {
         }
         if (modalRed) {
             modalRed.checked = settings.targetColors.includes('red');
+        }
+        if (modalPurple) {
+            modalPurple.checked = settings.targetColors.includes('purple');
         }
 
         // 同步按钮状态
@@ -4245,7 +4252,7 @@ class EndlessCultivationGame {
         }
     }
 
-    // dock 上的「自动」按钮：只反映开关状态（图标 + 文字 + 高亮），点击仍是打开自动战斗设置弹窗。
+    // 顶部「自动」按钮：只反映开关状态（图标 + 文字 + 高亮），点击仍是打开自动战斗设置弹窗。
     // 只改 <i>/<span>，不要 innerHTML 整体重写——会把 _applyDockArt 注入的 <img class="dock-icon-img"> 抹掉
     // （2026-12-19 实机：图接上后唯独「自动」还是 FA）。末尾再调一次 _applyDockArt（幂等）：img 被 404 自删后也能回来
     updateAutoBattleDockButton(enabled) {
@@ -4260,7 +4267,7 @@ class EndlessCultivationGame {
         this._applyDockArt();
     }
 
-    // 从存档恢复 dock 按钮状态（toggleAutoBattle 只在点击时刷新，读档后不会同步）
+    // 从存档恢复顶部「自动」按钮状态（toggleAutoBattle 只在点击时刷新，读档后不会同步）
     syncAutoBattleDockButton() {
         const s = this.persistentState && this.persistentState.settings && this.persistentState.settings.autoBattleSettings;
         this.updateAutoBattleDockButton(!!(s && s.enabled));
@@ -4273,6 +4280,7 @@ class EndlessCultivationGame {
         const modalGreen = document.getElementById('modal-auto-battle-green');
         const modalYellow = document.getElementById('modal-auto-battle-yellow');
         const modalRed = document.getElementById('modal-auto-battle-red');
+        const modalPurple = document.getElementById('modal-auto-battle-purple');
 
         if (modalGreen && modalGreen.checked) {
             targetColors.push('green');
@@ -4283,15 +4291,20 @@ class EndlessCultivationGame {
         if (modalRed && modalRed.checked) {
             targetColors.push('red');
         }
+        if (modalPurple && modalPurple.checked) {
+            targetColors.push('purple');
+        }
 
         // 同步到导航栏中的复选框（如果存在）
         const navGreen = document.getElementById('auto-battle-green');
         const navYellow = document.getElementById('auto-battle-yellow');
         const navRed = document.getElementById('auto-battle-red');
+        const navPurple = document.getElementById('auto-battle-purple');
 
         if (navGreen) navGreen.checked = targetColors.includes('green');
         if (navYellow) navYellow.checked = targetColors.includes('yellow');
         if (navRed) navRed.checked = targetColors.includes('red');
+        if (navPurple) navPurple.checked = targetColors.includes('purple');
 
         this.persistentState.settings.autoBattleSettings.targetColors = targetColors;
     }
@@ -4331,17 +4344,21 @@ class EndlessCultivationGame {
 
         const password = passwordInput.value;
 
-        // 验证密码
-        if (password !== this.persistentState.player.password) {
+        // 只做非空检查：密码是服务端 bcrypt 哈希，客户端没有、也不该持有可比对的口令；
+        // 真正的校验由 /api/delete-account 完成（客户端存档里没有也不该有明文口令可比）
+        if (!password) {
             if (errorMsg) {
                 errorMsg.classList.remove('hidden');
             }
             return;
         }
 
-        // 密码正确，执行注销
+        // 密码非空：关弹窗，提交服务端校验并注销
+        if (errorMsg) {
+            errorMsg.classList.add('hidden');
+        }
         this.closeDeleteAccountModal();
-        this.deleteAccount();
+        return this.deleteAccount(password);
     }
     
     // ❌ 已移除自动收集资源系统（v2.0资源系统重构）
@@ -4649,9 +4666,11 @@ class EndlessCultivationGame {
         const green = document.getElementById('auto-battle-green');
         const yellow = document.getElementById('auto-battle-yellow');
         const red = document.getElementById('auto-battle-red');
+        const purple = document.getElementById('auto-battle-purple');
         if (green && green.checked) targetColors.push('green');
         if (yellow && yellow.checked) targetColors.push('yellow');
         if (red && red.checked) targetColors.push('red');
+        if (purple && purple.checked) targetColors.push('purple');
         this.persistentState.settings.autoBattleSettings.targetColors = targetColors;
     }
 
@@ -6364,10 +6383,12 @@ class EndlessCultivationGame {
         }
     }
     
-    // 注销用户
-    async deleteAccount() {
+    // 注销用户：已提供密码时直接提交服务端校验；不带参数走旧版密码输入框（#delete-account-btn）
+    async deleteAccount(password) {
+        if (typeof password === 'string') {
+            return this._submitDeleteAccount(password);
+        }
         try {
-            const username = this._user.username;
             const self = this; // 保存this引用
 
             // 创建密码输入模态框
@@ -6424,43 +6445,55 @@ class EndlessCultivationGame {
                     return;
                 }
 
-                const token = localStorage.getItem('cultivationToken');
-
-                try {
-                    const response = await fetch('/api/delete-account', {
-                        method: 'POST',
-                        headers: {
-                            'Content-Type': 'application/json',
-                            'Authorization': `Bearer ${token}`
-                        },
-                        body: JSON.stringify({ username, password })
-                    });
-
-                    const result = await response.json();
-                    modal.remove();
-
-                    if (result.success) {
-                        self.addBattleLog('账号注销成功！');
-                        // 清除本地存储的token和用户信息
-                        localStorage.removeItem('cultivationToken');
-                        localStorage.removeItem('cultivationUser');
-                        sessionStorage.removeItem('redirectCount'); // 清除跳转计数
-                        // 重定向到登录页面
-                        setTimeout(() => {
-                            window.location.href = 'login.html?logout=true';
-                        }, 2000);
-                    } else {
-                        self.addBattleLog(`注销失败：${result.error}`);
-                    }
-                } catch (error) {
-                    console.error('注销用户失败:', error);
-                    self.addBattleLog('注销用户失败，请稍后再试');
-                    modal.remove();
-                }
+                modal.remove();
+                await self._submitDeleteAccount(password);
             });
         } catch (error) {
             console.error('注销用户失败:', error);
             this.addBattleLog('注销用户失败，请稍后再试');
+        }
+    }
+
+    /**
+     * 提交注销请求（密码只由服务端 /api/delete-account 用 bcrypt 校验）。
+     * @returns {Promise<boolean>} 是否注销成功
+     */
+    async _submitDeleteAccount(password) {
+        try {
+            const token = localStorage.getItem('cultivationToken');
+            const response = await fetch('/api/delete-account', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'Authorization': `Bearer ${token}`
+                },
+                body: JSON.stringify({ password })
+            });
+            let result = {};
+            try { result = await response.json(); } catch { /* 非 JSON 响应 */ }
+
+            if (response.ok && result.success) {
+                this.addBattleLog('账号注销成功！');
+                // 清除本地存储的token和用户信息
+                localStorage.removeItem('cultivationToken');
+                localStorage.removeItem('cultivationUser');
+                sessionStorage.removeItem('redirectCount'); // 清除跳转计数
+                // 重定向到登录页面
+                setTimeout(() => {
+                    window.location.href = 'login.html?logout=true';
+                }, 2000);
+                return true;
+            }
+
+            const reason = result.error === 'Invalid password' ? '密码错误' : (result.error || '请稍后再试');
+            this.showAlertModal('注销失败', reason, 'warning');
+            this.addBattleLog(`注销失败：${reason}`);
+            return false;
+        } catch (error) {
+            console.error('注销用户失败:', error);
+            this.showAlertModal('注销失败', '网络异常，请稍后再试', 'warning');
+            this.addBattleLog('注销用户失败，请稍后再试');
+            return false;
         }
     }
 

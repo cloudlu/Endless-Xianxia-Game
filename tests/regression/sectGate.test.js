@@ -36,9 +36,9 @@ function loadStoryScenes() {
 }
 
 const SECT_ONLY = ['shop', 'mainQuest', 'dailyQuest', 'dungeon', 'collection', 'jade'];
-const DOCK_IDS = ['open-inventory-btn', 'skill-tree-btn', 'pet-manage-btn', 'auto-battle-btn', 'dock-attack-btn'];
-/** 这些 dock 按钮 id 在 2026-12-19 之前存在，现在删了；index.html 里不应再出现 */
-const REMOVED_DOCK_IDS = ['shop-btn', 'main-quest-btn', 'daily-quest-btn', 'dungeon-btn', 'collection-btn', 'vip-shop-btn', 'recharge-btn'];
+const TOP_IDS = ['open-inventory-btn', 'skill-tree-btn', 'pet-manage-btn', 'auto-battle-btn'];
+/** 这些 dock 按钮 id 在 2026-12-19 之前存在，现在删了；index.html 里不应再出现（2026-12-20 底部 dock 整体移除） */
+const REMOVED_DOCK_IDS = ['shop-btn', 'main-quest-btn', 'daily-quest-btn', 'dungeon-btn', 'collection-btn', 'vip-shop-btn', 'recharge-btn', 'dock-attack-btn'];
 
 function sliceMethod(src, sig) {
     const i = src.indexOf('    ' + sig);
@@ -254,11 +254,17 @@ describe('开场剧情对得上出生地（2026-12-19：出生在宗门，原「
 });
 
 describe('宗门功能归属 · index.html', () => {
-    it('dock 只剩 5 个随身按钮（背包 / 技能 / 灵兽 / 自动 / 攻击），7 个宗门专属按钮删掉', () => {
-        const dock = INDEX_SRC.slice(INDEX_SRC.indexOf('<div id="hud-dock">'), INDEX_SRC.indexOf('<div id="toast-layer"'));
-        for (const id of DOCK_IDS) expect(dock, `dock 缺 ${id}`).toMatch(new RegExp(`id="${id}"`));
+    it('dock 已移除：背包 / 技能 / 灵兽 / 自动 收到顶部状态条，7 个宗门专属按钮和旧攻击按钮都不在 index.html 里', () => {
+        const nav = INDEX_SRC.slice(INDEX_SRC.indexOf('<nav'), INDEX_SRC.indexOf('</nav>'));
+        for (const id of TOP_IDS) expect(nav, `顶部缺 ${id}`).toMatch(new RegExp(`id="${id}"`));
+        expect(nav).toMatch(/class="hud-top-actions"/);
+        expect((nav.match(/class="hud-top-btn/g) || []).length).toBe(4);
+        expect(INDEX_SRC).not.toContain('id="hud-dock"');
+        expect(INDEX_SRC).not.toContain('class="dock-btn');
         for (const id of REMOVED_DOCK_IDS) expect(INDEX_SRC, `${id} 还在 index.html 里`).not.toMatch(new RegExp(`id="${id}"`));
-        expect((dock.match(/class="dock-btn/g) || []).length).toBe(5);
+        // 新版攻击按钮：靠近敌人时出现在敌人身旁（fixed 悬浮 + 双剑交叉动画），不在顶部 / 底部占位
+        expect(INDEX_SRC).toMatch(/id="enemy-attack-btn"[^>]*class="[^"]*\benemy-attack-btn\b[^"]*\bhidden\b/);
+        expect(INDEX_SRC).toContain('enemy-attack-swords');
     });
 
     it('#return-sect-btn 带 #sect-badge 红点（野外提示回家交任务），默认 hidden；.hud-badge 绝对定位在 .hud-icon-btn（relative）上', () => {
@@ -279,28 +285,31 @@ describe('宗门功能归属 · index.html', () => {
         expect(bind[1]).toContain('this.openRechargeModal()');
     });
 
-    it('dock 右下竖排：--hud-dock 为 0、地图铺到底、#hud-dock 不再是整条横栏；窄屏（≤ 720px）退回横栏', () => {
-        expect(CSS).toMatch(/--hud-dock:\s*0/);
-        expect(CSS).toMatch(/#game-area-container\s*\{[^}]*bottom:\s*var\(--hud-dock\)/);
-        const dockCss = CSS.slice(CSS.indexOf('#hud-dock {'), CSS.indexOf('}', CSS.indexOf('#hud-dock {')));
-        expect(dockCss).toMatch(/flex-direction:\s*column/);
-        expect(dockCss).toMatch(/right:\s*\d/);
-        expect(dockCss).toMatch(/height:\s*auto/);
-        expect(dockCss).not.toMatch(/border-top/);
-        // 窄屏回退（锚点用 "{ " 而不是注释里的那句话）
-        const mqAt = CSS.indexOf('@media (max-width: 720px) {');
+    it('没有 dock：地图铺到底（bottom: 0），顶部按钮组不换行；窄屏只留图标省空间', () => {
+        expect(CSS).not.toMatch(/#hud-dock\s*\{/);
+        expect(CSS).toMatch(/#game-area-container\s*\{[^}]*bottom:\s*0/);
+        expect(CSS).not.toMatch(/--hud-dock/);
+        const actionsCss = CSS.slice(CSS.indexOf('.hud-top-actions {'), CSS.indexOf('}', CSS.indexOf('.hud-top-actions {')));
+        expect(actionsCss).toMatch(/display:\s*flex/);
+        expect(actionsCss).toMatch(/flex-shrink:\s*0/);
+        const mqAt = CSS.indexOf('@media (max-width: 1279px) {');
         expect(mqAt).toBeGreaterThan(0);
-        const mq = CSS.slice(mqAt, mqAt + 1500);
-        expect(mq).toMatch(/--hud-dock:\s*72px/);
-        expect(mq).toMatch(/#hud-dock\s*\{[^}]*flex-direction:\s*row/);
-        // dock 按钮 tooltip 向左弹（竖排：按钮上方是另一个按钮）
-        expect(CSS).toMatch(/\.dock-btn\[data-tooltip\]::after\s*\{[^}]*right:\s*calc\(100% \+ 10px\)/);
+        const mq = CSS.slice(mqAt, mqAt + 500);
+        expect(mq).toMatch(/\.hud-top-btn\s*\{[^}]*width:\s*30px/);
+        expect(mq).toMatch(/\.hud-top-btn > span\s*\{\s*display:\s*none/);
     });
 
-    it('战斗时 dock 被战斗全屏层盖住（#battle-modal z-index 100 > #hud-dock）——竖排后右下角技能栏不和 dock 叠', () => {
+    it('敌人身旁双剑攻击按钮是 fixed 悬浮层（z-index < 战斗全屏层 100），双剑交叉 + 脉冲动画，不占布局', () => {
         expect(INDEX_SRC).toMatch(/id="battle-modal"[^>]*z-index:\s*100/);
-        const dockCss = CSS.slice(CSS.indexOf('#hud-dock {'), CSS.indexOf('}', CSS.indexOf('#hud-dock {')));
-        expect(Number(dockCss.match(/z-index:\s*(\d+)/)[1])).toBeLessThan(100);
+        const atkCss = CSS.slice(CSS.indexOf('.enemy-attack-btn {'), CSS.indexOf('}', CSS.indexOf('.enemy-attack-btn {')));
+        expect(atkCss).toMatch(/position:\s*fixed/);
+        expect(atkCss).toMatch(/border-radius:\s*50%/);
+        expect(atkCss).toMatch(/animation:\s*enemy-attack-pulse/);
+        expect(Number(atkCss.match(/z-index:\s*(\d+)/)[1])).toBeLessThan(100);
+        expect(CSS).toMatch(/\.enemy-attack-btn\.hidden\s*\{\s*display:\s*none/);
+        expect(CSS).toMatch(/\.enemy-attack-swords \.sword-l\s*\{[^}]*rotate\(-45deg\)/);
+        expect(CSS).toMatch(/\.enemy-attack-swords \.sword-r\s*\{[^}]*rotate\(45deg\)/);
+        expect(CSS).toMatch(/@keyframes enemy-attack-pulse/);
     });
 });
 

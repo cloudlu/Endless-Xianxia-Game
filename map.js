@@ -32,7 +32,12 @@ EndlessCultivationGame.prototype.refreshSceneEnemies = function() {
     const inMapScene = !!(b3d && b3d.player && b3d.player.position);
     const px = inMapScene ? b3d.player.position.x : 0;
     const pz = inMapScene ? b3d.player.position.z : 0;
+    // 重建地图壳：停掉旧壳上的移动 rAF（点击移动 / 自动寻怪），不然它会继续驱动新壳
+    if (this.moveAnimationId && typeof cancelAnimationFrame === 'function') cancelAnimationFrame(this.moveAnimationId);
+    this.moveAnimationId = null;
     this.isMoving = false;
+    this._attackWalking = false;
+    this._autoAdvanceWalking = false;
 
     this.generateMiniMap();
     if (typeof this.initMapScene === 'function') this.initMapScene();   // 重建：旧渲染体随旧场景一起销毁
@@ -51,7 +56,7 @@ EndlessCultivationGame.prototype.refreshSceneEnemies = function() {
 // ==================== 敌人信息区域 ====================
 // L2 ②：常驻的左下「敌人信息面板」已删除。现在：
 //   地图上   —— qmap.js 给每只怪画头顶名字牌「名字 Lv.N」+ 血条；感知范围内最近的一只 = 关注目标（名字放大 + 脚底金环）
-//   攻击按钮 —— 底部 dock 的 #dock-attack-btn（map.js 直接绑 onclick；没有关注目标时禁用）
+//   攻击按钮 —— 敌人身旁悬浮的双剑按钮 #enemy-attack-btn（map.js 直接绑 onclick；没有关注目标时隐藏，qmap 每帧喂屏幕锚点）
 //   详情卡   —— #enemy-hover-card：贴在怪头顶的小 tooltip，只回答地图上看不出来的两件事——「打不打得过」「掉了什么」。
 //               名字 / 等级 / 血量 / 精英 BOSS 标识地图上已经有，卡上不再复述。鼠标移到怪身上（hoverEnemy）/
 //               点一下怪（selectEnemy）才显示，移开 / 点空白消失。触屏没有 hover，点选是唯一入口。
@@ -166,14 +171,66 @@ EndlessCultivationGame.prototype._positionEnemyCard = function () {
     card.style.setProperty('--q-tip-x', `${Math.round(ax)}px`);
 };
 
-// 关注目标 → 地图高亮（名字放大 + 脚底金环）+ 攻击按钮亮起并绑 _attackTarget（够近直接打，不够近先走）
+// 攻击距离 = 感知范围 × 0.42（约 1 个角色身高，实测 ≈ 11 x 单位；旧值 0.6 ≈ 1.5 身高，太远、原地开打很出戏）。
+// 「按钮出现」和「按下去直接进战斗」共用同一个阈值：看得见按钮 = 已经站到够近，不用再先走一步。
+const ATTACK_RANGE_RATIO = 0.42;
+function attackRangeFor(ms) {
+    return ((ms && ms.DETECTION_RANGE) || SIZES.DETECTION_RANGE) * ATTACK_RANGE_RATIO;
+}
+
+// 关注目标 → 地图高亮（名字放大 + 脚底金环）+ 绑 _attackTarget；
+// 双剑攻击按钮只在「够近」（≤ 攻击距离）才显示，太远时由 _positionEnemyAttackButton 隐藏（点怪/自动战斗仍会先走过去再打）。
+// 按钮是 fixed 定位的悬浮按钮（qmap 每帧喂屏幕锚点），不占 dock / 底部空间；没有关注目标时 clearEnemyInfo 隐藏。
 EndlessCultivationGame.prototype._focusEnemyOnMap = function (enemy) {
     if (typeof this._qmapSetFocusEnemy === 'function') this._qmapSetFocusEnemy(enemy);
-    const attackBtn = document.getElementById('dock-attack-btn');
+    this._attackButtonEnemy = enemy;
+    const attackBtn = document.getElementById('enemy-attack-btn');
     if (attackBtn) {
-        attackBtn.classList.remove('attack-ready-off');
-        attackBtn.setAttribute('aria-disabled', 'false');
         attackBtn.onclick = () => this._attackTarget(enemy);
+        this._positionEnemyAttackButton();
+    }
+};
+
+// 把双剑攻击按钮摆到关注目标身旁（屏幕坐标由 qmap.js::_qmapEnemyAttackAnchor 每帧更新）。
+// 只有目标在攻击距离内才显示；屏幕边缘钳进视口，顶部至少让开 44px 状态条。
+EndlessCultivationGame.prototype._positionEnemyAttackButton = function () {
+    const btn = document.getElementById('enemy-attack-btn');
+    const enemy = this._attackButtonEnemy;
+    if (!btn || !enemy) return;
+    // 地图上的怪按距离决定显隐；虚拟怪（任务 / 副本，没有坐标或没有地图壳）沿用关注即显示
+    const ms = this.mapScene;
+    if (enemy.position && ms && ms.player && ms.player.position && typeof this._dist === 'function') {
+        const pp = ms.player.position, ep = enemy.position;
+        if (this._dist(pp.x, pp.z, ep.x, ep.z) > attackRangeFor(ms)) {
+            btn.classList.add('hidden');
+            btn.setAttribute('aria-disabled', 'true');
+            return;
+        }
+    }
+    // 虚拟怪 / 已经够近 → 显示后再按锚点摆位
+    btn.classList.remove('hidden');
+    btn.setAttribute('aria-disabled', 'false');
+    const anchor = typeof this._qmapEnemyAttackAnchor === 'function' ? this._qmapEnemyAttackAnchor(enemy) : null;
+    if (!anchor) return;
+    const vw = (typeof window !== 'undefined' && window.innerWidth) || 1280;
+    const vh = (typeof window !== 'undefined' && window.innerHeight) || 800;
+    const margin = 24;
+    const left = Math.max(margin, Math.min(vw - margin, anchor.x));
+    const top = Math.max(margin + 44, Math.min(vh - margin, anchor.y));
+    btn.style.left = `${Math.round(left)}px`;
+    btn.style.top = `${Math.round(top)}px`;
+};
+
+// 自动寻怪空闲提示：只在原因变化时写一次日志（每个 tick 都会调，不能刷屏）。
+// 宗门 / 无章节地图静默；灵力不足提示等待恢复。
+EndlessCultivationGame.prototype.onAutoHuntIdle = function (reason) {
+    if (this._autoHuntIdleKey === reason) return;
+    this._autoHuntIdleKey = reason;
+    if (reason === 'no-target') {
+        const hasChapterMap = typeof this._chapterMapId === 'function' && this._chapterMapId();
+        if (hasChapterMap) this.addBattleLog('附近已无可自动战斗的妖兽，可刷新敌人或前往下一张地图。');
+    } else if (reason === 'insufficient-energy') {
+        this.addBattleLog('灵力不足，自动战斗等待灵力恢复……');
     }
 };
 
@@ -181,13 +238,14 @@ EndlessCultivationGame.prototype._focusEnemyOnMap = function (enemy) {
 // 离怪 ≤ ATTACK_RANGE → 直接进战斗；否则先走到怪旁边，到了直接进战斗（不用再按一次）。
 // 走路期间再按不重复发起（movePlayerTo 会取消上一次重走，玩家会「闪」一下）。
 // 只在按钮 onclick 里判距离——encounterEnemy 还有别的调用方（副本 / 任务 Boss / 自动战斗），不能动。
-// ATTACK_RANGE = 感知范围 × 0.6（真实 ≈ 15.7 x 单位），和 _approachEnemy 的「已近不走」同一个阈值：
-// 按「走到怪旁边」和按「打它」停下来的位置一致，不会出现「明明刚走到还让我再走」
+// ATTACK_RANGE = 攻击距离（见 attackRangeFor，感知范围 × 0.42 ≈ 11 x 单位，约 1 个角色身高）：
+// 够近才原地开打；更远就走到怪旁边（_approachEnemy 停在 APPROACH_DISTANCE ≈ 4）再进战斗，到了按钮也会亮。
 EndlessCultivationGame.prototype._attackTarget = function (enemy) {
     if (!enemy) return;
+    this._autoHuntIdleKey = null;
     if (!enemy.position || !this.mapScene || !this.mapScene.player) { this.encounterEnemy(enemy); return; }   // 虚拟怪 / 没地图壳：不判距离
     const pp = this.mapScene.player.position;
-    const range = (this.mapScene.DETECTION_RANGE || SIZES.DETECTION_RANGE) * 0.6;
+    const range = attackRangeFor(this.mapScene);
     if (this._dist(pp.x, pp.z, enemy.position.x, enemy.position.z) <= range) { this.encounterEnemy(enemy); return; }
     if (this._attackWalking) return;                                        // 已经在走过去了
     // 走路期间 _attackWalking = true：中途点空白 / 别的移动都会经 movePlayerTo 复位它，到达时据此决定还打不打。
@@ -243,7 +301,7 @@ EndlessCultivationGame.prototype.selectEnemy = function (info) {
 };
 
 // 走到怪旁边：停在离怪 APPROACH_DISTANCE（x 单位）处——在感知范围内（到了按钮就亮）、又没踩到脚底；
-// 方向 = 怪 → 玩家（从玩家这一侧过去，不穿怪）。已经在感知范围 60% 内就不走（这个阈值 = _attackTarget 的「够近」）。
+// 方向 = 怪 → 玩家（从玩家这一侧过去，不穿怪）。已经在攻击距离内就不走（这个阈值 = _attackTarget 的「够近」）。
 // onArrive：到了之后要做的事（_attackTarget 用它到了直接进战斗）；默认只重判一次关注目标
 // 常量：真实 DETECTION_RANGE ≈ 26（x 单位），怪脚底障碍半径 2.2；4 站得下、也在范围内。
 const APPROACH_DISTANCE = 4;
@@ -251,8 +309,7 @@ const APPROACH_DISTANCE = 4;
 EndlessCultivationGame.prototype._approachEnemy = function (info, onArrive) {
     const ms = this.mapScene;
     const pp = ms.player.position, ep = info.position;
-    const range = ms.DETECTION_RANGE || SIZES.DETECTION_RANGE;
-    if (this._dist(pp.x, pp.z, ep.x, ep.z) < range * 0.6) { if (onArrive) onArrive(); return false; }   // 已经够近（留余量，不然每帧判定都在边缘抖）
+    if (this._dist(pp.x, pp.z, ep.x, ep.z) < attackRangeFor(ms)) { if (onArrive) onArrive(); return false; }   // 已经在攻击距离内
     const dx = pp.x - ep.x, dz = pp.z - ep.z;
     const len = Math.hypot(dx, dz) || 1;
     const target = { x: ep.x + dx / len * APPROACH_DISTANCE, y: ms.GROUND_Y, z: ep.z + dz / len * APPROACH_DISTANCE };
@@ -299,12 +356,13 @@ EndlessCultivationGame.prototype.clearEnemyInfo = function () {
     this._enemyCardShown = false;
     const card = document.getElementById('enemy-hover-card');
     if (card) card.classList.add('hidden');
-    const attackBtn = document.getElementById('dock-attack-btn');
+    const attackBtn = document.getElementById('enemy-attack-btn');
     if (attackBtn) {
-        attackBtn.classList.add('attack-ready-off');
+        attackBtn.classList.add('hidden');
         attackBtn.setAttribute('aria-disabled', 'true');
         attackBtn.onclick = null;
     }
+    this._attackButtonEnemy = null;
     if (typeof this._qmapSetFocusEnemy === 'function') this._qmapSetFocusEnemy(null);
 };
 
@@ -656,6 +714,12 @@ EndlessCultivationGame.prototype.createEnemyDistribution = function() {
 const MINIMAP_W = 640, MINIMAP_H = 128;
 // 未接 qmap 时的默认主题色（qmap 壳会覆盖 mapScene.minimapTheme = [左, 中, 右]）
 const MINIMAP_DEFAULT_THEME = ['#2e7d32', '#43a047', '#1b5e20'];
+// '#rrggbb' → 'r,g,b' 并乘 k 压暗（迷雾色 = 主题色暗版）；解析不了退回中性暗灰（保证拼进 rgba() 一定合法）
+function darkenHex(hex, k) {
+    const m = /^#([0-9a-f]{6})$/i.exec(hex || '');
+    const n = m ? parseInt(m[1], 16) : 0x3e2723;
+    return `${Math.round((n >> 16 & 255) * k)},${Math.round((n >> 8 & 255) * k)},${Math.round((n & 255) * k)}`;
+}
 
 EndlessCultivationGame.prototype.renderMiniMap = function(force) {
     const cv = document.getElementById('minimap-canvas');
@@ -755,19 +819,22 @@ EndlessCultivationGame.prototype.renderMiniMap = function(force) {
         }
     }
 
-    // ---- 雾：右侧未探索区盖半透明雾 + 左缘羽化（在怪点之上、玩家点之下：玩家永远站在雾边上，看得见自己）----
+    // ---- 雾：右侧未探索区盖半透明雾（在怪点之上、玩家点之下：玩家永远站在雾边上，看得见自己）----
+    // 雾色 = 该图主题色压暗（统一暗褐在雪地 / 海滩这类冷色图上发脏）；羽化按长条宽 12%（固定 18px 在 640 宽上像硬切）；
+    // 越往右越浓（0.62 → 0.86）像「越深越暗」，不画雾边亮线（玩家：「像拼接的」）
     if (fogX < W) {
-        const fade = 18;
+        const fogRgb = darkenHex(theme[2], 0.55);
+        const fade = Math.round(W * 0.12);
         const g = ctx.createLinearGradient(fogX - fade, 0, fogX, 0);
-        g.addColorStop(0, 'rgba(62,39,35,0)');
-        g.addColorStop(1, 'rgba(62,39,35,0.78)');
+        g.addColorStop(0, `rgba(${fogRgb},0)`);
+        g.addColorStop(1, `rgba(${fogRgb},0.62)`);
         ctx.fillStyle = g;
         ctx.fillRect(Math.max(0, fogX - fade), 0, Math.min(fade, fogX), H);
-        ctx.fillStyle = 'rgba(62,39,35,0.78)';
+        const g2 = ctx.createLinearGradient(fogX, 0, W, 0);
+        g2.addColorStop(0, `rgba(${fogRgb},0.62)`);
+        g2.addColorStop(1, `rgba(${fogRgb},0.86)`);
+        ctx.fillStyle = g2;
         ctx.fillRect(fogX, 0, W - fogX, H);
-        // 雾边一道暖光：告诉玩家「雾从这里开始」
-        ctx.fillStyle = 'rgba(255,236,179,0.5)';
-        ctx.fillRect(fogX - 1, 0, 2, H);
     }
 
     // ---- 玩家：白点 + 蓝边 + 外圈 ----
@@ -1053,6 +1120,9 @@ EndlessCultivationGame.prototype.restoreMapScene = function() {
     //   两个壳互斥：任一时刻最多一个非 null（见 docs/systems/map-system.md「场景壳生命周期」）。
     this._disposeSceneShells();
     this.transientState.battle.inBattle = false;
+    this.isMoving = false;
+    this._attackWalking = false;
+    this._autoAdvanceWalking = false;
 
     // 恢复场景怪物状态
     if (this.mapState && this.mapState.sceneMonsters) {
@@ -1099,8 +1169,9 @@ EndlessCultivationGame.prototype.restoreMapScene = function() {
 EndlessCultivationGame.prototype.movePlayerTo = function(targetPos, onArrival, forceSpeed) {
     if (!this.mapScene || !this.mapScene.player) return;
 
-    // 任何来源的移动都取消「正在走过去攻击」（_attackTarget 用它防重复发起；_approachEnemy 调完再置回 true）
+    // 任何来源的移动都取消「正在走过去攻击 / 自动走向下一章」（_attackTarget / advanceAutoHuntChapter 调完再置回 true）
     this._attackWalking = false;
+    this._autoAdvanceWalking = false;
 
     // 取消之前的点击移动
     if (this.moveAnimationId) {

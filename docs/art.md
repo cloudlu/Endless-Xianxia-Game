@@ -169,7 +169,7 @@
 
 #### 地图 0 · 青云宗（宗门枢纽）`sect` ✅ 已完成（2026-12-19）
 
-> 已生成 `map-sect-1/2/3.webp`（原图 2720×1536 → `process_maps.py` 等比缩到 2048×1152）。`qart.js::MAP_ART.sect` 已切到自己的三段，`placeholder` 已删。**接缝**：1→2 边缘色差 34.9（野外基准 14–22）——中段两侧各有一块**前景山石**硬切，靠 `seam.fog: 1.4` + 云白色雾带盖住（实机 OK）；下次出中段时提示词加一句「左右边缘不要有前景遮挡物」。
+> 已生成 `map-sect-1/2/3.webp`（原图 2720×1536 → `process_maps.py` 等比缩到 2048×1152）。`qart.js::MAP_ART.sect` 已切到自己的三段，`placeholder` 已删。**接缝**：1→2 边缘色差 34.9（野外基准 14–22）——中段两侧各有一块**前景山石**硬切，v2.22–v2.36 靠 `seam.fog: 1.4` + 云白色雾带盖住；**v2.37 起雾带删除**，接缝由 `seam_fix.py` 资产侧处理（去暗角 + 段间对齐 + alpha 交叉淡化），实机接缝处只剩「两段各画一块山石」的轻微重影（内容层面，不是亮度 / 硬切）。下次出中段时提示词仍建议加一句「左右边缘不要有前景遮挡物」。
 > 以下提示词保留作参考（实际出图比提示词多给了悬空仙岛 / 瀑布 / 石牌坊，可行走带仍然干净，能用）。
 
 > 2026-12-19 起宗门是可行走、无怪的枢纽（`mapBackgrounds[0]`）：新号出生在掌门前，**11 个建筑标**（功能归宗门后从 9 加到 11：仙玉阁 / 宗门大殿补在两端，以掌门为中心左右各 5 个）+ 传送阵 + 掌门作为 DOM 悬浮标**摆在画面下方 45% 的可行走带上**（间距 18 逻辑单位——2026-12-19 晚建筑标从 56px 放大到角色 1.1 倍高后从 12 拉开的，见 §3.2 B2）。所以**可行走带必须干净平整**——建筑标是 DOM 画的，背景里不要再画建筑、石阶、桥梁等会被标压住的东西。
@@ -712,6 +712,9 @@ python scripts/art/build_assets.py equip-weapon potion-health   # 只处理指�
 python scripts/art/build_assets.py --maps snow forest   # 地图三段：修水印 → WebP
 python scripts/art/build_assets.py --dungeons          # 秘境场景 4 张：修水印 → WebP
 python scripts/art/process_maps.py --single world-map  # 世界地图等单张整图（不缩放，只修水印 → WebP；云层底纹用 soft 羽化修补）
+python scripts/art/seam_fix.py snow forest              # 地图三段接缝：去暗角 + 段间亮度对齐 + alpha 交叉淡化（process_maps 之后必跑；原地覆盖输出 RGBA WebP）
+python scripts/art/seam_fix.py --src <原始目录> snow    # 从原始 webp 读（已处理过的不能再跑一次，增益会叠乘）
+python scripts/art/seam_probe.py snow                   # 诊断：每段边缘列亮度 / 接缝叠加区 vs 两侧
 ```
 
 | 脚本 | 作用 |
@@ -755,7 +758,7 @@ python scripts/art/process_maps.py --single world-map  # 世界地图等单张�
 
 | # | 位置 | 现状 | 张数 | 接入 |
 |---|---|---|---|---|
-| B1 | 宗门背景 `qart.js::MAP_ART.sect`（曾借山峰） | 提示词见 §2.1 地图 0 | 3 | ✅ 2026-12-19 已接：`map-sect-1/2/3.webp`（2720×1536 → 2048×1152），`placeholder` 已删，接缝靠 `seam.fog: 1.4` 云雾盖中段两侧的前景山石 |
+| B1 | 宗门背景 `qart.js::MAP_ART.sect`（曾借山峰） | 提示词见 §2.1 地图 0 | 3 | ✅ 2026-12-19 已接：`map-sect-1/2/3.webp`（2720×1536 → 2048×1152），`placeholder` 已删；接缝 v2.22–v2.36 靠 `seam.fog: 1.4` 云雾盖，**v2.37 起改为 `seam_fix.py` 资产侧处理**（雾带删除） |
 | B2 | 宗门建筑标 `metadata.sect.features[].image` → `.q-sect-node-icon > img.q-sect-node-img`（曾是一个 FA 字形） | 第一批棋盘格伪透明作废；绿幕版 2026-12-19 已出并接入 | 11 ✅ | ✅ 2026-12-19 已接 9：`features[].image = 'Images/qstyle/sect-{id}-cut.webp'`；`qmap.js::_qmapBuildSectLayer` 有 `image` 渲染 `<img>` + `.q-sect-node-has-img`（圆钮去底色、`::after` 椭圆投影），图 404 / 老存档无 image → 回退该 feature 的 FA `icon`。**尺寸（2026-12-19 晚，玩家 report「太小、和人物 size 不匹配」）**：原来 CSS 写死 56px——那是 v2.23 FA 圆钮图标的尺寸，换成建筑图后只有角色（1280×800 下 ≈ 181px）1/3 高；现在 `qmap.js::_qmapSyncSectLayer` 每帧按 `segH × heroH.near × camScale`（角色在可行走带上的屏幕高）× **1.1** 写 CSS 变量 `--sect-node-h`（≈ 200px，1600×1000 下 252px 跟着变），CSS `width / height: var(--sect-node-h, 56px)`。**出图要求不变**：1:1 正方形、主体居中占 75%——建筑标在场景里约 150px 宽（主体），和 Q 版角色（大头短腿）同一比例，不要画成「大场景」。**2026-12-19 晚加 2 个建筑**（功能归宗门后凑 11 个左右对称）：**仙玉阁** `sect-jade-pavilion`（x=−90，开仙玉商店 + 充值卡密）、**宗门大殿** `sect-sect-hall`（x=+90，宗门建设入口，暂提示「建设中」）——图 2026-12-19 晚已出（923×900 / 860×900，和其他 9 张同风格），`// 图待出` 豁免已删。放大后间距 12 单位（≈ 190px）会叠 → 11 个建筑整体拉到 **18**（≈ 285px > 建筑宽 200），`nearRange` 5 → **8**（≥ 建筑半宽 100 + 玩家半身 27 ≈ 127px，头被盖到就算走近；< 间距一半）；1280 宽出生一屏看到 5 个（任务榜 → 传送阵），两端要走出去看。**遮挡（2026-12-19 晚，玩家 report「人在宗门走动会被建筑遮住」）**：悬浮层永远在 canvas 之上，玩家走到建筑同一列就被盖；建筑 200 + 玩家 181 比 438px 的可行走带还高，「建筑抬到后缘、人在前面」排不开（试过：压到背景主殿、玩家上沿离建筑脚只剩 11px）。改成标准做法：`_qmapSyncSectLayer` 每帧判「x 上和建筑盒重叠 + 玩家头顶在建筑脚线之上」→ 加 `.q-sect-node-behind`（建筑 opacity 0.38、名字贴 0.55，0.15s 过渡），走近高亮照旧叠加；建筑脚仍在带子正中（y 0.77 = 广场法阵），背景主殿不被压 |
 | B3 | 仙玉商店 14 件商品 `jadeShop.js::SHOP_ITEMS[].image` → `<img class="q-shop-icon-img">`（曾是 `ICONS` FA，5 件共用 `fa-box-open`） | 绿幕版 2026-12-19 已出并接入 | 14 | ✅ 2026-12-19 已接：14 件全部登记 `shop-{key}-cut.webp`（突破石 ×5 / ×20 共用一张）；`renderVIPShopItems` 有 `image` 用 `<img>`（`data-fa` + `onerror` 回退 FA），否则 `ICONS[key]`。灵石商店药水是同一套 class |
 | B4 | 灵石商店「白色装备箱」`shop.items.white_equipment_box` | 曾是 `fa-box-open`（`potionArt` 只认 `consumable`） | 1（和 B3 `box-white` 共用） | ✅ 2026-12-19 已接：`game-metadata.js` 登记 `image: 'Images/qstyle/shop-box-white-cut.webp'`；`game.js::renderShop` 的 `potionArt` 改成通用 `itemArt`（`item.image` 优先 → 药水表 `POTION_IMAGES` → FA），图 404 `onerror` 回退该商品 key 的 FA |

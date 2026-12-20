@@ -40,65 +40,12 @@
 
     // ==================== 接缝处理 ====================
 
-    // 相邻段重叠像素（交叉淡化 + 雾带遮盖）；makeMapper / buildScene 按它算总宽和段间距
+    // 相邻段重叠像素；makeMapper / buildScene 按它算总宽和段间距。
+    // 交叉淡化在资产侧做进纹理的 alpha（scripts/art/seam_fix.py：去边缘暗角 + 段间亮度对齐 + 接缝侧 alpha 渐变），
+    // 运行时直接叠：重叠区 α = (1−t) + t = 1，无黑缝、无暗带。
+    // 不能用 sprite.mask：PixiJS 8 的 mask 走 stencil（只看 alpha>0，不做渐变），v7「Sprite 当 mask 有软边」在 v8 不成立
+    // （2026-12-20 实测：mask 纹理 alpha 0→255 正确，渲染出来仍是硬切——所以当年的交叉淡化从来没生效，才靠雾带盖接缝）
     const SEAM_OVERLAP = 240;
-
-    // 段的 alpha 蒙版纹理：左/右边缘 SEAM_OVERLAP 宽度内线性淡化。
-    // 必须用带 alpha 通道的 Sprite 当 mask（Graphics 作 mask 走 stencil，alpha 会被忽略 → 没有渐变）
-    const fadeMaskCache = {};
-    function getFadeMaskTexture(w, h, fadeIn, fadeOut) {
-        const key = `${w}x${h}:${fadeIn ? 1 : 0}${fadeOut ? 1 : 0}`;
-        if (fadeMaskCache[key]) return fadeMaskCache[key];
-        const cv = document.createElement('canvas');
-        cv.width = w; cv.height = h;
-        const ctx = cv.getContext('2d');
-        ctx.fillStyle = '#fff';
-        ctx.fillRect(0, 0, w, h);
-        const grad = (x0, x1, a0, a1) => {
-            const g = ctx.createLinearGradient(x0, 0, x1, 0);
-            g.addColorStop(0, `rgba(0,0,0,${a0})`);   // 用 destination-out 擦除：黑色 α=1 处完全擦掉
-            g.addColorStop(1, `rgba(0,0,0,${a1})`);
-            ctx.fillStyle = g;
-        };
-        ctx.globalCompositeOperation = 'destination-out';
-        if (fadeIn) { grad(0, SEAM_OVERLAP, 1, 0); ctx.fillRect(0, 0, SEAM_OVERLAP, h); }
-        if (fadeOut) { grad(w - SEAM_OVERLAP, w, 0, 1); ctx.fillRect(w - SEAM_OVERLAP, 0, SEAM_OVERLAP, h); }
-        ctx.globalCompositeOperation = 'source-over';
-        const tex = PIXI.Texture.from(cv);
-        fadeMaskCache[key] = tex;
-        return tex;
-    }
-
-    // 雾纹理：程序生成（椭圆径向渐变 × 多层噪声），边缘全透明，中间有流动感
-    let fogTexCache = null;
-    function getFogTexture() {
-        if (fogTexCache) return fogTexCache;
-        const W = 512, H = 256;
-        const cv = document.createElement('canvas');
-        cv.width = W; cv.height = H;
-        const ctx = cv.getContext('2d');
-        // 多层椭圆雾团：随机位置/大小，中心白、边缘透明；叠加后形成不均匀的雾
-        let seed = 7;
-        const rnd = () => { seed = (seed * 1103515245 + 12345) & 0x7fffffff; return seed / 0x7fffffff; };
-        for (let i = 0; i < 36; i++) {
-            const cx = W * (0.2 + rnd() * 0.6), cy = H * (0.2 + rnd() * 0.6);
-            const rx = W * (0.12 + rnd() * 0.18), ry = H * (0.18 + rnd() * 0.3);
-            const grad = ctx.createRadialGradient(cx, cy, 0, cx, cy, Math.max(rx, ry));
-            grad.addColorStop(0, `rgba(255,255,255,${0.3 + rnd() * 0.2})`);
-            grad.addColorStop(1, 'rgba(255,255,255,0)');
-            ctx.save(); ctx.translate(cx, cy); ctx.scale(1, ry / Math.max(rx, ry)); ctx.translate(-cx, -cy);
-            ctx.fillStyle = grad; ctx.fillRect(0, 0, W, H); ctx.restore();
-        }
-        // 整体左右边缘再压一次渐变，保证接缝雾带两端完全透明
-        const edge = ctx.createLinearGradient(0, 0, W, 0);
-        edge.addColorStop(0, 'rgba(0,0,0,1)'); edge.addColorStop(0.2, 'rgba(0,0,0,0)');
-        edge.addColorStop(0.8, 'rgba(0,0,0,0)'); edge.addColorStop(1, 'rgba(0,0,0,1)');
-        ctx.globalCompositeOperation = 'destination-out';
-        ctx.fillStyle = edge; ctx.fillRect(0, 0, W, H);
-        ctx.globalCompositeOperation = 'source-over';
-        fogTexCache = PIXI.Texture.from(cv);
-        return fogTexCache;
-    }
 
     // ==================== 坐标映射 ====================
 
@@ -321,7 +268,6 @@
         enemies: new Map(),   // info 对象 → entry
         focus: null,           // 当前关注目标 entry（_qmapSetFocusEnemy 设置）
         cam: 0,
-        fogLayer: null,
         tickerFn: null
     };
 
@@ -464,49 +410,15 @@
         pixiApp.stage.addChild(mapLayer);
         this.mapScene.layer = mapLayer;   // 壳字段：表现层叠层用（qchapter.js 章节色调 / 标题卡挂在它上面），逻辑层不读
 
-        // 背景：N 段拼接，相邻段重叠 SEAM_OVERLAP 像素做交叉淡化，接缝处再叠一层雾带遮盖
-        // （AI 分段生成的图各自是独立构图，硬拼会有明显的"山-缝-山"；雾是仙侠场景里天然的过渡元素）
+        // 背景：N 段拼接，相邻段重叠 SEAM_OVERLAP 像素；交叉淡化在纹理 alpha 里（资产侧），直接叠
         const bg = new PIXI.Container();
         const step = segW - SEAM_OVERLAP;
         segTexes.forEach((t, i) => {
             const sp = new PIXI.Sprite(t);
             sp.position.set(i * step, 0);
-            const fadeIn = i > 0, fadeOut = i < segTexes.length - 1;
-            if (fadeIn || fadeOut) {
-                const mask = new PIXI.Sprite(getFadeMaskTexture(segW, segH, fadeIn, fadeOut));
-                sp.addChild(mask);
-                sp.mask = mask;
-            }
             bg.addChild(sp);
         });
         mapLayer.addChild(bg);
-
-        // 雾带：程序生成的噪声纹理，盖在每条接缝上（背景之上、角色之下）
-        // 三层：天空薄雾（盖住天色差）+ 远山浓雾（盖住山体轮廓错位）+ 地面雾（盖住地面纹理变化）
-        // 各层位置/大小错开，避免看起来像一条竖带
-        const fogTex = getFogTexture();
-        const fogLayer = new PIXI.Container();
-        const fogMul = (art.seam && art.seam.fog) || 1;   // 碗状构图/边缘明暗跳变大的地图加大雾量
-        const FOG_LAYERS = [
-            { y: 0.00, h: 0.40, w: 4.0, a: 0.55, dx: 0    },   // 天空
-            { y: 0.22, h: 0.45, w: 3.4, a: 0.95, dx: -40  },   // 远山
-            { y: 0.55, h: 0.45, w: 4.2, a: 0.80, dx: 60   }    // 地面
-        ];
-        for (let i = 1; i < segTexes.length; i++) {
-            const seamX = i * step + SEAM_OVERLAP / 2;   // 重叠区中心
-            for (const L of FOG_LAYERS) {
-                const fog = new PIXI.Sprite(fogTex);
-                fog.anchor.set(0.5, 0.5);
-                fog.position.set(seamX + L.dx, segH * (L.y + L.h / 2));
-                fog.width = SEAM_OVERLAP * L.w * fogMul;
-                fog.height = segH * L.h;
-                fog.alpha = Math.min(1, L.a * fogMul);
-                fog.tint = art.seam.color;
-                fogLayer.addChild(fog);
-            }
-        }
-        mapLayer.addChild(fogLayer);
-        state.fogLayer = fogLayer;
 
         // 角色：阴影 + 立绘（锚点脚底中心）。纹理已由 initMapScene 预加载
         const hero = new PIXI.Container();
@@ -634,6 +546,21 @@
             x: rect.left + (e.cardAX * mapLayer.scale.x + mapLayer.position.x) * kx,
             y: rect.top + (e.cardAY * mapLayer.scale.y + mapLayer.position.y) * ky,
         };
+    };
+
+    // 敌人身旁的双剑攻击按钮锚点（屏幕坐标）：立绘右侧、胸口高度，随镜头滚动 / 怪呼吸浮动每帧更新。
+    // map.js::_positionEnemyAttackButton 用它摆 fixed 悬浮按钮；不在地图上的 info → null。
+    P._qmapEnemyAttackAnchor = function (info) {
+        const e = info && state.enemies.get(info);
+        if (!e || !mapLayer || !state.mapper) return null;
+        const rect = pixiApp.canvas.getBoundingClientRect ? pixiApp.canvas.getBoundingClientRect() : { left: 0, top: 0, width: 0, height: 0 };
+        const kx = (rect.width || pixiApp.screen.width) / pixiApp.screen.width;
+        const ky = (rect.height || pixiApp.screen.height) / pixiApp.screen.height;
+        const scaleX = mapLayer.scale.x, scaleY = mapLayer.scale.y;
+        const x = rect.left + (e.container.position.x * scaleX + mapLayer.position.x) * kx;
+        const y = rect.top + ((e.container.position.y - (e.hitH || 100) * 0.45) * scaleY + mapLayer.position.y) * ky;
+        const halfW = Math.max(30, (e.hitW || 80) * scaleX * kx * 0.62);
+        return { x: x + halfW, y };
     };
 
     // ==================== 宗门交互物（DOM 悬浮层） ====================
@@ -925,6 +852,8 @@
         this._qmapUpdateEnemyBars();
         // 敌人详情卡贴在怪的头顶：卡显示期间每帧跟一次（摄像机滚动 / 怪呼吸浮动都要跟）
         if (this._enemyCardShown && typeof this._positionEnemyCard === 'function') this._positionEnemyCard();
+        // 双剑攻击按钮跟在关注目标身旁（没有关注目标时 map.js 自己提前 return）
+        if (typeof this._positionEnemyAttackButton === 'function') this._positionEnemyAttackButton();
         // 宗门悬浮标跟地图滚动 + 走近高亮
         this._qmapSyncSectLayer();
     };

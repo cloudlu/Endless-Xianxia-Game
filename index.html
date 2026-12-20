@@ -181,17 +181,16 @@
         .game-container {
             min-height: 100vh;
         }
-        /* ===== L2 手游式布局：顶部 44px 状态条 + 地图铺满到底（2026-12-19 dock 改右下竖排悬浮，不再占高度） ===== */
+        /* ===== L2 手游式布局：顶部 44px 状态条 + 地图铺满到底（2026-12-20 移除 dock，随身入口全部收到顶部，地图 100% 铺满） ===== */
         :root {
             --hud-top: 44px;    /* 状态条高度 */
-            --hud-dock: 0px;    /* dock 不再占高度；窄屏横栏模式见 @media (max-width: 720px) */
         }
         #game-area-container {
             position: fixed;
             top: var(--hud-top);
             left: 0;
             right: 0;
-            bottom: var(--hud-dock);
+            bottom: 0;
             border-radius: 0;
             border: none;
         }
@@ -241,50 +240,38 @@
         }
         #avatar-menu button:hover { background: #FDF1DC; }
         #avatar-menu button.danger { color: #EF5F6B; }
-        /* ===== dock：右下角竖排「功能岛」（2026-12-19；原 72px 整条横栏改成地图铺到底） =====
-           只留随身功能（背包 / 技能 / 灵兽 / 自动 / 攻击），办事功能在宗门建筑（见 HTML 注释）。
-           一列贴右下；z 50 < 战斗层 100，战斗时整列被盖住。≤ 720px 竖屏退回横栏（见 @media max-width: 720px）。 */
-        #hud-dock {
-            position: fixed;
-            right: 10px;
-            bottom: 10px;
-            height: auto;
-            z-index: 50;
+        /* ===== 顶部随身入口（2026-12-20）：背包 / 技能 / 灵兽 / 自动 四个小纸贴按钮并进状态条，不再占地图空间 ===== */
+        .hud-top-actions {
             display: flex;
-            flex-direction: column;
-            align-items: flex-end;
-            gap: 6px;
-            padding: 0;
-            background: none;
-            border: 0;
-            box-shadow: none;
+            align-items: center;
+            gap: 4px;
+            flex-shrink: 0;
         }
-        /* dock 按钮：统一纸白贴纸 + 语义色图标 + 右上角红点 */
-        .dock-btn {
+        .hud-top-btn {
             position: relative;
-            display: flex;
-            flex-direction: column;
+            display: inline-flex;
             align-items: center;
             justify-content: center;
-            gap: 2px;
-            min-width: 60px;
-            height: 58px;
-            padding: 4px 8px;
-            border-radius: 14px;
+            gap: 4px;
+            height: 30px;
+            padding: 0 8px;
+            border-radius: 10px;
             background: #FFFFFF;
             border: 2px solid #3D2B2B;
-            box-shadow: 0 3px 0 0 #3D2B2B;
+            box-shadow: 0 2px 0 0 #3D2B2B;
             color: #3D2B2B;
             font-size: 11px;
+            font-weight: 700;
             line-height: 1;
+            white-space: nowrap;
             transition: transform 0.1s, box-shadow 0.1s, background 0.15s;
             cursor: pointer;
         }
-        .dock-btn i { font-size: 18px; line-height: 1; }
+        .hud-top-btn i { font-size: 13px; line-height: 1; }
         /* B9 图标图（game.js::_applyDockArt 注入）：盖在 FA 上；图 404 自动移除 → FA 回来 */
-        .dock-btn .dock-icon-img {
-            width: 36px;
-            height: 36px;
+        .hud-top-btn .dock-icon-img {
+            width: 22px;
+            height: 22px;
             object-fit: contain;
             display: block;
             position: absolute;
@@ -293,72 +280,72 @@
             translate: -50% -50%;
             pointer-events: none;
         }
-        .dock-btn:has(.dock-icon-img) i.fa { visibility: hidden; }
-        .dock-btn:has(.dock-icon-img) > span:not(.dock-badge) { position: absolute; bottom: 3px; left: 0; right: 0; }
-        .dock-btn:hover { background: #FFF8EC; transform: translateY(-2px); box-shadow: 0 5px 0 0 #3D2B2B; }
-        .dock-btn:active { transform: translateY(2px); box-shadow: 0 1px 0 0 #3D2B2B; }
-        .dock-btn .dock-badge {
-            position: absolute;
-            top: -7px;
-            right: -4px;
-            min-width: 18px;
-            height: 18px;
-            padding: 0 5px;
-            border-radius: 9px;
-            background: #EF5F6B;
+        .hud-top-btn:has(.dock-icon-img) i.fa { visibility: hidden; }
+        .hud-top-btn:has(.dock-icon-img) > span { visibility: hidden; }
+        .hud-top-btn:hover { background: #FFF8EC; transform: translateY(-1px); box-shadow: 0 3px 0 0 #3D2B2B; }
+        .hud-top-btn:active { transform: translateY(1px); box-shadow: 0 1px 0 0 #3D2B2B; }
+        .hud-top-btn.auto-on { background: #4CC38A; box-shadow: 0 2px 0 0 #2E8A5F; }
+        .hud-top-btn.auto-on i, .hud-top-btn.auto-on span { color: #FFFFFF; }
+        .hud-top-btn.auto-on:hover { background: #5BD39A; }
+        /* 顶部按钮 tooltip 默认向下弹一点会被状态条挡住：改成向上弹（状态条本身 z 50，tooltip z 9999） */
+        .hud-top-btn[data-tooltip]::after { top: auto; bottom: -38px; }
+        .hud-top-btn[data-tooltip]::before { top: auto; bottom: -14px; transform: translateX(-50%) rotate(180deg); }
+        /* 攻击按钮（2026-12-20 改版）：不再固定在 dock，而是走到敌人身旁（攻击距离内）才出现。
+           40px 小圆钮 + 双剑交叉 + 呼吸脉冲；map.js::_positionEnemyAttackButton 每帧按距离显隐并按 qmap 锚点写 left/top。 */
+        .enemy-attack-btn {
+            position: fixed;
+            z-index: 40;
+            width: 40px;
+            height: 40px;
+            padding: 0;
+            border-radius: 50%;
+            background: linear-gradient(180deg, #FF7B85 0%, #EF5F6B 100%);
             border: 2px solid #3D2B2B;
+            box-shadow: 0 3px 0 0 #B83C48, 0 4px 10px rgba(61, 43, 43, 0.26);
             color: #FFFFFF;
-            font-size: 10px;
-            font-weight: 700;
+            cursor: pointer;
+            translate: -50% -50%;
             display: flex;
             align-items: center;
             justify-content: center;
+            animation: enemy-attack-pulse 1.15s ease-in-out infinite;
         }
-        /* dock 按钮 tooltip 向左弹（竖排：上下都是按钮，默认向上弹会盖住上一个按钮 / 被裁） */
-        .dock-btn[data-tooltip] { cursor: pointer; }
-        .dock-btn[data-tooltip]::after {
-            left: auto;
-            right: calc(100% + 10px);
+        .enemy-attack-btn.hidden { display: none; }
+        /* 下方 [data-tooltip] 的 position: relative（同特异性、后出现）会盖掉上面的 fixed → 这里用更高特异性钉死 */
+        .enemy-attack-btn[data-tooltip] { position: fixed; }
+        .enemy-attack-btn:hover { filter: brightness(1.06); }
+        .enemy-attack-btn:active { box-shadow: 0 1px 0 0 #B83C48; }
+        .enemy-attack-swords {
+            position: relative;
+            width: 24px;
+            height: 24px;
+            display: block;
+            pointer-events: none;
+        }
+        .enemy-attack-swords i {
+            position: absolute;
+            left: 50%;
             top: 50%;
-            transform: translateY(-50%);
+            font-size: 18px;
+            line-height: 1;
+            color: #FFFFFF;
+            text-shadow: 0 2px 0 rgba(61, 43, 43, 0.35);
+            transform-origin: 50% 50%;
         }
-        .dock-btn[data-tooltip]::before {
-            left: auto;
-            right: calc(100% - 2px);
-            top: 50%;
-            transform: translateY(-50%);
-            border-color: transparent transparent transparent #3D2B2B;
+        .enemy-attack-swords .sword-l { transform: translate(-50%, -50%) rotate(-45deg); animation: enemy-sword-l 0.9s ease-in-out infinite; }
+        .enemy-attack-swords .sword-r { transform: translate(-50%, -50%) rotate(45deg); animation: enemy-sword-r 0.9s ease-in-out infinite; }
+        @keyframes enemy-attack-pulse {
+            0%, 100% { transform: scale(1); }
+            50% { transform: scale(1.08); }
         }
-        /* dock 两端的操作按钮（攻击 / 日志 / 地图）：圆形 */
-        .dock-btn.round {
-            min-width: 0;
-            width: 56px;
-            height: 56px;
-            border-radius: 50%;
-            padding: 0;
+        @keyframes enemy-sword-l {
+            0%, 100% { transform: translate(-50%, -50%) rotate(-45deg) translateY(0); }
+            50% { transform: translate(-50%, -50%) rotate(-58deg) translateY(-2px); }
         }
-        .dock-btn.round i { font-size: 22px; }
-        .dock-btn.primary-action {
-            width: 64px;
-            height: 64px;
-            background: #2FB5B0;
-            box-shadow: 0 4px 0 0 #1F7F7B;
-            border-color: #3D2B2B;
+        @keyframes enemy-sword-r {
+            0%, 100% { transform: translate(-50%, -50%) rotate(45deg) translateY(0); }
+            50% { transform: translate(-50%, -50%) rotate(58deg) translateY(-2px); }
         }
-        .dock-btn.primary-action:hover { background: #4FC9C4; box-shadow: 0 6px 0 0 #1F7F7B; }
-        .dock-btn.primary-action:active { box-shadow: 0 2px 0 0 #1F7F7B; }
-        .dock-btn.danger-action {
-            width: 64px;
-            height: 64px;
-            background: #EF5F6B;
-            box-shadow: 0 4px 0 0 #B83C48;
-            border-color: #3D2B2B;
-        }
-        .dock-btn.danger-action:hover { background: #F67882; box-shadow: 0 6px 0 0 #B83C48; }
-        .dock-btn.danger-action:active { box-shadow: 0 2px 0 0 #B83C48; }
-        /* 攻击按钮未就绪（感知范围内没有怪）：半透明 + 灰化 + 不响应 hover */
-        .dock-btn.attack-ready-off { opacity: 0.45; filter: saturate(0.35); cursor: not-allowed; transform: none !important; }
-        .dock-btn.attack-ready-off:hover { background: #EF5F6B; box-shadow: 0 4px 0 0 #B83C48; }
         /* 敌人详情卡的精英 / BOSS 描边色已删（v2.18）：卡上不再标精英 / BOSS，地图脚底光环 + 名字牌颜色已经说明 */
         /* 关键事件纸贴（src/ui/Toast.js）：顶部居中、最多 3 条堆叠。
            位移用 translate 属性（不占 transform，和 Tailwind 的 -translate-x-1/2 / 贴纸硬阴影都不冲突） */
@@ -436,8 +423,6 @@
             background: rgba(61, 43, 43, 0.15);
             flex-shrink: 0;
         }
-        /* dock 竖排里的分隔线改成横向短杠（和右边缘对齐按钮中心） */
-        #hud-dock .hud-sep { width: 36px; height: 2px; margin: 2px 12px 2px 0; }
         /* 回宗门按钮上的红点（#sect-badge）：野外有可交的主线 / 每日任务 → 提示回家。小号的 hud-icon-btn 专用 */
         .hud-badge {
             position: absolute;
@@ -882,26 +867,33 @@
         .q-sect-node-has-img .q-sect-node-icon::after { height: calc(var(--sect-node-h, 56px) * 0.07 + 4px); bottom: calc(var(--sect-node-h, 56px) * -0.02); filter: blur(2px); }
         /* 宗门里隐藏和"野外"绑定的 HUD（JS 只切 hidden，不写 style） */
         body.in-sect #refresh-enemy-btn, body.in-sect #spawn-quest-boss-btn, body.in-sect #return-sect-btn { display: none; }
-        /* 窄屏（竖屏手机 / 小窗）：右下竖排放不下 → 退回底部横栏（2026-12-19 之前的形态；dock 只有 5 个按钮，挤得下） */
+        /* 窄屏（竖屏手机 / 小窗）：顶部入口只留图标，状态条逐级收起非关键信息，保证不横向溢出（地图仍然铺满） */
+        @media (max-width: 1279px) {
+            .hud-top-btn { padding: 0; width: 30px; }
+            .hud-top-btn > span { display: none; }
+        }
+        @media (max-width: 1150px) {
+            #survivor-name, #character-info-trigger > i.fa-chevron-down, #nav-realm-level { display: none; }
+            nav > .hud-row { gap: 8px; }
+        }
+        @media (max-width: 820px) {
+            .hud-pill[data-art="res-breakthrough"], .hud-pill[data-art="res-jade"] { display: none; }
+            #hp-display, #energy-display { display: none; }
+        }
         @media (max-width: 720px) {
-            :root { --hud-dock: 72px; }
-            #hud-dock {
-                left: 0;
-                right: 0;
-                bottom: 0;
-                height: var(--hud-dock);
-                flex-direction: row;
-                align-items: center;
-                justify-content: center;
-                gap: 6px;
-                padding: 0 12px;
-                background: #FDF1DC;
-                border-top: 2px solid #3D2B2B;
-                box-shadow: 0 -4px 0 0 rgba(61, 43, 43, 0.08);
-            }
-            #hud-dock .hud-sep { width: 2px; height: 22px; margin: 0 4px; }
-            .dock-btn[data-tooltip]::after { left: 50%; right: auto; top: auto; bottom: calc(100% + 10px); transform: translateX(-50%); }
-            .dock-btn[data-tooltip]::before { left: 50%; right: auto; top: auto; bottom: calc(100% - 2px); transform: translateX(-50%); border-color: transparent transparent #3D2B2B transparent; }
+            .hud-top-actions { gap: 3px; }
+            .hud-top-btn { width: 28px; height: 28px; }
+            .hud-pill[data-art="res-herb"], .hud-pill[data-art="res-iron"] { display: none; }
+            nav > .hud-row { gap: 6px; }
+        }
+        @media (max-width: 520px) {
+            #nav-realm-stage { display: none; }
+            nav > .hud-row .w-24 { width: 4rem; }   /* 血 / 灵条缩窄，给顶部入口让位 */
+            nav > .hud-row { gap: 4px; }
+        }
+        @media (max-width: 400px) {
+            .hud-pill[data-art="res-spirit-stone"] { display: none; }
+            #realm-badge { display: none; }
         }
         /* 宗门顶部说明纸贴 */
         .q-sect-banner { position: absolute; top: 12px; left: 50%; transform: translateX(-50%); z-index: 10; padding: 4px 14px; font-size: 13px; font-weight: 700; color: #3D2B2B;
@@ -1152,7 +1144,7 @@
 </head>
 <body class="font-game text-light overflow-x-hidden">
     <div class="game-container flex flex-col min-h-screen">
-        <!-- ===== 顶部状态条（44px，手游式；功能入口在底部 dock） ===== -->
+        <!-- ===== 顶部状态条（44px，手游式；背包 / 技能 / 灵兽 / 自动 随身入口都在这里，地图铺满全屏） ===== -->
         <nav class="bg-paper-2 border-b-2 border-ink/80">
             <div class="hud-row">
                 <!-- 头像 + 名字 + 境界（点头像弹菜单：人物详情 / 退出 / 注销） -->
@@ -1216,6 +1208,24 @@
                     <div class="hud-pill hidden md:flex" data-art="res-jade"><i class="fa fa-gem text-purple-400"></i><span id="jade" class="text-purple-300">0</span></div>
                 </div>
 
+                <!-- 随身功能入口（2026-12-20 顶部按钮，替代原 dock）：背包 / 技能 / 灵兽 / 自动 -->
+                <div class="hud-sep hidden lg:block"></div>
+                <div class="hud-top-actions">
+                    <button id="open-inventory-btn" class="hud-top-btn" data-tooltip="背包" aria-label="背包">
+                        <i class="fa fa-box-open text-primary"></i><span>背包</span>
+                    </button>
+                    <button id="skill-tree-btn" class="hud-top-btn" data-tooltip="技能树" aria-label="技能树">
+                        <i class="fa fa-star text-spirit"></i><span>技能</span>
+                    </button>
+                    <button id="pet-manage-btn" class="hud-top-btn" data-tooltip="灵兽" aria-label="灵兽">
+                        <i class="fa fa-paw text-teal-700"></i><span>灵兽</span>
+                    </button>
+                    <!-- 自动战斗：点击打开配置弹窗（开关在弹窗里），开启时高亮 -->
+                    <button id="auto-battle-btn" class="hud-top-btn" data-tooltip="自动战斗" aria-label="自动战斗">
+                        <i class="fa fa-bolt text-gold-dark"></i><span>自动</span>
+                    </button>
+                </div>
+
                 <!-- 弹性空间 -->
                 <div class="flex-1"></div>
 
@@ -1225,7 +1235,7 @@
             </div>
         </nav>
 
-        <!-- ===== 游戏主内容：地图铺满状态条与 dock 之间 ===== -->
+        <!-- ===== 游戏主内容：地图铺满状态条以下全部空间（dock 已移除） ===== -->
         <main class="flex-grow">
             <div id="game-area-container" class="bg-paper relative overflow-hidden">
                 <div id="battle-area" class="absolute inset-0 w-full h-full z-0">
@@ -1286,6 +1296,15 @@
             </div>
         </main>
 
+        <!-- 敌人身旁的攻击按钮（2026-12-20）：默认 hidden，走到攻击距离内才显示并按 _attackTarget；
+             map.js::_positionEnemyAttackButton 按距离显隐，qmap.js::_qmapEnemyAttackAnchor 每帧提供屏幕锚点。不占任何布局空间 -->
+        <button id="enemy-attack-btn" class="enemy-attack-btn hidden" data-tooltip="攻击" aria-label="攻击" aria-disabled="true">
+            <span class="enemy-attack-swords" aria-hidden="true">
+                <i class="fa fa-khanda sword-l"></i>
+                <i class="fa fa-khanda sword-r"></i>
+            </span>
+        </button>
+
         <!-- ===== 敌人悬停卡：玩家靠近（感知范围内最近的一只）时显示该怪的详情；默认 hidden。
              头顶名字 / 等级 / 血条由 qmap.js 画在地图上（L2 ② 删除了常驻的敌人信息面板）。 ===== -->
         <!-- 敌人详情卡：贴在怪头顶的小 tooltip（默认 hidden）。名字 / 等级 / 血条 / 精英 BOSS 标识地图上已经有，这里不复述——
@@ -1304,12 +1323,11 @@
         </div>
 
         <!-- ===== 战斗日志：默认完全隐藏；左下 hud-icon-btn 入口点开面板，再点 / 点面板外部关闭；展开态记 localStorage。
-             关键事件（升级 / 掉落 / 任务）走 Toast，这里只是回看，所以不再有「最小化显示最后一条」。
-             2026-12-19 dock 改右下竖排 → 日志按钮挪到左下（原位置在 dock 正上方，会叠）；--hud-dock 为 0 时贴底 -->
-        <button id="battle-log-fab" class="hud-icon-btn fixed left-3 z-40" data-tooltip="战斗日志" aria-label="战斗日志" aria-expanded="false" style="bottom: calc(var(--hud-dock) + 8px);">
+             关键事件（升级 / 掉落 / 任务）走 Toast，这里只是回看，所以不再有「最小化显示最后一条」。 -->
+        <button id="battle-log-fab" class="hud-icon-btn fixed left-3 z-40" data-tooltip="战斗日志" aria-label="战斗日志" aria-expanded="false" style="bottom: 8px;">
             <i class="fa fa-scroll text-gold-ink"></i>
         </button>
-        <div id="battle-log-window" class="fixed left-3 z-40 q-card q-card-pop transition-all duration-300 overflow-hidden hidden" style="bottom: calc(var(--hud-dock) + 8px); width: 320px; max-width: calc(100vw - 2rem);" role="log" aria-label="战斗日志">
+        <div id="battle-log-window" class="fixed left-3 z-40 q-card q-card-pop transition-all duration-300 overflow-hidden hidden" style="bottom: 8px; width: 320px; max-width: calc(100vw - 2rem);" role="log" aria-label="战斗日志">
             <!-- 标题栏 -->
             <div class="flex items-center justify-between pl-3 pr-1.5 py-1.5 border-b border-line/20 cursor-pointer">
                 <h3 class="font-bold text-xs text-ink flex items-center gap-2 select-none">
@@ -1325,31 +1343,10 @@
             </div>
         </div>
 
-        <!-- ===== 底部 dock（2026-12-19 改右下角竖排，不再占地图高度）：只留随身功能 背包 / 技能 / 灵兽 / 自动 / 攻击 =====
-             商店 / 主线 / 每日 / 副本 / 图鉴 / 仙玉 / 充值 归宗门建筑（metadata.sect.features[].action，game.js::_sectOpen），
-             野外想交任务看右上角 🏠 的红点。图标（B9）：game.js::_applyDockArt 按 qart.js::DOCK_ART 往按钮里插 <img class="dock-icon-img">
+        <!-- ===== 底部 dock 已删除（2026-12-20）：背包 / 技能 / 灵兽 / 自动 收进顶部状态条，攻击按钮改为敌人身旁的悬浮双剑按钮 =====
+             商店 / 主线 / 每日 / 副本 / 图鉴 / 仙玉 / 充值 仍归宗门建筑（metadata.sect.features[].action，game.js::_sectOpen），
+             野外想交任务看右上角 🏠 的红点。图标（B9）：game.js::_applyDockArt 按 qart.js::DOCK_ART 往顶部按钮里插 <img class="dock-icon-img">
              （出一张图登记一行；没登记 / 404 → FA 原样顶着，不多发请求）。 -->
-        <div id="hud-dock">
-            <button id="open-inventory-btn" class="dock-btn" data-tooltip="背包">
-                <i class="fa fa-box-open text-primary"></i><span>背包</span>
-            </button>
-            <button id="skill-tree-btn" class="dock-btn" data-tooltip="技能树">
-                <i class="fa fa-star text-spirit"></i><span>技能</span>
-            </button>
-            <button id="pet-manage-btn" class="dock-btn" data-tooltip="灵兽">
-                <i class="fa fa-paw text-teal-700"></i><span>灵兽</span>
-            </button>
-            <!-- 分隔 -->
-            <div class="hud-sep"></div>
-            <!-- 自动战斗开关 -->
-            <button id="auto-battle-btn" class="dock-btn" data-tooltip="自动战斗">
-                <i class="fa fa-bolt text-gold-dark"></i><span>自动</span>
-            </button>
-            <!-- 攻击：感知范围内有怪时 map.js::showEnemyInfo 亮起（去掉 .attack-ready-off），点击 = 进入战斗 -->
-            <button id="dock-attack-btn" class="dock-btn round danger-action attack-ready-off" data-tooltip="攻击" aria-disabled="true">
-                <i class="fa fa-fist-raised text-white"></i>
-            </button>
-        </div>
     </div>
 
     <!-- 关键事件纸贴（升级 / 突破 / 掉落 / 任务 / 副本 / 充值）：src/ui/Toast.js 建 DOM；战斗日志默认收起后这是唯一出口 -->
@@ -1629,7 +1626,7 @@
                         <i class="fa fa-play"></i> 开始自动战斗
                     </button>
                 </div>
-                <p class="text-xs text-light/60 mb-3">选择要自动攻击的敌人类型：</p>
+                <p class="text-xs text-light/60 mb-3">选择要自动寻怪 / 自动攻击的敌人类型（地图上清完目标后会自动前往下一段 / 下一章）：</p>
                 <div class="space-y-2">
                     <label class="flex items-center gap-2 cursor-pointer p-2 rounded-lg hover:bg-paper-3 transition-colors">
                         <input type="checkbox" id="modal-auto-battle-green" class="accent-green-500 w-4 h-4" checked>
@@ -1647,6 +1644,12 @@
                         <input type="checkbox" id="modal-auto-battle-red" class="accent-red-500 w-4 h-4" checked>
                         <span class="text-sm text-red-400 flex items-center gap-2">
                             <i class="fa fa-circle text-red-400 text-xs"></i> 红色（较强）
+                        </span>
+                    </label>
+                    <label class="flex items-center gap-2 cursor-pointer p-2 rounded-lg hover:bg-paper-3 transition-colors">
+                        <input type="checkbox" id="modal-auto-battle-purple" class="accent-purple-500 w-4 h-4">
+                        <span class="text-sm text-purple-400 flex items-center gap-2">
+                            <i class="fa fa-circle text-purple-400 text-xs"></i> Boss（紫色）
                         </span>
                     </label>
                 </div>
@@ -1673,7 +1676,7 @@
 
             <!-- 提示 -->
             <div class="mt-4 p-3 bg-paper/80 rounded-lg text-xs text-light/60">
-                <i class="fa fa-info-circle text-gold mr-1"></i>自动战斗会每秒攻击一次符合类型的敌人，消耗10灵力/次
+                <i class="fa fa-info-circle text-gold mr-1"></i>自动战斗会在地图上自动寻怪并前往战斗，每秒攻击一次符合类型的敌人，消耗10灵力/次；勾选 Boss（紫色）后也会自动挑战 Boss
             </div>
         </div>
     </div>

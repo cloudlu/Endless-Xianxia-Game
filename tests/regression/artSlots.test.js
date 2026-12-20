@@ -456,7 +456,7 @@ describe('CSS · 剪影 / 图标尺寸（index.html）', () => {
     });
 });
 
-describe('B9 · dock 图标（game.js::_applyDockArt ← qart.js::DOCK_ART）', () => {
+describe('B9 · 顶部随身按钮图标（game.js::_applyDockArt ← qart.js::DOCK_ART）', () => {
     const sliceMethod = (src, sig) => {
         const i = src.indexOf('    ' + sig);
         expect(i, sig).toBeGreaterThan(0);
@@ -473,7 +473,7 @@ describe('B9 · dock 图标（game.js::_applyDockArt ← qart.js::DOCK_ART）', 
 
     test('真实方法：DOCK_ART 没登记 → 不注入 img（FA 顶着，不多发请求）；登记了 → 注入 <img class="dock-icon-img">，幂等', () => {
         const btns = [mkBtn('open-inventory-btn'), mkBtn('skill-tree-btn')];
-        const dom = { createElement: (t) => fakeEl(t), querySelectorAll: (sel) => (sel === '#hud-dock .dock-btn' ? btns : []) };
+        const dom = { createElement: (t) => fakeEl(t), querySelectorAll: (sel) => (sel === '.hud-top-btn' ? btns : []) };
         run(() => null, dom);
         expect(btns.every(b => b.children.filter(c => c.tag === 'img').length === 0)).toBe(true);
         run((id) => (id === 'open-inventory-btn' ? 'Images/qstyle/dock-inventory-cut.webp' : null), dom);
@@ -488,7 +488,7 @@ describe('B9 · dock 图标（game.js::_applyDockArt ← qart.js::DOCK_ART）', 
         expect(btns[0].children.filter(c => c.tag === 'img')).toHaveLength(0);
     });
 
-    test('自动按钮：updateAutoBattleDockButton 切换状态后 img 还在（2026-12-19 实机：图接上后唯独「自动」还是 FA——它每次 innerHTML 整体重写，把 _applyDockArt 注入的 <img> 抹掉了）', () => {
+    test('顶部自动按钮：updateAutoBattleDockButton 切换状态后 img 还在（它每次改写图标 / 文字，不能把 _applyDockArt 注入的 <img> 抹掉）', () => {
         const env = loadRealGame();
         const g = createGameInstance(env.Game);
         const btn = fakeEl('button'); btn.id = 'auto-battle-btn';
@@ -498,7 +498,7 @@ describe('B9 · dock 图标（game.js::_applyDockArt ← qart.js::DOCK_ART）', 
         env.sandbox.document = {
             createElement: (t) => fakeEl(t),
             getElementById: (id) => byId[id] || null,
-            querySelectorAll: (sel) => (sel === '#hud-dock .dock-btn' ? [btn] : []),
+            querySelectorAll: (sel) => (sel === '.hud-top-btn' ? [btn] : []),
         };
         g._applyDockArt();
         expect(btn.children.filter(c => c.tag === 'img')).toHaveLength(1);          // 真实 DOCK_ART 登记了 auto-battle-btn
@@ -512,14 +512,15 @@ describe('B9 · dock 图标（game.js::_applyDockArt ← qart.js::DOCK_ART）', 
         expect(btn.querySelector('span').textContent).toBe('自动');
     });
 
-    test('qart.js::DOCK_ART + dockUrl 导出；index.html CSS：有 img 时 FA 隐掉、文字挪到底边', () => {
+    test('qart.js::DOCK_ART + dockUrl 导出；index.html CSS：顶部按钮有 img 时 FA / 文字隐掉、图居中', () => {
         expect(QART_SRC).toMatch(/const DOCK_ART = \{/);
         expect(QART_SRC).toMatch(/function dockUrl\(btnId\)/);
         expect(QART_SRC).toMatch(/HUD_ART, DOCK_ART,/);
         expect(QART_SRC).toMatch(/hudUrl, dockUrl, stageOf/);
         const style = HTML.slice(HTML.lastIndexOf('\n    <style>'), HTML.indexOf('</style>', HTML.lastIndexOf('\n    <style>')));
-        expect(style).toMatch(/\.dock-btn \.dock-icon-img\s*\{[^}]*object-fit:\s*contain/);
-        expect(style).toMatch(/\.dock-btn:has\(\.dock-icon-img\) i\.fa\s*\{\s*visibility:\s*hidden/);
+        expect(style).toMatch(/\.hud-top-btn \.dock-icon-img\s*\{[^}]*object-fit:\s*contain/);
+        expect(style).toMatch(/\.hud-top-btn:has\(\.dock-icon-img\) i\.fa\s*\{\s*visibility:\s*hidden/);
+        expect(style).toMatch(/\.hud-top-btn:has\(\.dock-icon-img\) > span\s*\{\s*visibility:\s*hidden/);
     });
 
     test('qart.js::HUD_ART 登记的 6 张图必须在磁盘上，key 和 index.html 里 .hud-pill[data-art] 一一对应', () => {
