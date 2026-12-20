@@ -1941,19 +1941,8 @@ const gameMetadata = {
         "xianxia-volcano": ["xianxia-cave", "xianxia-heaven"]
     },
 
-    // 地图奖励倍率（按境界递进）
-    mapRewardMultipliers: {
-        "xianxia-mountain":  { exp: 1.0, dropRate: 1.0 },
-        "xianxia-beach":     { exp: 1.2, dropRate: 1.1 },
-        "xianxia-forest":    { exp: 1.5, dropRate: 1.2 },
-        "xianxia-plains":    { exp: 2.0, dropRate: 1.4 },
-        "xianxia-lake":      { exp: 2.0, dropRate: 1.4 },
-        "xianxia-canyon":    { exp: 3.0, dropRate: 1.8 },
-        "xianxia-desert":    { exp: 3.0, dropRate: 1.8 },
-        "xianxia-cave":      { exp: 3.0, dropRate: 1.8 },
-        "xianxia-heaven":    { exp: 4.0, dropRate: 2.2 },
-        "xianxia-volcano":   { exp: 4.0, dropRate: 2.2 }
-    },
+    // （2026-12-20 删掉了 mapRewardMultipliers：从未有代码读它。经验按「怪等级 = 玩家总等级 × 20」给，若再按图乘 1.2~4× 会破坏刚修好的曲线；
+    //   掉率想分地图再单独设计。见 TODO「地图章节化」区）
 
     // 宗门场景里的交互物（可行走枢纽，mapBackgrounds[0]）。渲染：qmap.js 建 DOM 悬浮标 #sect-feature-layer
     // （复用 .q-* 纸片圆标 + FA 图标）；交互：game.js::_interactSectFeature 按 kind 分发。
@@ -3529,7 +3518,7 @@ const gameMetadata = {
     ],
 
     // 地图背景。[0] 是宗门（可行走、无怪的枢纽场景，玩家出生地；见下方 sect 配置）。
-    // 宗门不进 mapRealmRequirements / mapEnemyMapping / mapEnemyZones / mapConnections / mapRewardMultipliers——
+    // 宗门不进 mapRealmRequirements / mapEnemyMapping / mapEnemyZones / mapConnections——
     // 它不是野外图：永远解锁、不刷怪、进出 0 灵力、从宗门出发不限相邻（game.js::travelToMap 的 fromSect 分支）。
     mapBackgrounds: [
         {

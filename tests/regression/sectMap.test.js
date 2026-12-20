@@ -59,10 +59,20 @@ describe('宗门 · game-metadata.js 配置', () => {
         expect(gameMetadata.mapBackgrounds[1].type).toBe('xianxia-mountain');
     });
 
-    it('宗门不在 mapRealmRequirements / mapEnemyMapping / mapEnemyZones / mapConnections / mapRewardMultipliers 里（不是野外图）', () => {
-        for (const key of ['mapRealmRequirements', 'mapEnemyMapping', 'mapEnemyZones', 'mapConnections', 'mapRewardMultipliers']) {
+    it('宗门不在 mapRealmRequirements / mapEnemyMapping / mapEnemyZones / mapConnections 里（不是野外图）', () => {
+        for (const key of ['mapRealmRequirements', 'mapEnemyMapping', 'mapEnemyZones', 'mapConnections']) {
             expect(gameMetadata[key]).toBeDefined();
             expect(gameMetadata[key][SECT]).toBeUndefined();
+        }
+    });
+
+    it('2026-12-20 删掉死配置 mapRewardMultipliers：没有任何逻辑代码读它（经验按总等级给，再乘 4× 会破坏曲线）；metadata 不再有这个 key', () => {
+        expect(gameMetadata.mapRewardMultipliers).toBeUndefined();
+        // 顶层逻辑文件不得引用（表现层 / 测试 / 文档不算）
+        const files = ['game.js', 'map.js', 'mapChapter.js', 'combatlogic.js', 'dungeon.js', 'dailyQuest.js', 'collectionSystem.js', 'src/core/ConfigValidator.js'];
+        for (const f of files) {
+            const src = readFileSync(new URL('../../' + f, import.meta.url), 'utf8');
+            expect(src, f).not.toMatch(/mapRewardMultipliers/);
         }
     });
 
