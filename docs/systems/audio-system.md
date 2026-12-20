@@ -1,7 +1,7 @@
 # 音效系统
 
-**版本**: v2.2
-**最后更新**: 2026-12-19
+**版本**: v2.3
+**最后更新**: 2026-12-20
 
 ---
 
@@ -188,18 +188,24 @@ this.audioSystem.stopBattleMusic();
 
 ## 音量配置
 
-| 音效类型 | 音量 | 说明 |
-|---------|------|------|
-| 战斗音乐 | 0.4 | 较低，不干扰游戏 |
-| 其他音效 | 1.0 | 正常音量 |
+`audio.js::AudioSystem.playSound / playSkillSound` 按 `persistentState.settings.audio` 缩放（2026-12-20 S2 落地；设置弹窗：头像菜单 → 设置）：
+
+| 音效类型 | 来源 | 默认 | 说明 |
+|---------|------|------|------|
+| 战斗音乐 `battle-music` | `settings.audio.bgmVolume` | 0.25 | 技能语音播放期间压到 30%（`SkillVoicePlayer`），结束恢复 |
+| 其它音效 / 技能音效 | `volume × sfxVolume / 0.8`（`playSkillSound` 直接 = `sfxVolume`） | `sfxVolume` 0.8 | 0.8 是默认基准 → 不调设置时和以前完全一样（系数 1） |
+| 技能名语音 | `settings.audio.voiceVolume` / `voiceRate` | 1.0 / 1.05 | `voiceMode: 'off' \| 'tts' \| 'clip' \| 'both'`，默认 `'tts'` |
+
+没有 `settings.audio`（老存档且服务端 `/api/metadata` 还是旧表时）→ 一律按老行为（BGM `playSound` 默认 0.25、SFX 原音量）。老存档正常情况下由 `game.js::_ensureAudioSettings()` 在 `loadGame` 里按 `metadata.player.defaultSettings.audio` 逐键补默认。
 
 ---
 
-## 技能释放音效与技能名语音（设计，2026-12-19）
+## 技能释放音效与技能名语音（设计，2026-12-19；2026-12-20 已落地）
 
-> 状态：设计稿，尚未实现。回答「技能释放能不能播放技能释放的声音，比如读技能名称，或者特定技能声音，怎么设计」。
+> 状态：**S1 音效修复 + S2 语音 TTS 已落地**（`c204553` + 2026-12-20 提交）。回答「技能释放能不能播放技能释放的声音，比如读技能名称，或者特定技能声音，怎么设计」。
 > 现有 `battle:skill` 链路已能播通用技能音效；本方案在其上补**技能名语音通道**与**每技能专属音效配置**。
-> **2026-12-20 更新**：本节已并入 [战斗表现设计](./battle-presentation.md)（§三 音效修复 / §四 语音通道 / §六 分步落地 S1~S2），那边补了现状审计的数字（`recovery` 键缺失、6 个 wav 零引用、mixkit 死配置）和 TTS 现实约束。**以 battle-presentation.md 为准**，本节保留作原始设计记录。
+> **2026-12-20 更新**：本节已并入 [战斗表现设计](./battle-presentation.md)（§三 音效修复 / §四 语音通道 / §六 分步落地 S1~S5 / §九 S2 实施记录），那边补了现状审计的数字（`recovery` 键缺失、6 个 wav 零引用、mixkit 死配置）、TTS 现实约束和实机抓到的 2 个 bug。**以 battle-presentation.md 为准**，本节保留作原始设计记录。
+> 与原设计的差异（实施时修正）：① `SkillVoicePlayer` 是 ESM（`src/audio/`，`AudioManager.js` import），不是挂 `window` 的经典脚本；② 配置放 `src/combat/SkillFx.js::SKILL_FX[imageId]`（不在 `realmSkills` 上加字段——`realmSkills` 的线性未验证，不动它）；③ payload 多了 `voice`（`SKILL_FX.voice === true`）和 `manual`（`useSkill(type, { manual })` 缺省 true，程序调用传 false 不朗读）两个字段；④ 横幅监听在 `initAfterLogin` 显式绑（见 battle-presentation.md §五）。
 
 ### 现状（已具备）
 
@@ -336,6 +342,11 @@ combatlogic.useSkill()
 ---
 
 ## 更新历史
+
+### v2.3 (2026-12-20)
+- ✅ 技能名语音落地：`src/audio/SkillVoicePlayer.js`（TTS / clip 双源、单通道、1.5s 节流、BGM 压低 30% + 恢复到 `getBgmVolume()`、超时兜底）+ `AudioManager` 语音通道（120ms 延迟、`voice && manual` 门）+ `settings.audio`（`voiceMode / voiceVolume / voiceRate / bgmVolume / sfxVolume`，老存档 `_ensureAudioSettings` 补默认）+ 设置弹窗（头像菜单 → 设置）
+- ✅ `AudioSystem.playSound / playSkillSound` 音量按 `settings.audio` 缩放（§音量配置 重写）
+- 📝 「音量配置」原表（BGM 0.4 / 其它 1.0）描述的是 `AudioSynthesizer` 死代码的参数，不是运行时行为；已改为实际来源
 
 ### v2.2 (2026-12-19)
 - 📝 新增「技能释放音效与技能名语音」设计稿：SFX / Voice 双通道、`realmSkills` 音频字段、`voiceMode` 设置、`SkillVoicePlayer` 职责与测试计划（仅文档，未改代码）

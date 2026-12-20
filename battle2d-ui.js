@@ -104,6 +104,88 @@
         floatText(this, el, pos, 'dodge');
     };
 
+    // ==================== 技能名横幅（battle-presentation.md §五，S2） ====================
+    // 释放瞬间画布上方中位弹出技能名（baseDisplayName），元素色描边：1.3× 缩到 1.0×（300ms）→ 停 600ms → 上浮 40px 淡出（600ms）。
+    // 单例：新横幅出现时旧的立刻移除。由 battle:skill 驱动，只手动释放显示（payload.manual !== false）；普攻不显示（payload.voice !== true）。
+
+    const CALLOUT_PHASE_IN = 300, CALLOUT_PHASE_HOLD = 600, CALLOUT_PHASE_OUT = 600;
+
+    function calloutAnchor(box) {
+        const w = typeof box.clientWidth === 'number' && box.clientWidth > 0 ? box.clientWidth : 960;
+        const h = typeof box.clientHeight === 'number' && box.clientHeight > 0 ? box.clientHeight : 540;
+        return { x: Math.round(w / 2), y: Math.round(h * 0.15) };
+    }
+
+    let _calloutEl = null;
+
+    function renderSkillCallout(name, element) {
+        const box = container();
+        if (!box || !name) return null;
+        if (_calloutEl && _calloutEl.parentNode === box) box.removeChild(_calloutEl);
+        _calloutEl = null;
+
+        const el = document.createElement('div');
+        el.className = 'q-skill-callout absolute pointer-events-none select-none whitespace-nowrap';
+        const color = (B2D.elementColorHex ? B2D.elementColorHex(element) : '#3b2f2f');
+        el.style.cssText = `position:absolute;z-index:10000;left:50%;top:15%;transform:translate(-50%,-50%) scale(1.3);` +
+            `font-family:"Microsoft YaHei","PingFang SC",sans-serif;font-size:40px;font-weight:bold;color:#fff;` +
+            `-webkit-text-stroke:1.5px ${color};text-shadow:0 0 2px ${color},0 0 12px ${color},2px 2px 4px rgba(0,0,0,.85);`;
+        el.textContent = name;
+        const a = calloutAnchor(box);
+        el.style.left = `${a.x}px`;
+        el.style.top = `${a.y}px`;
+        box.appendChild(el);
+        _calloutEl = el;
+
+        const startTime = Date.now();
+        const step = () => {
+            if (!box.contains(el)) return;                 // 被新横幅顶掉 / 容器销毁
+            const t = Date.now() - startTime;
+            let scale = 1, dy = 0, opacity = 1;
+            if (t < CALLOUT_PHASE_IN) {
+                scale = 1.3 - 0.3 * (t / CALLOUT_PHASE_IN);
+            } else if (t < CALLOUT_PHASE_IN + CALLOUT_PHASE_HOLD) {
+                scale = 1;
+            } else if (t < CALLOUT_PHASE_IN + CALLOUT_PHASE_HOLD + CALLOUT_PHASE_OUT) {
+                const p = (t - CALLOUT_PHASE_IN - CALLOUT_PHASE_HOLD) / CALLOUT_PHASE_OUT;
+                scale = 1; dy = -40 * p; opacity = 1 - p;
+            } else {
+                if (box.contains(el)) box.removeChild(el);
+                if (_calloutEl === el) _calloutEl = null;
+                return;
+            }
+            el.style.transform = `translate(-50%, calc(-50% + ${dy}px)) scale(${scale.toFixed(3)})`;
+            el.style.opacity = String(opacity);
+            requestAnimationFrame(step);
+        };
+        requestAnimationFrame(step);
+        return el;
+    }
+
+    P.showSkillCallout = function (name, element) { return renderSkillCallout(name, element); };
+
+    // 事件驱动：battle:skill（voice=true 且 manual!==false）→ 横幅。
+    // 绑定时机：index.html 里 event-manager-browser.js 是 <script type="module">（延迟到所有经典脚本之后执行），
+    // 所以本文件加载时 window.eventManager 还不存在——模块级「若存在就绑」只是给沙箱 / 其它加载顺序兜底；
+    // 真实入口是 game.js::initAfterLogin 调 _bindSkillCalloutListener(window.eventManager)（2026-12-20 实机：之前从未绑上，横幅不出现）。
+    let _calloutBoundTo = null;
+    function onSkillForCallout(event) {
+        const d = (event && event.data) || {};
+        if (d.voice !== true || d.manual === false) return;
+        if (d.voiceLine) renderSkillCallout(d.voiceLine, d.skillElement);
+    }
+    P._bindSkillCalloutListener = function (em) {
+        if (!em || typeof em.on !== 'function') return false;
+        if (_calloutBoundTo === em) return false;              // 幂等
+        if (_calloutBoundTo && typeof _calloutBoundTo.off === 'function') _calloutBoundTo.off('battle:skill', onSkillForCallout);
+        em.on('battle:skill', onSkillForCallout);
+        _calloutBoundTo = em;
+        return true;
+    };
+    if (typeof eventManager !== 'undefined' && eventManager && typeof eventManager.on === 'function') {
+        P._bindSkillCalloutListener(eventManager);
+    }
+
     // ==================== Tooltip（鼠标悬停角色） ====================
 
     P.showBattleTooltip = function (type) {

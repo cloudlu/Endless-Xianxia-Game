@@ -543,6 +543,11 @@
         .q-tab:hover { background: #FDF1DC; color: #3D2B2B; border-color: rgba(61, 43, 43, 0.4); }
         .q-tab.active { background: #2FB5B0; color: #3D2B2B; border-color: #3D2B2B; box-shadow: 0 2px 0 0 #3D2B2B; }
         .q-tab.active:hover { background: #3FC9C4; }
+        /* 设置弹窗的滑块（S2 技能语音音量 / 语速）：墨线轨道 + 青色圆钮 */
+        .q-range { -webkit-appearance: none; appearance: none; width: 100%; height: 10px; border-radius: 999px; background: #FDF1DC; border: 2px solid #3D2B2B; outline: none; cursor: pointer; }
+        .q-range::-webkit-slider-thumb { -webkit-appearance: none; appearance: none; width: 22px; height: 22px; border-radius: 50%; background: #2FB5B0; border: 2px solid #3D2B2B; box-shadow: 0 2px 0 0 #3D2B2B; cursor: pointer; }
+        .q-range::-webkit-slider-thumb:hover { background: #3FC9C4; }
+        .q-range::-moz-range-thumb { width: 22px; height: 22px; border-radius: 50%; background: #2FB5B0; border: 2px solid #3D2B2B; box-shadow: 0 2px 0 0 #3D2B2B; cursor: pointer; }
         /* 背包物品格：纸白方卡 + 品质描边（border class 由 JS 按品质加）；名字 10px 墨字 */
         .q-item {
             position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
@@ -1191,6 +1196,7 @@
                     <!-- 头像菜单 -->
                     <div id="avatar-menu">
                         <button id="avatar-menu-character"><i class="fa fa-user"></i>人物详情</button>
+                        <button id="avatar-menu-settings"><i class="fa fa-cog"></i>设置</button>
                         <button id="avatar-menu-logout"><i class="fa fa-sign-out"></i>退出登录</button>
                         <button id="avatar-menu-delete" class="danger"><i class="fa fa-trash"></i>注销账号</button>
                     </div>
@@ -1621,6 +1627,59 @@
     </div>
 
     <!-- 资源采集弹窗 -->
+
+    <!-- 设置弹窗（S2 技能语音：battle-presentation.md §四.2）。入口：头像菜单「设置」 -->
+    <div id="settings-modal" class="fixed inset-0 bg-ink/40 flex items-center justify-center z-50 hidden">
+        <div class="q-card w-11/12 max-w-md mx-4 p-6 q-card-pop">
+            <div class="flex items-center justify-between mb-4">
+                <h3 class="text-lg font-bold text-ink flex items-center gap-2"><i class="fa fa-cog text-gold"></i>设置</h3>
+                <button id="close-settings-modal" class="q-close" aria-label="关闭"><i class="fa fa-times"></i></button>
+            </div>
+
+            <!-- 技能语音 -->
+            <div class="q-inset rounded-xl p-4 mb-4">
+                <div class="q-h3"><i class="fa fa-commenting"></i>技能语音</div>
+                <p class="text-xs text-ink-soft leading-relaxed mb-3">手动释放技能时朗读技能名（普通攻击不读）。朗读期间战斗音乐会自动压低。</p>
+                <div class="flex flex-wrap gap-2 mb-3">
+                    <button id="voice-mode-off"  class="q-tab" data-voice-mode="off">关闭</button>
+                    <button id="voice-mode-tts"  class="q-tab" data-voice-mode="tts">浏览器语音</button>
+                    <button id="voice-mode-clip" class="q-tab" data-voice-mode="clip">仅预录</button>
+                    <button id="voice-mode-both" class="q-tab" data-voice-mode="both">预录优先</button>
+                </div>
+                <div id="voice-support-hint" class="text-xs text-ink-soft leading-relaxed mb-3"></div>
+
+                <div class="flex items-center gap-3 mb-2">
+                    <label class="text-xs font-bold text-ink w-16 shrink-0" for="audio-voiceVolume">语音音量</label>
+                    <input id="audio-voiceVolume" class="q-range flex-1" type="range" min="0" max="1" step="0.05" data-audio-key="voiceVolume">
+                    <span id="voice-volume-val" class="text-xs text-ink-soft w-10 text-right tabular-nums">100%</span>
+                </div>
+                <div class="flex items-center gap-3">
+                    <label class="text-xs font-bold text-ink w-16 shrink-0" for="audio-voiceRate">语速</label>
+                    <input id="audio-voiceRate" class="q-range flex-1" type="range" min="0.6" max="1.6" step="0.05" data-audio-key="voiceRate">
+                    <span id="voice-rate-val" class="text-xs text-ink-soft w-10 text-right tabular-nums">1.05×</span>
+                </div>
+                <div class="mt-3">
+                    <button id="voice-preview-btn" class="q-btn q-btn-gold text-xs"><i class="fa fa-volume-up"></i>试听</button>
+                </div>
+            </div>
+
+            <!-- 音量 -->
+            <div class="q-inset rounded-xl p-4">
+                <div class="q-h3"><i class="fa fa-music"></i>音量</div>
+                <div class="flex items-center gap-3 mb-2">
+                    <label class="text-xs font-bold text-ink w-16 shrink-0" for="audio-bgmVolume">战斗音乐</label>
+                    <input id="audio-bgmVolume" class="q-range flex-1" type="range" min="0" max="1" step="0.05" data-audio-key="bgmVolume">
+                    <span id="bgm-volume-val" class="text-xs text-ink-soft w-10 text-right tabular-nums">25%</span>
+                </div>
+                <div class="flex items-center gap-3">
+                    <label class="text-xs font-bold text-ink w-16 shrink-0" for="audio-sfxVolume">音效</label>
+                    <input id="audio-sfxVolume" class="q-range flex-1" type="range" min="0" max="1" step="0.05" data-audio-key="sfxVolume">
+                    <span id="sfx-volume-val" class="text-xs text-ink-soft w-10 text-right tabular-nums">80%</span>
+                </div>
+                <p class="text-xs text-ink-soft leading-relaxed mt-3">战斗音乐：朗读技能名时压到 30%，读完恢复。</p>
+            </div>
+        </div>
+    </div>
 
     <!-- 自动战斗配置弹窗 -->
     <div id="auto-battle-modal" class="fixed inset-0 bg-ink/40 flex items-center justify-center z-50 hidden">

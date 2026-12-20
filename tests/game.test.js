@@ -144,6 +144,183 @@ describe('calculateTotalLevel', () => {
     });
 });
 
+// ==================== S2 设置项：settings.audio（battle-presentation.md §四.2） ====================
+
+describe('_ensureAudioSettings（settings.audio 补默认，老存档幂等）', () => {
+    const DEFAULTS = { bgmVolume: 0.25, sfxVolume: 0.8, voiceVolume: 1.0, voiceMode: 'tts', voiceRate: 1.05 };
+
+    it('老存档没有 settings.audio → 按 metadata.player.defaultSettings.audio 补；其它设置项不动', () => {
+        const g = makeGame({ currentRealm: 0, currentStage: 1, currentLevel: 1 });
+        g.persistentState.settings = { autoPlay: true, afkTime: 7 };
+        expect(g._ensureAudioSettings()).toBe(true);
+        expect(g.persistentState.settings.audio).toEqual(DEFAULTS);
+        expect(g.persistentState.settings.autoPlay).toBe(true);
+        expect(g.persistentState.settings.afkTime).toBe(7);
+    });
+
+    it('已有 settings.audio 但缺字段（旧版本只有 voiceMode）→ 只补缺的，已有值保留', () => {
+        const g = makeGame({ currentRealm: 0, currentStage: 1, currentLevel: 1 });
+        g.persistentState.settings = { audio: { voiceMode: 'off' } };
+        expect(g._ensureAudioSettings()).toBe(true);
+        expect(g.persistentState.settings.audio).toEqual({ ...DEFAULTS, voiceMode: 'off' });
+        // 再调一次：幂等，不报「补了」
+        expect(g._ensureAudioSettings()).toBe(false);
+        expect(g.persistentState.settings.audio).toEqual({ ...DEFAULTS, voiceMode: 'off' });
+    });
+
+    it('voiceMode 非法值（手改存档）→ 回落 tts', () => {
+        const g = makeGame({ currentRealm: 0, currentStage: 1, currentLevel: 1 });
+        g.persistentState.settings = { audio: { voiceMode: 'loud' } };
+        g._ensureAudioSettings();
+        expect(g.persistentState.settings.audio.voiceMode).toBe('tts');
+    });
+
+    it('metadata 未到 / 没有 settings → 不炸、返回 false', () => {
+        const g = makeGame({ currentRealm: 0, currentStage: 1, currentLevel: 1 });
+        g.metadata = undefined;
+        expect(g._ensureAudioSettings()).toBe(false);
+        g.metadata = metadata;
+        g.persistentState = {};
+        expect(g._ensureAudioSettings()).toBe(false);
+    });
+
+    it('loadGame 第二遍调 _ensureAudioSettings（在 initializeNewPlayer 之后——新号的 settings 在那里才建），且早于 audioManager.init()（init 时 readVoiceSettings 读到的已是补好的值）', () => {
+        const src = Game.prototype.loadGame.toString();
+        const iNew = src.indexOf('this.initializeNewPlayer()');
+        const iAudio = src.indexOf('this._ensureAudioSettings()');
+        expect(iNew).toBeGreaterThan(0);
+        expect(iAudio).toBeGreaterThan(iNew);
+        // audioManager.init() 不在 loadGame 的代码里（在 initAfterLogin，loadGame 之后调）→ 不会读到没补默认的 settings。
+        // 剥掉注释再查：注释里提到它不算
+        const code = src.split(/\r?\n/).filter(l => !/^\s*\/\//.test(l)).join('\n');
+        expect(code).not.toMatch(/this\.audioManager\.init\(/);
+        const initSrc = Game.prototype.initAfterLogin.toString();
+        expect(initSrc).toContain('this.audioManager.init(');
+        // S2 横幅监听：battle2d-ui.js 是经典脚本，加载时 window.eventManager 还不存在（event-manager-browser.js 是 module，延迟执行）
+        // → 必须在这里（eventManager 已就绪）显式绑
+        expect(initSrc).toContain('this._bindSkillCalloutListener(window.eventManager)');
+    });
+
+    it('setAudioSetting(key, value)：写入 settings.audio、saveGameState、audioManager.syncVoiceSettings', () => {
+        const g = makeGame({ currentRealm: 0, currentStage: 1, currentLevel: 1 });
+        g.persistentState.settings = {};
+        g._ensureAudioSettings();
+        const sync = vi.fn(); g.audioManager = { syncVoiceSettings: sync };
+        const save = vi.fn(); g.saveGameState = save;
+        expect(g.setAudioSetting('voiceMode', 'off')).toBe(true);
+        expect(g.persistentState.settings.audio.voiceMode).toBe('off');
+        expect(sync).toHaveBeenCalledTimes(1);
+        expect(save).toHaveBeenCalledTimes(1);
+        expect(g.setAudioSetting('nope', 1)).toBe(false);     // 未知键不写
+        expect(g.setAudioSetting('voiceMode', 'loud')).toBe(false);   // 非法值不写
+    });
+});
+
+describe('设置弹窗（openSettingsModal / closeSettingsModal / _renderAudioSettings / pickAudioVoiceMode / previewVoice）', () => {
+    /** 极简 DOM：记 classList / textContent / style，querySelector 只认 id */
+    function mkEl(id, attrs = {}) {
+        const el = {
+            id, className: '', textContent: '', value: '', disabled: false, _cls: new Set(), _attrs: attrs,
+            classList: { add(...c) { c.forEach(x => el._cls.add(x)); }, remove(...c) { c.forEach(x => el._cls.delete(x)); }, contains: (c) => el._cls.has(c), toggle(c, f) { if (f === undefined) f = !el._cls.has(c); f ? el._cls.add(c) : el._cls.delete(c); return f; } },
+            getAttribute: (n) => (n in el._attrs ? el._attrs[n] : null),
+            addEventListener() {},
+        };
+        Object.defineProperty(el, 'hidden', { get() { return el._hidden || false; }, set(v) { el._hidden = v; } });
+        return el;
+    }
+    function mkDoc(ids) {
+        const els = {};
+        for (const id of ids) {
+            const attrs = {};
+            if (id.startsWith('voice-mode-')) attrs['data-voice-mode'] = id.slice('voice-mode-'.length);
+            if (id.startsWith('audio-')) attrs['data-audio-key'] = id.slice('audio-'.length);
+            els[id] = mkEl(id, attrs);
+        }
+        return {
+            els,
+            getElementById: (id) => els[id] || null,
+            querySelectorAll: (sel) => sel === '[data-voice-mode]' ? Object.values(els).filter(e => e.id.startsWith('voice-mode-')) : sel === '[data-audio-key]' ? Object.values(els).filter(e => e.id.startsWith('audio-')) : [],
+            createElement: () => mkEl('tmp'),
+            body: mkEl('body'),
+        };
+    }
+    const IDS = ['settings-modal', 'voice-mode-off', 'voice-mode-tts', 'voice-mode-clip', 'voice-mode-both',
+        'audio-voiceVolume', 'audio-voiceRate', 'audio-bgmVolume', 'audio-sfxVolume', 'voice-volume-val', 'voice-rate-val', 'bgm-volume-val', 'sfx-volume-val',
+        'voice-preview-btn', 'voice-support-hint'];
+
+    function mkGameWithDoc() {
+        const g = makeGame({ currentRealm: 0, currentStage: 1, currentLevel: 1 });
+        g.persistentState.settings = {};
+        g._ensureAudioSettings();
+        const doc = mkDoc(IDS);
+        SANDBOX.document = doc;                  // vm 里的方法解析的是沙箱全局 document，不是 g.document
+        return { g, doc };
+    }
+    afterEach(() => { delete SANDBOX.document; });
+
+    it('openSettingsModal：移除 hidden、按 settings.audio 高亮当前 voiceMode 分段按钮、range 填当前值、显示百分比', () => {
+        const { g, doc } = mkGameWithDoc();
+        g.setAudioSetting = vi.fn(); g.saveGameState = vi.fn();
+        g.persistentState.settings.audio.voiceMode = 'clip';
+        g.persistentState.settings.audio.voiceVolume = 0.7;
+        g.persistentState.settings.audio.bgmVolume = 0.25;
+        g.openSettingsModal();
+        expect(doc.els['settings-modal']._cls.has('hidden')).toBe(false);
+        expect(doc.els['voice-mode-clip']._cls.has('active')).toBe(true);
+        expect(doc.els['voice-mode-tts']._cls.has('active')).toBe(false);
+        expect(doc.els['audio-voiceVolume'].value).toBe('0.7');
+        expect(doc.els['voice-volume-val'].textContent).toBe('70%');
+        expect(doc.els['bgm-volume-val'].textContent).toBe('25%');
+        expect(doc.els['voice-support-hint'].textContent).toContain('浏览器语音');
+    });
+
+    it('closeSettingsModal：加 hidden', () => {
+        const { g, doc } = mkGameWithDoc();
+        g.openSettingsModal();
+        g.closeSettingsModal();
+        expect(doc.els['settings-modal']._cls.has('hidden')).toBe(true);
+    });
+
+    it('pickAudioVoiceMode(mode)：调 setAudioSetting(voiceMode) 成功后切 active；非法 mode / setAudioSetting 返回 false 不动', () => {
+        const { g, doc } = mkGameWithDoc();
+        g.openSettingsModal();
+        g.setAudioSetting = vi.fn((k, v) => ['off', 'tts', 'clip', 'both'].includes(v));
+        g.pickAudioVoiceMode('both');
+        expect(g.setAudioSetting).toHaveBeenCalledWith('voiceMode', 'both');
+        expect(doc.els['voice-mode-both']._cls.has('active')).toBe(true);
+        expect(doc.els['voice-mode-clip']._cls.has('active')).toBe(false);
+        g.pickAudioVoiceMode('loud');
+        expect(g.setAudioSetting).toHaveBeenLastCalledWith('voiceMode', 'loud');
+        expect(doc.els['voice-mode-both']._cls.has('active')).toBe(true);       // 失败 → 不切
+    });
+
+    it('previewVoice：voicePlayer 存在且有中文音色 → speak(试听文案, { force: true })，不提示不支持；没有 zh 音色 → 提示「当前设备不支持」且不 speak', () => {
+        const { g, doc } = mkGameWithDoc();
+        g.showToast = vi.fn();
+        const speak = vi.fn(() => true);
+        g.audioManager = { voicePlayer: { speak, hasZhVoice: true } };
+        g.previewVoice();
+        expect(speak).toHaveBeenCalledWith(expect.stringContaining('重击'), { force: true });
+        expect(g.showToast).not.toHaveBeenCalledWith(expect.stringContaining('当前设备'));
+        const speak2 = vi.fn();
+        g.audioManager = { voicePlayer: { speak: speak2, hasZhVoice: false } };
+        g.previewVoice();
+        expect(speak2).not.toHaveBeenCalled();
+        expect(g.showToast).toHaveBeenCalledWith(expect.stringContaining('当前设备'));
+    });
+
+    it('previewVoice：voiceMode=off → 只提示「先开启」，不 speak', () => {
+        const { g, doc } = mkGameWithDoc();
+        g.persistentState.settings.audio.voiceMode = 'off';
+        g.showToast = vi.fn();
+        const speak = vi.fn();
+        g.audioManager = { voicePlayer: { speak, hasZhVoice: true } };
+        g.previewVoice();
+        expect(speak).not.toHaveBeenCalled();
+        expect(g.showToast).toHaveBeenCalledWith(expect.stringContaining('先开启'));
+    });
+});
+
 describe('createDifficultyButtons（真实源码）', () => {
     test('代码里不再引用不存在的 player.level', () => {
         expect(Game.prototype.createDifficultyButtons.toString()).not.toMatch(/player\??\.level\b/);

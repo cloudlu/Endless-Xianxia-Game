@@ -1,7 +1,7 @@
 # 战斗表现设计：技能语音 · 每技能音效 · 每技能特效
 
 **最后更新**: 2026-12-20
-**状态**: 设计稿（方向已评审，未实现）。回答玩家反馈「战斗场景太简单了，技能释放能不能播放技能的声音（读技能名 / 特定技能声音），能不能多做一些攻击特效，不要只是直来直去」。
+**状态**: S1 音效修复 + S2 语音 TTS 已落地（2026-12-20，`c204553` / 本次提交）；S3 运动模式 / S4 贴图 / S5 预录待做。回答玩家反馈「战斗场景太简单了，技能释放能不能播放技能的声音（读技能名 / 特定技能声音），能不能多做一些攻击特效，不要只是直来直去」。
 **数字来源**: 本文所有计数均由 `node .oc-tmp/fx-design-facts.mjs` 产出（项目根目录运行）。数字以脚本输出为准，不手算。
 **相关文档**: [音效系统](./audio-system.md)（SFX 清单 / 语音通道设计稿）| [技能系统](./skill-system.md) | [美术资源](../art.md) | [战斗架构](../guides/combat-architecture.md) | [UI 设计](../ui/design.md) 战斗弹窗
 
@@ -212,7 +212,7 @@ audio: { bgmVolume: 0.25, sfxVolume: 0.8, voiceVolume: 1.0, voiceMode: 'tts', vo
 // voiceMode: 'off' | 'tts' | 'clip' | 'both'（both = 有 clip 用 clip、没有回落 TTS）
 ```
 
-UI：设置面板加「技能语音」下拉（关 / 朗读 / 仅预录 / 全部）+ 音量滑条。老存档没有 `settings.audio` → 启动时 `Object.assign(defaults, saved)` 补默认（不动其它设置）。
+UI：头像菜单 →「设置」弹窗（`#settings-modal`，q-card）：「技能语音」四段分段按钮（关 / 朗读 / 仅预录 / 预录优先，`data-voice-mode`）+ 四条 `.q-range` 滑条（语音音量 / 语速 / 背景音乐 / 音效）+ 「试听」按钮 + 支持状态提示（`#voice-support-hint`：有中文音色 / 没有）。老存档没有 `settings.audio` → `loadGame` 里 `_ensureAudioSettings()` 按 `metadata.player.defaultSettings.audio` **逐键补缺**（已有的值不动，非法 `voiceMode` 回落 `'tts'`，幂等，不动其它设置）；服务端 `/api/metadata` 还是旧表（没有 `audio` 默认）时**不补**——语音保持关闭，SFX 不受影响。
 
 ### 3. 已知的 TTS 现实约束（设计时就要接受）
 
@@ -224,26 +224,30 @@ UI：设置面板加「技能语音」下拉（关 / 朗读 / 仅预录 / 全部
 
 ### 4. 模块
 
-`src/audio/SkillVoicePlayer.js`（纯 JS，可测；不 import PIXI）：
+`src/audio/SkillVoicePlayer.js`（ESM，纯 JS，可测；不 import PIXI / DOM——DOM 节点全部注入）：
 
 ```js
-class SkillVoicePlayer {
-    constructor({ synth, audioEl, bgmEl, settings })   // 依赖注入，测试传假对象
-    speak(text, { volume, rate, clipUrl })
-    stop()
-    get isPlaying()
-}
+new SkillVoicePlayer({ synth, SpeechSynthesisUtterance, bgmEl, doc, settings, getBgmVolume })
+speak(text, { clipUrl, force }) → boolean     // 返回「有没有真的发起播放」
+stop()  destroy()  setSettings(s)  get isPlaying()  get hasZhVoice()
 ```
 
-- `synth` 缺省 `window.speechSynthesis`；`bgmEl` 是 `#battle-music` `<audio>`，压低 = 记录原音量 → 设 30% → 恢复。
+- 常量：`VOICE_THROTTLE_MS = 1500`、`VOICE_MIN_TIMEOUT_MS = 1200`、`VOICE_MS_PER_CHAR = 260`、`BGM_DUCK_RATIO = 0.3`。`{ force: true }` 绕过节流（设置面板「试听」用）。
+- `synth` 缺省 `window.speechSynthesis`；音色只取 `lang` 以 `zh` 开头的（优先 `zh-CN` 精确匹配）；`getVoices()` 异步 → 构造即取一次并挂 `voiceschanged` 监听刷新。
+- `voiceMode`：`off` 静默；`tts` 只走 synth；`clip` 有 `clipUrl` 建 `<audio>`（mime 按扩展名），没有 **回落 TTS**；`both` 同 clip。clip 路径的节流 / 压 BGM / 超时和 TTS 一致。
+- BGM 压低 = `onstart` 记录 `bgmEl.volume` → 设 30% → `onend` / `onerror` / 超时恢复。**恢复目标优先问 `getBgmVolume()`**（`AudioManager` 注入：读 `settings.audio.bgmVolume`，和 `playSound('battle-music')` 同一来源），没注入才恢复记录的原值——否则「试听还在播时进战斗」会把 `playSound` 刚设的 `bgmVolume` 覆盖回旧值（实机抓到，见 §九）。
 - 超时兜底用 `setTimeout`，`onend` 里 `clearTimeout`；测试用 `vi.useFakeTimers()` 推进。
-- `AudioManager` 持有它：`battle:skill` 监听里 `this.voicePlayer.speak(voiceLine || skillName, …)`。
+- `AudioManager.init()` 构造它（`settings` 来自 `readVoiceSettings()`，`game` 没有 `persistentState.settings.audio` → 全默认 = `off`）；`battle:skill` 监听里调 `scheduleSkillVoice(payload)`：`voice === true && manual === true` 才进，延迟 `VOICE_DELAY_MS = 120`（让释放音先出声），`destroy()` 清定时器 + `voicePlayer.destroy()`。
+
+`combatlogic.js::useSkill(skillType, opts = {})` → `_useSkillImpl` → `useSkillMultiEnemy`，`opts.manual` 缺省 `true`（UI 按钮 / 测试直接调算手动；自动战斗 / 程序调用传 `{ manual: false }`，不朗读也不显示横幅）。`battle:skill` payload 新增 `voice`（`SKILL_FX.voice === true`）/ `voiceLine`（`fx.voiceLine ?? baseDisplayName ?? skillDisplayName`）/ `voiceUrl`（`fx.voiceUrl ?? null`）/ `manual`。
 
 ---
 
 ## 五、技能名横幅（Skill Callout）
 
-语音配一个视觉锚点：释放瞬间画布上方中位弹出技能名（`baseDisplayName`），技能色描边，从 1.3× 缩到 1.0× 停 600ms 后上浮淡出。实现放 `battle2d-ui.js`（和飘字同层，HTML 元素叠画布），由 `battle:skill` 事件驱动，**只手动释放显示**（`payload.manual !== false`；自动战斗默认关，可在设置里打开）。普攻不显示。
+语音配一个视觉锚点：释放瞬间画布上方中位弹出技能名（`voiceLine`），技能色描边（`B2D.elementColorHex(element)`，`battle2d-fx.js` 导出），从 1.3× 缩到 1.0×（300ms）停 600ms 后上浮 40px 淡出（600ms）。实现放 `battle2d-ui.js`（和飘字同层，HTML 元素叠画布，`.q-skill-callout` 单例——新的顶掉旧的），由 `battle:skill` 事件驱动，**只 `voice === true && manual !== false` 显示**。普攻不显示。
+
+**绑定时机**：`battle2d-ui.js` 是经典脚本，而 `index.html` 里 `event-manager-browser.js` 是 `<script type="module">`（延迟到所有经典脚本之后执行）——`battle2d-ui.js` 加载时 `window.eventManager` 还不存在。所以监听必须由 `game.js::initAfterLogin` 显式绑：`this._bindSkillCalloutListener(window.eventManager)`（幂等；换 `em` 时解绑旧的）。模块级「若全局 `eventManager` 已存在就绑」只是给沙箱 / 其它加载顺序兜底。
 
 ---
 
@@ -254,7 +258,7 @@ class SkillVoicePlayer {
 | 步 | 内容 | 改动面 | 验收 |
 |---|---|---|---|
 | **S1 音效修复**（无新资产）✅ 2026-12-20 已落地 | ① `recovery` 补键；② `battle:skill` payload 加 `imageId` + `soundId` + `motion`（从 `SKILL_FX`），`AudioManager` 优先 `soundId`；③ `battle:damage` 接 `hit-impact` / `critical-explosion`（80ms 去重）；④ 补 `battle:dodge-success` / `shield-break` / `kill` 事件 + 监听，`battle-end-sound` 叠在 victory / defeat 前；⑤ 删 mixkit 24 处 | `SkillFx.js`（新）、`combatlogic.js`、`game.js`、`AudioManager.js`、`game-metadata.js`、`realmSkillSystem.js`、`index.html`、`eslint.config.js`、`tests/utils/loadRealGame.js` | 6 个恢复技能播 `skill-heal-sound`；6 个零引用 wav 全部有触发点；`audit` 无 mixkit；`SkillFx.test.js` 18 条（新）+ `AudioManager.test.js` +11 + `combatlogic.test.js` +7 + `enemyHitCallback.test.js` +2；反向验证 19 组全红；`index.html` 20 个 `<audio>` 全部有引用（修前 6 个零引用） |
-| **S2 语音 TTS** | `SkillVoicePlayer.js` + `settings.audio` + 设置面板 UI + 技能名横幅 | `src/audio/SkillVoicePlayer.js`（新）、`AudioManager.js`、`game-metadata.js`（defaultSettings）、`index.html`（设置面板）、`game.js`（启动合并默认） | 手动释放技能能听到技能名；`voiceMode='off'` 静默；自动战斗 1.5s 节流 |
+| **S2 语音 TTS** ✅ 2026-12-20 已落地 | `SkillVoicePlayer.js`（新）+ `AudioManager` 语音通道 + `useSkill(opts)` payload 加 `voice / voiceLine / voiceUrl / manual` + `settings.audio`（`defaultSettings` + `_ensureAudioSettings` + `setAudioSetting`）+ 设置弹窗（头像菜单 → 设置）+ 技能名横幅（`_bindSkillCalloutListener`） | `src/audio/SkillVoicePlayer.js`（新 263 行）、`src/audio/AudioManager.js`、`combatlogic.js`、`battle2d-ui.js`、`battle2d-fx.js`、`audio.js`（音量按 `settings.audio` 缩放）、`game.js`、`game-metadata.js`、`index.html` | 手动释放技能：payload `voice: true` + 120ms 后 TTS 朗读技能名（本机 Chrome 3 个 zh-CN 音色实测 `onstart` 压 BGM 0.25 → 0.075、`onend` 恢复）；横幅按元素描边（重击 = wind `#81c784`）；`voiceMode='off'` / `manual:false` / 普攻 → 不读不显示；老存档无 `settings.audio` → 补默认且 `afkTime` 等自定义值保留；新号 + 老号 Playwright 实机零 pageerror。单测：`SkillVoicePlayer.test.js` 23 条（新）、`AudioManager.test.js` 30 → 38、`combatlogic.test.js` 27 → 31、`battle2d-ui.test.js` 10 → 16、`SkillFx.test.js` 18 → 23、`game.test.js` 43 → 54、`audio.test.js` 7 条（新）；逆向验证 41 组全红（§九） |
 | **S3 运动模式（纯程序，无新资产）** | `playSkillAnimationByMotion`：projectile（图标当飞行物）/ rush-multi / sword-rain / cast-aura / cast-heal / cast-self；`useSkill` 改调它；非伤害技能有起手动画 | `battle2d.js`、`battle2d-fx.js`、`combatlogic.js` | 24 个技能 6 种运动模式各不相同；回调时序（hit / end）不变，`combatlogic.test.js` 全绿 |
 | **S4 光效贴图（出图后）** | A + B 层 7 张 → `FX_ART` 登记 → `createSpriteFx` 叠在 Graphics 上；C 层 6 张专属 | `qart.js`、`build_assets.py`、`art.md`、`battle2d-fx.js`、`Images/qstyle/fx-*-cut.webp` | `audit-images --missing` 0；贴图缺失时自动退回 Graphics（S3 行为） |
 | **S5 预录语音 + 每技能音效**（可选） | 24 条 AI 语音 + 24 条合成音效 | `assets/audio/voice/skills/`、`assets/audio/skills/`、`SKILL_FX` | `voiceMode='clip'` 能播；`both` 模式有 clip 用 clip |
@@ -269,8 +273,11 @@ S1 和 S2 对应玩家诉求的前半句（声音），S3 + S4 对应后半句�
 |---|---|
 | `tests/combat/SkillFx.test.js`（新） | 24 棵树每个 `imageId` 都有 `SKILL_FX` 条目；`motion ∈ MOTIONS`；`soundId` 对应的 `<audio id>` 在 `index.html` 里存在；`fxKey` 若非 null 则在 `qart.js::FX_ART` 里登记（或行尾带 `图待出`）；`getSkillFx(未知)` 返回 `SKILL_FX[0]` |
 | `tests/audio/AudioManager.test.js`（扩） | `soundId` 优先于 type fallback、优先于 `soundUrl`；不认识的 `soundId` 回落；`recovery` → `skill-heal-sound`（含 `skillSoundMap.recovery` 键）；`battle:damage` crit → `critical-explosion`、red / white → `hit-impact`、green 不响、同帧去重（80ms）；`battle:dodge-success` / `shield-break` / `kill` 各播对应音；`battle:dodge`（姿态激活）**不**播；victory / defeat 前 `battle-end-sound` 先出 150ms，`destroy()` 取消延迟 |
-| `tests/audio/SkillVoicePlayer.test.js`（新） | 假 `speechSynthesis`：`speak` 调 `SpeechSynthesisUtterance(lang='zh-CN')`；无 zh 音色不发声；新 speak 先 `cancel`；`onstart` 压 BGM、`onend` 恢复；超时恢复（fake timers）；`stop()`；`clipUrl` 有值走 `<audio>` 不走 synth；`voiceMode='off'` 不发声 |
-| `tests/combat/combatlogic.test.js`（扩） | `battle:skill` payload 新增 `imageId` / `soundId` / `motion`（`toMatchObject`，旧断言不破坏）；沙箱默认加载 `SkillFx`（`loadRealGame`）；技能路径三处 `emitBattleFxEvent`（闪避 / 击杀 / 护盾破，真实 `triggerEnemyCounterattack`）；非伤害技能调 `playCastAnimation(motion, …)`（S3） |
+| `tests/audio/SkillVoicePlayer.test.js`（新，23 条） | 假 `speechSynthesis`：`speak` 调 `SpeechSynthesisUtterance(lang='zh-CN')`、`voice` 只取 zh（优先精确 `zh-CN`）；无 zh 音色不发声（返回 false）；新 speak 先 `cancel`；`onstart` 压 BGM 30%、`onend` 恢复，**恢复目标优先 `getBgmVolume()`**（实机竞态）；超时 `max(1200, 字数×260ms)` 恢复（fake timers）；1.5s 节流 + `{force}` 绕过；`stop()` / `destroy()` 清监听；`clipUrl` 走 `<audio>`（mime 按扩展名）不走 synth，`clip` 模式无地址回落 TTS；`voiceMode='off'` 不发声；`setSettings` 热更新 |
+| `tests/audio/AudioManager.test.js`（30 → 38） | `init()` 构造 `voicePlayer`（settings 来自 `persistentState.settings.audio`，缺省 `off`）并注入 `getBgmVolume`（实时读 `bgmVolume`）；`battle:skill` 且 `voice===true && manual===true` → 120ms 后 `speak(voiceLine)`；`voice=false` / `manual` 缺省 / `manual:false` 各自隔离不读；`voiceMode='off'` 时 `speak` 返回 false 而 SFX 照常；`voiceLine` 缺省回落 `skillName`；无 `speechSynthesis` 不炸；`destroy()` 清定时器 + 销毁 voicePlayer；`syncVoiceSettings()` |
+| `tests/audio/audio.test.js`（新，7 条） | `getAudioSettings()`；`playSound('battle-music')` 用 `bgmVolume`；其它 SFX = `volume × sfxVolume / 0.8`；`playSkillSound` 音量 = `sfxVolume`；没有 `settings.audio` 时和以前完全一样（`sfxVolume` 默认 0.8 → 系数 1） |
+| `tests/combat/combatlogic.test.js`（扩） | `battle:skill` payload 新增 `imageId` / `soundId` / `motion`（`toMatchObject`，旧断言不破坏）；**S2：`voice` / `voiceLine` / `voiceUrl` / `manual`；`opts.manual` 缺省 true、`{manual:false}` 透传；`SKILL_FX.voiceLine / voiceUrl` 优先于 `baseDisplayName`；普攻 `voice=false`**；沙箱默认加载 `SkillFx`（`loadRealGame`）；技能路径三处 `emitBattleFxEvent`（闪避 / 击杀 / 护盾破，真实 `triggerEnemyCounterattack`）；非伤害技能调 `playCastAnimation(motion, …)`（S3） |
+| `tests/combat/battle2d-ui.test.js`（10 → 16） | **S2 横幅**：文本 / class / 元素描边色（fire → `#e57373`、ice → `#64b5f6`、缺省墨色 `#3b2f2f`）、挂 `#battle-scene-container` 顶部中位；动画阶段（300ms 缩放 / 600ms 保持 / 600ms 上浮淡出，总时长后移除）；单例（新的顶掉旧的）；容器不在不炸；`_bindSkillCalloutListener(em)`：`voice=true && manual!==false` 才显示（**同时断言「元素没被换」**——单例会掩盖误显示）；幂等；换 em 解绑旧的；`loadBattle2d({ eventManager: true })` 注入最小 pub/sub |
 | `tests/regression/enemyHitCallback.test.js`（扩） | 普攻路径（`game.js::attackEnemy` → 敌人回合碰撞回调）三处 `emitBattleFxEvent`：击杀 / 闪避 / 护盾破 |
 | `tests/combat/battle2d.test.js`（扩） | 每个 motion 的 `onHit` / `onComplete` 调用次数与时序（`_b2dTick` 推帧）；projectile 的 Sprite 从玩家位置到敌人位置；`cast-*` 不移动玩家 |
 | `tests/combat/battle2d-fx.test.js`（扩） | `createSpriteFx` 有纹理建 Sprite、无纹理回退 Graphics；每个进 `st.effects` 并在时长后销毁 |
@@ -292,8 +299,45 @@ Babylon `ParticleSystem` 实现，贴图统一 `assets/textures/flare.png`（已
 
 ---
 
+## 九、S2 实施记录（2026-12-20）
+
+### 1. 实机抓到的 2 个 bug（单测全绿、实机才暴露）
+
+| # | 现象 | 根因 | 修法 | 锁定测试 |
+|---|---|---|---|---|
+| 1 | 战斗中放技能，**横幅从不出现** | `battle2d-ui.js` 模块级 `eventManager.on('battle:skill', …)`——但 `index.html` 里 `event-manager-browser.js` 是 `<script type="module">`（所有经典脚本之后才执行），`battle2d-ui.js` 加载时 `window.eventManager` 是 `undefined` → 从未绑上。单测的沙箱是「先注入 em 再加载脚本」，掩盖了真实顺序 | `battle2d-ui.js` 导出 `P._bindSkillCalloutListener(em)`（幂等 / 换 em 解旧），`game.js::initAfterLogin` 显式调 `this._bindSkillCalloutListener(window.eventManager)` | `battle2d-ui.test.js`「`_bindSkillCalloutListener(em)` 绑定…」「幂等…」；`game.test.js` `initAfterLogin` 源码契约 |
+| 2 | 试听还在播时进战斗，**BGM 音量被恢复成 1.0**（压过了 `bgmVolume=0.25`） | 试听 `onstart` 记录 `_bgmOriginalVolume = 1`（BGM 还没播过）；期间 `createBattleScene` → `playSound('battle-music')` 设成 0.25；随后 `onend` 无条件恢复成记录的 1 | `SkillVoicePlayer` 新增 `getBgmVolume` 注入，`_restoreBgm` 优先用它（`AudioManager.init()` 注入：实时读 `settings.audio.bgmVolume`），没注入才恢复原值 | `SkillVoicePlayer.test.js`「恢复用『当前应有 BGM 音量』…」；`AudioManager.test.js`「voicePlayer 拿到 getBgmVolume…」 |
+
+教训：**模块级事件绑定在经典脚本 + ESM 混用的页面里不可靠**，一律在实例初始化（`initAfterLogin`）里显式绑。Playwright 实机验证是 `loadGame` 改动的硬要求（`开发流程.md` §8 禁忌 #12），这两条都是它抓到的。
+
+### 2. 实机验证结果（`.oc-tmp/probe-s2.mjs new` / `old`，headless Chrome 1259）
+
+- **环境**：生产服务器（3002）进程内存里还是旧 `game-metadata.js`，`/api/metadata` 返回的 `defaultSettings` 没有 `audio`。探针用 `page.route` 把本地新表换进去（= 服务器升级后的真实情形）。这也验证了**降级路径**：服务端没升级时 `_ensureAudioSettings` 找不到默认 → 不补 → `voiceMode` 读到 `off` → 语音静默、SFX 不受影响。
+- **新号**：`settings.audio` = 默认（`voiceMode: tts`）→ 弹窗打开、`tts` 高亮、滑条填当前值（1 / 0.25 / 1.05）→ 点「预录优先」→ `both` + 高亮切换 → 滑条 → `voiceVolume: 0.5` + 标签 `50%` → `voicePlayer.settings` 同步 → 遮罩关 / 关按钮 / 头像菜单入口 全通。
+- **老号**（真实形状：`isNewPlayer: false`、`realm 0/1/1`、4 个技能已学、**无 `settings.audio`**、`afkTime: 3` 自定义值）：补默认 `audio` 且 `afkTime` 保留；其余同新号。
+- **战斗**：`useSkill('attack', { manual: true })` → payload `{ skillName: '重击', voice: true, voiceLine: '重击', voiceUrl: null, manual: true, soundId: 'skill-1-sound', motion: 'projectile' }` → `voicePlayer.speak('重击')` 返回 `true`（本机 Chrome 有 Huihui / Kangkang / Yaoyao 3 个 zh-CN 音色，**TTS 真的播了**）→ `onstart` 压 BGM 0.25 → **0.075** → `onend` 恢复 0.25；横幅 `.q-skill-callout` 文本「重击」、描边 `rgb(129, 199, 132)`（wind `#81c784`）。`{ manual: false }` → 不读、不显示；普攻 → 不发 `battle:skill`、不显示。
+- 全程 **零 pageerror / console.error**。
+
+### 3. 逆向验证（`.oc-tmp/rv-s2.mjs`，在 HEAD + 仅 S2 的干净 worktree 上跑）
+
+**41 组全部变红，恢复后 61 文件 1410/1410 全绿**。每组撤回一处实现 → 相关测试文件必须 ≥N 条红。首轮 38 组跑出 **4 个盲点**（撤回了却 0 红），都补了断言：
+
+- `AudioManager` 的 `manual` 判断：原断言只看「没 speak」——被 `voice=false` 分支掩盖 → 改为逐个隔离 `scheduleSkillVoice` 返回值。
+- 横幅 `manual` 判断：单例行为掩盖（误显示时新元素顶掉旧的，`children.length` 不变）→ 同时断言元素没被换 + 文案没变。
+- `index.html` 设置入口：`indexOf('avatar-menu-settings')` 子串匹配到 `-x` 后缀 → 改为精确正则。
+- `_bindSkillCalloutListener` / `getBgmVolume`：两个实机 bug 各加 2～3 组。
+
+### 4. 遗留
+
+- `SKILL_FX` 目前 **0 条** `voiceLine` / `voiceUrl`——全部回落 `baseDisplayName`；台词版和预录 clip 等出素材时填表即可（S5）。
+- 自动战斗今天不调 `useSkill`（走别的路径），所以 `manual` 判断在自动战斗里还没有真实触发点；1.5s 节流是防御。
+- `AudioSynthesizer`（`audio-synthesizer.js`）仍是死代码，未动。
+
+---
+
 ## 更新历史
 
+- **v1.2（2026-12-20）** — S2 落地。实施修正：① 横幅监听从 `battle2d-ui.js` 模块级改为 `initAfterLogin` 显式绑（ESM `event-manager-browser.js` 延迟执行，经典脚本加载时拿不到 `eventManager`）；② BGM 恢复目标改为 `getBgmVolume()` 注入（实机竞态）；③ `voiceMode` 四值 `off | tts | clip | both`（原稿「仅预录」在无 clip 时回落 TTS，名实相符）；④ `useSkill(opts.manual)` 缺省 true（原稿「自动战斗默认关」——自动战斗今天不经 `useSkill`，改为显式 `{ manual: false }` 才不朗读）；⑤ `AudioSystem.playSound / playSkillSound` 顺带按 `settings.audio` 缩放音量（`bgmVolume` / `sfxVolume`，没设置时和以前完全一样）。§四.4 模块签名、§五 绑定时机、§六 S2 行、§七 测试表已按实际更新；新增 §九 实施记录。
 - **v1.1（2026-12-20）** — S1 落地。实施修正：① 闪避成功的事件改名 `battle:dodge-success`（原稿写 `battle:dodge`，但那个名字已被 `calculateDodgeSkill` 用作「闪避姿态激活」，`UIManager` 在听）；② 去重窗口实测定 80ms；③ `battle-end-sound` 接入 victory / defeat；④ `SkillFx.js` 定为经典脚本挂 `window`（逻辑层是经典脚本，不能 import）。§三.2 加 (e) 实施记录。
 - **v1.0（2026-12-20）** — 初稿。现状审计（脚本 `.oc-tmp/fx-design-facts.mjs`）：24 棵树同一条冲刺、`recovery` 音效键缺失、元素颜色反推、mixkit 死配置、6 个 wav 零引用、特效零贴图。路线评审：分两步落地 / TTS 先行 / 贴图资产（单帧光效 + 程序运动，不做序列帧）。提出 `SKILL_FX` 表、六种运动模式、13 张光效贴图清单、S1~S5 分步、测试计划。
 

@@ -3373,6 +3373,14 @@ const gameMetadata = {
             autoBattleSettings: {
                 enabled: false,
                 targetColors: ['green', 'yellow', 'red']
+            },
+            // S2 技能语音（battle-presentation.md §四.2）：voiceMode 'off' | 'tts' | 'clip' | 'both'（both = 有预录 clip 用 clip、没有回落 TTS）
+            audio: {
+                bgmVolume: 0.25,
+                sfxVolume: 0.8,
+                voiceVolume: 1.0,
+                voiceMode: 'tts',
+                voiceRate: 1.05
             }
         },
         // 默认战斗状态

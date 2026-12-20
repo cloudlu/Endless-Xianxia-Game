@@ -24,6 +24,9 @@ class EndlessCultivationGame {
         critDamage: 0.5  // 暴击伤害值权重（v2.3新增）
     };
 
+    // 设置面板允许的 voiceMode（S2 技能语音，battle-presentation.md §四.2）；_ensureAudioSettings / setAudioSetting 用
+    static AUDIO_VOICE_MODES = new Set(['off', 'tts', 'clip', 'both']);
+
     // 百分比属性权重（只计算超出基础值的部分）
     // 注意：stats使用小数格式（0.05表示5%），权重相应调整为原来的100倍
     static COMBAT_POWER_PCT_WEIGHTS = {
@@ -277,6 +280,11 @@ class EndlessCultivationGame {
             console.log('✅ AudioManager已初始化');
         } else {
             console.warn('⚠️ AudioManager或eventManager未加载，跳过音频管理器初始化');
+        }
+
+        // S2 技能名横幅：battle2d-ui.js 加载时 eventManager 还不存在（event-manager-browser.js 是 module）→ 这里绑
+        if (typeof this._bindSkillCalloutListener === 'function' && window.eventManager) {
+            this._bindSkillCalloutListener(window.eventManager);
         }
 
         // 初始化事件驱动的UI管理器
@@ -1949,6 +1957,32 @@ class EndlessCultivationGame {
             document.getElementById('avatar-menu')?.classList.remove('open');
             this.openDeleteAccountModal();
         });
+
+        // 设置弹窗（S2 技能语音）：头像菜单「设置」打开；关闭按钮 / 点遮罩关；分段按钮选 voiceMode；range 调音量语速；试听
+        bindEvent('#avatar-menu-settings', 'click', () => {
+            document.getElementById('avatar-menu')?.classList.remove('open');
+            this.openSettingsModal();
+        });
+        bindEvent('#close-settings-modal', 'click', () => this.closeSettingsModal());
+        const settingsModal = document.getElementById('settings-modal');
+        if (settingsModal) {
+            settingsModal.addEventListener('click', (e) => { if (e.target === settingsModal) this.closeSettingsModal(); });
+        }
+        document.querySelectorAll('[data-voice-mode]').forEach(btn => {
+            btn.addEventListener('click', () => this.pickAudioVoiceMode(btn.getAttribute('data-voice-mode')));
+        });
+        document.querySelectorAll('[data-audio-key]').forEach(input => {
+            const key = input.getAttribute('data-audio-key');
+            const apply = () => {
+                if (!this.setAudioSetting(key, parseFloat(input.value))) return;
+                const labelId = { voiceVolume: 'voice-volume-val', voiceRate: 'voice-rate-val', bgmVolume: 'bgm-volume-val', sfxVolume: 'sfx-volume-val' }[key];
+                const label = labelId ? document.getElementById(labelId) : null;
+                if (label) label.textContent = key === 'voiceRate' ? `${Number(input.value).toFixed(2)}×` : `${Math.round(parseFloat(input.value) * 100)}%`;
+            };
+            input.addEventListener('input', apply);
+            input.addEventListener('change', apply);
+        });
+        bindEvent('#voice-preview-btn', 'click', () => this.previewVoice());
 
         // 注销账号弹窗
         bindEvent('#close-delete-account-modal', 'click', () => {
@@ -4340,6 +4374,65 @@ class EndlessCultivationGame {
         }
     }
 
+    // ========== 设置弹窗（S2 技能语音：battle-presentation.md §四.2） ==========
+    // 入口在头像菜单「设置」。分段按钮选 voiceMode（off / tts / clip / both），range 调 voiceVolume / voiceRate / bgmVolume / sfxVolume。
+
+    openSettingsModal() {
+        const modal = document.getElementById('settings-modal');
+        if (!modal) return;
+        this._renderAudioSettings();
+        modal.classList.remove('hidden');
+    }
+
+    closeSettingsModal() {
+        document.getElementById('settings-modal')?.classList.add('hidden');
+    }
+
+    /** 按当前 settings.audio 刷新弹窗控件（高亮 voiceMode 分段、range 填值、百分比文案、支持提示） */
+    _renderAudioSettings() {
+        const audio = this.persistentState?.settings?.audio || {};
+        document.querySelectorAll('[data-voice-mode]').forEach(btn => {
+            btn.classList.toggle('active', btn.getAttribute('data-voice-mode') === audio.voiceMode);
+        });
+        const pct = (v) => `${Math.round((Number(v) || 0) * 100)}%`;
+        const LABEL_ID = { voiceVolume: 'voice-volume-val', voiceRate: 'voice-rate-val', bgmVolume: 'bgm-volume-val', sfxVolume: 'sfx-volume-val' };
+        document.querySelectorAll('[data-audio-key]').forEach(input => {
+            const key = input.getAttribute('data-audio-key');
+            if (!(key in audio)) return;
+            const v = Number(audio[key]) || 0;
+            input.value = String(v);
+            const label = LABEL_ID[key] ? document.getElementById(LABEL_ID[key]) : null;
+            if (label) label.textContent = key === 'voiceRate' ? `${v.toFixed(2)}×` : pct(v);
+        });
+        const hint = document.getElementById('voice-support-hint');
+        if (hint) {
+            const ok = !!this.audioManager?.voicePlayer?.hasZhVoice;
+            hint.textContent = ok
+                ? '浏览器语音：已就绪（有中文音色）。战斗中手动放技能会朗读技能名。'
+                : '浏览器语音：当前设备 / 浏览器没有中文音色，朗读会静默——可改用「仅预录」模式，或换 Chrome / Edge。';
+        }
+    }
+
+    /** 点 voiceMode 分段按钮：写设置，成功才切高亮 */
+    pickAudioVoiceMode(mode) {
+        const ok = this.setAudioSetting('voiceMode', mode);
+        if (!ok) return false;
+        document.querySelectorAll('[data-voice-mode]').forEach(btn => {
+            btn.classList.toggle('active', btn.getAttribute('data-voice-mode') === mode);
+        });
+        return true;
+    }
+
+    /** 试听：强制朗读一句（跳过 1.5s 节流）；voiceMode=off 提示先开启；没有中文音色提示不支持 */
+    previewVoice() {
+        const audio = this.persistentState?.settings?.audio;
+        const vp = this.audioManager?.voicePlayer;
+        const toast = (msg) => (typeof this.showToast === 'function' ? this.showToast(msg) : console.log(msg));
+        if (!audio || audio.voiceMode === 'off') { toast('语音已关闭：先开启一种语音模式再试听'); return false; }
+        if (!vp || !vp.hasZhVoice) { toast('浏览器语音：当前设备 / 浏览器没有中文音色，无法朗读'); return false; }
+        return vp.speak('重击！万剑归宗！', { force: true });
+    }
+
     // 确认注销账号
     confirmDeleteAccount() {
         const passwordInput = document.getElementById('delete-account-password');
@@ -5140,6 +5233,9 @@ class EndlessCultivationGame {
                         // 装备 realm / itemLevel 迁移：第一遍 _normalizePlayerInventory 跳过了（metadata 没到、总等级不准），
                         // 这里补——必须在新号 initializeNewPlayer 之后（realm 字段在那里才补齐）
                         this._migrateEquipmentFields();
+                        // S2 技能语音设置：老存档没有 settings.audio → 补默认（只补缺的键）。排在 initializeNewPlayer 之后——新号的 settings 在那里才建。
+                        // audioManager.init() 在 initAfterLogin（loadGame 之后）才调 → 那时 readVoiceSettings 读到的已是补好的值
+                        this._ensureAudioSettings();
 
                         // 清理装备的colorClass属性
                         this.equipmentSystem.cleanupEquipmentColorClass();
@@ -5590,6 +5686,40 @@ class EndlessCultivationGame {
         if (!player || !this.metadata?.realmConfig) return false;
         if (typeof window === 'undefined' || !window.SaveMigration) return false;
         window.SaveMigration.migrateEquipmentFields(player, this.calculateTotalLevel(), this.metadata, window.EnemyScaling);
+        return true;
+    }
+
+    /**
+     * settings.audio 补默认（S2 技能语音；battle-presentation.md §四.2）。老存档没有这一块 → 按 metadata.player.defaultSettings.audio 补，
+     * 只补缺的键、已有值保留；voiceMode 非法值回落 'tts'。幂等。返回是否改了东西。
+     * 必须在 metadata 到了之后调（loadGame 第二遍）；新号的 settings 在 initializeNewPlayer 才建 → 排在它之后。
+     */
+    _ensureAudioSettings() {
+        const settings = this.persistentState?.settings;
+        const defaults = this.metadata?.player?.defaultSettings?.audio;
+        if (!settings || !defaults) return false;
+        if (!settings.audio || typeof settings.audio !== 'object') settings.audio = {};
+        let changed = false;
+        for (const k of Object.keys(defaults)) {
+            if (settings.audio[k] === undefined) { settings.audio[k] = defaults[k]; changed = true; }
+        }
+        if (!EndlessCultivationGame.AUDIO_VOICE_MODES.has(settings.audio.voiceMode)) { settings.audio.voiceMode = 'tts'; changed = true; }
+        return changed;
+    }
+
+    /**
+     * 设置面板写一项 settings.audio（voiceMode / voiceVolume / voiceRate / bgmVolume / sfxVolume）。
+     * 未知键 / 非法 voiceMode 返回 false 不写；写入后 audioManager.syncVoiceSettings() + 存档。
+     */
+    setAudioSetting(key, value) {
+        const defaults = this.metadata?.player?.defaultSettings?.audio;
+        const audio = this.persistentState?.settings?.audio;
+        if (!audio || !defaults || !(key in defaults)) return false;
+        if (key === 'voiceMode' && !EndlessCultivationGame.AUDIO_VOICE_MODES.has(value)) return false;
+        if (key !== 'voiceMode' && typeof value !== 'number') return false;
+        audio[key] = value;
+        if (this.audioManager && typeof this.audioManager.syncVoiceSettings === 'function') this.audioManager.syncVoiceSettings();
+        if (typeof this.saveGameState === 'function') this.saveGameState();
         return true;
     }
 

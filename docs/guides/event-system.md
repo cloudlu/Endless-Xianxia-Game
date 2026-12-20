@@ -38,7 +38,7 @@
 | 事件 | 发出方 | 监听方 | data |
 |------|--------|--------|------|
 | `battle:attack` | `combatlogic.js`（普攻） | `AudioManager`、`UIManager`（playerStats） | 攻击信息 |
-| `battle:skill` | `combatlogic.js`（用技能） | `AudioManager`、`UIManager`（playerStats） | 技能信息 |
+| `battle:skill` | `combatlogic.js`（用技能） | `AudioManager`（SFX + 技能名语音 120ms 后）、`battle2d-ui.js`（技能名横幅，`initAfterLogin` 绑）、`UIManager`（playerStats） | `{ skillType, skillId, skillName, energyCost, soundUrl, skillTreeType, skillElement, imageId, soundId, motion, voice, voiceLine, voiceUrl, manual, timestamp }`——`voice`（`SKILL_FX.voice === true`）/ `voiceLine` / `voiceUrl` 给语音通道；`manual` = `useSkill(type, opts)` 的 `opts.manual`（缺省 `true`；程序 / 自动战斗传 `false` → 不朗读、不显示横幅） |
 | `battle:damage` | `battle2d-ui.js`（飘字时） | `AudioManager`（命中 / 暴击音，80ms 去重）、`UIManager`（healthBars） | `{ target, amount, type, timestamp }` |
 | `battle:dodge` | `combatlogic.js`（`calculateSupportSkill` 闪避效果结算 = **闪避姿态激活**，不是闪避成功） | `UIManager`（healthBars） | `{ skillName, dodgeBonus, timestamp }` |
 | `battle:dodge-success` | `combatlogic.js` / `game.js`（敌方攻击被闪避，`createDodgeEffect` 调用点） | `AudioManager`（`dodge-sound`） | `{ x, y, timestamp }` |

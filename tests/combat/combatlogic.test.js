@@ -195,6 +195,53 @@ describe('useSkill → battle:skill 事件（真实源码）', () => {
         expect(payload.soundId).toBe('attack-sound');
     });
 
+    // ========== S2 技能名语音（battle-presentation.md §四）：payload 的 voice 字段 ==========
+
+    it('S2：payload 带 voice（SKILL_FX.voice）+ voiceLine（SKILL_FX.voiceLine ?? baseDisplayName）+ voiceUrl（SKILL_FX.voiceUrl ?? null）+ manual', () => {
+        const { SkillFx } = env.sandbox;
+        g.metadata.realmSkills[0].baseImageId = 1;          // 重击
+        let payload = null; eventManager.on('battle:skill', (e) => { payload = e.data; });
+        g.useSkill('attack');
+        expect(payload.voice).toBe(true);                     // 24 棵树 voice=true
+        expect(payload.voiceLine).toBe('蓄力击');              // voiceLine 缺省 → baseDisplayName
+        expect(payload.voiceUrl).toBeNull();                  // S5 预录：null = 走 TTS
+        expect(payload.manual).toBe(true);                    // battle2d-ui 的技能按钮是手动入口
+        expect(SkillFx.getSkillFx(1).voice).toBe(true);
+    });
+
+    it('S2：manual 缺省 true——useSkill(type) 直接调（UI 按钮 / 测试）算手动；opts.manual=false 是程序调用（不朗读）', () => {
+        let payload = null; eventManager.on('battle:skill', (e) => { payload = e.data; });
+        g.useSkill('attack');
+        expect(payload.manual).toBe(true);
+        g.useSkill('attack', { manual: false });
+        expect(payload.manual).toBe(false);
+    });
+
+    it('S2：SKILL_FX 有 voiceLine / voiceUrl 时 payload 带它（台词版 / 预录 clip），不读 baseDisplayName', () => {
+        const { SkillFx } = env.sandbox;
+        g.metadata.realmSkills[0].baseImageId = 1;
+        SkillFx.SKILL_FX[1].voiceLine = '重击——破！';
+        SkillFx.SKILL_FX[1].voiceUrl = 'assets/audio/voice/skills/heavy_strike.mp3';
+        try {
+            let payload = null; eventManager.on('battle:skill', (e) => { payload = e.data; });
+            g.useSkill('attack');
+            expect(payload.voiceLine).toBe('重击——破！');
+            expect(payload.voiceUrl).toBe('assets/audio/voice/skills/heavy_strike.mp3');
+        } finally {
+            delete SkillFx.SKILL_FX[1].voiceLine;
+            delete SkillFx.SKILL_FX[1].voiceUrl;
+        }
+    });
+
+    it('S2：普攻（imageId 缺省 → SKILL_FX[0]）voice=false——AudioManager 据此不朗读', () => {
+        const { SkillFx } = env.sandbox;
+        g.metadata.realmSkills[0].baseImageId = undefined;
+        let payload = null; eventManager.on('battle:skill', (e) => { payload = e.data; });
+        g.useSkill('attack');
+        expect(payload.voice).toBe(false);
+        expect(SkillFx.SKILL_FX[0].voice).toBe(false);
+    });
+
     it('energyCost 是减耗后的值：减耗 50% → 20 变 10', () => {
         let payload = null; eventManager.on('battle:skill', (e) => { payload = e.data; });
         g.getSkillCostReduce = () => 0.5;

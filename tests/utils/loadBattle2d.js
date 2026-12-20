@@ -114,10 +114,11 @@ function makeFakePixi() {
  * @param {number} [opts.frameMs=100]   每次 Date.now() 推进的时间（battle2d*.js 用它算动画进度）
  * @param {RegExp|null} [opts.failUrls] 匹配的图片 URL 加载失败（模拟断网 / 图片缺失）——Assets.load reject，和真实 PixiJS 一致
  * @param {string[]} [opts.files]       额外加载的根目录脚本（在 battle2d-ui.js 之后）
+ * @param {boolean}     [opts.eventManager] 注入最小 pub/sub eventManager（battle2d-ui.js 的模块级 battle:skill 监听用）
  * @returns {{ Game: Function, sandbox: object, flushRaf: () => void, flushTimers: () => void, flushAll: () => Promise<void>,
  *            apps: object[], texLoaded: string[], els: Record<string, object>, clock: {now:number} }}
  */
-export function loadBattle2d({ frameMs = 100, failUrls = null, files = [] } = {}) {
+export function loadBattle2d({ frameMs = 100, failUrls = null, files = [], eventManager: withEventManager = false } = {}) {
     const { PIXI, apps, texLoaded } = makeFakePixi();
     if (failUrls) {
         const orig = PIXI.Assets.load;
@@ -160,6 +161,17 @@ export function loadBattle2d({ frameMs = 100, failUrls = null, files = [] } = {}
         addEventListener: () => {}, removeEventListener: () => {},
     };
     sandbox.window = sandbox; sandbox.globalThis = sandbox; sandbox.__rafQueue = rafQueue; sandbox.__timerQueue = timerQueue;
+    // eventManager 选项：最小 pub/sub（on / off / emit），用于 battle2d-ui.js 模块级监听（S2 技能名横幅）。
+    // 默认不注入——保持「没有 eventManager」的旧行为；测试需要时 load({ eventManager: true })
+    if (withEventManager) {
+        const listeners = new Map();
+        sandbox.eventManager = {
+            on: (name, fn) => { if (!listeners.has(name)) listeners.set(name, new Set()); listeners.get(name).add(fn); return fn; },
+            off: (name, fn) => { listeners.get(name)?.delete(fn); },
+            emit: (name, data) => { for (const fn of (listeners.get(name) || [])) fn({ name, data, timestamp: Date.now(), canceled: false }); },
+            __listeners: listeners,
+        };
+    }
     const ctx = vm.createContext(sandbox);
     // 脚本顺序与 index.html 一致：qart / qfacing / qbar 在 battle2d 之前，然后 battle2d.js → battle2d-fx.js → battle2d-ui.js
     for (const f of ['qart.js', 'qfacing.js', 'qbar.js', 'battle2d.js', 'battle2d-fx.js', 'battle2d-ui.js', ...files]) vm.runInContext(read(f), ctx, { filename: f });

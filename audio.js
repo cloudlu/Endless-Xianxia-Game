@@ -7,7 +7,16 @@ class AudioSystem {
     }
 
     /**
+     * settings.audio（S2 设置面板）：老存档没有 → null，调用方按旧行为
+     */
+    getAudioSettings() {
+        const a = this.game?.persistentState?.settings?.audio;
+        return a && typeof a === 'object' ? a : null;
+    }
+
+    /**
      * 播放声音
+     * 音量按 settings.audio 缩放：battle-music 用 bgmVolume；其它 SFX = volume × sfxVolume / 0.8（0.8 是默认基准 → 不调设置时和以前完全一样）
      */
     playSound(id, volume = 0.25, timeout = null) {
         try {
@@ -16,7 +25,15 @@ class AudioSystem {
                 console.log('未找到声音元素:', id);
                 return;
             }
-            soundElement.volume = volume;
+            const audio = this.getAudioSettings();
+            if (audio) {
+                if (id === 'battle-music') {
+                    if (typeof audio.bgmVolume === 'number') volume = audio.bgmVolume;
+                } else if (typeof audio.sfxVolume === 'number') {
+                    volume = volume * (audio.sfxVolume / 0.8);
+                }
+            }
+            soundElement.volume = Math.max(0, Math.min(1, volume));
             soundElement.pause();
             soundElement.currentTime = 0;
             soundElement.play().catch(error => {
@@ -75,7 +92,8 @@ class AudioSystem {
                 audioElement = document.createElement('audio');
                 audioElement.id = audioId;
                 audioElement.preload = 'auto';
-                audioElement.volume = 1;
+                const audio = this.getAudioSettings();
+                audioElement.volume = audio && typeof audio.sfxVolume === 'number' ? Math.max(0, Math.min(1, audio.sfxVolume)) : 1;
                 audioElement.loop = false;
 
                 const source = document.createElement('source');

@@ -232,6 +232,108 @@ describe('AudioManager', () => {
     });
   });
 
+  // ========== S2 技能名语音（battle-presentation.md §四） ==========
+
+  describe('技能名语音（SkillVoicePlayer 接线）', () => {
+    let speakSpy;
+    beforeEach(() => {
+      vi.useFakeTimers();   // 语音延迟 120ms，断言前推进
+      // 默认 tts 模式 + 假 synth（有一个中文音色），让 AudioManager 构造出的 voicePlayer 可用
+      const synth = { speak: vi.fn(), cancel: vi.fn(), getVoices: vi.fn(() => [{ name: 'Huihui', lang: 'zh-CN' }]), addEventListener: vi.fn(), removeEventListener: vi.fn() };
+      class U { constructor(t) { this.text = t; } }
+      mockGame.persistentState = { settings: { audio: { voiceMode: 'tts', voiceVolume: 0.9, voiceRate: 1.1 } } };
+      audioManager = new AudioManager(mockGame, { synth, SpeechSynthesisUtterance: U, bgmEl: null, doc: null });
+      audioManager.init(eventManager);
+      speakSpy = vi.spyOn(audioManager.voicePlayer, 'speak');
+    });
+    afterEach(() => { vi.useRealTimers(); });
+
+    test('battle:skill 带 voiceLine / voice=true / manual=true → voicePlayer.speak(voiceLine, { clipUrl: voiceUrl })；SFX 照常播', () => {
+      eventManager.emit('battle:skill', { skillType: 'attack', skillTreeType: 'attack', soundId: 'skill-1-sound', voiceLine: '重击', voice: true, manual: true, voiceUrl: null });
+      vi.advanceTimersByTime(120);
+      expect(speakSpy).toHaveBeenCalledWith('重击', { clipUrl: null });
+      expect(mockGame.audioSystem.playSound).toHaveBeenCalledWith('skill-1-sound', 0.8, 300);
+    });
+
+    test('voice=false（普攻）或 manual 缺省 / false → 不 speak', () => {
+      eventManager.emit('battle:skill', { skillType: 'attack', skillTreeType: 'attack', voice: false, manual: true, voiceLine: '重击' });
+      eventManager.emit('battle:skill', { skillType: 'attack', skillTreeType: 'attack', voice: true, voiceLine: '重击' });           // manual 缺省
+      eventManager.emit('battle:skill', { skillType: 'attack', skillTreeType: 'attack', voice: true, manual: false, voiceLine: '重击' });
+      vi.advanceTimersByTime(120);
+      expect(speakSpy).not.toHaveBeenCalled();
+      // scheduleSkillVoice 的返回值逐个隔离三个条件（speak 没被调可能是被别的条件挡的）
+      expect(audioManager.scheduleSkillVoice({ voice: true, voiceLine: '重击', manual: true })).toBe(true);
+      expect(audioManager.scheduleSkillVoice({ voice: false, voiceLine: '重击', manual: true })).toBe(false);
+      expect(audioManager.scheduleSkillVoice({ voice: true, voiceLine: '重击', manual: false })).toBe(false);
+      expect(audioManager.scheduleSkillVoice({ voice: true, voiceLine: '重击' })).toBe(false);
+    });
+
+    test('voiceLine 缺省回落 skillName', () => {
+      eventManager.emit('battle:skill', { skillType: 'attack', skillTreeType: 'attack', voice: true, manual: true, skillName: '万剑归宗' });
+      vi.advanceTimersByTime(120);
+      expect(speakSpy).toHaveBeenCalledWith('万剑归宗', { clipUrl: null });
+    });
+
+    test('settings.audio.voiceMode=off → voicePlayer 静默（speak 返回 false），SFX 不受影响', () => {
+      mockGame.persistentState.settings.audio.voiceMode = 'off';
+      audioManager.syncVoiceSettings();
+      eventManager.emit('battle:skill', { skillType: 'attack', skillTreeType: 'attack', soundId: 'skill-1-sound', voiceLine: '重击', voice: true, manual: true });
+      vi.advanceTimersByTime(120);
+      expect(speakSpy).toHaveBeenCalledTimes(1);
+      expect(speakSpy.mock.results[0].value).toBe(false);
+      expect(mockGame.audioSystem.playSound).toHaveBeenCalledWith('skill-1-sound', 0.8, 300);
+    });
+
+    test('没有 speechSynthesis（旧浏览器）→ 构造不炸，voicePlayer.speak 返回 false', () => {
+      const am2 = new AudioManager(mockGame, { synth: null, SpeechSynthesisUtterance: undefined, bgmEl: null, doc: null });
+      am2.init(eventManager);
+      expect(am2.voicePlayer.speak('重击')).toBe(false);
+      am2.destroy();
+    });
+
+    test('voicePlayer 拿到 getBgmVolume：恢复 BGM 时按 settings.audio.bgmVolume 算（实机竞态：试听还在播时进战斗，onend 不能把 BGM 覆盖回旧值）', () => {
+      const bgm = { volume: 1 };
+      const am2 = new AudioManager(mockGame, { synth: null, SpeechSynthesisUtterance: undefined, bgmEl: bgm, doc: null });
+      am2.init(eventManager);
+      expect(typeof am2.voicePlayer.getBgmVolume).toBe('function');
+      expect(am2.voicePlayer.getBgmVolume()).toBeNull();             // settings.audio.bgmVolume 不存在 → null → SkillVoicePlayer 退回「恢复原值」
+      mockGame.persistentState.settings.audio.bgmVolume = 0.25;
+      expect(am2.voicePlayer.getBgmVolume()).toBe(0.25);             // 和 AudioSystem.playSound('battle-music') 同一来源
+      mockGame.persistentState.settings.audio.bgmVolume = 0.4;
+      expect(am2.voicePlayer.getBgmVolume()).toBe(0.4);              // 实时读（不是 init 时快照）
+      am2.destroy();
+    });
+
+    test('延迟 120ms 让释放音先出声：emit 后立刻没 speak，推进 120ms 才 speak', () => {
+      vi.useFakeTimers();
+      try {
+        eventManager.emit('battle:skill', { skillType: 'attack', skillTreeType: 'attack', voiceLine: '重击', voice: true, manual: true });
+        expect(speakSpy).not.toHaveBeenCalled();
+        vi.advanceTimersByTime(119);
+        expect(speakSpy).not.toHaveBeenCalled();
+        vi.advanceTimersByTime(1);
+        expect(speakSpy).toHaveBeenCalledTimes(1);
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    test('destroy() 取消还没到点的 120ms 语音定时器 + 销毁 voicePlayer', () => {
+      vi.useFakeTimers();
+      try {
+        const vp = audioManager.voicePlayer;
+        const destroySpy = vi.spyOn(vp, 'destroy');
+        eventManager.emit('battle:skill', { skillType: 'attack', skillTreeType: 'attack', voiceLine: '重击', voice: true, manual: true });
+        audioManager.destroy();
+        vi.advanceTimersByTime(500);
+        expect(speakSpy).not.toHaveBeenCalled();
+        expect(destroySpy).toHaveBeenCalledTimes(1);
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+  });
+
   // ========== 音效委托测试 ==========
 
   describe('音效播放委托', () => {

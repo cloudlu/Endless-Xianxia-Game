@@ -135,4 +135,62 @@ describe('SkillFx - 技能表现配置表（battle-presentation.md §一）', ()
             for (const f of files) expect(readFileSync(f, 'utf8'), f).not.toMatch(/mixkit/);
         });
     });
+
+    // ==================== S2 设置面板（battle-presentation.md §四.2 / §六） ====================
+
+    describe('defaultSettings.audio（game-metadata.js）', () => {
+        it('新号默认：voiceMode=tts、voiceVolume=1.0、voiceRate=1.05、bgmVolume=0.25、sfxVolume=0.8', () => {
+            expect(meta.player.defaultSettings.audio).toEqual({ bgmVolume: 0.25, sfxVolume: 0.8, voiceVolume: 1.0, voiceMode: 'tts', voiceRate: 1.05 });
+        });
+    });
+
+    describe('设置弹窗 #settings-modal（index.html ↔ game.js 契约）', () => {
+        const GAME = readFileSync('game.js', 'utf8');
+        const slice = (from, to) => { const i = html.indexOf(from); expect(i, from).toBeGreaterThanOrEqual(0); const j = html.indexOf(to, i); expect(j, to).toBeGreaterThan(i); return html.slice(i, j); };
+        const tag = (id) => { const m = new RegExp(`<[^>]*id="${id}"[^>]*>`).exec(html); return m ? m[0] : ''; };
+
+        it('头像菜单有「设置」入口 #avatar-menu-settings，在人物详情和退出登录之间', () => {
+            // 截到菜单最后一个按钮（#avatar-menu-delete）——不用多行标记（含 \n 的标记在 CRLF 检出下会失效）
+            const menu = slice('<div id="avatar-menu">', 'id="avatar-menu-delete"');
+            const i1 = menu.indexOf('id="avatar-menu-character"'), i2 = menu.indexOf('id="avatar-menu-settings"'), i3 = menu.indexOf('id="avatar-menu-logout"');
+            expect(i1).toBeGreaterThan(0);
+            expect(i2).toBeGreaterThan(i1);
+            expect(i3).toBeGreaterThan(i2);
+            // 是 <button> 且带 fa-cog 图标
+            expect(menu).toMatch(/<button id="avatar-menu-settings"><i class="fa fa-cog"><\/i>设置<\/button>/);
+        });
+
+        it('弹窗用 Q 版壳 .q-card + .q-close，不在 #alert-modal 与「<!-- 战斗模态窗口」之间（commonModalsContract 切片）', () => {
+            const m = tag('settings-modal');
+            expect(m).toMatch(/class="fixed inset-0[^"]*hidden"/);
+            expect(html).toMatch(/id="settings-modal"[^>]*>\s*<div class="q-card[^"]*"/);
+            expect(tag('close-settings-modal')).toMatch(/q-close/);
+            const iSettings = html.indexOf('id="settings-modal"'), iAlert = html.indexOf('<div id="alert-modal"');
+            expect(iSettings).toBeLessThan(iAlert);
+        });
+
+        it('voiceMode 四档分段按钮 data-voice-mode = off / tts / clip / both；音量 / 语速 / BGM 用 data-audio-key + type=range；有试听按钮和「不支持」提示位', () => {
+            expect(html).toMatch(/id="voice-mode-off"[^>]*data-voice-mode="off"/);
+            expect(html).toMatch(/id="voice-mode-tts"[^>]*data-voice-mode="tts"/);
+            expect(html).toMatch(/id="voice-mode-clip"[^>]*data-voice-mode="clip"/);
+            expect(html).toMatch(/id="voice-mode-both"[^>]*data-voice-mode="both"/);
+            for (const k of ['voiceVolume', 'voiceRate', 'bgmVolume', 'sfxVolume']) {
+                const tag = new RegExp(`<input[^>]*id="audio-${k}"[^>]*>`).exec(html)?.[0] || '';
+                expect(tag).toMatch(new RegExp(`data-audio-key="${k}"`));
+                expect(tag).toMatch(/type="range"/);
+            }
+            expect(tag('voice-preview-btn')).toMatch(/q-btn/);
+            expect(tag('voice-support-hint')).not.toBe('');
+        });
+
+        it('game.js 绑定：#avatar-menu-settings 开弹窗、#close-settings-modal / 点遮罩关；data-voice-mode 点选 → setAudioSetting(voiceMode)；range input → setAudioSetting(key)', () => {
+            expect(GAME).toMatch(/bindEvent\('#avatar-menu-settings',\s*'click'/);
+            expect(GAME).toMatch(/bindEvent\('#close-settings-modal',\s*'click'/);
+            expect(GAME).toMatch(/prototype\.openSettingsModal\s*=\s*function|^\s*openSettingsModal\(\)\s*\{/m);
+            expect(GAME).toMatch(/prototype\.closeSettingsModal\s*=\s*function|^\s*closeSettingsModal\(\)\s*\{/m);
+            expect(GAME).toMatch(/data-voice-mode/);
+            expect(GAME).toMatch(/data-audio-key/);
+            expect(GAME).toMatch(/voice-preview-btn/);
+        });
+    });
 });

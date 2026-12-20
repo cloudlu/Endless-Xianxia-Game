@@ -127,6 +127,136 @@ describe('battle2d-ui · 伤害数字 / 灵力 / 闪避 / tooltip', () => {
     });
 });
 
+// ==================== S2 技能名横幅（battle-presentation.md §五） ====================
+
+describe('battle2d-ui · 技能名横幅 showSkillCallout', () => {
+    /** 给容器补尺寸（横幅居中要用 clientWidth / clientHeight） */
+    function withSize(els, w = 960, h = 540) {
+        const box = els['battle-scene-container'];
+        box.clientWidth = w; box.clientHeight = h;
+        return box;
+    }
+    /** 只推进一帧 rAF（flushRaf 会一直跑到队列空 / 200 次——横幅每帧重新注册，一次 flush 就跑完了整个动画） */
+    function stepRaf(sandbox) {
+        const q = sandbox.__rafQueue;
+        const cbs = q.splice(0, q.length);
+        cbs.forEach(cb => cb());
+    }
+
+    it('文本 = 技能名、class q-skill-callout、描边色按元素（fire 橙 / ice 蓝 / 缺省墨色），挂在 #battle-scene-container 顶部中位', async () => {
+        const { game, els } = await setup({ frameMs: 60 });
+        const box = withSize(els);
+        const n0 = box.children.length;
+        const a = game.showSkillCallout('重击', 'fire');
+        expect(a, 'showSkillCallout 返回元素').toBeTruthy();
+        expect(box.children.length).toBe(n0 + 1);
+        const el = box.children[n0];
+        expect(el).toBe(a);
+        expect(el.textContent).toBe('重击');
+        expect(el.className).toContain('q-skill-callout');
+        expect(el.style.cssText).toMatch(/#ff5722/i);
+        // 顶部中位：left ≈ 宽的一半，top ≈ 高的 15%
+        expect(parseFloat(el.style.left)).toBeCloseTo(480, -1);
+        expect(parseFloat(el.style.top)).toBeCloseTo(540 * 0.15, -1);
+        // 单例：再放一个 → 旧的被移除，新的在同一位置
+        game.showSkillCallout('玄冰诀', 'ice');
+        expect(box.contains(el)).toBe(false);
+        const el2 = box.children[n0];
+        expect(box.children.length).toBe(n0 + 1);
+        expect(el2.textContent).toBe('玄冰诀');
+        expect(el2.style.cssText).toMatch(/#4fc3f7/i);
+        game.showSkillCallout('铁躯', null);
+        expect(box.children.length).toBe(n0 + 1);
+        expect(box.children[n0].style.cssText).not.toMatch(/#ff5722|#4fc3f7/i);
+    });
+
+    it('动画：1.3× 缩到 1.0× 停 600ms 后上浮淡出，总时长后移除；中途再放一个技能 → 旧的立刻移除（单例）', async () => {
+        const { game, els, sandbox } = await setup({ frameMs: 60 });
+        const box = withSize(els);
+        const n0 = box.children.length;
+        const el = game.showSkillCallout('重击', 'fire');
+        stepRaf(sandbox);                                   // 第一帧：仍在缩入阶段（1.0 < scale < 1.3），不透明
+        const s1 = parseFloat(/scale\(([\d.]+)\)/.exec(el.style.transform)[1]);
+        expect(s1).toBeGreaterThan(1.0);
+        expect(s1).toBeLessThan(1.3);
+        expect(el.style.opacity).toBe('1');
+        // 逐帧推进直到进入停驻阶段（scale 1.0、不透明）；上限 40 帧防死循环
+        let guard = 0;
+        while (!/scale\(1\.000\)/.test(el.style.transform) && el.style.opacity === '1' && guard++ < 40) stepRaf(sandbox);
+        expect(/scale\(1\.000\)/.test(el.style.transform)).toBe(true);
+        expect(el.style.opacity).toBe('1');
+        expect(box.contains(el)).toBe(true);
+        // 继续推进直到上浮阶段：opacity 线性下降、translate 上移
+        guard = 0;
+        while (el.style.opacity === '1' && guard++ < 60) stepRaf(sandbox);
+        const op = parseFloat(el.style.opacity);
+        expect(op).toBeLessThan(1);
+        expect(op).toBeGreaterThan(0);
+        expect(/calc\(-50% \+ -\d+(\.\d+)?px\)/.test(el.style.transform)).toBe(true);
+        expect(box.contains(el)).toBe(true);
+        // 再放一个 → 旧的没了、新的在同一位置
+        game.showSkillCallout('万剑归宗', 'metal');
+        expect(box.contains(el)).toBe(false);
+        expect(box.children.filter(c => c.className && c.className.includes('q-skill-callout')).length).toBe(1);
+        // 跑完整个动画 → 移除
+        for (let i = 0; i < 40; i++) stepRaf(sandbox);
+        expect(box.children.filter(c => c.className && c.className.includes('q-skill-callout')).length).toBe(0);
+    });
+
+    it('场景容器不在（战斗已结束）→ 不炸不建元素', async () => {
+        const { game, sandbox } = await setup();
+        const orig = sandbox.document.getElementById;
+        sandbox.document.getElementById = (id) => id === 'battle-scene-container' ? null : orig(id);
+        expect(() => game.showSkillCallout('重击', 'fire')).not.toThrow();
+    });
+
+    /** 新建一个和 loadBattle2d 注入的同形状 pub/sub（模块级自动绑定已占用了那个 em，显式绑定要测「另一个」） */
+    function mkEm() {
+        const listeners = new Map();
+        return {
+            on: (name, fn) => { if (!listeners.has(name)) listeners.set(name, new Set()); listeners.get(name).add(fn); return fn; },
+            off: (name, fn) => { listeners.get(name)?.delete(fn); },
+            emit: (name, data) => { for (const fn of (listeners.get(name) || [])) fn({ name, data, timestamp: Date.now(), canceled: false }); },
+            __listeners: listeners,
+        };
+    }
+
+    it('事件驱动：_bindSkillCalloutListener(em) 绑定 battle:skill，voice=true 且 manual!==false 时显示 voiceLine；普攻（voice=false）/ 非手动不显示', async () => {
+        const { game, sandbox, els } = await setup({ eventManager: true });
+        const box = withSize(els);
+        const em = mkEm();                                            // 模块级自动绑定的是 sandbox.eventManager；这里测显式绑另一个
+        expect(typeof game._bindSkillCalloutListener).toBe('function');
+        expect(game._bindSkillCalloutListener(em)).toBe(true);
+        expect(em.__listeners.get('battle:skill')?.size).toBe(1);
+        const n0 = box.children.length;
+        em.emit('battle:skill', { skillType: 'attack', skillTreeType: 'attack', skillElement: 'fire', voice: true, voiceLine: '万剑归宗', manual: true });
+        expect(box.children.length).toBe(n0 + 1);
+        const shown = box.children[n0];
+        expect(shown.textContent).toBe('万剑归宗');
+        em.emit('battle:skill', { skillType: 'attack', skillTreeType: 'attack', voice: false, skillName: '普攻', manual: true });
+        em.emit('battle:skill', { skillType: 'attack', skillTreeType: 'attack', skillElement: 'ice', voice: true, voiceLine: '程序调用', manual: false });
+        // 单例横幅：若误显示会用新元素顶掉旧的——所以同时断言「元素没被换」和文案没变
+        expect(box.children.length).toBe(n0 + 1);
+        expect(box.children[n0]).toBe(shown);
+        expect(box.children[n0].textContent).toBe('万剑归宗');
+        // 显式绑了新 em → 模块级自动绑的那个（sandbox.eventManager）被解绑（换 em 解旧）
+        expect(sandbox.eventManager.__listeners.get('battle:skill')?.size).toBe(0);
+    });
+
+    it('_bindSkillCalloutListener 幂等：重复绑同一个 em 不重复监听；换 em 时解绑旧的；没传 em 不炸', async () => {
+        const { game, sandbox } = await setup({ eventManager: true });
+        const em = mkEm(), em2 = mkEm();
+        expect(game._bindSkillCalloutListener(em)).toBe(true);
+        expect(game._bindSkillCalloutListener(em)).toBe(false);
+        expect(em.__listeners.get('battle:skill')?.size).toBe(1);
+        expect(game._bindSkillCalloutListener(em2)).toBe(true);
+        expect(em.__listeners.get('battle:skill')?.size).toBe(0);          // 旧的解绑
+        expect(em2.__listeners.get('battle:skill')?.size).toBe(1);
+        expect(() => game._bindSkillCalloutListener(null)).not.toThrow();
+        expect(game._bindSkillCalloutListener({})).toBe(false);
+    });
+});
+
 describe('PetPreview2D · 灵宠面板预览（替换 ModelPreview）', () => {
     function mkPreviewCanvas(sandbox) {
         const canvas = { tagName: 'canvas', style: {}, parentElement: { clientWidth: 400, clientHeight: 256 }, appendChild() { }, removeChild() { } };

@@ -17,8 +17,9 @@ EndlessCultivationGame.prototype.emitBattleFxEvent = function(type, position) {
 // 技能释放后立即刷一次血条 / 灵力条（命中回调里扣了 hp，不等整个回合结束）。
 // 以前这件事由 battle2d.js::_b2dWrapUseSkill 在运行时 monkey-patch 本方法完成（渲染层改逻辑层的 prototype），
 // 2026-12 拆分场景壳时收回逻辑层：这里显式调用，battle2d 不再碰 useSkill。
-EndlessCultivationGame.prototype.useSkill = function(skillType = 'attack') {
-    const r = this._useSkillImpl(skillType);
+// opts.manual（S2 技能语音）：缺省 true = 玩家手点（battle2d-ui 技能按钮 / 键盘）；程序化调用传 false → 不朗读技能名。
+EndlessCultivationGame.prototype.useSkill = function(skillType = 'attack', opts = {}) {
+    const r = this._useSkillImpl(skillType, opts);
     if (this.transientState && this.transientState.battle && this.transientState.battle.inBattle
         && this.battleScene && typeof this.updateHealthBars === 'function') {
         this.updateHealthBars();
@@ -27,7 +28,7 @@ EndlessCultivationGame.prototype.useSkill = function(skillType = 'attack') {
 };
 
 // 技能结算实现（攻击 / 防御 / 恢复 / 特殊；单体；多敌人转 useSkillMultiEnemy）
-EndlessCultivationGame.prototype._useSkillImpl = function(skillType = 'attack') {
+EndlessCultivationGame.prototype._useSkillImpl = function(skillType = 'attack', opts = {}) {
     if (!this.transientState.battle.inBattle) {
         this.addBattleLog('只有在战斗模式中才能使用技能！');
         return;
@@ -35,7 +36,7 @@ EndlessCultivationGame.prototype._useSkillImpl = function(skillType = 'attack') 
 
     // 多敌人模式下使用技能（攻击指定目标）
     if (this.transientState.battle.battleMode === 'multi') {
-        this.useSkillMultiEnemy(skillType);
+        this.useSkillMultiEnemy(skillType, opts);
         return;
     }
 
@@ -94,6 +95,9 @@ EndlessCultivationGame.prototype._useSkillImpl = function(skillType = 'attack') 
         const imageId = skill.imageId !== undefined ? skill.imageId : (skillTree.baseImageId ?? null);
         // getSkillFx 契约：未知 / null → 普攻项，永不 undefined（所以 imageId 缺省时 soundId / motion 也有值）
         const fx = (typeof SkillFx !== 'undefined' && SkillFx && typeof SkillFx.getSkillFx === 'function') ? SkillFx.getSkillFx(imageId) : null;
+        // S2 技能名语音：voice = 这棵树要不要读（普攻 false）；voiceLine 缺省 baseDisplayName（「重击」），可配台词版；
+        // voiceUrl 预录 clip（S5），null = 走 TTS。AudioManager 只在 manual !== false 时读。
+        const manual = opts.manual !== false;
         eventManager.emit('battle:skill', {
             skillType,
             skillId: equippedSkillId,
@@ -103,6 +107,10 @@ EndlessCultivationGame.prototype._useSkillImpl = function(skillType = 'attack') 
             imageId,
             soundId: fx ? fx.soundId : null,
             motion: fx ? fx.motion : null,
+            voice: fx ? fx.voice === true : false,
+            voiceLine: (fx && fx.voiceLine) || skillTree.baseDisplayName || skillDisplayName || null,
+            voiceUrl: (fx && fx.voiceUrl) || null,
+            manual,
             skillTreeType: skillTree.type || 'attack',
             skillElement: this.getSkillElementType(skill),   // S1 不动：battle2d 仍按它着色；S3 改读 fx.element
             timestamp: Date.now()
@@ -1066,7 +1074,7 @@ EndlessCultivationGame.prototype.attackEnemyTargeted = function(targetIndex) {
 /**
  * 多敌人模式下的技能使用（垫片：临时设置单目标上下文，复用现有useSkill）
  */
-EndlessCultivationGame.prototype.useSkillMultiEnemy = function(skillType = 'attack') {
+EndlessCultivationGame.prototype.useSkillMultiEnemy = function(skillType = 'attack', opts = {}) {
     const targetIndex = this.transientState.battle.selectedTargetIndex || 0;
     const target = this.transientState.enemies?.[targetIndex];
     const targetMesh = this.battleScene?.battleEnemies?.[targetIndex];
@@ -1089,7 +1097,7 @@ EndlessCultivationGame.prototype.useSkillMultiEnemy = function(skillType = 'atta
     // 临时切换为单敌人模式，防止 useSkill 再次路由到这里
     const savedBattleMode = this.transientState.battle.battleMode;
     this.transientState.battle.battleMode = 'single';
-    this.useSkill(skillType);
+    this.useSkill(skillType, opts);
     // 恢复多敌人模式（回调中会检测到multi并正确路由）
     this.transientState.battle.battleMode = savedBattleMode;
 

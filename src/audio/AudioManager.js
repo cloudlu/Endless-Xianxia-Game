@@ -7,12 +7,22 @@
  * - 支持音效配置和扩展
  */
 
+import { SkillVoicePlayer } from './SkillVoicePlayer.js';
+
 // AudioManager 核心类
 class AudioManager {
-    constructor(game) {
+    // voiceDeps（S2 技能语音）：透传给 SkillVoicePlayer 的依赖注入（synth / SpeechSynthesisUtterance / bgmEl / doc），
+    // 测试传假对象；缺省由 SkillVoicePlayer 自己从 window / document 取
+    constructor(game, voiceDeps = null) {
         this.game = game;
         this.eventManager = null;
         this.listeners = [];
+
+        // 技能名语音（battle-presentation.md §四）：battle:skill 延迟 120ms 让释放音先出声；普攻 / 非手动不读
+        this.VOICE_DELAY_MS = 120;
+        this.voiceTimers = new Set();
+        this.voicePlayer = null;
+        this._voiceDeps = voiceDeps;
 
         // 音效配置映射
         this.soundConfig = {
@@ -68,6 +78,17 @@ class AudioManager {
 
         this.eventManager = eventManager;
 
+        // 技能名语音：从 settings.audio 读 voiceMode / voiceVolume / voiceRate（老存档没有 settings.audio → 全默认 = off）
+        // getBgmVolume：语音结束恢复 BGM 时问「当前应是多大」= settings.audio.bgmVolume（和 AudioSystem.playSound('battle-music') 同一来源）
+        this.voicePlayer = new SkillVoicePlayer({
+            ...(this._voiceDeps || {}),
+            settings: this.readVoiceSettings(),
+            getBgmVolume: () => {
+                const v = this.game?.persistentState?.settings?.audio?.bgmVolume;
+                return typeof v === 'number' ? v : null;
+            },
+        });
+
         // 注册战斗音效监听器
         this.registerBattleSounds();
 
@@ -87,7 +108,8 @@ class AudioManager {
         // 优先级：payload.soundId（combatlogic 按 SkillFx 表查出的每技能专属音效，须在白名单内）
         //        > soundUrl（预录 clip）> type / element fallback
         this.addListener('battle:skill', (event) => {
-            const { soundUrl, soundId, skillTreeType, skillElement } = event.data;
+            const { soundUrl, soundId, skillTreeType, skillElement, voice, voiceLine, voiceUrl, manual, skillName } = event.data;
+            this.scheduleSkillVoice({ voice, voiceLine, voiceUrl, manual, skillName });
 
             if (soundId && this.knownSkillSounds.has(soundId)) {
                 this.playSound(soundId, 0.8, 300);
@@ -173,6 +195,40 @@ class AudioManager {
     }
 
     /**
+     * settings.audio 的语音三项（voiceMode / voiceVolume / voiceRate）；没有 settings.audio → 默认 off（老存档）
+     */
+    readVoiceSettings() {
+        const a = this.game?.persistentState?.settings?.audio;
+        return {
+            voiceMode: a?.voiceMode ?? 'off',
+            voiceVolume: a?.voiceVolume ?? 1,
+            voiceRate: a?.voiceRate ?? 1.05,
+        };
+    }
+
+    /** 设置面板改了 settings.audio 之后调（或 AudioManager 构造后 settings 才到） */
+    syncVoiceSettings() {
+        if (this.voicePlayer) this.voicePlayer.setSettings(this.readVoiceSettings());
+    }
+
+    /**
+     * 技能名语音：延迟 VOICE_DELAY_MS 让释放音先出声。只手动释放（manual !== false）且 payload.voice 为 true 的技能读；普攻不读。
+     * 返回是否排了语音（测试用）。
+     */
+    scheduleSkillVoice({ voice, voiceLine, voiceUrl, manual, skillName } = {}) {
+        if (!this.voicePlayer || voice !== true || manual !== true) return false;
+        const text = voiceLine || skillName || '';
+        if (!text) return false;
+        const t = setTimeout(() => {
+            this.voiceTimers.delete(t);
+            if (!this.voicePlayer) return;
+            this.voicePlayer.speak(text, { clipUrl: voiceUrl || null });
+        }, this.VOICE_DELAY_MS);
+        this.voiceTimers.add(t);
+        return true;
+    }
+
+    /**
      * 添加事件监听器（记录以便清理）
      */
     addListener(eventName, callback) {
@@ -252,6 +308,14 @@ class AudioManager {
         // 取消还没到点的 victory / defeat 延迟音（destroy 后不再出声）
         this.endSoundTimers.forEach(t => clearTimeout(t));
         this.endSoundTimers.clear();
+
+        // 取消还没到点的技能语音延迟 + 销毁 voicePlayer（停掉正在读的、摘 voiceschanged 监听）
+        this.voiceTimers.forEach(t => clearTimeout(t));
+        this.voiceTimers.clear();
+        if (this.voicePlayer) {
+            this.voicePlayer.destroy();
+            this.voicePlayer = null;
+        }
 
         this.listeners = [];
         console.log('AudioManager 已清理');
