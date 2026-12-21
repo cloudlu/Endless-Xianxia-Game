@@ -197,14 +197,15 @@ describe('useSkill → battle:skill 事件（真实源码）', () => {
 
     // ========== S2 技能名语音（battle-presentation.md §四）：payload 的 voice 字段 ==========
 
-    it('S2：payload 带 voice（SKILL_FX.voice）+ voiceLine（SKILL_FX.voiceLine ?? baseDisplayName）+ voiceUrl（SKILL_FX.voiceUrl ?? null）+ manual', () => {
+    it('S2→S5：payload 带 voice（SKILL_FX.voice）+ voiceLine（SKILL_FX.voiceLine ?? baseDisplayName）+ voiceUrl（SKILL_FX.voiceUrl，S5 预录 wav）+ manual', () => {
         const { SkillFx } = env.sandbox;
         g.metadata.realmSkills[0].baseImageId = 1;          // 重击
         let payload = null; eventManager.on('battle:skill', (e) => { payload = e.data; });
         g.useSkill('attack');
         expect(payload.voice).toBe(true);                     // 24 棵树 voice=true
-        expect(payload.voiceLine).toBe('蓄力击');              // voiceLine 缺省 → baseDisplayName
-        expect(payload.voiceUrl).toBeNull();                  // S5 预录：null = 走 TTS
+        expect(payload.voiceLine).toBe('蓄力击');              // 表里没写台词版 → 缺省 baseDisplayName
+        expect(payload.voiceUrl).toBe('assets/audio/voice/skills/skill-1.wav');   // S5：预录 clip 按 imageId 查表
+        expect(payload.soundId).toBe('skill-sfx-1');          // S5：每技能专属音效
         expect(payload.manual).toBe(true);                    // battle2d-ui 的技能按钮是手动入口
         expect(SkillFx.getSkillFx(1).voice).toBe(true);
     });
@@ -220,6 +221,7 @@ describe('useSkill → battle:skill 事件（真实源码）', () => {
     it('S2：SKILL_FX 有 voiceLine / voiceUrl 时 payload 带它（台词版 / 预录 clip），不读 baseDisplayName', () => {
         const { SkillFx } = env.sandbox;
         g.metadata.realmSkills[0].baseImageId = 1;
+        const oldLine = SkillFx.SKILL_FX[1].voiceLine, oldUrl = SkillFx.SKILL_FX[1].voiceUrl;
         SkillFx.SKILL_FX[1].voiceLine = '重击——破！';
         SkillFx.SKILL_FX[1].voiceUrl = 'assets/audio/voice/skills/heavy_strike.mp3';
         try {
@@ -228,8 +230,9 @@ describe('useSkill → battle:skill 事件（真实源码）', () => {
             expect(payload.voiceLine).toBe('重击——破！');
             expect(payload.voiceUrl).toBe('assets/audio/voice/skills/heavy_strike.mp3');
         } finally {
-            delete SkillFx.SKILL_FX[1].voiceLine;
-            delete SkillFx.SKILL_FX[1].voiceUrl;
+            // 还原表里的真实值（S5 起 [1] 自带 voiceUrl；delete 会把预录配置弄丢）
+            if (oldLine === undefined) delete SkillFx.SKILL_FX[1].voiceLine; else SkillFx.SKILL_FX[1].voiceLine = oldLine;
+            if (oldUrl === undefined) delete SkillFx.SKILL_FX[1].voiceUrl; else SkillFx.SKILL_FX[1].voiceUrl = oldUrl;
         }
     });
 

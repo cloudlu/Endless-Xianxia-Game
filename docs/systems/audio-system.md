@@ -202,7 +202,7 @@ this.audioSystem.stopBattleMusic();
 
 ## 技能释放音效与技能名语音（设计，2026-12-19；2026-12-20 已落地）
 
-> 状态：**S1 音效修复 + S2 语音 TTS 已落地**（`c204553` + 2026-12-20 提交）。回答「技能释放能不能播放技能释放的声音，比如读技能名称，或者特定技能声音，怎么设计」。
+> 状态：**S1 音效修复 + S2 语音 TTS 已落地**（`c204553` + 2026-12-20 提交）；**S5 预录语音（24 wav）+ 每技能专属音效（24 wav）也已落地**（2026-12-21，见 battle-presentation.md §十三）。回答「技能释放能不能播放技能释放的声音，比如读技能名称，或者特定技能声音，怎么设计」。
 > 现有 `battle:skill` 链路已能播通用技能音效；本方案在其上补**技能名语音通道**与**每技能专属音效配置**。
 > **2026-12-20 更新**：本节已并入 [战斗表现设计](./battle-presentation.md)（§三 音效修复 / §四 语音通道 / §六 分步落地 S1~S5 / §九 S2 实施记录），那边补了现状审计的数字（`recovery` 键缺失、6 个 wav 零引用、mixkit 死配置）、TTS 现实约束和实机抓到的 2 个 bug。**以 battle-presentation.md 为准**，本节保留作原始设计记录。
 > 与原设计的差异（实施时修正）：① `SkillVoicePlayer` 是 ESM（`src/audio/`，`AudioManager.js` import），不是挂 `window` 的经典脚本；② 配置放 `src/combat/SkillFx.js::SKILL_FX[imageId]`（不在 `realmSkills` 上加字段——`realmSkills` 的线性未验证，不动它）；③ payload 多了 `voice`（`SKILL_FX.voice === true`）和 `manual`（`useSkill(type, { manual })` 缺省 true，程序调用传 false 不朗读）两个字段；④ 横幅监听在 `initAfterLogin` 显式绑（见 battle-presentation.md §五）。
@@ -342,6 +342,9 @@ combatlogic.useSkill()
 ---
 
 ## 更新历史
+
+### v2.4 (2026-12-21)
+- ✅ S5 落地（详见 `battle-presentation.md` §十三）：`assets/audio/voice/skills/skill-<id>.wav` ×24（SAPI 预录，`SKILL_FX[].voiceUrl`）+ `assets/audio/skills/skill-<id>.wav` ×24（程序合成每技能音效，`SKILL_FX[].soundId = skill-sfx-<id>` → `index.html` `<audio>` + `AudioManager.knownSkillSounds`）；本节「原始设计」里的 `voiceKey` / `soundUrl` / mp3 约定未采用，实际字段与路径以 battle-presentation.md 为准
 
 ### v2.3 (2026-12-20)
 - ✅ 技能名语音落地：`src/audio/SkillVoicePlayer.js`（TTS / clip 双源、单通道、1.5s 节流、BGM 压低 30% + 恢复到 `getBgmVolume()`、超时兜底）+ `AudioManager` 语音通道（120ms 延迟、`voice && manual` 门）+ `settings.audio`（`voiceMode / voiceVolume / voiceRate / bgmVolume / sfxVolume`，老存档 `_ensureAudioSettings` 补默认）+ 设置弹窗（头像菜单 → 设置）

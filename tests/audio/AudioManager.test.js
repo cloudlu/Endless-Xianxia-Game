@@ -167,6 +167,23 @@ describe('AudioManager', () => {
       expect(mockGame.audioSystem.playSound).toHaveBeenCalledWith('skill-defense-sound', 0.7, 300);
     });
 
+    // ========== S5 每技能专属音效（battle-presentation.md §十三） ==========
+
+    test('S5：payload.soundId = skill-sfx-13（每技能专属）在白名单 → playSound(skill-sfx-13, 0.8, 300)，不落回旧共享 fallback', () => {
+      eventManager.emit('battle:skill', { skillType: 'attack', skillTreeType: 'attack', skillElement: 'fire', soundId: 'skill-sfx-13' });
+      expect(mockGame.audioSystem.playSound).toHaveBeenCalledWith('skill-sfx-13', 0.8, 300);
+      expect(mockGame.audioSystem.playSound).toHaveBeenCalledTimes(1);
+    });
+
+    test('S5：knownSkillSounds = 24 个 skill-sfx-1..24 + 旧的 7 个共享 id；不认识的仍不在里面', () => {
+      for (let i = 1; i <= 24; i++) expect(audioManager.knownSkillSounds.has(`skill-sfx-${i}`), `skill-sfx-${i}`).toBe(true);
+      for (const k of ['attack-sound', 'skill-0-sound', 'skill-1-sound', 'skill-2-sound', 'skill-3-sound', 'skill-defense-sound', 'skill-heal-sound', 'skill-special-sound']) {
+        expect(audioManager.knownSkillSounds.has(k), k).toBe(true);
+      }
+      expect(audioManager.knownSkillSounds.has('skill-sfx-0')).toBe(false);
+      expect(audioManager.knownSkillSounds.has('skill-sfx-25')).toBe(false);
+    });
+
     test('battle:damage：type=crit → critical-explosion-sound；其它 → hit-impact-sound（6 个零引用 wav 之二）', () => {
       const t0 = Date.now();
       eventManager.emit('battle:damage', { target: 'enemy', amount: 50, type: 'crit', timestamp: t0 });
@@ -253,6 +270,34 @@ describe('AudioManager', () => {
       vi.advanceTimersByTime(120);
       expect(speakSpy).toHaveBeenCalledWith('重击', { clipUrl: null });
       expect(mockGame.audioSystem.playSound).toHaveBeenCalledWith('skill-1-sound', 0.8, 300);
+    });
+
+    test('S5：预录 clip（voiceUrl 指向 .wav）——voiceMode=both 时播 <audio> + <source type=audio/wav>，不走 TTS；每技能音效照常播', () => {
+      const created = [];
+      const doc = {
+        createElement: (tag) => {
+          const el = { tagName: tag.toUpperCase(), children: [], appendChild(c) { this.children.push(c); }, play: vi.fn(() => Promise.resolve()), pause: vi.fn(), remove: vi.fn() };
+          if (el.tagName === 'AUDIO') created.push(el);
+          return el;
+        },
+        body: { appendChild: vi.fn() },
+      };
+      mockGame.persistentState.settings.audio.voiceMode = 'both';
+      audioManager.voicePlayer.doc = doc;
+      audioManager.syncVoiceSettings();
+      const ttsSpeak = vi.spyOn(audioManager.voicePlayer.synth, 'speak');
+      eventManager.emit('battle:skill', {
+        skillType: 'attack', skillTreeType: 'attack', skillId: 'spiritStonesenCore', imageId: 13,
+        soundId: 'skill-sfx-13', voice: true, voiceLine: '紫焰掌',
+        voiceUrl: 'assets/audio/voice/skills/skill-13.wav', manual: true,
+      });
+      vi.advanceTimersByTime(120);
+      expect(created).toHaveLength(1);
+      expect(created[0].children).toHaveLength(1);
+      expect(created[0].children[0].src).toBe('assets/audio/voice/skills/skill-13.wav');
+      expect(created[0].children[0].type).toBe('audio/wav');
+      expect(ttsSpeak).not.toHaveBeenCalled();
+      expect(mockGame.audioSystem.playSound).toHaveBeenCalledWith('skill-sfx-13', 0.8, 300);
     });
 
     test('voice=false（普攻）或 manual 缺省 / false → 不 speak', () => {

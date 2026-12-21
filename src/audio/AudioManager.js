@@ -57,7 +57,10 @@ class AudioManager {
             '3': 'skill-3-sound',
             '0': 'skill-0-sound'
         };
+        // S5：每技能专属音效 skill-sfx-1..24（SkillFx.SKILL_FX[imageId].soundId）也进白名单；
+        // 旧的 7 个共享 id 仍保留（type / element fallback 用）。表与白名单的一致性由 SkillFx.test.js 锁住。
         this.knownSkillSounds = new Set(Object.values(this.skillSoundMap));
+        for (let i = 1; i <= 24; i++) this.knownSkillSounds.add(`skill-sfx-${i}`);
 
         // battle:damage 去重：多敌人 AOE 同一回合多次飘字只响一次命中音（窗口内按 timestamp 去重）
         this.lastHitSoundAt = -Infinity;
