@@ -1224,6 +1224,16 @@ describe('battle2d · S4a 命中特效 · 灵宠 / 敌人攻击动画接上命�
         expect(st2.actors.get(r.b3d.battleEnemies[1]).hitAnim).toBeFalsy();  // 没误伤第二只
     });
 
+    it('playPetAttackAnimation({ color: {r,g,b} })：逻辑层传的灵宠色对象 → fx-slash tint（优先于场景里灵宠 actor 的 info）', async () => {
+        const r = await s3Setup({ pets: [petOf()] });                        // 场景里灵宠 info 是金 0xe6b333
+        const { game, b3d, st } = r;
+        game.playPetAttackAnimation(vi.fn(), { color: { r: 0.2, g: 0.4, b: 0.9 } });   // 逻辑层 executePetAttack 传的就是 {r,g,b} 对象
+        s3Run(r, 3);
+        const sl = fxAt(st, 'fx-slash');
+        expect(sl.length).toBe(1);
+        expect(sl[0].g.tint).toBe(0x3366e6);                                  // ≠ petColor(info) 0xe6b333 → 证明确实走了 o.color
+    });
+
     it('playPetAttackAnimation({ target: 第二只, crit: true })：多敌人时落在正确的敌人身上，暴击叠 fx-ring，不误伤第一只', async () => {
         const r = await s3Setup({ pets: [petOf()] });
         const enemies = [{ name: 'A', id: 'snow_wolf', hp: 30, maxHp: 30, isBoss: false, isElite: false, isFlying: false, position: { x: 8, z: 0, y: 0 } },
