@@ -54,15 +54,26 @@ describe('SkillFx - 技能表现配置表（battle-presentation.md §一）', ()
                 expect(AUDIO_IDS, id + ' soundId ' + fx.soundId).toContain(fx.soundId);
             }
         });
-        it('fxKey 若非 null，必须是 qart.js::FX_ART 里登记的键（fx-<key>）；S1 阶段全部 null（贴图是 S4）', () => {
+        it('fxKey：专属层贴图键（值不带 fx- 前缀），必须是 qart.js::FX_ART 登记的键；S4b 填 9 个专属技能（7 个键：thunder / lotus 各 2 个技能共用），其余 null = 只放 motion 默认层', () => {
             const artKeys = [...qart.matchAll(/'(fx-[a-z-]+)'?:\s*'Images\/qstyle\/fx-[a-z-]+-cut\.webp'/g)].map(m => m[1]);
-            let nonNull = 0;
+            const byId = {};
             for (const [id, fx] of Object.entries(F.SKILL_FX)) {
                 if (fx.fxKey === null || fx.fxKey === undefined) continue;
-                nonNull++;
                 expect(artKeys, id + ' fxKey ' + fx.fxKey).toContain('fx-' + fx.fxKey);
+                expect(fx.fxKey, id + ' fxKey 不带前缀').not.toMatch(/^fx-/);
+                byId[id] = fx.fxKey;
             }
-            expect(nonNull).toBe(0);
+            // docs/art.md §4.9 C 层 6 张 + 鸿蒙紫气的 fx-pillar：每张恰好归属 1~2 个技能，13 张全部有用处
+            expect(byId).toEqual({
+                13: 'thunder',        // 紫焰掌
+                21: 'pillar',         // 鸿蒙紫气（万剑归宗：每个落点一根光柱）
+                11: 'lotus', 19: 'lotus',   // 春风化雨 / 彩羽凰涅槃（头顶莲花，不 tint）
+                8: 'wing',            // 追风步（背后翅膀）
+                12: 'clone',          // 分身术（身侧分身）
+                16: 'fire-pillar',    // 丹火焚天（脚下火柱）
+                20: 'thunder',        // 神识感应（torso 雷）
+                24: 'taiji',          // 万象归一（脚下太极）
+            });
         });
         it('普攻：motion=melee、voice=false、fxKey=null、soundId=attack-sound', () => {
             expect(F.SKILL_FX[0]).toMatchObject({ motion: 'melee', voice: false, fxKey: null, soundId: 'attack-sound' });

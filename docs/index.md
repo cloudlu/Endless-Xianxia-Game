@@ -25,7 +25,7 @@
 | [主线剧情与任务](./systems/main-story.md) | 110 个剧情场景、选项 / 好感度 / flag、模板任务、每日任务 |
 | [安全设计](./systems/security.md) | 信任模型、认证、token、限流、静态白名单、原子写、存档天花板 |
 | [音效](./systems/audio-system.md) · [图鉴](./systems/collection-system.md) | Web Audio 合成参数表；装备后缀池与全解锁奖励 |
-| [战斗表现](./systems/battle-presentation.md) | 技能语音（TTS / 预录）· 每技能音效 · 六种技能运动模式 · 13 张光效贴图清单 · S1~S5 分步落地（设计稿 v1.0，未实现） |
+| [战斗表现](./systems/battle-presentation.md) | 技能语音（TTS / 预录）· 每技能音效 · 六种技能运动模式 · 命中特效 + 技能光效叠贴图（13 张全部在用）· S1~S5 分步落地（v1.5：S1~S4b 已实现，S5 预录待做） |
 
 ### 开发指南（`guides/`）
 | 文档 | 内容 |

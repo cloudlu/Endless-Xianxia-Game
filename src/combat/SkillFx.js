@@ -12,7 +12,7 @@
  *  - combatlogic.js::useSkill：查表 → battle:skill payload 带 imageId / soundId / motion（AudioManager 按.soundId 播）
  *  - realmSkillSystem.js：getCurrentSkill / getEquippedSkills 的 soundId 字段（替代原 mixkit 外链 soundUrl）
  *  - battle2d.js（S3）：playSkillAnimationByMotion(motion, fx, …) 按 motion 分发技能动画；非伤害技能 playCastAnimation(motion, fx, …)
- *  - S4（未实现）：fxKey → qart.js::FX_ART 光效贴图
+ *  - battle2d.js（S4b）：MOTION_FX[motion] 默认层 + fx.fxKey 专属层 → qart.js::FX_ART 光效贴图（spawnFx）
  *
  * 纯数据 + 纯函数、不碰 PIXI / DOM、经典脚本挂 window（index.html 用 <script src>，与 EnemyScaling.js 同位）。
  */
@@ -25,7 +25,8 @@ class SkillFx {
      *  - element  显式元素（爆点着色 / createSkillBurstEffect），不再从 effectColor 反推
      *  - soundId  释放音效 = index.html 里 <audio id>（本地 wav，零外网依赖）
      *  - voice    是否朗读技能名（S2 语音通道；普攻 false）
-     *  - fxKey    光效贴图键（S4 填，当前全部 null = 纯 Graphics）
+     *  - fxKey    光效贴图键（S4b：专属层，值不带 fx- 前缀 = qart.js::FX_ART 的 fx-<key>；null = 只放 motion 默认层）
+     *            挂点见 battle2d.js::B2D.FX_ANCHORS（torso / head / feet）；专属层不 tint（C 层画的是专属主体）
      *
      * 音效矩阵见 battle-presentation.md §三.3；运动模式见 §一.1。
      */
@@ -37,9 +38,9 @@ class SkillFx {
         1:  { motion: 'projectile',  element: 'fire',    soundId: 'skill-1-sound',        voice: true,  fxKey: null },   // 重击 · 剑气
         5:  { motion: 'projectile',  element: 'ice',     soundId: 'skill-2-sound',        voice: true,  fxKey: null },   // 气刃斩 · 青蓝刀气
         9:  { motion: 'projectile',  element: 'wind',    soundId: 'skill-0-sound',        voice: true,  fxKey: null },   // 玄剑诀 · 飞剑
-        13: { motion: 'rush-multi',  element: 'fire',    soundId: 'skill-1-sound',        voice: true,  fxKey: null },   // 紫焰掌 · 显式 fire（金色曾被判雷）
-        17: { motion: 'rush-multi',  element: 'thunder', soundId: 'skill-3-sound',        voice: true,  fxKey: null },   // 寂灭一击 · 雷电长剑
-        21: { motion: 'sword-rain',  element: 'thunder', soundId: 'skill-3-sound',        voice: true,  fxKey: null },   // 鸿蒙紫气 · 万剑归宗
+        13: { motion: 'rush-multi',  element: 'fire',    soundId: 'skill-1-sound',        voice: true,  fxKey: 'thunder' },   // 紫焰掌 · 显式 fire（金色曾被判雷）；专属层 fx-thunder 第 1 斩叠一次
+        17: { motion: 'rush-multi',  element: 'thunder', soundId: 'skill-3-sound',        voice: true,  fxKey: null },        // 寂灭一击 · 雷电长剑
+        21: { motion: 'sword-rain',  element: 'thunder', soundId: 'skill-3-sound',        voice: true,  fxKey: 'pillar' },    // 鸿蒙紫气 · 万剑归宗；专属层 fx-pillar 每个落点一根
 
         // ---- 防御系（2 / 6 / 10 / 14 / 18 / 22）：玩家不出手，脚下法阵 + 护罩 ----
         2:  { motion: 'cast-aura',   element: 'metal',   soundId: 'skill-defense-sound',  voice: true,  fxKey: null },   // 铁布衫
@@ -52,18 +53,18 @@ class SkillFx {
         // ---- 恢复系（3 / 7 / 11 / 15 / 19 / 23）：玩家不出手，头顶贴图 + 光点洒落 ----
         3:  { motion: 'cast-heal',   element: 'wood',    soundId: 'skill-heal-sound',     voice: true,  fxKey: null },   // 耐力恢复
         7:  { motion: 'cast-heal',   element: 'wood',    soundId: 'skill-heal-sound',     voice: true,  fxKey: null },   // 回春术
-        11: { motion: 'cast-heal',   element: 'wood',    soundId: 'skill-heal-sound',     voice: true,  fxKey: null },   // 春风化雨
-        15: { motion: 'cast-heal',   element: 'light',   soundId: 'skill-heal-sound',     voice: true,  fxKey: null },   // 涅槃之光
-        19: { motion: 'cast-heal',   element: 'fire',    soundId: 'skill-heal-sound',     voice: true,  fxKey: null },   // 彩羽凰涅槃
+        11: { motion: 'cast-heal',   element: 'wood',    soundId: 'skill-heal-sound',     voice: true,  fxKey: 'lotus' },      // 春风化雨；专属层 fx-lotus 头顶
+        15: { motion: 'cast-heal',   element: 'light',   soundId: 'skill-heal-sound',     voice: true,  fxKey: null },        // 涅槃之光
+        19: { motion: 'cast-heal',   element: 'fire',    soundId: 'skill-heal-sound',     voice: true,  fxKey: 'lotus' },      // 彩羽凰涅槃；专属层 fx-lotus 头顶
         23: { motion: 'cast-heal',   element: 'light',   soundId: 'skill-heal-sound',     voice: true,  fxKey: null },   // 天道神佑
 
         // ---- 特殊系（4 / 8 / 12 / 16 / 20 / 24）：玩家不出手，脚下符咒 + 环绕光带 ----
         4:  { motion: 'cast-self',   element: 'wind',    soundId: 'skill-special-sound',  voice: true,  fxKey: null },   // 武者直觉
-        8:  { motion: 'cast-self',   element: 'wind',    soundId: 'skill-special-sound',  voice: true,  fxKey: null },   // 追风步
-        12: { motion: 'cast-self',   element: 'light',   soundId: 'skill-special-sound',  voice: true,  fxKey: null },   // 分身术
-        16: { motion: 'cast-self',   element: 'fire',    soundId: 'skill-special-sound',  voice: true,  fxKey: null },   // 丹火焚天
-        20: { motion: 'cast-self',   element: 'thunder', soundId: 'skill-special-sound',  voice: true,  fxKey: null },   // 神识感应
-        24: { motion: 'cast-self',   element: 'dark',    soundId: 'skill-special-sound',  voice: true,  fxKey: null },   // 万象归一
+        8:  { motion: 'cast-self',   element: 'wind',    soundId: 'skill-special-sound',  voice: true,  fxKey: 'wing' },        // 追风步；专属层 fx-wing 背后
+        12: { motion: 'cast-self',   element: 'light',   soundId: 'skill-special-sound',  voice: true,  fxKey: 'clone' },       // 分身术；专属层 fx-clone 身侧
+        16: { motion: 'cast-self',   element: 'fire',    soundId: 'skill-special-sound',  voice: true,  fxKey: 'fire-pillar' }, // 丹火焚天；专属层 fx-fire-pillar 脚下
+        20: { motion: 'cast-self',   element: 'thunder', soundId: 'skill-special-sound',  voice: true,  fxKey: 'thunder' },     // 神识感应；专属层 fx-thunder 躯干
+        24: { motion: 'cast-self',   element: 'dark',    soundId: 'skill-special-sound',  voice: true,  fxKey: 'taiji' },       // 万象归一；专属层 fx-taiji 脚下
     };
 
     /**

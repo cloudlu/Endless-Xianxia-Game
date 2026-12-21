@@ -168,13 +168,16 @@
             const iconUrls = B2D.equippedSkillIconUrls(this);
             // S4a：命中特效 4 张也一起等（灵宠 → 敌人 / 敌人 → 玩家每次命中都要同步建 Sprite）
             const hitFxUrls = B2D.HIT_FX_KEYS.map(k => QArt.fxUrl(k)).filter(Boolean);
+            // S4b：已装备技能的 motion 默认层 + fxKey 专属层（第一次释放就是真图）
+            const skillFxUrls = B2D.skillFxUrls(this);
             Promise.all([
                 this._b2dLoadBg(b3d, eInfo),
                 B2D.loadTex(heroUrl),
                 eUrl ? B2D.loadTex(eUrl) : Promise.resolve(null),
                 pUrl ? B2D.loadTex(pUrl) : Promise.resolve(null),
                 Promise.all(iconUrls.map(u => B2D.loadTex(u))),
-                Promise.all(hitFxUrls.map(u => B2D.loadTex(u)))
+                Promise.all(hitFxUrls.map(u => B2D.loadTex(u))),
+                Promise.all(skillFxUrls.map(u => B2D.loadTex(u)))
             ]).then(([, heroTex, enemyTex, petTex]) => {
                 if (this.battleScene !== b3d) return;
                 const p = this._b2dAddActor(b3d, 'player', heroTex, { home: st.playerHome, facing: 1, artUrl: heroUrl, barColor: 0xff5252, energyColor: 0x42a5f5, barWidth: 150, tooltip: 'player' });
@@ -846,6 +849,62 @@
         return b3d.player || null;
     };
 
+    // ---- S4b 技能光效贴图（玩家：「不要只是简单的直来直去」）：每个技能 = motion 默认层 + fxKey 专属层 ----
+    // 默认层：每种 motion 一张通用光效（A/B 层，tint 技能色），叠在 S3 的 Graphics 动画之上、不替换
+    // 专属层：SkillFx.SKILL_FX[id].fxKey（C 层 6 张 + fx-pillar，画的是专属主体）→ 不 tint（0xffffff），只在命中 / 起手帧放一次
+    // 挂点：torso = 躯干（B2D.torso 同一公式）/ head = 头顶 / feet = 脚底
+    B2D.MOTION_FX = { projectile: 'fx-burst', 'rush-multi': 'fx-slash', 'sword-rain': 'fx-ring', 'cast-aura': 'fx-aura', 'cast-heal': 'fx-sparkle', 'cast-self': 'fx-array' };
+    B2D.FX_ANCHORS = { thunder: 'torso', pillar: 'torso', wing: 'torso', clone: 'torso', lotus: 'head', 'fire-pillar': 'feet', taiji: 'feet' };
+    B2D.fxKeyOf = function (fx) { return fx && typeof fx.fxKey === 'string' && fx.fxKey ? 'fx-' + fx.fxKey : null; };
+    // 技能色解析（S4b 修 S3 遗留）：combatlogic.js 传的 color 是 skill.effectColor || {0,0.5,1}——数值表里没有 effectColor，
+    // 所以 24 个技能的 Graphics / 贴图全是 fallback 蓝（6 个雷技能尤其明显）。这里把「fallback 蓝 / null」替换成 SkillFx.element 的元素色；
+    // 显式传的其他色（灵宠色 / 测试 / 手工调用）照用。返回 {r,g,b} 或 null（调用方再给 motion 自己的默认）
+    B2D.S3_FALLBACK_COLOR = { r: 0, g: 0.5, b: 1 };
+    B2D.skillColor = function (color, fx) {
+        const isFallback = !color || (color.r === 0 && color.g === 0.5 && color.b === 1);
+        if (!isFallback) return color;
+        return (fx && typeof B2D.elementRgb === 'function' && B2D.elementRgb(fx.element)) || null;
+    };
+
+    // 已装备技能会用到的光效贴图 URL（默认层 + 专属层，去重；没 skills / metadata → []）——createBattleScene 和图标一起预热，
+    // 第一次释放就是真 Sprite 而不是 Graphics 替身
+    B2D.skillFxUrls = function (game) {
+        const ps = game && game.persistentState && game.persistentState.player;
+        if (!ps || !ps.skills || !ps.skills.equipped || !game.metadata) return [];
+        if (typeof SkillFx === 'undefined' || !SkillFx || typeof SkillFx.getSkillFx !== 'function') return [];
+        const out = [];
+        const push = (k) => { if (!k) return; const u = B2D.fxUrl(k); if (u && !out.includes(u)) out.push(u); };
+        for (const skillType of ['attack', 'defense', 'recovery', 'special']) {
+            const eq = B2D.equippedSkill ? B2D.equippedSkill(game, skillType) : null;
+            const id = eq && eq.skillTree && eq.skillTree.baseImageId;
+            if (id == null) continue;
+            const sfx = SkillFx.getSkillFx(id);
+            push(B2D.MOTION_FX[sfx.motion]);
+            push(B2D.fxKeyOf(sfx));
+        }
+        return out;
+    };
+
+    // 按 actor 挂点放一张：anchor 缺省 torso；scale 缺省按角色身宽（图标 900 宽 → 敌人 / 玩家身宽的 ~0.9）；behind = 放到角色层下面（wing 背后）
+    // 返回 spawnFx 的结果（null = 场景未就绪 / key 未登记）
+    P._b2dSkillFx = function (b3d, key, a, anchor, opts) {
+        if (!b3d || !a || !key) return null;
+        const o = opts || {};
+        const an = anchor || 'torso';
+        const x = a.container.x, baseY = a.baseY || 0, h = a.height || 100;
+        const y = an === 'feet' ? baseY : (an === 'head' ? baseY - h : baseY - h * 0.55);
+        const scale = o.scale === undefined ? Math.max(0.6, (a.width || 60) / 160) : o.scale;
+        const e = this.spawnFx(b3d, key, x, y, { tint: o.tint === undefined ? 0xffffff : o.tint, scale, dur: o.dur === undefined ? 450 : o.dur, grow: o.grow === undefined ? 1.15 : o.grow, rot: o.rot, alpha: o.alpha, hold: o.hold });
+        if (e && o.behind) e.g.zIndex = -1;
+        return e;
+    };
+    // 专属层：fx.fxKey → 按挂点表放一次（不 tint）。key 未登记 / 没挂点 → 不放
+    P._b2dSkillFxOwn = function (b3d, fx, a, opts) {
+        const key = B2D.fxKeyOf(fx);
+        if (!key || !B2D.FX_ANCHORS[fx.fxKey]) return null;
+        return this._b2dSkillFx(b3d, key, a, B2D.FX_ANCHORS[fx.fxKey], opts);
+    };
+
     // 帧驱动的时间线：fn(progress) 每帧调用直到 progress ≥ 1；场景换了就停（不再调 fn / done）
     B2D.timeline = function (game, b3d, dur, fn, done) {
         const t0 = Date.now();
@@ -916,7 +975,7 @@
         const st = b3d._b2dState, game = this;
         b3d.isAttacking = true;
         const pA = st.actors.get(b3d.player), eA = st.actors.get(b3d.enemy);
-        const col = B2D.rgbToInt(color, 0x42a5f5);
+        const col = B2D.rgbToInt(B2D.skillColor(color, fx), 0x42a5f5);
         const lucky = isCrit === true;
         const CHARGE = 400, FLY = 400, SETTLE = 300;
         const fromX = b3d.player.position.x, toX = b3d.enemy.position.x;
@@ -977,6 +1036,8 @@
                         bg.circle(0, 0, 20 + q * (eA.width || 60) * 1.2).stroke({ width: Math.max(1, 8 * (1 - q)), color: lucky ? 0xffd54f : col, alpha: 1 - q });
                         bg.circle(0, 0, 10 + q * 30).stroke({ width: 2, color: 0xffffff, alpha: (1 - q) * 0.8 });
                     });
+                    // S4b 默认层：fx-burst 盖在光圈上（暴击金 / 技能色）
+                    game._b2dSkillFx(b3d, B2D.MOTION_FX.projectile, eA, 'torso', { tint: lucky ? 0xffd54f : col, dur: SETTLE, grow: 1.4 });
                 }
                 if (elapsed >= CHARGE + FLY + SETTLE) {
                     b3d.isAttacking = false;
@@ -1010,7 +1071,7 @@
         b3d.isAttacking = true;
         const player = b3d.player, enemy = b3d.enemy;
         const eA = st.actors.get(enemy);
-        const col = B2D.rgbToInt(color, 0x42a5f5);
+        const col = B2D.rgbToInt(B2D.skillColor(color, fx), 0x42a5f5);
         const lucky = isCrit === true;
         const originalX = player.position.x;
         const rushX = originalX + (enemy.position.x - originalX) * 0.72;
@@ -1030,8 +1091,10 @@
                 player.rotation.z = 0;
                 const idx = Math.floor((elapsed - RUSH) / SLASH);
                 while (slashesDone <= idx) {
-                    // 每一斩：斜切线 + 抖屏 + 玩家小幅顿挫
+                    // 每一斩：斜切线 + 抖屏 + 玩家小幅顿挫；S4b 默认层 fx-slash 盖在斜切线上
                     game._b2dSlash(b3d, eA, col, slashesDone, lucky);
+                    game._b2dSkillFx(b3d, B2D.MOTION_FX['rush-multi'], eA, 'torso', { tint: lucky ? 0xffd54f : col, rot: (slashesDone % 2 === 0 ? 1 : -1) * Math.PI / 4, dur: 220, grow: 1.35 });
+                    if (slashesDone === 0) game._b2dSkillFxOwn(b3d, fx, eA);      // 专属层只放一次（第 1 斩 = 命中帧）
                     if (game.cameraShake) game.cameraShake(0.08, 160);
                     if (slashesDone === 0) fireHit();
                     slashesDone++;
@@ -1062,7 +1125,7 @@
         const st = b3d._b2dState, game = this;
         b3d.isAttacking = true;
         const pA = st.actors.get(b3d.player);
-        const col = B2D.rgbToInt(color, 0xffee58);
+        const col = B2D.rgbToInt(B2D.skillColor(color, fx), 0xffee58);
         const lucky = isCrit === true;
         const targets = (b3d.battleEnemies && b3d.battleEnemies.length ? b3d.battleEnemies.filter(Boolean) : [b3d.enemy]);
         const tAs = targets.map(t => st.actors.get(t)).filter(Boolean);
@@ -1118,6 +1181,11 @@
             if (elapsed < total) { requestAnimationFrame(step); return; }
             fireHit();
             if (game.lightFlash) game.lightFlash(3.0, FLASH, null);
+            // S4b：落完那一刻每个敌人 fx-ring（thunder 黄 / 暴击金）+ 专属层（鸿蒙紫气 fx-pillar 每个落点一根）
+            for (const ta of tAs) {
+                game._b2dSkillFx(b3d, B2D.MOTION_FX['sword-rain'], ta, 'torso', { tint: lucky ? 0xffd54f : col, dur: 420, grow: 1.6 });
+                game._b2dSkillFxOwn(b3d, fx, ta, { dur: 500 });
+            }
             const t1 = Date.now();
             const settle = () => {
                 if (game.battleScene !== b3d) return;
@@ -1141,7 +1209,7 @@
         const st = b3d._b2dState;
         const a = st.actors.get(b3d.player);
         if (!a) return false;
-        const col = B2D.rgbToInt(color, 0x81c784);
+        const col = B2D.rgbToInt(B2D.skillColor(color, fx), 0x81c784);
         const px = a.container.x, baseY = a.baseY || 0, h = a.height || 100, w = a.width || 60;
         const headY = baseY - h;
         const kind = (motion === 'cast-aura' || motion === 'cast-heal') ? motion : 'cast-self';
@@ -1161,6 +1229,11 @@
                 array.moveTo(Math.cos(ang) * r * 0.75, Math.sin(ang) * r * 0.75 * 0.35).lineTo(Math.cos(ang) * r * 0.95, Math.sin(ang) * r * 0.95 * 0.35).stroke({ width: 2, color: col, alpha: 0.7 * alpha });
             }
         }, 'array');
+        // S4b 默认层：cast-aura → fx-aura 躯干 / cast-heal → fx-sparkle 躯干 / cast-self → fx-array 脚下（技能色）
+        const own = (opts) => this._b2dSkillFxOwn(b3d, fx, a, opts);
+        if (kind === 'cast-aura') this._b2dSkillFx(b3d, B2D.MOTION_FX['cast-aura'], a, 'torso', { tint: col, dur: DUR, grow: 1.3 });
+        else if (kind === 'cast-heal') this._b2dSkillFx(b3d, B2D.MOTION_FX['cast-heal'], a, 'torso', { tint: col, dur: DUR, grow: 1.3 });
+        else this._b2dSkillFx(b3d, B2D.MOTION_FX['cast-self'], a, 'feet', { tint: col, dur: DUR, grow: 1.3 });
 
         if (kind === 'cast-aura') {
             // 护罩：竖椭圆，从脚底升到躯干中心并放大到包住身体，呼吸脉动，最后淡出
@@ -1187,6 +1260,7 @@
                 s.circle(0, 0, 3 + (i % 3)).fill({ color: 0xffffff, alpha: 0.9 });
                 B2D.pushFx(b3d, s, DUR, (p) => { s.position.y = sy - p * h * 0.8; s.alpha = 1 - p; });
             }
+            own({ dur: DUR });
             return true;
         }
 
@@ -1201,6 +1275,7 @@
                 halo.circle(0, 0, r).fill({ color: 0xffffff, alpha: 0.55 * alpha }).stroke({ width: 2, color: col, alpha: 0.8 * alpha });
                 halo.circle(0, 0, r * 1.6).stroke({ width: 1.5, color: col, alpha: 0.5 * alpha });
             }, 'halo');
+            own({ dur: DUR });                                              // 春风化雨 / 彩羽凰涅槃：fx-lotus 头顶
             // 光点从头顶洒落到脚
             for (let i = 0; i < 12; i++) {
                 const d = new PIXI.Graphics();
@@ -1244,6 +1319,8 @@
                 band.ellipse(0, 0, rx, ry * 0.35).stroke({ width: 2.5, color: k ? 0xffffff : col, alpha: 0.75 * alpha });
             }, 'band');
         }
+        // 专属层（cast-self）：wing 背后（zIndex −1）/ clone 身侧 / fire-pillar & taiji 脚下 / thunder 躯干——挂点表 FX_ANCHORS
+        own({ dur: DUR, behind: fx && fx.fxKey === 'wing' });
         // 全身闪技能色：sprite.tint 先 col，结束后回 tintNow / baseTint（和 _b2dStepHit 的收尾一致）
         if (a.sprite) {
             a.sprite.tint = col;

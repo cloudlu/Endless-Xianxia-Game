@@ -594,7 +594,7 @@ describe('battle2d · 飞行怪 / 胜负演出 / 帧循环', () => {
 //   frame(r, f)：第 f 帧，时刻 T0 + f × FRAME_MS
 const S3_FRAME = 50;
 function s3Setup(over, opts) {
-    return setup({ frameMs: 0 }, over).then(r => {
+    return setup({ frameMs: 0, ...(opts || {}) }, over).then(r => {
         r.sandbox.__rafQueue.length = 0;         // 清掉场景自己的 loop（它也吃 Date.now()），tick 由 s3Frame 显式调
         r.T0 = r.clock.now; r.f = 0;
         return r;
@@ -931,7 +931,7 @@ describe('battle2d · S3 cast-*（18 个非伤害技能）：玩家不出手，�
         expect(aura).toBeTruthy();
         expect(aura.g.x).toBeCloseTo(a.container.x, 3);
         const y0 = aura.g.y, s0 = aura.g.scale.x;
-        const drops = st.effects.filter(e => e !== aura && !e.array);
+        const drops = st.effects.filter(e => e !== aura && !e.array && !e.fx);   // 光点（S4b 的 fx-aura 贴图默认层不算：它不动）
         const dy0 = drops.map(d => d.g.y);
         s3Run(r, 3);
         expect(aura.g.y).toBeLessThan(y0);                              // 升起
@@ -1303,6 +1303,328 @@ describe('battle2d · S4a 命中特效 · 灵宠 / 敌人攻击动画接上命�
         expect(fxAt(st, 'fx-pillar').length).toBe(0);
         expect(st.actors.get(b3d.player).hitAnim).toBeFalsy();
         expect(shakes.length).toBe(1);
+    });
+});
+
+// 策划链路（S4b，玩家：「不要只是简单的直来直去」）：每个技能 = motion 默认层（通用光效 tint 技能色）+ fxKey 专属层（C 层 6 张，不 tint，只在命中 / 起手帧放一次）。
+// 默认层叠在 S3 的 Graphics 动画之上，不替换；专属层叠在默认层之上。贴图没到 → Graphics 替身（spawnFx 兜底），链路不断。
+describe('battle2d · S4b 技能光效贴图 · motion 默认层 + fxKey 专属层', () => {
+    const fxAt = (st, key) => st.effects.filter(e => e.fx === true && e.key === key);
+    const fxKeys = (st) => st.effects.filter(e => e.fx === true).map(e => e.key);
+    const torsoY = (a) => (a.baseY || 0) - (a.height || 100) * 0.55;
+    // S4b：battle2d.js::B2D.skillFxUrls 读 SkillFx（数据层，index.html 里先于 battle2d.js 加载）——沙箱要一起加载
+    const s4bSetup = (over) => s3Setup(over, { files: ['src/combat/SkillFx.js'] });
+    // 逐帧跑并收集出现过的 fx（dur 到了会从 effects 移除——按 key 记第一次看到时的 g，和出现过几个不同的 g）
+    const runCollect = (r, frames, stopWhen) => {
+        const seen = new Map();                                            // key → { g: 第一个, all: [每个 g] }
+        const add = (st) => { for (const e of st.effects) if (e.fx === true) { const s = seen.get(e.key) || { g: e.g, all: [] }; if (!s.all.includes(e.g)) s.all.push(e.g); if (!seen.has(e.key)) seen.set(e.key, s); } };
+        for (let i = 0; i < frames; i++) {
+            s3Frame(r);
+            const b3d = r.game.battleScene || r.b3d;                      // 多敌人重建场景后 r.b3d 是旧句柄——以 game.battleScene 为准
+            const st = b3d && b3d._b2dState; if (st) add(st);
+            if (stopWhen && stopWhen()) break;
+        }
+        for (const s of seen.values()) s.n = s.all.length;
+        return seen;
+    };
+    // 装备「紫焰掌」（rush-multi, fxKey thunder）：createBattleScene 预热图标 + fx-thunder + fx-slash
+    const SK13 = {
+        skills: { equipped: { attack: 'purple_flame' }, levels: { purple_flame: 1 } },
+        realmSkills: [{ id: 'purple_flame', type: 'attack', baseImageId: 13, levels: [{ name: '紫焰掌' }] }]
+    };
+    // 装备「丹火焚天」（cast-self, fxKey fire-pillar）
+    const SK16 = {
+        skills: { equipped: { special: 'dan_fire' }, levels: { dan_fire: 1 } },
+        realmSkills: [{ id: 'dan_fire', type: 'special', baseImageId: 16, levels: [{ name: '丹火焚天' }] }]
+    };
+
+    it('B2D.MOTION_FX：6 种 motion 各一张默认层；B2D.FX_ANCHORS：专属层挂点表（thunder/pillar/wing/clone torso、lotus head、fire-pillar/taiji feet）', async () => {
+        const r = await s4bSetup();
+        const B = r.sandbox.B2D;
+        expect(B.MOTION_FX).toEqual({ projectile: 'fx-burst', 'rush-multi': 'fx-slash', 'sword-rain': 'fx-ring', 'cast-aura': 'fx-aura', 'cast-heal': 'fx-sparkle', 'cast-self': 'fx-array' });
+        expect(B.FX_ANCHORS).toEqual({ thunder: 'torso', pillar: 'torso', wing: 'torso', clone: 'torso', lotus: 'head', 'fire-pillar': 'feet', taiji: 'feet' });
+        // 默认层 + 专属层都是 FX_ART 登记的键
+        const Q = r.sandbox.QArt;
+        for (const k of [...Object.values(B.MOTION_FX), ...Object.keys(B.FX_ANCHORS).map(x => 'fx-' + x)]) expect(Q.FX_ART[k], k).toBeTruthy();
+        // fxKeyOf：值 → 'fx-<key>'（不带前缀的值才加）；null / 空串 / 非 string / fx 为 null → null
+        expect(B.fxKeyOf({ fxKey: 'thunder' })).toBe('fx-thunder');
+        expect(B.fxKeyOf({ fxKey: '' })).toBeNull();
+        expect(B.fxKeyOf({ fxKey: null })).toBeNull();
+        expect(B.fxKeyOf({ fxKey: 13 })).toBeNull();
+        expect(B.fxKeyOf(null)).toBeNull();
+        expect(B.fxKeyOf(undefined)).toBeNull();
+    });
+
+    it('预热：已装备技能的 fxKey 专属层 + motion 默认层跟图标一起到（第一次释放就有真图，不是替身）', async () => {
+        const r = await s4bSetup(SK13);
+        const Q = r.sandbox.QArt;
+        for (const k of ['fx-thunder', 'fx-slash']) {
+            expect(r.texLoaded, k).toContain(Q.FX_ART[k]);
+            expect(r.sandbox.QFacing.peekTex(Q.FX_ART[k]), k).toBeTruthy();
+        }
+        expect(r.texLoaded).not.toContain(Q.FX_ART['fx-lotus']);            // 没装备的技能不预热
+        const r2 = await s4bSetup(SK16);
+        for (const k of ['fx-fire-pillar', 'fx-array']) expect(r2.texLoaded, k).toContain(Q.FX_ART[k]);
+        // B2D.skillFxUrls(game)：去重、没 metadata → []、普攻（fxKey null, melee）→ []
+        const B = r2.sandbox.B2D;
+        expect(B.skillFxUrls(r2.game).sort()).toEqual(['fx-array', 'fx-fire-pillar'].map(k => Q.FX_ART[k]).sort());
+        expect(B.skillFxUrls({ metadata: null })).toEqual([]);
+        expect(B.skillFxUrls({ metadata: r2.game.metadata, persistentState: { player: { skills: { equipped: {}, levels: {} } } } })).toEqual([]);
+        // 去重：紫焰掌（13）+ 神识感应（20）共用 fx-thunder → 只出现一次；四个槽都看（不只 attack）
+        const r3 = await s4bSetup({
+            skills: { equipped: { attack: 'a', defense: 'd', recovery: 'x', special: 's' }, levels: { a: 1, d: 1, x: 1, s: 1 } },
+            realmSkills: [
+                { id: 'a', type: 'attack', baseImageId: 13, levels: [{ name: '紫焰掌' }] },
+                { id: 'd', type: 'defense', baseImageId: 2, levels: [{ name: '铁布衫' }] },
+                { id: 'x', type: 'recovery', baseImageId: 11, levels: [{ name: '春风化雨' }] },
+                { id: 's', type: 'special', baseImageId: 20, levels: [{ name: '神识感应' }] },
+            ],
+        });
+        const u3 = r3.sandbox.B2D.skillFxUrls(r3.game);
+        const cnt = (k) => u3.filter(u => u === Q.FX_ART[k]).length;
+        expect(u3.length).toBe(6);                                            // burst? no: rush-multi → slash, thunder, aura, sparkle, lotus, array
+        expect(cnt('fx-thunder')).toBe(1);
+        for (const k of ['fx-slash', 'fx-aura', 'fx-sparkle', 'fx-lotus', 'fx-array']) expect(cnt(k), k).toBe(1);
+        expect(new Set(u3).size).toBe(u3.length);                              // 无重复
+        // 只看 attack 槽会漏掉其他三个槽的默认层
+        expect(u3).toContain(Q.FX_ART['fx-aura']); expect(u3).toContain(Q.FX_ART['fx-sparkle']); expect(u3).toContain(Q.FX_ART['fx-array']);
+    });
+
+    it('rush-multi + fxKey thunder：每斩 fx-slash（技能色，敌人躯干）+ 第 1 斩叠 fx-thunder（不 tint = 0xffffff，躯干），只放一次', async () => {
+        const r = await s4bSetup(SK13);
+        const { game, b3d, st } = r;
+        const eA = st.actors.get(b3d.enemy);
+        const hit = vi.fn(), end = vi.fn();
+        game.playSkillAnimationByMotion('rush-multi', { fxKey: 'thunder', imageId: 13 }, false, { r: 0.8, g: 0.2, b: 0.6 }, hit, end, 13);
+        s3Run(r, 5);                                                        // 250ms：还在冲
+        expect(hit).not.toHaveBeenCalled();
+        expect(fxKeys(st)).toEqual([]);
+        s3Frame(r);                                                          // 300ms：进入斩击分支，第 1 斩 = 命中帧
+        expect(hit).toHaveBeenCalledTimes(1);
+        const sl = fxAt(st, 'fx-slash');
+        expect(sl.length).toBe(1);
+        expect(sl[0].g.tint).toBe(0xcc3399);                                // rgbToInt({0.8,0.2,0.6})
+        expect(sl[0].g.x).toBeCloseTo(eA.container.x, 0);
+        expect(sl[0].g.y).toBeCloseTo(torsoY(eA), 0);
+        expect(sl[0].g.rotation).toBeCloseTo(Math.PI / 4, 5);               // 第 1 斩右倾，第 2 斩左倾
+        expect(sl[0].g.texture, 'fx-slash 已预热 → 真 Sprite').toBeTruthy();
+        const th = fxAt(st, 'fx-thunder');
+        expect(th.length).toBe(1);
+        expect(th[0].g.tint).toBe(0xffffff);                                // 专属层不 tint
+        expect(th[0].g.x).toBeCloseTo(eA.container.x, 0);
+        expect(th[0].g.y).toBeCloseTo(torsoY(eA), 0);                       // FX_ANCHORS.thunder = torso
+        expect(th[0].g.texture, 'fx-thunder 已预热 → 真 Sprite').toBeTruthy();
+        // 专属层默认值：scale 按身宽 max(0.6, w/160)、dur 450、grow 1.15（一帧后放大）
+        const thE = st.effects.find(e => e.key === 'fx-thunder');
+        expect(thE.dur).toBe(450);
+        expect(th[0].g.scale.x).toBeCloseTo(Math.max(0.6, (eA.width || 60) / 160), 5);
+        const s0 = th[0].g.scale.x;
+        s3Frame(r);                                                                  // 350ms：thunder 还在（dur 450），已放大
+        expect(th[0].g.scale.x).toBeGreaterThan(s0);                                 // grow 缺省 1.15
+        s3Run(r, 1);
+        // 三斩打完：fx-slash 共 3（dur 220 比斩间隔 120 短，前两斩会过期——按累计数），fx-thunder 仍只 1
+        const seen = runCollect(r, 40, () => end.mock.calls.length > 0);
+        expect(seen.get('fx-slash').n).toBe(3);
+        expect(seen.get('fx-thunder').n).toBe(1);
+        // 第 2 斩左倾（奇偶交替）
+        expect(Math.sign(seen.get('fx-slash').all[1].rotation)).toBe(-1);
+        // 身宽很窄 → scale 下限 0.6；挂点：torso = baseY − 0.55h / head = baseY − h / feet = baseY
+        const narrow = { container: { x: 100 }, baseY: 500, height: 80, width: 10 };
+        const e2 = game._b2dSkillFx(b3d, 'fx-thunder', narrow, 'torso', {});
+        expect(e2.g.scale.x).toBe(0.6);
+        expect(e2.g.x).toBe(100); expect(e2.g.y).toBeCloseTo(500 - 80 * 0.55, 5);
+        expect(e2.dur).toBe(450);
+        const e3 = game._b2dSkillFx(b3d, 'fx-thunder', narrow, 'head', {});
+        expect(e3.g.y).toBe(420);
+        const e4 = game._b2dSkillFx(b3d, 'fx-thunder', narrow, 'feet', {});
+        expect(e4.g.y).toBe(500);
+        const e5 = game._b2dSkillFx(b3d, 'fx-thunder', narrow, null, {});
+        expect(e5.g.y).toBeCloseTo(500 - 80 * 0.55, 5);                                  // anchor 缺省 torso
+    });
+
+    it('rush-multi + fxKey null（寂灭一击）：只放 fx-slash ×3，没有专属层', async () => {
+        const r = await s4bSetup();
+        const { game } = r;
+        const end = vi.fn();
+        game.playSkillAnimationByMotion('rush-multi', { fxKey: null }, false, null, vi.fn(), end, 17);
+        const seen = runCollect(r, 40, () => end.mock.calls.length > 0);
+        expect([...seen.keys()]).toEqual(['fx-slash']);
+        expect(seen.get('fx-slash').n).toBe(3);
+        expect(seen.get('fx-slash').g.tint).toBe(0x42a5f5);                 // 不传色 → rush-multi 默认蓝
+    });
+
+    it('projectile：落点那一刻 fx-burst（技能色 / 暴击金，敌人躯干）叠在 Graphics 光圈之上；图标当飞行物不变', async () => {
+        const r = await s4bSetup(SK13);
+        const { game, b3d, st } = r;
+        const eA = st.actors.get(b3d.enemy);
+        const hit = vi.fn(), end = vi.fn();
+        game.playSkillAnimationByMotion('projectile', { fxKey: null }, false, { r: 1, g: 0.5, b: 0 }, hit, end, 13);
+        s3Run(r, 15);                                                       // 750ms：飞行中
+        expect(hit).not.toHaveBeenCalled();
+        expect(fxKeys(st)).toEqual([]);
+        s3Run(r, 2);                                                        // 850ms：落地
+        expect(hit).toHaveBeenCalledTimes(1);
+        const b = fxAt(st, 'fx-burst');
+        expect(b.length).toBe(1);
+        expect(b[0].g.tint).toBe(0xff8000);
+        expect(b[0].g.x).toBeCloseTo(eA.container.x, 0);
+        expect(b[0].g.y).toBeCloseTo(torsoY(eA), 0);
+        expect(b[0].g.texture, 'fx-burst 在 HIT_FX_KEYS 里预热 → 真 Sprite').toBeTruthy();
+        // 只放一次（光圈 step.burst 同一帧；后面几帧不再放）
+        const seen = runCollect(r, 20, () => end.mock.calls.length > 0);
+        expect(seen.get('fx-burst').n).toBe(1);
+        // 暴击 → 金
+        const end2 = vi.fn();
+        game.playSkillAnimationByMotion('projectile', { fxKey: null }, true, null, vi.fn(), end2, 13);
+        const seen2 = runCollect(r, 40, () => end2.mock.calls.length > 0);
+        expect(seen2.get('fx-burst').n).toBe(1);
+        expect(seen2.get('fx-burst').g.tint).toBe(0xffd54f);
+        // 元素色也走 projectile：fire 元素 + S3 fallback 蓝 → 0xff5722（默认蓝 0x42a5f5 之外）；先等上一轮的 fx-burst 过期
+        s3Run(r, 4);
+        const end3 = vi.fn();
+        game.playSkillAnimationByMotion('projectile', { fxKey: null, element: 'fire' }, false, { r: 0, g: 0.5, b: 1 }, vi.fn(), end3, 13);
+        const seen3 = runCollect(r, 40, () => end3.mock.calls.length > 0);
+        expect(seen3.get('fx-burst').g.tint).toBe(0xff5722);
+    });
+
+    it('sword-rain：落完那一刻每个敌人躯干 fx-ring + fxKey pillar（鸿蒙紫气：每个落点一根光柱）；单敌人不抛', async () => {
+        const r = await s4bSetup();
+        const { game, b3d, st } = r;
+        const eA = st.actors.get(b3d.enemy);
+        const fx = { fxKey: 'pillar', imageId: 21 };
+        const hit = vi.fn(), end = vi.fn();
+        game.playSkillAnimationByMotion('sword-rain', fx, false, null, hit, end, 21);
+        s3Run(r, 20);                                                       // 1000ms：剑还在落
+        expect(hit).not.toHaveBeenCalled();
+        expect(fxKeys(st)).toEqual([]);
+        const seen = runCollect(r, 60, () => end.mock.calls.length > 0);
+        expect(hit).toHaveBeenCalledTimes(1);
+        expect(seen.get('fx-ring').n).toBe(1);
+        expect(seen.get('fx-pillar').n).toBe(1);
+        const rg = seen.get('fx-ring').g, pl = seen.get('fx-pillar').g;
+        expect(rg.tint).toBe(0xffee58);                                     // sword-rain 默认 thunder 黄
+        expect(pl.tint).toBe(0xffffff);
+        expect(rg.x).toBeCloseTo(eA.container.x, 0);
+        expect(rg.y).toBeCloseTo(torsoY(eA), 0);                            // 默认层挂敌人躯干（不是脚下）
+        expect(pl.x).toBeCloseTo(eA.container.x, 0);
+        expect(pl.y).toBeCloseTo(torsoY(eA), 0);                            // FX_ANCHORS.pillar = torso
+        // 元素色也走 sword-rain：dark 元素 + color null → 0x7e57c2（默认 thunder 黄 0xffee58 之外）；先等上一轮的 fx-ring 过期
+        s3Run(r, 10);
+        const end1b = vi.fn();
+        game.playSkillAnimationByMotion('sword-rain', { fxKey: null, element: 'dark' }, false, null, vi.fn(), end1b, 21);
+        const seen1b = runCollect(r, 60, () => end1b.mock.calls.length > 0);
+        expect(seen1b.get('fx-ring').g.tint).toBe(0x7e57c2);
+        expect(seen1b.has('fx-pillar')).toBe(false);                        // fxKey null → 无专属层
+        // 两敌人：各一个（独立场景，和 S3 的 setupRain 同一模式）
+        const enemies = [{ name: 'A', id: 'snow_wolf', hp: 30, maxHp: 30, isBoss: false, isElite: false, isFlying: false, position: { x: 8, z: 0, y: 0 } },
+                         { name: 'B', id: 'eagle_demon', hp: 30, maxHp: 30, isBoss: false, isElite: false, isFlying: true, position: { x: 12, z: 0, y: 0 } }];
+        const r2 = await s4bSetup();
+        r2.game.createMultiEnemyBattleScene(enemies);
+        await r2.flushAll();
+        r2.sandbox.__rafQueue.length = 0; r2.T0 = r2.clock.now; r2.f = 0;
+        const end2 = vi.fn();
+        expect(r2.game.playSkillAnimationByMotion('sword-rain', fx, false, null, vi.fn(), end2, 21)).toBe(true);
+        const seen2 = runCollect(r2, 120, () => end2.mock.calls.length > 0);
+        expect(end2).toHaveBeenCalledTimes(1);
+        expect(seen2.get('fx-ring').n).toBe(2);
+        expect(seen2.get('fx-pillar').n).toBe(2);
+        // 每个光柱落在自己敌人的躯干 x 上
+        const xs = r2.game.battleScene.battleEnemies.map(e => r2.game.battleScene._b2dState.actors.get(e).container.x);
+        for (const g of seen2.get('fx-pillar').all) expect(xs.some(x => Math.abs(x - g.x) < 1)).toBe(true);
+    });
+
+    it('cast-aura：fx-aura（技能色，玩家躯干）；cast-heal：fx-sparkle（躯干）+ fxKey lotus（不 tint，头顶）；cast-self：fx-array（脚下）+ fxKey 按挂点表', async () => {
+        const r = await s4bSetup();
+        const { game, b3d, st } = r;
+        const pA = st.actors.get(b3d.player);
+        const px = pA.container.x, baseY = pA.baseY, h = pA.height;
+        game.playCastAnimation('cast-aura', { fxKey: null }, { r: 0.3, g: 0.6, b: 0.9 });
+        expect(fxKeys(st)).toEqual(['fx-aura']);
+        const au = fxAt(st, 'fx-aura')[0].g;
+        expect(au.tint).toBe(0x4d99e6);
+        expect(au.x).toBeCloseTo(px, 0); expect(au.y).toBeCloseTo(torsoY(pA), 0);
+        s3Run(r, 14);
+        game.playCastAnimation('cast-heal', { fxKey: 'lotus' }, null);
+        expect(fxKeys(st).sort()).toEqual(['fx-lotus', 'fx-sparkle']);
+        const sp = fxAt(st, 'fx-sparkle')[0].g, lo = fxAt(st, 'fx-lotus')[0].g;
+        expect(sp.tint).toBe(0x81c784);                                     // cast 默认绿
+        expect(sp.y).toBeCloseTo(torsoY(pA), 0);
+        expect(lo.tint).toBe(0xffffff);
+        expect(lo.y).toBeCloseTo(baseY - h, 0);                             // head = 头顶
+        expect(lo.texture, 'fx-lotus 没预热 → Graphics 替身，不抛不返回 null').toBeUndefined();
+        s3Run(r, 14);
+        game.playCastAnimation('cast-self', { fxKey: 'fire-pillar' }, { r: 1, g: 0.3, b: 0 });
+        expect(fxKeys(st).sort()).toEqual(['fx-array', 'fx-fire-pillar']);
+        const ar = fxAt(st, 'fx-array')[0].g, fp = fxAt(st, 'fx-fire-pillar')[0].g;
+        expect(ar.tint).toBe(0xff4d00);
+        expect(ar.x).toBeCloseTo(px, 0); expect(ar.y).toBeCloseTo(baseY, 0);     // feet
+        expect(fp.tint).toBe(0xffffff);
+        expect(fp.x).toBeCloseTo(px, 0); expect(fp.y).toBeCloseTo(baseY, 0);     // FX_ANCHORS['fire-pillar'] = feet
+        s3Run(r, 14);
+        game.playCastAnimation('cast-self', { fxKey: 'wing' }, { r: 1, g: 1, b: 1 });
+        expect(fxAt(st, 'fx-wing').length).toBe(1);
+        expect(fxAt(st, 'fx-wing')[0].g.tint).toBe(0xffffff);
+        expect(fxAt(st, 'fx-wing')[0].g.y).toBeCloseTo(torsoY(pA), 0);        // wing = torso
+        expect(fxAt(st, 'fx-wing')[0].g.zIndex, 'wing 在玩家背后：zIndex 低于玩家').toBeLessThan(0);
+        // 只有 wing 放背后：clone / thunder 等专属层 zIndex 不动（= 0，叠在玩家之上）
+        s3Run(r, 14);
+        game.playCastAnimation('cast-self', { fxKey: 'clone' }, null);
+        expect(fxAt(st, 'fx-clone').length).toBe(1);
+        expect(fxAt(st, 'fx-clone')[0].g.zIndex ?? 0, 'clone 不放背后').toBe(0);
+        expect(fxAt(st, 'fx-clone')[0].g.y).toBeCloseTo(torsoY(pA), 0);        // FX_ANCHORS.clone = torso
+        s3Run(r, 14);
+        // cast-aura / cast-heal 也放专属层（own() 在三个分支都有）：aura + thunder → 躯干 thunder
+        game.playCastAnimation('cast-aura', { fxKey: 'thunder' }, null);
+        expect(fxKeys(st).sort()).toEqual(['fx-aura', 'fx-thunder']);
+        expect(fxAt(st, 'fx-thunder')[0].g.tint).toBe(0xffffff);
+        expect(fxAt(st, 'fx-thunder')[0].g.y).toBeCloseTo(torsoY(pA), 0);
+        s3Run(r, 14);
+        game.playCastAnimation('cast-heal', { fxKey: 'taiji' }, null);
+        expect(fxKeys(st).sort()).toEqual(['fx-sparkle', 'fx-taiji']);
+        expect(fxAt(st, 'fx-taiji')[0].g.y).toBeCloseTo(baseY, 0);            // taiji = feet
+    });
+
+    it('默认层 tint 优先用 fx.element 的元素色（修 S3 遗留：combatlogic 的 effectColor fallback 是蓝 {0,0.5,1}，fire 技能曾放蓝光）；显式 color 仍优先；专属层照旧不 tint', async () => {
+        const r = await s4bSetup();
+        const { game, st } = r;
+        // fire 技能 + color = S3 fallback 蓝 → 默认层按 element fire 橙红 0xff5722
+        game.playCastAnimation('cast-self', { fxKey: null, element: 'fire' }, { r: 0, g: 0.5, b: 1 });
+        expect(fxAt(st, 'fx-array')[0].g.tint).toBe(0xff5722);
+        s3Run(r, 14);
+        // color = null → 也按 element
+        game.playCastAnimation('cast-aura', { fxKey: null, element: 'dark' }, null);
+        expect(fxAt(st, 'fx-aura')[0].g.tint).toBe(0x7e57c2);
+        s3Run(r, 14);
+        // 显式非 fallback 的 color → 尊重调用方
+        game.playCastAnimation('cast-aura', { fxKey: null, element: 'dark' }, { r: 0.3, g: 0.6, b: 0.9 });
+        expect(fxAt(st, 'fx-aura')[0].g.tint).toBe(0x4d99e6);
+        s3Run(r, 14);
+        // 没有 element / 未知 element → 原来的 cast 默认绿
+        game.playCastAnimation('cast-aura', { fxKey: null, element: 'nope' }, null);
+        expect(fxAt(st, 'fx-aura')[0].g.tint).toBe(0x81c784);
+        s3Run(r, 14);
+        // 伤害技能：thunder 元素 + fallback 蓝 → 0xffee58
+        const end = vi.fn();
+        game.playSkillAnimationByMotion('rush-multi', { fxKey: null, element: 'thunder' }, false, { r: 0, g: 0.5, b: 1 }, vi.fn(), end, 17);
+        const seen = runCollect(r, 40, () => end.mock.calls.length > 0);
+        expect(seen.get('fx-slash').g.tint).toBe(0xffee58);
+        // B2D.elementRgb：{r,g,b} 0~1 格式，round-trip 回 rgbToInt 得原色；未知 → null
+        const B = r.sandbox.B2D;
+        for (const [el, hex] of [['fire', 0xff5722], ['thunder', 0xffee58], ['dark', 0x7e57c2]]) expect(B.rgbToInt(B.elementRgb(el)), el).toBe(hex);
+        expect(B.elementRgb('nope')).toBeNull(); expect(B.elementRgb(null)).toBeNull();
+    });
+
+    it('专属层 scale 按角色身宽；scene 没就绪 / 未知 fxKey → 不放专属层、不抛（默认层照常）', async () => {
+        const r = await s4bSetup();
+        const { game, b3d, st } = r;
+        game.playCastAnimation('cast-self', { fxKey: 'nope-unknown' }, { r: 1, g: 1, b: 1 });
+        expect(fxKeys(st)).toEqual(['fx-array']);
+        s3Run(r, 14);
+        game.playCastAnimation('cast-self', { fxKey: 'taiji' }, { r: 1, g: 1, b: 1 });
+        const tj = fxAt(st, 'fx-taiji')[0].g;
+        expect(tj.scale.x).toBeGreaterThan(0.5);                             // 不是默认 1：按身宽算过
+        game.battleScene = null;
+        expect(() => game.playCastAnimation('cast-heal', { fxKey: 'lotus' }, null)).not.toThrow();
     });
 });
 

@@ -81,4 +81,23 @@ describe('battle2d-fx · ELEMENT_COLORS 覆盖 SKILL_FX 用到的全部元素', 
         expect(B2D.elementColorHex('nope')).toBe(fallback);
         expect(B2D.elementColorHex('nope', '#000000')).toBe('#000000');
     });
+
+    // S4b：battle2d.js 的光效贴图默认层 tint 走 elementRgb → rgbToInt，要和 elementColorHex 同一个色表
+    it('elementRgb：SKILL_FX 每个元素 → {r,g,b} 0~1，round-trip rgbToInt 回同一色；和 elementColorHex 同表；未知 / null → null', () => {
+        const env = load({ files: ['src/combat/SkillFx.js'] });
+        const { B2D, SkillFx } = env.sandbox;
+        const used = new Set();
+        for (const row of Object.values(SkillFx.SKILL_FX)) if (row.element) used.add(row.element);
+        for (const el of used) {
+            const rgb = B2D.elementRgb(el);
+            expect(rgb, el).toBeTruthy();
+            expect(Object.keys(rgb).sort()).toEqual(['b', 'g', 'r']);
+            const hex = B2D.rgbToInt(rgb);
+            expect('#' + hex.toString(16).padStart(6, '0'), el).toBe(B2D.elementColorHex(el));
+        }
+        expect(B2D.elementRgb('thunder')).toEqual(B2D.elementRgb('lightning'));
+        expect(B2D.elementRgb('nope')).toBeNull();
+        expect(B2D.elementRgb(null)).toBeNull();
+        expect(B2D.elementRgb(undefined)).toBeNull();
+    });
 });

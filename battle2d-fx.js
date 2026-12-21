@@ -37,6 +37,11 @@
         const c = ELEMENT_COLORS[element];
         return c ? '#' + c.toString(16).padStart(6, '0') : fallback;
     };
+    // 元素 → {r,g,b} 0~1（B2D.rgbToInt 的输入格式；battle2d.js 的 S4b 光效贴图默认层 tint 用）；未知 → null
+    B2D.elementRgb = function (element) {
+        const c = ELEMENT_COLORS[element];
+        return c ? { r: ((c >> 16) & 255) / 255, g: ((c >> 8) & 255) / 255, b: (c & 255) / 255 } : null;
+    };
 
     // 目标位置：优先按 target（shell）取躯干；否则按 position.x 找最近角色
     function anchor(game, target, position) {
