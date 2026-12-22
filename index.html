@@ -526,6 +526,13 @@
         .q-slot > span.q-realm-badge { font-size: 10px; color: #FFFFFF; line-height: 1; }
         /* 背包格子 .q-item 是 overflow: hidden，角标贴在格内右上角 */
         .q-item > .q-realm-badge { top: 2px; right: 2px; }
+        /* 人物面板「背包」页列表里的行内境界标（不 absolute，跟在名字后面） */
+        .q-realm-inline {
+            display: inline-flex; align-items: center; justify-content: center;
+            min-width: 16px; height: 16px; padding: 0 4px; border-radius: 5px; flex-shrink: 0;
+            font-size: 10px; font-weight: 700; line-height: 1; color: #FFFFFF;
+            border: 1.5px solid #3D2B2B; box-shadow: 0 1.5px 0 0 #3D2B2B;
+        }
         /* 按钮小号 + 危险款（背包 / 后续面板复用） */
         .q-btn-sm { padding: 6px 10px; font-size: 13px; border-radius: 10px; box-shadow: 0 2px 0 0 #3D2B2B; }
         .q-btn-sm:hover { box-shadow: 0 4px 0 0 #3D2B2B; }
@@ -946,6 +953,13 @@
         .q-chapter-sign-exit  { color: #8A4B1A; border-color: #8A4B1A; background: #FFE2B8; }
         .q-chapter-sign-end   { color: #6B5B5B; border-color: #6B5B5B; background: #EDE6DC; animation: none; }
         .q-chapter-sign-entry { color: #2F5D8A; border-color: #2F5D8A; background: #DCEBFA; }
+        /* 地图间传送阵（qchapter.js / mapChapter.js::useMapPortal）：第 1 章村口 + 最后一章尽头的边界标变成可点的传送阵——
+           紫边 + 门图标 + 呼吸光；境界不够去下一张图 → 灰掉（点了给门槛提示 + 打开世界地图） */
+        .q-chapter-sign.q-chapter-portal { pointer-events: auto; cursor: pointer; color: #4C3FA0; border-color: #5B4BC4; background: #E8E4FF;
+                                           box-shadow: 0 3px 0 0 rgba(91, 75, 196, 0.35), 0 0 14px rgba(91, 75, 196, 0.45); }
+        .q-chapter-sign.q-chapter-portal::before { content: '\f52b'; font-family: 'Font Awesome 6 Free'; font-weight: 900; margin-right: 6px; }
+        .q-chapter-sign.q-chapter-portal:hover { filter: brightness(1.06); transform: translate(-50%, -100%) scale(1.06); }
+        .q-chapter-sign.q-chapter-portal-locked { color: #6B5B5B; border-color: #8C7B6B; background: #EDE6DC; box-shadow: none; animation: none; cursor: not-allowed; }
         @keyframes qChapterBob { 0%, 100% { margin-top: 0; } 50% { margin-top: -6px; } }
         /* 章节地标（qchapter.js）：小木牌，icon + 名字；站在可行走带上沿。到访后变淡打勾、停止浮动 */
         .q-landmark { position: absolute; top: 50%; z-index: 11; transform: translate(-50%, -100%); padding: 3px 10px 3px 8px;
@@ -1603,12 +1617,15 @@
                     </div>
 
                     <!-- 操作按钮 -->
-                    <div class="grid grid-cols-2 gap-2">
+                    <div class="grid grid-cols-3 gap-2">
                         <button id="breakthrough-btn-modal" class="q-btn q-btn-gold" disabled>
                             <i class="fa fa-arrow-up"></i> 境界突破
                         </button>
                         <button id="auto-equip-btn-modal" class="q-btn">
                             <i class="fa fa-magic"></i> 自动装备
+                        </button>
+                        <button id="open-inventory-btn-modal" class="q-btn" data-tooltip="打开完整背包（全部部位 / 消耗品 / 合成）">
+                            <i class="fa fa-bag-shopping"></i> 背包
                         </button>
                     </div>
                     <div id="breakthrough-requirement-modal" class="text-center text-xs text-ink-soft -mt-1">
@@ -1665,7 +1682,7 @@
 
                     <!-- 装备栏：8 格一行 -->
                     <section>
-                        <h3 class="q-h3"><i class="fa fa-shield-halved text-accent-ink"></i> 装备栏 <span class="text-[11px] font-normal text-ink-soft ml-1">点击槽位后可在下方精炼 · 双击卸下</span></h3>
+                        <h3 class="q-h3"><i class="fa fa-shield-halved text-accent-ink"></i> 装备栏 <span class="text-xs font-normal text-ink-soft ml-1">点击槽位 → 下方看精炼 / 背包同部位</span></h3>
                         <div class="grid grid-cols-8 gap-2">
                             <div class="equipment-slot-modal q-slot" data-slot="helmet"><img id="character-helmet-modal" src="" alt="头盔" class="w-8 h-8 object-contain opacity-0"><i class="fa fa-helmet-safety"></i><span>头盔</span></div>
                             <div class="equipment-slot-modal q-slot" data-slot="weapon"><img id="character-weapon-modal" src="" alt="武器" class="w-8 h-8 object-contain opacity-0"><i class="fa fa-khanda"></i><span>武器</span></div>
@@ -1678,9 +1695,18 @@
                         </div>
                     </section>
 
-                    <!-- 装备精炼：横向（大图 | 信息 + 属性 | 按钮） -->
+                    <!-- 精炼 / 背包 页签（2026-12-21 B 方案：人物面板变成换装中心——「精炼」= 原精炼区；「背包」= 当前槽位部位的背包装备列表，
+                         点一件直接对比 + 穿上，卸下后在这里一眼看到它、点一下穿回。JS：game.js::switchEquipTab / renderEquipBagList） -->
                     <section>
-                        <h3 class="q-h3"><i class="fa fa-hammer text-accent-ink"></i> 装备精炼</h3>
+                        <div class="flex items-center gap-2 mb-2">
+                            <button id="equip-tab-btn-refine" class="q-tab active" data-equip-tab="refine"><i class="fa fa-hammer"></i> 精炼</button>
+                            <button id="equip-tab-btn-bag" class="q-tab" data-equip-tab="bag"><i class="fa fa-bag-shopping"></i> 背包 <span id="equip-tab-bag-count" class="text-xs font-normal opacity-80"></span></button>
+                            <span id="equip-tab-slot-name" class="ml-auto text-xs text-ink-soft"></span>
+                            <button id="unequip-slot-btn-modal" class="q-btn q-btn-sm" data-tooltip="卸下当前槽位的装备，放回背包"><i class="fa fa-arrow-down"></i> 卸下</button>
+                        </div>
+
+                        <!-- 精炼页 -->
+                        <div id="equip-tab-refine">
                         <div class="q-card q-inset p-3 flex gap-4 items-stretch">
                             <div class="w-24 h-24 shrink-0 rounded-xl border-2 border-ink/15 bg-white flex items-center justify-center overflow-hidden">
                                 <img id="refine-equipment-image-modal" src="" alt="装备" class="w-full h-full object-contain opacity-0">
@@ -1715,6 +1741,22 @@
                                 <button id="refresh-equipment-btn-modal" class="q-btn q-btn-primary flex-1" data-tooltip="重新随机装备属性">
                                     <i class="fa fa-refresh"></i> 刷新属性
                                 </button>
+                            </div>
+                        </div>
+                        </div>
+
+                        <!-- 背包页：当前槽位部位的背包装备（按战力降序；比身上强的标 ▲），每行「装备 / 分解」 -->
+                        <div id="equip-tab-bag" class="hidden">
+                            <div class="q-card q-inset p-3">
+                                <div class="flex items-center justify-between gap-2 mb-2 text-xs">
+                                    <span class="text-ink-soft">身上：<span id="equip-bag-wearing" class="font-bold text-ink">无</span></span>
+                                    <span id="equip-bag-wearing-power" class="text-gold-ink font-bold"></span>
+                                </div>
+                                <div id="equip-bag-list" class="max-h-56 overflow-y-auto space-y-1.5 pr-1"></div>
+                                <div id="equip-bag-empty" class="hidden text-center text-xs text-ink-soft py-6">
+                                    <i class="fa fa-box-open text-2xl text-ink-faint block mb-2"></i>
+                                    背包里没有这个部位的装备<br>刷怪 / 开宝箱 / 合成都能获得
+                                </div>
                             </div>
                         </div>
                     </section>
@@ -2013,13 +2055,13 @@
                             <span id="inventory-page-info" class="text-sm text-ink-soft min-w-[100px] text-center tabular-nums">第 1 页 / 共 1 页</span>
                             <button id="inventory-next-page" class="q-btn q-btn-sm" aria-label="下一页"><i class="fa fa-chevron-right"></i></button>
                         </div>
-                        <p class="text-xs text-ink-soft text-center mb-2"><i class="fa fa-hand-pointer"></i> 点击装备 → 使用 / 分解 / 丢弃 · 拖到右侧合成槽可合成</p>
+                        <p class="text-xs text-ink-soft text-center mb-2"><i class="fa fa-hand-pointer"></i> 点击装备 → 装备 / 分解 / 丢弃（菜单顶部有和身上同部位的对比）· 拖到右侧合成槽可合成<br><i class="fa fa-user mr-1"></i>按部位看背包里的装备：头像 → 人物 → 点装备槽 → 「背包」页</p>
                     </div>
 
                     <!-- 右侧：合成装备 -->
                     <div class="w-full lg:w-[320px] shrink-0">
                         <div class="q-card p-4">
-                            <h3 class="q-h3 mb-3"><i class="fa fa-magic text-accent-ink"></i> 合成装备 <span class="text-[11px] font-normal text-ink-soft ml-1">三件同品质 → 一件更高品质</span></h3>
+                            <h3 class="q-h3 mb-3"><i class="fa fa-magic text-accent-ink"></i> 合成装备 <span class="text-[11px] font-normal text-ink-soft ml-1">三件同品质 → 一件更高品质 · 境界越高成功率越低</span></h3>
 
                             <div class="grid grid-cols-2 gap-2 mb-4">
                                 <button id="auto-add" class="q-btn q-btn-sm"><i class="fa fa-plus"></i> 一键添加</button>
@@ -2076,10 +2118,11 @@
         </div>
     </div>
 
-    <!-- 右键菜单（背包物品；纸贴小卡，项 .q-menu-item） -->
-    <div id="context-menu" class="q-card fixed z-[9999] hidden w-48 !rounded-xl overflow-hidden">
+    <!-- 右键菜单（背包物品；纸贴小卡，项 .q-menu-item）。#context-compare：装备专用对比行（身上 → 这件），消耗品隐藏 -->
+    <div id="context-menu" class="q-card fixed z-[9999] hidden w-52 !rounded-xl overflow-hidden">
+        <div id="context-compare" class="hidden px-3 py-2 text-xs border-b border-ink/10 bg-paper-dark/60 leading-snug"></div>
         <div class="py-1">
-            <div id="context-use" class="q-menu-item"><i class="fa fa-check text-success"></i> 使用/装备</div>
+            <div id="context-use" class="q-menu-item"><i class="fa fa-check text-success"></i> <span id="context-use-label">装备</span></div>
             <div id="context-disassemble" class="q-menu-item"><i class="fa fa-cogs text-accent-ink"></i> 分解</div>
             <div id="context-drop" class="q-menu-item q-menu-item-danger"><i class="fa fa-trash text-danger"></i> 丢弃</div>
         </div>
@@ -2551,6 +2594,7 @@
     <script src="collectionSystem.js"></script>
     <script src="collectionPanel.js"></script>
     <script src="equipmentPrompts.js"></script>
+    <script src="src/ui/EquipmentPanel.js"></script>
     <script src="petSystem.js"></script>
     <script src="dungeon.js"></script>
     <!-- 纯函数式战斗引擎（需在 game.js 之前加载） -->

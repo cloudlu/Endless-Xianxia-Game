@@ -110,15 +110,12 @@
                 close();
             };
             const confirm = () => {
-                if (currentItem) g.persistentState.player.inventory.push(currentItem);
-                g.persistentState.player.equipment[newItem.type] = null;
-                if (cfg.removeFromInventory) {
-                    const idx = g.persistentState.player.inventory.indexOf(newItem);
-                    if (idx > -1) g.persistentState.player.inventory.splice(idx, 1);
+                // 走唯一入口：equip 自己处理「旧装回包 + 新装进槽 + 从背包移除（fromInventory）+ 清缓存 + 刷新」
+                const res = g.equipmentSystem.equip(newItem, { fromInventory: !!cfg.removeFromInventory });
+                if (res.ok) {
+                    g.addBattleLog(cfg.confirmLog(newItem, currentItem));
+                    if (typeof g.updateUI === 'function') g.updateUI();
                 }
-                g.equipItem(newItem);
-                g.addBattleLog(cfg.confirmLog(newItem, currentItem));
-                g.updateUI();
                 close();
             };
             // 事件委托（data-action）；点遮罩 = 放入背包（和其它弹窗「遮罩 = 取消」一致）

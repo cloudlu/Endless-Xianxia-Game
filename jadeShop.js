@@ -162,66 +162,32 @@ class JadeShop {
         return equipment;
     }
 
-    // 重铸装备（重新随机属性，保留品质和等级）
+    // 重铸装备：校验与属性重算在 EquipmentSystem（equipment.js::validateReforge / applyReforge）；这里只负责扣重铸石并保存
     reforgeEquipment(slot) {
-        const equipment = this.game.persistentState.player.equipment[slot];
-        if (!equipment) {
-            return { success: false, message: '该槽位没有装备！' };
-        }
-
-        // 检查重铸石（只读校验，不扣——校验全部通过后再扣，避免模板缺失时吞石头）
-        const reforgeStones = this.game.persistentState.player.consumables?.reforge_stone || 0;
-        if (reforgeStones <= 0) {
-            return { success: false, message: '没有重铸石！' };
-        }
-
-        // 获取模板（先校验数据，再扣费）
-        const template = this.game.metadata.equipmentTemplates.find(t => t.type === equipment.type);
-        const rarityInfo = this.game.metadata.equipmentRarities.find(r => r.name === equipment.rarity);
-        if (!template || !rarityInfo) {
-            return { success: false, message: '装备数据异常！' };
-        }
-        // 属性公式入口在 equipmentSystem 上（和掉落 / 刷新同一实现）
-        if (!this.game.equipmentSystem) {
+        const equipmentSystem = this.game.equipmentSystem;
+        if (!equipmentSystem) {
             return { success: false, message: '装备系统未初始化，无法重铸' };
+        }
+
+        // 只读校验（槽位有装备 / 有重铸石 / 模板与品质存在），全部通过后再扣，避免模板缺失时吞石头
+        const prepared = equipmentSystem.validateReforge(slot);
+        if (!prepared.ok) {
+            return { success: false, message: prepared.message };
         }
 
         // 消耗重铸石（所有校验已通过）
         this.game.persistentState.player.consumables.reforge_stone -= 1;
 
-        // 重新随机属性 + 按模板算值：全部走 game.equipmentSystem（shuffle 是均匀洗牌；calculateStatsFromTemplate 是
-        // 掉落生成 / 刷新 / 重铸的**唯一**属性公式入口）。
-        // 2026-12-16 之前这里手抄了一份公式：百分比属性也乘 level、percentageStats 少 critDamage、不走 pctMultiplier / pctFactor，
-        // 真实数据 gold 武器 level 10 critDamage 生成 16–22、重铸一次变 320。
-        const statCount = rarityInfo.statCount;
-        const allStatNames = Object.keys(template.baseStats);
-        const selectedStats = this.game.equipmentSystem.shuffle(allStatNames).slice(0, Math.min(statCount, allStatNames.length));
-        // 重铸用装备自己的 itemLevel：重铸是「重新随机属性」，不是「按当前等级重新掉落」——
-        // 否则 T2010 玩家重铸一件 T500 的老装备等于白捡 1500 级。老存档没 itemLevel → resolveItemLevel 回退玩家当前等级
-        const stats = this.game.equipmentSystem.calculateStatsFromTemplate(
-            template, selectedStats, equipment.level, equipment.rarity, null,
-            this.game.equipmentSystem.resolveItemLevel(equipment.itemLevel)
-        );
-
-        // 更新装备属性；不经迁移的老装备（没 itemLevel）顺手补上，下次重铸 / 刷新就用它自己的
-        equipment.stats = stats;
-        if (!(Number(equipment.itemLevel) >= 1)) {
-            equipment.itemLevel = this.game.equipmentSystem.resolveItemLevel(equipment.itemLevel);
-            if (Number.isInteger(equipment.level) && equipment.level >= 1 && !Number.isInteger(equipment.realm)) {
-                equipment.realm = Math.min(5, equipment.level - 1);
-            }
-        }
+        // 重新随机属性：全部走 EquipmentSystem（shuffle 是均匀洗牌；calculateStatsFromTemplate 是唯一属性公式入口）
+        const result = equipmentSystem.applyReforge(slot, prepared);
+        if (!result.success) return result;
 
         // 保存
         if (this.game.saveGameState) {
             this.game.saveGameState();
         }
 
-        return {
-            success: true,
-            message: `重铸成功！${equipment.rarityDisplayName} ${equipment.name} 属性已刷新`,
-            equipment: equipment
-        };
+        return result;
     }
 }
 

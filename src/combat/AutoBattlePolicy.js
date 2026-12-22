@@ -7,8 +7,9 @@
  *
  * 战斗内判定顺序：
  *   1. 在战斗中且自动战斗已开启
- *   2. 灵力足够（>= MIN_ENERGY）
- *   3. 当前敌人颜色在 targetColors 内
+ *   2. 敌人没倒地（倒地 → 等关窗，不再出手）
+ *   3. 灵力足够（>= MIN_ENERGY）
+ *   4. 当前敌人颜色在 targetColors 内
  *
  * 地图寻怪判定顺序：
  *   1. 自动战斗已开启、灵力足够、在地图场景里
@@ -64,14 +65,19 @@ class AutoBattlePolicy {
      * @param {object|null} input.playerStats      getActualStats()
      * @param {number} input.energy                persistentState.player.energy
      * @param {object|null} input.settings         settings.autoBattleSettings
+     * @param {boolean} [input.enemyDefeated]      单敌人已倒地（等关窗）→ 不再出手
      * @returns {{ shouldAttack: boolean, enemyColor: string|null, reason: string }}
      */
-    static decide({ inBattle, enemy, playerStats, energy, settings }) {
+    static decide({ inBattle, enemy, playerStats, energy, settings, enemyDefeated = false }) {
         if (!settings || !settings.enabled) {
             return { shouldAttack: false, enemyColor: null, reason: 'disabled' };
         }
         if (!inBattle) {
             return { shouldAttack: false, enemyColor: null, reason: 'not-in-battle' };
+        }
+        // 敌人已倒地、正在等关窗（closeBattleModal 有 2 秒延迟）：不再出手，否则会冲到倒地的敌人身上再砍几下
+        if (enemyDefeated) {
+            return { shouldAttack: false, enemyColor: null, reason: 'enemy-defeated' };
         }
         if (!(Number(energy) >= AutoBattlePolicy.MIN_ENERGY)) {
             return { shouldAttack: false, enemyColor: null, reason: 'insufficient-energy' };

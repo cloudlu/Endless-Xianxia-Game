@@ -92,6 +92,18 @@ describe('AutoBattlePolicy.decide', () => {
         });
         expect(r).toEqual({ shouldAttack: true, enemyColor: 'purple', reason: 'target-matched' });
     });
+
+    // 2026-12-20 玩家 report：开自动战斗后敌人倒地了还继续攻击。
+    // 根因：enemyDefeated → closeBattleModal 有 2 秒延迟，这期间 inBattle 还是 true，tick 继续出手
+    it('敌人已倒地（等关窗的 2 秒窗口）→ enemy-defeated，不出手；优先级在灵力 / 颜色之前', () => {
+        expect(decide({ enemyDefeated: true })).toEqual({ shouldAttack: false, enemyColor: null, reason: 'enemy-defeated' });
+        expect(decide({ enemyDefeated: true, energy: 9 }).reason).toBe('enemy-defeated');
+        // 开关关闭仍报 disabled（开关优先）
+        expect(decide({ enemyDefeated: true, settings: { enabled: false, targetColors: ['green'] } }).reason).toBe('disabled');
+        // 没传 / false → 正常决策（老调用方兼容）
+        expect(decide({}).shouldAttack).toBe(true);
+        expect(decide({ enemyDefeated: false }).shouldAttack).toBe(true);
+    });
 });
 
 describe('AutoBattlePolicy.decideHunt（地图自动寻怪 / 跨章）', () => {

@@ -93,6 +93,29 @@ describe('AutoBattleController（真实源码 + 假定时器）', () => {
         expect(g.attackEnemy).toHaveBeenCalledTimes(1);
     });
 
+    // 2026-12-20 玩家 report：开自动战斗后敌人倒地了还继续攻击。
+    // enemyDefeated → closeBattleModal 有 2 秒延迟，这期间 inBattle 还是 true；tick 要看真实源码的 _isSingleEnemyDefeated
+    it('敌人倒地后的 2 秒关窗窗口（inBattle 仍 true）：tick 不再出手；多敌人模式不受影响', () => {
+        const g = mkGame(env);
+        expect(typeof g._isSingleEnemyDefeated).toBe('function');
+        // 正常打：出手
+        g.autoBattleController.start();
+        vi.advanceTimersByTime(1000);
+        expect(g.attackEnemy).toHaveBeenCalledTimes(1);
+        // 敌人倒地（hp ≤ 0）→ 接下来两拍都不出手，决策 reason = enemy-defeated
+        g.transientState.enemy.hp = 0;
+        vi.advanceTimersByTime(2000);
+        expect(g.attackEnemy).toHaveBeenCalledTimes(1);
+        expect(g.autoBattleController.tick()).toEqual({ shouldAttack: false, enemyColor: null, reason: 'enemy-defeated' });
+        // 只打 _defeated 标（hp 还没扣）也同样拦
+        g.transientState.enemy.hp = 50;
+        g.transientState.enemy._defeated = true;
+        expect(g.autoBattleController.tick().reason).toBe('enemy-defeated');
+        // 多敌人模式：按目标各自 hp 结算，不拦
+        g.transientState.battle.battleMode = 'multi';
+        expect(g.autoBattleController.tick().shouldAttack).toBe(true);
+    });
+
     function mkMapGame({ monsters = [], canAdvance = false, enabled = true, energy = 50, targetColors = ['green', 'yellow', 'red'], playerPos = { x: 0, z: 0 } } = {}) {
         const g = mkGame(env, { inBattle: false, enabled, energy });
         g.persistentState.settings.autoBattleSettings.targetColors = targetColors;

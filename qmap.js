@@ -342,8 +342,9 @@
             onPointerObservable: { add() {} }
         };
         // 退出战斗时 restoreMapScene 会同步写回玩家原来的位置；首次启动 / 切图没有旧位置，player 壳落在
-        // 出生点（左段村口）或"上次所在段的开头"（persistentState.mapZone，由 getSpawnX 统一算）
-        this.mapScene.player = makePlayerShell(typeof this.getSpawnX === 'function' ? this.getSpawnX(this.mapScene.PLAYER_BOUNDARY, this.persistentState && this.persistentState.mapZone) : 0);
+        // 出生点（左段村口）或"上次所在段的开头"（persistentState.mapZone，由 getSpawnX 统一算）；
+        // mapAtEnd = 地图间传送阵回到上一张图的尽头（2026-12-20）
+        this.mapScene.player = makePlayerShell(typeof this.getSpawnX === 'function' ? this.getSpawnX(this.mapScene.PLAYER_BOUNDARY, this.persistentState && this.persistentState.mapZone, this.persistentState && this.persistentState.mapAtEnd) : 0);
 
         // 预加载 → 建场景（restoreMapScene 在 initMapScene 后 100ms 恢复位置，所以 player 壳必须同步存在）
         const heroUrl = QArt.heroUrl(this);

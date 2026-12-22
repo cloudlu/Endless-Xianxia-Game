@@ -34,6 +34,11 @@ EndlessCultivationGame.prototype._useSkillImpl = function(skillType = 'attack', 
         return;
     }
 
+    // 单敌人已倒地（等 closeBattleModal 关窗的 2 秒里）：自动战斗 / 手动连点不再放技能
+    if (typeof this._isSingleEnemyDefeated === 'function' && this._isSingleEnemyDefeated()) {
+        return;
+    }
+
     // 多敌人模式下使用技能（攻击指定目标）
     if (this.transientState.battle.battleMode === 'multi') {
         this.useSkillMultiEnemy(skillType, opts);
@@ -517,7 +522,28 @@ EndlessCultivationGame.prototype.triggerEnemyCounterattack = function() {
 };
 
 // 敌人被击败
+// 单敌人模式的「敌人已倒地」判定：enemyDefeated() 已结算过（_defeated 标）或 hp 已 ≤ 0。
+// 用途：attackEnemy / useSkill / AutoBattleController 在 closeBattleModal 的 2 秒延迟窗口内不再出手。
+// 多敌人模式（副本 / 群战）按目标各自的 hp 结算，不用这个。
+EndlessCultivationGame.prototype._isSingleEnemyDefeated = function () {
+    const b = this.transientState && this.transientState.battle;
+    if (!b || b.battleMode === 'multi') return false;
+    const e = this.transientState.enemy;
+    if (!e) return false;
+    return e._defeated === true || (typeof e.hp === 'number' && e.hp <= 0);
+};
+
 EndlessCultivationGame.prototype.enemyDefeated = function() {
+    // 单敌人模式重入保护：敌人已倒地（倒地动画 + 奖励已发）又被打了一下（自动战斗 / 手动连点在 closeBattleModal
+    // 的 2 秒延迟窗口内）→ 不再重复发奖励 / 事件 / 日志，只保留这一次击杀。多敌人模式按目标逐个结算，不受影响。
+    // 只看 _defeated 标（不能看 hp：第一次进来时 hp 刚被扣到 ≤ 0）。标打在 transientState.enemy 上
+    // （不依赖 battleScene 是否存在）；进新战斗时 enemy 是新对象，自然复位。
+    if (this.transientState.battle.battleMode !== 'multi') {
+        if (!this.transientState.enemy) return;
+        if (this.transientState.enemy._defeated) return;
+        this.transientState.enemy._defeated = true;
+    }
+
     // 多敌人模式
     if (this.transientState.battle.battleMode === 'multi') {
         const targetIndex = this.transientState.battle.selectedTargetIndex || 0;

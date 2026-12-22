@@ -148,7 +148,17 @@ class MainQuestSystem {
                 break;
             }
             case 'visit_map': {
-                const mapPool = theme.maps;
+                // 2026-12-20 地图重排：只从「玩家现在能进的」图里选。realmThemes.maps 现在可能含同境界后期才开的图
+                // （武者 = 山峰 + 海滩，海滩要武者后期），新号 levelInStage=1 会 1%2=1 抽到海滩 → 任务目标进不去，主线卡死。
+                // 按门槛过滤（没有门槛配置的图视为可进）；全都不能进时退回第一张（宁可疑也不卡死）。
+                const realm = this.game.persistentState.player.realm;
+                const reqTable = this.game.metadata.mapRealmRequirements || {};
+                const reachable = theme.maps.filter(m => {
+                    const req = reqTable[m];
+                    if (!req) return true;
+                    return realm.currentRealm > req.realm || (realm.currentRealm === req.realm && (realm.currentStage ?? 1) >= (req.stage ?? 1));
+                });
+                const mapPool = reachable.length ? reachable : [theme.maps[0]];
                 const mapType = mapPool[levelInStage % mapPool.length];
                 const mapName = config.mapNames[mapType] || mapType;
                 objectives = [{ type: 'visit_map', targetMap: mapType }];
@@ -195,18 +205,37 @@ class MainQuestSystem {
      */
     generateBossName(realmIndex, stageNum, levelInStage) {
         const theme = this.game.metadata.questTemplateConfig.realmThemes[realmIndex];
-        const pool = theme.bossPool;
+        const fullPool = theme.bossPool;
+
+        // 2026-12-20 地图重排：Boss 必须是玩家「现在能进的图」里的。realmThemes 每境界 2 张图，后期图（海滩 / 沙漠 / 森林 / 火山）
+        // 的 Boss 在同境界初期还进不去 → 抽到就杀不到，主线卡死。按 mapEnemyMapping 找 Boss 所在图 → 看门槛。
+        const pool = this._reachableBossPool(fullPool, realmIndex);
+        const usePool = pool.length ? pool : fullPool;
 
         if (stageNum === 10) {
             const realmStages = this.game.metadata.realmConfig[realmIndex].stages;
             const levelCap = realmStages[9].levelCap;
             if (levelInStage === levelCap) {
-                return pool[pool.length - 1];
+                return fullPool[fullPool.length - 1];   // 境界最终 Boss：化神/元婴巅峰时所有图都已开
             }
         }
 
-        const bossIndex = Math.floor((levelInStage - 1) / 5) % pool.length;
-        return pool[bossIndex];
+        const bossIndex = Math.floor((levelInStage - 1) / 5) % usePool.length;
+        return usePool[bossIndex];
+    }
+
+    /** bossPool 里玩家当前境界能进其所在图的 Boss（找不到所在图的 Boss 原样保留） */
+    _reachableBossPool(bossPool, realmIndex) {
+        const realm = this.game.persistentState.player.realm;
+        const reqTable = this.game.metadata.mapRealmRequirements || {};
+        const enemies = this.game.metadata.mapEnemyMapping || {};
+        const maps = this.game.metadata.questTemplateConfig.realmThemes[realmIndex].maps;
+        return bossPool.filter(name => {
+            const mapType = maps.find(m => (enemies[m] || []).includes(name));
+            const req = mapType ? reqTable[mapType] : null;
+            if (!req) return true;
+            return realm.currentRealm > req.realm || (realm.currentRealm === req.realm && (realm.currentStage ?? 1) >= (req.stage ?? 1));
+        });
     }
 
     /**
@@ -244,29 +273,51 @@ class MainQuestSystem {
 
         const quests = this.getCurrentLevelQuests();
         if (quests.length > 0) {
-            const firstQuest = quests[0];
-            mq.questData[firstQuest.id] = {
-                objectives: firstQuest.objectives.map(o => {
-                    let currentVal;
-                    if (o.type === 'visit_map' || o.type === 'kill_boss' || o.type === 'dungeon') {
-                        currentVal = false;
-                    } else if (o.type === 'reach_level') {
-                        currentVal = this.game.persistentState.player.realm?.currentLevel || 1;
-                    } else if (o.type === 'reach_stage') {
-                        currentVal = this.game.persistentState.player.realm?.currentStage || 1;
-                    } else {
-                        currentVal = 0;
-                    }
-                    return { ...o, current: currentVal };
-                }),
-                completed: false
-            };
+            mq.questData[quests[0].id] = this._newQuestState(quests[0]);
         }
 
         this.checkStageTransitionStory(realmIndex, stageNum, levelInStage);
 
         this.updateMainQuestUI();
         this.game.saveGameState();
+    }
+
+    /** 新任务的进度初始值：布尔型目标 false / reach_* 当前值 / 计数 0 */
+    _newQuestState(quest) {
+        return {
+            objectives: quest.objectives.map(o => {
+                let currentVal;
+                if (o.type === 'visit_map' || o.type === 'kill_boss' || o.type === 'dungeon') {
+                    currentVal = false;
+                } else if (o.type === 'reach_level') {
+                    currentVal = this.game.persistentState.player.realm?.currentLevel || 1;
+                } else if (o.type === 'reach_stage') {
+                    currentVal = this.game.persistentState.player.realm?.currentStage || 1;
+                } else {
+                    currentVal = 0;
+                }
+                return { ...o, current: currentVal };
+            }),
+            completed: false
+        };
+    }
+
+    /**
+     * 2026-12-20 地图重排兜底：登录时当前任务（currentLevelQuests[currentLevelQuestIndex]）在 questData 里没有进度 → 按新规则重建。
+     * SaveMigration.ensureMapProgress 会把「目标图现在进不去」的任务进度删掉（旧森林 = 武者后期，现在 = 金丹），
+     * 没有这一步 getCurrentQuestState 返回 null，所有进度追踪都跳过 → 主线卡死。幂等：有进度就不动。
+     * @returns {boolean} 是否重建了
+     */
+    ensureCurrentQuestState() {
+        const mq = this.game.persistentState.mainQuest;
+        if (!mq || typeof mq.questData !== 'object' || !mq.questData) return false;
+        const quest = this.getCurrentQuestDef();
+        if (!quest) return false;
+        if (mq.questData[quest.id]) return false;
+        mq.questData[quest.id] = this._newQuestState(quest);
+        console.warn('[主线任务] 当前任务没有进度（地图重排迁移），已按新目标重建:', quest.id);
+        this.updateMainQuestUI();
+        return true;
     }
 
     /**

@@ -228,7 +228,12 @@ EndlessCultivationGame.prototype.onAutoHuntIdle = function (reason) {
     this._autoHuntIdleKey = reason;
     if (reason === 'no-target') {
         const hasChapterMap = typeof this._chapterMapId === 'function' && this._chapterMapId();
-        if (hasChapterMap) this.addBattleLog('附近已无可自动战斗的妖兽，可刷新敌人或前往下一张地图。');
+        if (!hasChapterMap) return;
+        // 有下一章但 BOSS 没打（章节门槛）：提示去打 BOSS，不是「去下一张图」
+        const gateBlocked = typeof this.getChapterGate === 'function' && this.getChapterGate().needBoss && this.getChapterGate().next;
+        this.addBattleLog(gateBlocked
+            ? '本章 BOSS 还没除，深入下一章的路被封——刷新妖兽、去右段击败一只 BOSS 吧。'
+            : '附近已无可自动战斗的妖兽，可刷新敌人或前往下一张地图。');
     } else if (reason === 'insufficient-energy') {
         this.addBattleLog('灵力不足，自动战斗等待灵力恢复……');
     }
@@ -524,16 +529,21 @@ EndlessCultivationGame.prototype._mapBoundary = function(boundary) {
 // 可选 boundary：地图边界不是标准值时等比缩放（SPAWN_X / ZONE_ENTRY_X / SPAWN_CLEAR_X 都按 SIZES.MAP_HALF_WIDTH 定）。
 // 可选 zone（persistentState.mapZone，0/1/2）：重新登录时落在"上次所在段的开头"——
 //   左段 = 村口；中 / 右段 = 段左边界 + ZONE_ENTRY_X（按边界等比缩放）。不传 / 非法 → 村口。
-EndlessCultivationGame.prototype.getSpawnX = function(boundary, zone) {
+// 可选 atEnd（persistentState.mapAtEnd，2026-12-20 地图间传送阵）：true = 落在最后一章右边界尽头内侧
+//   （从下一张图的村口传送阵回来 = 从哪来回哪去）；travelToMap 设 / 清这个字段，其它路径一律村口。
+EndlessCultivationGame.prototype.getSpawnX = function(boundary, zone, atEnd) {
     const B = this._mapBoundary(boundary);
     const k = B / SIZES.MAP_HALF_WIDTH;
     // 宗门：出生在掌门（x=0，metadata.sect.features）左边几步——一睁眼就看见掌门和两排建筑，不用从村口走过来。
     // 取 -4：离掌门 4（走近高亮只亮掌门）、离修炼室（-18）14 > nearRange 8，不会两个同时亮
     if (typeof this.isSectMap === 'function' && this.isSectMap()) return -4 * k;
+    if (atEnd === true) return B - MAP_END_X * k;
     if (zone === undefined || zone === null || !Number.isInteger(zone) || zone < 0 || zone > 2) return SPAWN_X * k;
     if (zone === 0) return SPAWN_X * k;
     return this.getZoneBounds(zone, B)[0] + ZONE_ENTRY_X * k;
 };
+// 尽头落点离右边界的距离（逻辑单位）：在 CHAPTER_EXIT_MARGIN（4）之外，不会被 checkChapterEdge 立刻触发；也在尽头传送阵（EXIT_SIGN_X 6）旁
+const MAP_END_X = 9;
 
 // x 坐标 → 段号（0 左 / 1 中 / 2 右）。三等分边界唯一实现：_recordMapZone / onPlayerZoneChanged / qmap 帧循环 / battle2d 选底图都用它。
 EndlessCultivationGame.prototype.zoneOfX = function(x, boundary) {
@@ -562,11 +572,21 @@ EndlessCultivationGame.prototype.onPlayerZoneChanged = function(playerX) {
 // 把玩家当前所在的段写进 persistentState.mapZone（0 左 / 1 中 / 2 右），重新登录时从这里回到该段开头。
 // 只在地图场景里写（this.mapScene 非空）：战斗壳的 player.position 是画布局部像素，不是地图坐标；
 // 没场景 / 没 player 时不动旧值（保留上一次在地图上的位置）。
+// mapAtEnd（2026-12-20 地图间传送阵）：true = 玩家此刻就站在最后一章右边界尽头附近（重新登录回尽头，不是右段开头）；
+// 离开尽头带 → 清掉。只在多章图的最后一章才有意义
 EndlessCultivationGame.prototype._recordMapZone = function() {
     const b3d = this.mapScene;
     const p = b3d && b3d.player;
     if (!p || !p.position || typeof p.position.x !== 'number' || !isFinite(p.position.x)) return;
     this.persistentState.mapZone = this.zoneOfX(p.position.x, b3d.PLAYER_BOUNDARY);
+    const nearEnd = this.persistentState.mapZone === 2
+        && typeof this.getCurrentChapterIndex === 'function'
+        && typeof this.getMapChapterCount === 'function'
+        && this.getMapChapterCount() > 1
+        && this.getCurrentChapterIndex() === this.getMapChapterCount() - 1
+        && p.position.x >= this._mapBoundary(b3d.PLAYER_BOUNDARY) - MAP_END_X * 2;
+    if (nearEnd) this.persistentState.mapAtEnd = true;
+    else if (this.persistentState.mapAtEnd !== undefined) delete this.persistentState.mapAtEnd;
 };
 
 // 在第 z 段（0 左 / 1 中 / 2 右）按类型列表布点，追加到 out。
@@ -876,14 +896,15 @@ EndlessCultivationGame.prototype.highlightMiniMapBoss = function(bossName) {
 
 // 创建敌人实体并返回信息对象。
 // zone = 0/1/2 → 只从该段种族池选；可选 pool 直接指定种族池（章节化：mapChapter.js::getChapterZonePool），优先于 zone。
-// 怪等级：mapChapter.js::rollEnemyLevel（2026-12-20 起章节配 level: [lo, hi] 固定区间 + 软上限 玩家 + 5；没配 → 玩家总等级 ± 1 + levelOffset）。
+// 怪等级：mapChapter.js::rollEnemyLevel（2026-12-20 起章节配 level: [lo, hi] 固定区间，按左 / 中 / 右段分等级带；没配 → 玩家总等级 ± 1 + levelOffset）。
 // 没挂 mapChapter.js 的环境退化为原式：玩家总等级 ± 1（封顶 +3）
 EndlessCultivationGame.prototype.createEnemy = function(enemyDistribution, enemyIndex, x, z, i, zone, pool) {
+    const enemyType = enemyDistribution[enemyIndex];
+    // 段号 / 类型喂给等级带（mapChapter.js::rollEnemyLevel）：怪等级按左 / 中 / 右递进，精英 / BOSS 再往上抬
     const enemyLevel = typeof this.rollEnemyLevel === 'function'
-        ? this.rollEnemyLevel()
+        ? this.rollEnemyLevel({ zone, kind: enemyType === 'boss' ? 'boss' : enemyType === 'elite' ? 'elite' : 'normal' })
         : (() => { const p = this.calculateTotalLevel(this.persistentState.player); return Math.max(1, Math.min(p + 3, p + Math.floor(Math.random() * 3) - 1)); })();
 
-    const enemyType = enemyDistribution[enemyIndex];
     let isElite = false;
     let isBoss = false;
     let bonus = 0;
@@ -987,7 +1008,8 @@ EndlessCultivationGame.prototype.createEnemy = function(enemyDistribution, enemy
         isFlying: isFlyingEnemy,
         baseName: selectedEnemyType.name,
         id: selectedEnemyType.id || selectedEnemyType.name,
-        cellIndex: i
+        cellIndex: i,
+        zone: zone   // 所在段 0/1/2（等级带 / 调试用；generateChapterMonsters 再补 chapter）
     };
 };
 
@@ -1310,7 +1332,8 @@ EndlessCultivationGame.prototype.onMapChanged = function () {
     if (typeof this.initMapScene !== 'function') return;
     this.isMoving = false;
     if (this.mapScene && this.mapScene.player) {
-        this.mapScene.player.position.x = this.getSpawnX(this.mapScene.PLAYER_BOUNDARY, this.persistentState && this.persistentState.mapZone);
+        const ps = this.persistentState;
+        this.mapScene.player.position.x = this.getSpawnX(this.mapScene.PLAYER_BOUNDARY, ps && ps.mapZone, ps && ps.mapAtEnd);
         this.mapScene.player.position.z = 0;
     }
     this.initMapScene();
@@ -1369,9 +1392,10 @@ EndlessCultivationGame.prototype.forceSpawnQuestBoss = function() {
         return false;
     }
 
-    // 创建Boss数据（参考createEnemy逻辑）
-    const playerLevel = this.calculateTotalLevel(this.persistentState.player);
-    const enemyLevel = Math.max(1, playerLevel + 2);
+    // 任务 BOSS 的等级 = 和本章野生 BOSS 一样（mapChapter.js::rollEnemyLevel，右段顶点）；没挂章节模块 → 玩家 + 2
+    const enemyLevel = typeof this.rollEnemyLevel === 'function'
+        ? this.rollEnemyLevel({ zone: 2, kind: 'boss' })
+        : Math.max(1, this.calculateTotalLevel(this.persistentState.player) + 2);
     const bonus = 1.0; // Boss 倍率（掉落 / 显示用；属性走 EnemyScaling）
 
     // 主线 BOSS：和地图 BOSS 同一标尺（EnemyScaling，kind = boss），不再单独一条百分比直线；种族档按它所属地图的种族池分位
@@ -1430,6 +1454,8 @@ EndlessCultivationGame.prototype.forceSpawnQuestBoss = function() {
         id: selectedEnemyType.id || selectedEnemyType.name,
         cellIndex: cellIndex,
         questBoss: true, // 标记为任务Boss
+        chapter: typeof this.getCurrentChapterIndex === 'function' ? this.getCurrentChapterIndex() : undefined,   // 也算本章 BOSS 击杀（章节门槛）
+        zone: 2,
         uid: this._nextEnemyUid = (this._nextEnemyUid || 0) + 1
     };
 

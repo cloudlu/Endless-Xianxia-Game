@@ -29,6 +29,14 @@ function loadRealSizes() {
     return sandbox.module.exports;
 }
 
+// mapChapter.js 的原型（浏览器全局脚本，依赖 EndlessCultivationGame 构造函数名）；给需要章节判断的 map.js 方法用
+function loadChapterPrototype() {
+    const sandbox = { console, Math, Date, SIZES: loadRealSizes(), EndlessCultivationGame: function () {} };
+    vm.createContext(sandbox);
+    vm.runInContext(readFileSync(new URL('../../mapChapter.js', import.meta.url), 'utf8'), sandbox, { filename: 'mapChapter.js' });
+    return sandbox.EndlessCultivationGame.prototype;
+}
+
 // generateMiniMap 用到的、map.js 原型上的纯逻辑方法（不碰渲染库/DOM）
 const MAP_METHODS = ['generateMiniMap', '_placeZoneMonsters', 'getZoneBounds', 'zoneOfX', '_mapBoundary', 'getSpawnX', '_recordMapZone', 'onPlayerZoneChanged', 'refreshZoneIfEmpty', 'refreshSceneEnemies', 'createEnemyDistribution', 'createEnemy', 'getEnemyZonePool', 'renderMiniMap', 'onMiniMapClick', 'highlightMiniMapBoss', 'saveMapState', 'restoreMapScene', '_disposeSceneShells', 'onMapChanged', '_dist', 'checkSceneMonsterCollision', 'checkCollision', 'findPath', 'forceSpawnQuestBoss', 'registerObstacle'];
 
@@ -836,9 +844,41 @@ describe('卷轴地图 · 重新登录落在上次所在段的开头（persisten
         }
     });
 
-    it('切图（travelToMap）把 mapZone 重置为 0：新地图从村口开始，不带着旧地图的段（契约）', () => {
+    it('切图（travelToMap）把 mapZone 重置：默认 0（新地图从村口开始，不带着旧地图的段）；entry: end（从下一张图的村口传送阵回来）→ 2 + mapAtEnd + 跳到最后一章（契约）', () => {
         const body = GAME_SRC.slice(GAME_SRC.indexOf('travelToMap(targetMapType'), GAME_SRC.indexOf('getAvailableMaps()'));
-        expect(body).toMatch(/this\.persistentState\.currentBackgroundIndex\s*=\s*targetIndex;[\s\S]*?this\.persistentState\.mapZone\s*=\s*0;[\s\S]*?this\.onMapChanged\(\)/);
+        expect(body).toMatch(/const atEnd = entry === 'end' && !toSect;\s*this\.persistentState\.mapZone = atEnd \? 2 : 0;\s*this\.persistentState\.mapAtEnd = atEnd;/);
+        expect(body).toMatch(/if \(atEnd[\s\S]{0,500}mapChapter\[targetMapType\] = this\.getMapChapterCount\(\) - 1/);
+        expect(body).toMatch(/this\.persistentState\.currentBackgroundIndex\s*=\s*targetIndex;[\s\S]*?this\.onMapChanged\(\)/);
+    });
+
+    it('getSpawnX(…, atEnd = true) → 最后一章右边界尽头内侧（B − 9）：在 EXIT_MARGIN(4) 之外，不会被边界检测立刻再切；宗门不受影响', () => {
+        expect(P.getSpawnX.call(game, 117, 2, true)).toBe(108);
+        expect(P.getSpawnX.call(game, 117, 0, true)).toBe(108);      // atEnd 优先于 zone
+        expect(P.getSpawnX.call(game, 117, 2, false)).toBe(46);      // 右段开头 = 39 + 7
+        expect(P.getSpawnX.call(game, 117, undefined, true)).toBe(108);
+        game.isSectMap = vi.fn(() => true);
+        expect(P.getSpawnX.call(game, 117, 2, true)).toBe(-4);
+    });
+
+    it('_recordMapZone：站在最后一章右边界尽头带（x ≥ B − 18）→ mapAtEnd = true（重登回尽头）；走开 / 别的章 → 清掉', () => {
+        game.metadata.mapChapters = { m1: [{ name: '一' }, { name: '二' }] };
+        game.persistentState.currentBackgroundIndex = 1;
+        game.metadata.mapBackgrounds = [{ type: 'sect' }, { type: 'm1' }];
+        game.persistentState.mapChapter = { m1: 1 };                 // 最后一章
+        game.mapScene = { PLAYER_BOUNDARY: 117, player: { position: { x: 108, z: 0 } } };
+        // _recordMapZone 里判断「最后一章」要章节模块的三个方法（mapChapter.js），这里直接挂上真实的
+        const CH = loadChapterPrototype();
+        for (const n of ['_chapterMapId', 'getCurrentChapterIndex', 'getMapChapterCount']) game[n] = CH[n].bind(game);
+        P._recordMapZone.call(game);
+        expect(game.persistentState.mapZone).toBe(2);
+        expect(game.persistentState.mapAtEnd).toBe(true);
+        game.mapScene.player.position.x = 90;                        // 离开尽头带
+        P._recordMapZone.call(game);
+        expect(game.persistentState.mapAtEnd).toBeUndefined();
+        game.mapScene.player.position.x = 108;
+        game.persistentState.mapChapter = { m1: 0 };                 // 不是最后一章
+        P._recordMapZone.call(game);
+        expect(game.persistentState.mapAtEnd).toBeUndefined();
     });
 
     it('保存存档（saveGameState）时，在地图场景里就把当前所在段写进 persistentState.mapZone；战斗中 / 没场景时不碰旧值（契约）', () => {
@@ -1770,16 +1810,20 @@ describe('createEnemy · 怪物属性走 EnemyScaling 标尺（玩家 report：�
         }
     });
 
-    it('主线 BOSS（forceSpawnQuestBoss）也走 EnemyScaling(kind=boss)，等级 = 玩家 + 2', () => {
+    it('主线 BOSS（forceSpawnQuestBoss）也走 EnemyScaling(kind=boss)，等级 = rollEnemyLevel({ zone: 2, kind: boss })（和本章野生 BOSS 同一带）；带 chapter 标 → 算章节门槛', () => {
         game.mapScene = { _qmap: true, scene: {}, PLAYER_BOUNDARY: 117, player: { position: { x: 0, y: 0, z: 0 } }, enemies: [], obstacles: [] };
         game.createEnemyGroup = vi.fn(() => ({}));
         game.calculateTotalLevel = () => 118;
+        game.rollEnemyLevel = vi.fn(() => 120);
+        game.getCurrentChapterIndex = () => 2;
         game.mainQuestSystem = {
             getCurrentQuestDef: () => ({ id: 'q1', name: '测试' }),
             getCurrentQuestState: () => ({ completed: false, objectives: [{ type: 'kill_boss', targetBoss: '海妖', current: 0 }] })
         };
         expect(P.forceSpawnQuestBoss.call(game)).toBe(true);
         const boss = game.transientState.sceneMonsters[0];
+        expect(game.rollEnemyLevel).toHaveBeenCalledWith({ zone: 2, kind: 'boss' });
+        expect(boss).toMatchObject({ chapter: 2, zone: 2, questBoss: true, isBoss: true });
         const row = meta.enemyTypes.find(t => t.name === '海妖');
         // 沙箱 mapping 里只有 mountain（池 ['海妖','山精','冰原熊']）→ 海妖 strong；poolFor 用沙箱的 mapping 保持一致
         const s = E.scaleEnemy(row, 120, 'boss', E.poolFor(row, game.metadata.mapEnemyMapping, meta.enemyTypes), meta.realmConfig);

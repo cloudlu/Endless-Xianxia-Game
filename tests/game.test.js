@@ -35,6 +35,9 @@ const SANDBOX = env.sandbox;
 /** 真实 sizes.js（EquipmentSystem 读浏览器全局 SIZES；顶层 const 是词法绑定，用独立 vm 加载后从 module.exports 取） */
 const SIZES = (() => { const ctx = { module: { exports: {} } }; vm.runInNewContext(readFileSync(new URL('../sizes.js', import.meta.url), 'utf8'), ctx); return ctx.module.exports; })();
 
+/** game.js 源码（源码契约用：比如「成功率表只有一份」） */
+const GAME = readFileSync(new URL('../game.js', import.meta.url), 'utf8');
+
 /** mulberry32：确定性 [0, 1) PRNG */
 function seeded(seed) { let a = seed >>> 0; return () => { a = (a + 0x6D2B79F5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
 
@@ -387,9 +390,9 @@ describe('performCraft（真实源码）—— 合成成功率表 + 随机源', 
     }
 
     /** 必须用 env.Game：vm 里定义的方法永远在它自己的 sandbox 里解析 document / CombatEngine，和别的 loadRealGame() 实例不互通 */
-    function mkCraftGame(env, { rarity = 'white', stones = 0, count = 3 } = {}) {
+    function mkCraftGame(env, { rarity = 'white', stones = 0, count = 3, level = 1 } = {}) {
         const g = createGameInstance(env.Game);
-        g.persistentState = { player: { inventory: Array.from({ length: count }, () => eq('weapon', rarity)), consumables: { fusion_stone: stones }, realm: { currentRealm: 0 }, equipment: {} }, resources: {} };
+        g.persistentState = { player: { inventory: Array.from({ length: count }, () => eq('weapon', rarity, level)), consumables: { fusion_stone: stones }, realm: { currentRealm: 0 }, equipment: {} }, resources: {} };
         g.metadata = metadata;
         g.equipmentSystem = new EquipmentSystem(g);
         g.equipmentSystem.getEquipmentColorClass = vi.fn(() => '');
@@ -435,48 +438,105 @@ describe('performCraft（真实源码）—— 合成成功率表 + 随机源', 
     });
 
     /** 以 rand()=r 跑一次合成，返回是否成功（按日志判断） */
-    const succeeds = (rarity, r, stones = 0) => {
+    const succeeds = (rarity, r, stones = 0, level = 1) => {
         const env = loadRealGame();
         craftDom(env.sandbox, { useStone: stones > 0 });
-        const g = mkCraftGame(env, { rarity, stones });
+        const g = mkCraftGame(env, { rarity, stones, level });
         CombatEngine.rng = () => r;
         g.performCraft();
         return g.addBattleLog.mock.calls.some(c => String(c[0]).startsWith('合成成功'));
     };
 
-    it('成功率表（按品质单调下降，边界为 r×100 < rate）：白 90 / 蓝 80 / 紫 70 / 金 60', () => {
-        const cases = [['white', 0.90], ['blue', 0.80], ['purple', 0.70], ['gold', 0.60]];
-        for (let i = 1; i < cases.length; i++) expect(cases[i][1]).toBeLessThan(cases[i - 1][1]);
+    it('武者期基准表（白 100 / 蓝 100 / 紫 90 / 金 40；边界为 r×100 < rate）', () => {
+        const cases = [['white', 1.00], ['blue', 1.00], ['purple', 0.90], ['gold', 0.40]];
+        for (let i = 1; i < cases.length; i++) expect(cases[i][1]).toBeLessThanOrEqual(cases[i - 1][1]);
         for (const [rarity, rate] of cases) {
+            if (rate < 1) expect(succeeds(rarity, rate), `${rarity} r=${rate}`).toBe(false);
             expect(succeeds(rarity, rate - 0.001), `${rarity} r=${rate - 0.001}`).toBe(true);
-            expect(succeeds(rarity, rate), `${rarity} r=${rate}`).toBe(false);
         }
+        // 白 / 蓝武者期必成：任何 rand() 都成功
+        expect(succeeds('white', 0.999)).toBe(true);
+        expect(succeeds('blue', 0.999)).toBe(true);
     });
 
-    it('合成石 +20%：金装 60 → 80；白装 90 + 20 钳到 100（r=0.999 也成功）', () => {
-        expect(succeeds('gold', 0.79, 1)).toBe(true);
-        expect(succeeds('gold', 0.80, 1)).toBe(false);
-        expect(succeeds('white', 0.999, 1)).toBe(true);
+    it('境界递减：白蓝紫 ×0.88；金 → 彩单独陡降 40 × 0.75^档（武者 40 → 金丹 16 → 化神 9）；同 rand() 下武者成、金丹败', () => {
+        const gold = [1, 2, 3, 4, 5, 6].map(l => EquipmentSystem.craftSuccessRate('gold', l));
+        expect(gold).toEqual([40, 30, 22, 16, 12, 9]);                         // floor(40 × 0.75^(n−1))
+        for (let i = 1; i < gold.length; i++) expect(gold[i]).toBeLessThan(gold[i - 1]);
+        // 用户：「金丹应该比武者装备难很多」—— 金丹只有武者的 40%（相对），不是象征性的几个点
+        expect(gold[3] / gold[0]).toBeLessThanOrEqual(0.4);
+        // 行为：r = 0.35 → 武者 35 < 40 成；金丹 35 ≥ 16 败
+        expect(succeeds('gold', 0.35, 0, 1)).toBe(true);
+        expect(succeeds('gold', 0.35, 0, 4)).toBe(false);
+        // 低品质也跟着境界走但只 ×0.88：武者白装必成，化神白装 r=0.6 败（100 × 0.88⁵ = 52.8 → 52）
+        expect(EquipmentSystem.craftSuccessRate('white', 6)).toBe(52);
+        expect(EquipmentSystem.craftSuccessRate('purple', 6)).toBe(47);
+        expect(succeeds('white', 0.6, 0, 6)).toBe(false);
+    });
+
+    it('level 夹紧 1–6、非数字回 1：craftSuccessRate(r, 0) = craftSuccessRate(r, 1)，r=9 = r=6', () => {
+        expect(EquipmentSystem.craftSuccessRate('gold', 0)).toBe(EquipmentSystem.craftSuccessRate('gold', 1));
+        expect(EquipmentSystem.craftSuccessRate('gold', 9)).toBe(EquipmentSystem.craftSuccessRate('gold', 6));
+        expect(EquipmentSystem.craftSuccessRate('gold', 'x')).toBe(40);
+        expect(EquipmentSystem.craftSuccessRate('gold', 2.7)).toBe(EquipmentSystem.craftSuccessRate('gold', 2));
+    });
+
+    it('合成石 +20%（固定，用户定不动）：在境界倍率之后再加；武者金 40 → 60、金丹金 16 → 36、武者白 100 + 20 钳到 100', () => {
+        expect(succeeds('gold', 0.59, 1, 1)).toBe(true);
+        expect(succeeds('gold', 0.60, 1, 1)).toBe(false);
+        expect(succeeds('gold', 0.35, 1, 4)).toBe(true);
+        expect(succeeds('gold', 0.36, 1, 4)).toBe(false);
+        expect(succeeds('white', 0.999, 1, 1)).toBe(true);
+    });
+
+    it('合成成功率 / 逻辑单一来源：EquipmentSystem.craftSuccessRate + craft；game.js 只收集槽位、调 previewCraft / craft', () => {
+        expect(EquipmentSystem.craftSuccessRate('white', 1)).toBe(100);
+        expect(EquipmentSystem.craftSuccessRate('blue', 1)).toBe(100);
+        expect(EquipmentSystem.craftSuccessRate('purple', 1)).toBe(90);
+        expect(EquipmentSystem.craftSuccessRate('gold', 1)).toBe(40);
+        expect(EquipmentSystem.craftSuccessRate('rainbow', 1)).toBe(70);      // 不在表里 → 默认（彩装不可合成，performCraft 先拦）
+        expect(EquipmentSystem.CRAFT_RATES).toEqual({
+            white: { base: 100, decay: 0.88 },
+            blue: { base: 100, decay: 0.88 },
+            purple: { base: 90, decay: 0.88 },
+            gold: { base: 40, decay: 0.75 },
+        });
+        expect(EquipmentSystem.CRAFT_REALM_DECAY).toBe(0.88);
+        expect(EquipmentSystem.CRAFT_FUSION_STONE_BONUS).toBe(20);
+        expect(EquipmentSystem.RARITY_ORDER).toEqual(['white', 'blue', 'purple', 'gold', 'rainbow']);
+        // 源码契约：game.js 预览调 previewCraft、结算调 craft，不再自己算成功率 / 手抄表；实现在 equipment.js
+        const preview = GAME.slice(GAME.indexOf('updateCraftSuccessRate() {'), GAME.indexOf('performCraft('));
+        const settle = GAME.slice(GAME.indexOf('performCraft('), GAME.indexOf('getNextRarity('));
+        expect(preview).toContain('previewCraft(');
+        expect(settle).toContain('.craft(');
+        expect(preview).not.toContain('craftSuccessRate(');
+        expect(settle).not.toContain('craftSuccessRate(');
+        expect(GAME).not.toMatch(/case 'rainbow':\s*successRate = 30/);
+        expect(GAME).not.toMatch(/successRate = (90|80|60)\b/);
+        expect(GAME).not.toMatch(/bonusRate = 20;/);
+        const EQUIP_SRC = readFileSync(new URL('../equipment.js', import.meta.url), 'utf8');
+        expect(EQUIP_SRC).toContain('CRAFT_FUSION_STONE_BONUS');
+        expect(EQUIP_SRC).toMatch(/craft\(items, \{ useFusionStone = false \} = \{\}\) \{/);
     });
 
     it('成功：消耗 3 件材料、新装备品质升一级、图鉴记录；失败：消耗 3 件、返还 1 件原品质', () => {
         const run = (r) => {
             const env = loadRealGame();
             craftDom(env.sandbox);
-            const g = mkCraftGame(env, { rarity: 'blue' });
+            const g = mkCraftGame(env, { rarity: 'blue', level: 6 });   // 化神蓝装 52%（武者期蓝装必成，测不了失败分支）
             const before = [...g.persistentState.player.inventory];
             CombatEngine.rng = () => r;
             g.performCraft();
             return { g, before, after: g.persistentState.player.inventory };
         };
-        const ok = run(0);                                            // 0 < 80 → 成功
+        const ok = run(0);                                            // 0 < 52 → 成功
         expect(ok.before.every(it => !ok.after.includes(it))).toBe(true);
         expect(ok.after).toHaveLength(1);
         expect(ok.after[0].rarity).toBe('purple');
         expect(ok.g.collectionSystem.recordEquipment).toHaveBeenCalledWith(ok.after[0]);
         expect(ok.g.addBattleLog.mock.calls[0][0]).toMatch(/^合成成功/);
 
-        const fail = run(0.99);                                       // 99 ≥ 80 → 失败
+        const fail = run(0.99);                                       // 99 ≥ 52 → 失败
         expect(fail.after).toHaveLength(1);
         expect(fail.after[0].rarity).toBe('blue');
         expect(fail.g.collectionSystem.recordEquipment).not.toHaveBeenCalled();
@@ -486,10 +546,11 @@ describe('performCraft（真实源码）—— 合成成功率表 + 随机源', 
     it('勾选合成石且有库存 → 加成 20%、扣 1 颗；没勾选或没库存 → 不扣', () => {
         const env = loadRealGame();
         craftDom(env.sandbox, { useStone: true });
-        const g = mkCraftGame(env, { rarity: 'gold', stones: 1 });
-        CombatEngine.rng = () => 0.5;                                 // 50 < 60+20 成功（不加合成石也成功，这里只看扣不扣）
+        const g = mkCraftGame(env, { rarity: 'gold', stones: 1, level: 4 });
+        CombatEngine.rng = () => 0.3;                                 // 金丹金装：30 ≥ 16（不加石必败）、30 < 16+20=36 → 合成石决定了这一把的成败
         g.performCraft();
         expect(g.persistentState.player.consumables.fusion_stone).toBe(0);
+        expect(g.addBattleLog.mock.calls.some(c => String(c[0]).startsWith('合成成功'))).toBe(true);
         expect(g.addBattleLog).toHaveBeenCalledWith('使用了合成石，成功率+20%！');
 
         const env2 = loadRealGame();

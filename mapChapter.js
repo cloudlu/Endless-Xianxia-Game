@@ -66,17 +66,42 @@ EndlessCultivationGame.prototype.getEnemyLevelRange = function () {
     return { lo: playerLevel + offset - 1, hi: playerLevel + offset + 1, fixed: false };
 };
 
-// 怪等级：固定区间 → 区间内随机整数，再过「软上限 = 玩家总等级 + 5」（误入高图的低级玩家不被秒），
-// 但不低于区间下限（高图怪不能比低图还弱）；旧行为 → 玩家 ± 1（先封顶 玩家 + 3）再 + levelOffset，和 2026-12-19 章节化原式一致。
-EndlessCultivationGame.prototype.rollEnemyLevel = function () {
+// 某一段（zone 0 左 / 1 中 / 2 右）的等级带：章区间 [lo, hi] 切成三个【重叠】的子区间——
+//   左 [lo, lo+0.4·span]、中 [lo+0.3·span, lo+0.7·span]、右 [lo+0.6·span, hi]。
+// 山峰第 1 章 1-30 → 左 1-13 / 中 10-21 / 右 18-30：相邻段重叠 3~4 级，往右走是渐变不是「一下跳 10 级」；
+// 段内有 9~13 级随机 → 同一层刷出来的怪强弱有别（用户反馈：每次刷出来的等级都一样 / 两层之间差 10 多级）。
+// 固定区间才有段带；旧行为（跟玩家 ± 1）不分段。返回 { lo, hi } 或 null
+EndlessCultivationGame.prototype.getZoneLevelBand = function (zone) {
+    const r = this.getEnemyLevelRange();
+    if (!r.fixed) return null;
+    const z = Math.max(0, Math.min(2, zone | 0));
+    const span = r.hi - r.lo;
+    const at = (f) => r.lo + Math.round(span * f);
+    if (z === 0) return { lo: r.lo, hi: Math.max(r.lo, at(0.4)) };
+    if (z === 1) return { lo: Math.min(r.hi, at(0.3)), hi: Math.max(r.lo, at(0.7)) };
+    return { lo: Math.min(r.hi, at(0.6)), hi: r.hi };
+};
+
+// 怪等级。opts：{ zone: 0/1/2（等级带，默认按玩家当前所在段）, kind: 'normal' | 'elite' | 'boss' }
+//   固定区间：段带内随机整数；精英 +2、BOSS = 本段带上限 + 3（同段里明显更强，和「右段才有 BOSS」叠加 = 右段顶点）。
+//     软上限「玩家 + 5」只在玩家总等级低于【章区间下限】（= 误入高图）时生效；在本章推进的玩家不被压——
+//     否则新号 T1 进山峰 1-30，中 / 右段全被压成 6 级，段带形同虚设（用户反馈「每次刷出来的怪等级都一样」）。
+//   旧行为：玩家 ± 1（先封顶 玩家 + 3）再 + levelOffset，和 2026-12-19 章节化原式一致；精英 / BOSS 再 +1 / +2。
+EndlessCultivationGame.prototype.rollEnemyLevel = function (opts) {
+    const o = opts && typeof opts === 'object' ? opts : {};
+    const kind = o.kind === 'boss' ? 'boss' : o.kind === 'elite' ? 'elite' : 'normal';
     const r = this.getEnemyLevelRange();
     const playerLevel = this.calculateTotalLevel(this.persistentState.player);
     if (r.fixed) {
-        const lv = r.lo + Math.floor(Math.random() * (r.hi - r.lo + 1));
-        return Math.max(r.lo, Math.min(lv, playerLevel + 5));
+        const band = this.getZoneLevelBand(Number.isInteger(o.zone) ? o.zone : this._lastMapZone) || r;
+        let lv = band.lo + Math.floor(Math.random() * (band.hi - band.lo + 1));
+        if (kind === 'elite') lv += 2;
+        else if (kind === 'boss') lv = band.hi + 3;
+        if (playerLevel < r.lo) lv = Math.min(lv, playerLevel + 5);   // 误入高图：整章压到玩家 + 5 以内
+        return Math.max(1, lv);
     }
     const base = Math.min(playerLevel + 3, playerLevel + Math.floor(Math.random() * 3) - 1);
-    return Math.max(1, base + (r.hi - playerLevel - 1));
+    return Math.max(1, base + (r.hi - playerLevel - 1) + (kind === 'boss' ? 2 : kind === 'elite' ? 1 : 0));
 };
 
 // 当前章的某一段（zone 0/1/2）种族池：优先章节配置，退化到 map.js::getEnemyZonePool（含 enemyTypes 过滤）
@@ -128,8 +153,51 @@ EndlessCultivationGame.prototype.generateChapterMonsters = function () {
     this.renderMiniMap();
 };
 
-// 切章（dir = +1 深入 / −1 返回）。成功：mapChapter 变化、怪重摆、玩家回到新章左边界出生点、渲染体重建；返回 true。
-// 到头 / 宗门 / 战斗中 → false，什么都不动。
+// ==================== 章节门槛（2026-12-20，用户建议：起码打过 BOSS 一次才能去下一章）====================
+// 每章至少击杀 1 只本章 BOSS 才能深入下一章。存档 bossKilledChapters[mapType] = number[]（已击杀过 BOSS 的章下标）。
+// 只在右段刷 BOSS → 玩家得走到右段、打死一只 BOSS，「深入」才开。老存档：已首通（clearedChapters）的章视为已达标（之前走过头就算）
+
+// 本章是否已达标（击杀过 BOSS，或老存档里已首通）
+EndlessCultivationGame.prototype.isChapterBossKilled = function (index) {
+    const id = this._chapterMapId();
+    if (!id) return false;
+    const ci = Number.isInteger(index) ? index : this.getCurrentChapterIndex();
+    const cleared = this.persistentState.clearedChapters;
+    if (cleared && Array.isArray(cleared[id]) && cleared[id].includes(ci)) return true;
+    const killed = this.persistentState.bossKilledChapters;
+    return !!(killed && Array.isArray(killed[id]) && killed[id].includes(ci));
+};
+
+// 章节门槛状态（面板 / 出口标 / 传送阵共用）：{ ok, needBoss, next: 下一章配置 | null, last }
+EndlessCultivationGame.prototype.getChapterGate = function () {
+    const id = this._chapterMapId();
+    const last = this.getMapChapterCount() - 1;
+    const idx = this.getCurrentChapterIndex();
+    const next = idx < last ? this.getChapterConfig(idx + 1) : null;
+    return { ok: this.isChapterBossKilled(idx), needBoss: !this.isChapterBossKilled(idx), next, last };
+};
+
+// battle:victory 且 isBoss → 记本章达标（game.js 事件绑定处调）。enemy = 场景怪对象，必须带 chapter 标且 = 当前章
+// （generateChapterMonsters 打的；任务强制刷的 BOSS / 别章残留的 BOSS 没有 / 不匹配 → 不算）。返回是否是「第一次达标」（要发日志）
+EndlessCultivationGame.prototype.onChapterBossKilled = function (enemy) {
+    const id = this._chapterMapId();
+    if (!id) return false;
+    const ci = this.getCurrentChapterIndex();
+    if (!enemy || typeof enemy !== 'object' || enemy.chapter !== ci) return false;
+    if (this.isChapterBossKilled(ci)) return false;
+    const all = this.persistentState.bossKilledChapters;
+    if (!all || typeof all !== 'object') this.persistentState.bossKilledChapters = {};
+    const list = this.persistentState.bossKilledChapters[id];
+    if (!Array.isArray(list)) this.persistentState.bossKilledChapters[id] = [];
+    this.persistentState.bossKilledChapters[id].push(ci);
+    const next = ci + 1 < this.getMapChapterCount() ? this.getChapterConfig(ci + 1) : null;
+    if (next) this.addBattleLog(`本章 BOSS 已除，通往「第 ${ci + 2} 章 · ${next.name}」的路开了！`);
+    return true;
+};
+
+// 切章（dir = +1 深入 / −1 返回）。成功：mapChapter 变化、怪重摆、玩家落在「进来的那一边」（深入 → 新章左村口；
+// 返回 → 上一章右边界内侧，不是村口）、渲染体重建；返回 true。
+// 到头 / 宗门 / 战斗中 / 深入但没打 BOSS → false，什么都不动。
 EndlessCultivationGame.prototype.switchChapter = function (dir) {
     if (!this._chapterMapId()) return false;
     if (this.transientState.battle && this.transientState.battle.inBattle) return false;
@@ -139,37 +207,116 @@ EndlessCultivationGame.prototype.switchChapter = function (dir) {
         this.addBattleLog(next < 0 ? '身后已是入口，无路可退。' : '已到本图最深处，前方再无去路。');
         return false;
     }
+    const goingDeeper = next > cur;
+    if (goingDeeper && !this.isChapterBossKilled(cur)) {
+        this.addBattleLog(`前路被本章 BOSS 封锁——先击败一只 BOSS（右段），才能深入第 ${next + 1} 章。`);
+        return false;
+    }
     // 切章会重建地图壳：旧场景的点击移动 / 自动寻路 rAF 必须停掉，否则它会继续用旧目标把新章的角色拖到边界
     if (this.moveAnimationId && typeof cancelAnimationFrame === 'function') cancelAnimationFrame(this.moveAnimationId);
     this.moveAnimationId = null;
     this.isMoving = false;
     this._attackWalking = false;
     this._autoAdvanceWalking = false;
-    const goingDeeper = next > cur;
     const mapId = this._chapterMapId();
     if (!this.persistentState.mapChapter || typeof this.persistentState.mapChapter !== 'object') this.persistentState.mapChapter = {};
     this.persistentState.mapChapter[mapId] = next;
     this._lastMapZone = undefined;   // 让 onPlayerZoneChanged 重新记录，不触发刷怪
+    // 落点：深入 = 新章村口；返回 = 上一章右边界内侧（从哪来回哪去，玩家退回再深入不用重走整章）
+    const B = this.mapScene ? this._mapBoundary(this.mapScene.PLAYER_BOUNDARY) : SIZES.MAP_HALF_WIDTH;
+    const k = B / SIZES.MAP_HALF_WIDTH;
+    const landingZone = goingDeeper ? 0 : 2;
+    const landingX = goingDeeper ? this.getSpawnX(B, 0) : B - CHAPTER_RETURN_X * k;
     // refreshSceneEnemies → generateMiniMap → generateChapterMonsters：按新章节重摆怪并重建渲染体，再把玩家放回刷新前位置
     this.refreshSceneEnemies();
-    // 所以出生点要在它之后设（它会把玩家放回原位）
-    this.mapScene.player.position.x = this.getSpawnX(this.mapScene.PLAYER_BOUNDARY, 0);
+    // 所以落点要在它之后设（它会把玩家放回原位）
+    this.mapScene.player.position.x = landingX;
     this.mapScene.player.position.z = 0;
     this.mapScene.player.position.y = 0;
-    this.persistentState.mapZone = 0;   // 重新登录落在本章村口，不是上一章最后所在的段
+    this.persistentState.mapZone = landingZone;   // 重新登录落在同一侧
     const cfg = this.getChapterConfig(next);
     this.addBattleLog(goingDeeper ? `深入 ${cfg.name}……` : `退回 ${cfg.name}。`);
     this.addBattleLog(`—— 第 ${next + 1} 章 · ${cfg.name} ——`);
     this.mapScene.chapterFx = { index: next, name: cfg.name, dir, config: cfg };
     return true;
 };
+// 退回上一章时离右边界的距离（逻辑单位）：比 CHAPTER_EXIT_MARGIN 大，不会被 checkChapterEdge 立刻再触发
+const CHAPTER_RETURN_X = 7;
+
+// ==================== 地图间传送阵（2026-12-20，用户建议：图和图之间要有传送阵，不用点右上角世界地图）====================
+// 位置：第 1 章左边界（村口）= 回宗门 / 去上一张图；最后一章右边界（尽头）= 去下一张图。章节内部不传送。
+// 相邻 + 境界门槛照旧走 travelToMap；不达标 → 日志说明 + 打开世界地图让玩家看全貌。
+// 存档落点：travelToMap 带 entry: 'start' | 'end'，进图后 initMapScene 把玩家放在第 1 章村口 / 最后一章尽头。
+
+// 当前图在推进顺序（mapChapters 按首章 level 下限排序 = 地理一线）里的上一张 / 下一张图 type；没有 → null
+EndlessCultivationGame.prototype.getNeighborMaps = function () {
+    const id = this._chapterMapId();
+    if (!id) return { prev: null, next: null };
+    const chs = this.metadata.mapChapters || {};
+    const firstLo = (k) => { const c = chs[k]; return Array.isArray(c) && c[0] && Array.isArray(c[0].level) && Number.isFinite(c[0].level[0]) ? c[0].level[0] : null; };
+    // 有 level 的按首章下限升序；没配 level 的（测试桩 / 旧配置）排最后并保持原顺序
+    const order = Object.keys(chs).map((k, i) => ({ k, i, lo: firstLo(k) }))
+        .sort((x, y) => (x.lo == null ? 1 : 0) - (y.lo == null ? 1 : 0) || (x.lo != null && y.lo != null ? x.lo - y.lo : 0) || x.i - y.i)
+        .map(e => e.k);
+    const i = order.indexOf(id);
+    return { prev: i > 0 ? order[i - 1] : null, next: i >= 0 && i + 1 < order.length ? order[i + 1] : null };
+};
+
+// 当前位置的传送阵选项（表现层建按钮用）：{ where: 'start' | 'end', kind: 'sect' | 'map' | 'none', target, label, enabled, hint }
+//   start：有上一张图 → 去上一张图；没有（第 1 张图）→ 回宗门
+//   end：有下一张图 → 去下一张图（境界不够 → enabled:false + hint）；没有（仙境）→ none（尽头是终局）
+EndlessCultivationGame.prototype.getMapPortal = function (which) {
+    const id = this._chapterMapId();
+    if (!id) return null;
+    const idx = this.getCurrentChapterIndex();
+    const last = this.getMapChapterCount() - 1;
+    const nb = this.getNeighborMaps();
+    if (which === 'start') {
+        if (idx !== 0) return null;
+        if (nb.prev) {
+            const h = this.getMapUnlockHint(nb.prev);
+            return { where: 'start', kind: 'map', target: nb.prev, label: `传送阵 · ${this._mapName(nb.prev)}`, enabled: true, hint: `返回上一张图「${this._mapName(nb.prev)}」` };
+        }
+        return { where: 'start', kind: 'sect', target: 'sect', label: '传送阵 · 回宗门', enabled: true, hint: '回青云宗' };
+    }
+    if (idx !== last) return null;
+    if (!nb.next) return { where: 'end', kind: 'none', target: null, label: '', enabled: false, hint: '' };
+    const h = this.getMapUnlockHint(nb.next);
+    return { where: 'end', kind: 'map', target: nb.next, label: h.ok ? `传送阵 · 前往${this._mapName(nb.next)}` : `传送阵 · ${this._mapName(nb.next)}（${h.text}）`, enabled: h.ok, hint: h.ok ? `前往下一张图「${this._mapName(nb.next)}」` : `${h.text}才能进入` };
+};
+
+EndlessCultivationGame.prototype._mapName = function (mapType) {
+    const bg = (this.metadata.mapBackgrounds || []).find(b => b.type === mapType);
+    return bg ? bg.name : mapType;
+};
+
+// 用地图间传送阵（qchapter.js 节点 onclick 调）。start → 上一张图 / 宗门；end → 下一张图。
+// 不达标（境界不够 / 走不到尽头）→ 日志 + false；成功 → travelToMap（带 entry，落点由进图逻辑定）。返回是否传送了
+EndlessCultivationGame.prototype.useMapPortal = function (which) {
+    const p = this.getMapPortal(which);
+    if (!p || p.kind === 'none') return false;
+    if (this.transientState.battle && this.transientState.battle.inBattle) return false;
+    if (!p.enabled) {
+        this.addBattleLog(`传送阵黯淡无光：${p.hint}。`);
+        if (typeof this.showMapSelectionPanel === 'function') this.showMapSelectionPanel();
+        return false;
+    }
+    // 进入目标图后落点：从「尽头传送阵」过去 → 对方村口（start）；从「村口传送阵」回上一张 → 对方尽头（end，从哪来回哪去）
+    const entry = which === 'end' ? 'start' : 'end';
+    const ok = this.travelToMap(p.target, { bypassAdjacentCheck: true, teleportType: 'waypoint', fromSect: p.target === 'sect', entry });
+    if (ok && p.target !== 'sect') {
+        this.addBattleLog(`穿过传送阵，来到 ${this._mapName(p.target)}${entry === 'end' ? '的尽头' : '的村口'}。`);
+    }
+    return ok;
+};
 
 // ==================== 自动战斗 · 地图寻怪（2026-12-20）====================
-// 自动战斗在地图上把本章可打的怪清完后：还有下一章 → 自动走到右边界切章继续；
-// 已是最后一章 / 宗门 / 单章图 → false（由 map.js::onAutoHuntIdle 停住并提示一次）。
+// 自动战斗在地图上把本章可打的怪清完后：还有下一章 **且本章 BOSS 已除** → 自动走到右边界切章继续；
+// 已是最后一章 / 宗门 / 单章图 / BOSS 没打（门槛：得先打死一只）→ false（由 map.js::onAutoHuntIdle 停住并提示一次）。
 EndlessCultivationGame.prototype.canAutoHuntAdvanceChapter = function () {
     if (!this._chapterMapId()) return false;
-    return this.getCurrentChapterIndex() + 1 < this.getMapChapterCount();
+    if (this.getCurrentChapterIndex() + 1 >= this.getMapChapterCount()) return false;
+    return this.isChapterBossKilled();
 };
 
 // 走到本章右边界（qmap 帧循环的 checkChapterEdge 会在 x ≥ 边界 − EXIT_MARGIN 时切章）。
@@ -193,7 +340,8 @@ const CHAPTER_EXIT_MARGIN = 4;
 const CHAPTER_EDGE_COOLDOWN_MS = 2500;
 
 // 玩家走到本章边界时调用（qmap 帧循环每帧调；逻辑层决定切不切）。
-// 右边界 → 记首通 + 深入下一章；左边界（第 1 章的村口不算，x = SPAWN_X 离边界 9 > EXIT_MARGIN）→ 退回上一章。
+// 右边界 → 没打 BOSS：提示一次（冷却内不刷屏）；打了 → 记首通 + 深入下一章。
+// 左边界（第 1 章的村口不算，x = SPAWN_X 离边界 9 > EXIT_MARGIN）→ 退回上一章。
 // 单章图 / 宗门 / 战斗中 / 冷却中 → 什么都不做。返回是否切换了章节
 EndlessCultivationGame.prototype.checkChapterEdge = function (playerX) {
     if (typeof playerX !== 'number' || !isFinite(playerX)) return false;
@@ -208,6 +356,10 @@ EndlessCultivationGame.prototype.checkChapterEdge = function (playerX) {
     if (!atRight && !atLeft) return false;
     this._chapterEdgeAt = now;
     if (atRight) {
+        if (this.getCurrentChapterIndex() < this.getMapChapterCount() - 1 && !this.isChapterBossKilled()) {
+            this.addBattleLog('前路被本章 BOSS 封锁——先击败右段的一只 BOSS，再往深处走。');
+            return false;
+        }
         const cleared = this.onChapterExitReached();   // 首通奖励（已通则 false）
         return this.switchChapter(1) || cleared;        // 最后一章：不切，但首通那一下算处理了
     }

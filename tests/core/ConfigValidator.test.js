@@ -395,6 +395,40 @@ describe('ConfigValidator', () => {
             expect(r2.errors.some(e => e.includes('white') && e.includes('pctMultiplier'))).toBe(true);
         });
 
+        it('equipmentRarities 新字段（E8）：craftSuccess / craftNext / disassemble / refreshCostMultiplier / displayName 可选；合法通过，非法报错', () => {
+            const m = withEq();
+            Object.assign(m.equipmentRarities[0], {
+                craftSuccess: { base: 100, decay: 0.88 }, craftNext: 'blue',
+                disassemble: { spiritStones: 5, iron: 15 }, refreshCostMultiplier: 1
+            });
+            Object.assign(m.equipmentRarities[1], {
+                craftSuccess: { base: 100, decay: 0.88 }, craftNext: null,
+                disassemble: { spiritStones: 12, iron: 30 }, refreshCostMultiplier: 1.5
+            });
+            expect(ConfigValidator.validate(m, {}).errors).toEqual([]);
+
+            const bad = withEq();
+            Object.assign(bad.equipmentRarities[0], {
+                craftSuccess: { base: -1, decay: 0 }, craftNext: 'nope',
+                disassemble: { spiritStones: -1, iron: 'x' }, refreshCostMultiplier: 0, displayName: ''
+            });
+            const { errors } = ConfigValidator.validate(bad, {});
+            expect(errors.some(e => e.includes('white') && e.includes('craftSuccess.base'))).toBe(true);
+            expect(errors.some(e => e.includes('white') && e.includes('craftSuccess.decay'))).toBe(true);
+            expect(errors.some(e => e.includes('white') && e.includes('craftNext') && e.includes('nope'))).toBe(true);
+            expect(errors.some(e => e.includes('white') && e.includes('disassemble.spiritStones'))).toBe(true);
+            expect(errors.some(e => e.includes('white') && e.includes('disassemble.iron'))).toBe(true);
+            expect(errors.some(e => e.includes('white') && e.includes('refreshCostMultiplier'))).toBe(true);
+            expect(errors.some(e => e.includes('white') && e.includes('displayName'))).toBe(true);
+
+            const badType = withEq();
+            badType.equipmentRarities[0].craftSuccess = 'x';
+            badType.equipmentRarities[0].disassemble = null;
+            const r2 = ConfigValidator.validate(badType, {});
+            expect(r2.errors.some(e => e.includes('white') && e.includes('craftSuccess'))).toBe(true);
+            expect(r2.errors.some(e => e.includes('white') && e.includes('disassemble'))).toBe(true);
+        });
+
         it('dropRates 引用了 equipmentRarities 里没有的品质报错（generateEquipment 拿不到 rarityInfo → 静默按 statCount 1 / multiplier 1 生成）', () => {
             const m = withEq();
             m.dropRates.normal.purple = 0.1;

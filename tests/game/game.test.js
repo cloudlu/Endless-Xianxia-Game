@@ -63,10 +63,8 @@ function mkLevelGame(realm = { currentRealm: 0, currentStage: 3, currentLevel: 6
     g.addBattleLog = vi.fn();
     g.getActualStats = () => ({ maxHp: 100, maxEnergy: 50, attack: 10, defense: 5, luck: 1, speed: 10 });
     g._computedCache = { equipmentEffects: null, questCache: null };
-    g.equipmentSystem = {
-        calculateEquipmentEffects: () => ({}), cleanupEquipmentColorClass: vi.fn(),
-        updateCharacterEquipmentDisplayModal: vi.fn(), updateRefineInfoModal: vi.fn()
-    };
+    g.equipmentSystem = { calculateEquipmentEffects: () => ({}), cleanupEquipmentColorClass: vi.fn() };
+    g.equipmentPanel = { updateCharacterEquipmentDisplayModal: vi.fn(), updateRefineInfoModal: vi.fn() };
     g.updateCharacterBodyImageModal = vi.fn();
     g.uiManager = { updatePlayerStats: vi.fn(), updateExpAndLevel: vi.fn(), updateRealmInfo: vi.fn() };
     g.__sandbox = env.sandbox;
@@ -370,10 +368,12 @@ describe('世界地图解锁条件可见（真实 game.js 行为）', () => {
         g.addBattleLog = vi.fn();
         g.showSimpleMapModal = vi.fn();
         g.isSectMap = () => false;
+        g.updateMapBackground = vi.fn();          // travelToMap 成功后会重载场景（onMapVisit 保留真实实现：发现规则测试要用）
+        g.generateMiniMap = vi.fn();
         return g;
     }
 
-    test('门槛配置：10 张野外图全部带 stage，覆盖到元婴中期；第 1 张 = 山峰武者初期、第 2 张 = 海滩武者中期', () => {
+    test('门槛配置（2026-12-20 地图重排）：10 张野外图按地理一线排 —— 山峰→海滩→平原→峡谷→沙漠→湖泊→森林→洞穴→火山→仙境；每境界 2 张（化神只有仙境 = 终局）', () => {
         const wild = Object.keys(REQ);
         expect(wild).toHaveLength(10);
         for (const t of wild) {
@@ -382,38 +382,41 @@ describe('世界地图解锁条件可见（真实 game.js 行为）', () => {
             expect(REQ[t].name, t).toBe(REALMS[REQ[t].realm].name);
         }
         expect(REQ['xianxia-mountain']).toMatchObject({ realm: 0, stage: 1 });
-        expect(REQ['xianxia-beach']).toMatchObject({ realm: 0, stage: 4 });
-        // 门槛严格递增（按 realm × 10 + stage 排）
+        expect(REQ['xianxia-beach']).toMatchObject({ realm: 0, stage: 7 });
+        expect(REQ['xianxia-forest']).toMatchObject({ realm: 3, stage: 5 });     // 森林不再在武者
+        expect(REQ['xianxia-heaven']).toMatchObject({ realm: 5, stage: 1 });     // 仙境 = 终局
+        // 门槛严格递增（按 realm × 10 + stage 排）= 顺序和 mapChapters 怪等级顺序一致
         const rank = t => REQ[t].realm * 10 + REQ[t].stage;
         const sorted = Object.fromEntries(Object.entries(REQ).sort((a, b) => rank(a[0]) - rank(b[0])));
         const ranks = Object.keys(sorted).map(rank);
         for (let i = 1; i < ranks.length; i++) expect(ranks[i], `${Object.keys(sorted)[i - 1]} → ${Object.keys(sorted)[i]}`).toBeGreaterThan(ranks[i - 1]);
+        // 每境界两张图的门槛在同一境界内对半切（初期 / 中后期），化神只有一张
+        expect(Object.keys(sorted)).toEqual(['xianxia-mountain', 'xianxia-beach', 'xianxia-plains', 'xianxia-canyon', 'xianxia-desert', 'xianxia-lake', 'xianxia-forest', 'xianxia-cave', 'xianxia-volcano', 'xianxia-heaven']);
     });
 
-    test('门槛节奏（新经验曲线下）：海滩 ≤ 200 杀、森林 ≤ 800、平原 ≤ 2,200；最后一张 ≤ 满级的 60%', () => {
+    test('门槛节奏（新经验曲线下）：海滩 ≤ 700 杀、平原 ≤ 2,200；仙境 = 化神初期开，≤ 满级的 70%', () => {
         const need = T => Math.floor(40 * Math.pow(T, 1.35));
         const totalAt = (r, s) => { let t = 1; for (let i = 0; i < r; i++) for (const st of REALMS[i].stages) t += st.levelCap; for (let i = 0; i < s - 1; i++) t += REALMS[r].stages[i].levelCap; return t; };
         const killsTo = T => { let k = 0; for (let t = 1; t < T; t++) k += Math.ceil(need(t) / Math.floor(t * 20)); return k; };
         const full = killsTo(totalAt(5, 10) + REALMS[5].stages[9].levelCap);
         const k = t => killsTo(totalAt(REQ[t].realm, REQ[t].stage));
-        expect(k('xianxia-beach')).toBeLessThanOrEqual(200);
-        expect(k('xianxia-forest')).toBeLessThanOrEqual(800);
+        expect(k('xianxia-beach')).toBeLessThanOrEqual(700);
         expect(k('xianxia-plains')).toBeLessThanOrEqual(2200);
-        expect(k('xianxia-volcano')).toBeLessThanOrEqual(full * 0.6);
+        expect(k('xianxia-heaven')).toBeLessThanOrEqual(full * 0.7);
     });
 
-    test('getMapUnlockHint：锁定 → { ok: false, text: "需武者中期" }；已解锁 → { ok: true, text: "" }；无配置 → ok（不拦）', () => {
+    test('getMapUnlockHint：锁定 → { ok: false, text: "需武者后期" }；已解锁 → { ok: true, text: "" }；无配置 → ok（不拦）', () => {
         const g = mkMapGame(0, 2);
-        expect(g.getMapUnlockHint('xianxia-beach')).toEqual({ ok: false, text: '需武者中期', realmRequired: 0, stageRequired: 4, realmName: '武者', stageName: '中期' });
+        expect(g.getMapUnlockHint('xianxia-beach')).toEqual({ ok: false, text: '需武者后期', realmRequired: 0, stageRequired: 7, realmName: '武者', stageName: '后期', gateOk: false });
         expect(g.getMapUnlockHint('xianxia-mountain')).toMatchObject({ ok: true, text: '', realmRequired: 0, stageRequired: 1, realmName: '武者', stageName: '初期' });
-        expect(g.getMapUnlockHint('xianxia-heaven')).toMatchObject({ ok: false, text: '需金丹后期' });
+        expect(g.getMapUnlockHint('xianxia-heaven')).toMatchObject({ ok: false, text: '需化神前期' });
         expect(g.getMapUnlockHint('sect')).toMatchObject({ ok: true, text: '' });          // 宗门没有门槛
         expect(g.getMapUnlockHint('no-such-map')).toMatchObject({ ok: true, text: '' });
     });
 
-    test('阶段门槛比较：同境界看 stage（武者 3 阶锁 / 4 阶开）；高境界任意阶段都满足低境界的门槛；stage 缺省 = 1', () => {
-        expect(mkMapGame(0, 3).getMapUnlockHint('xianxia-beach').ok).toBe(false);
-        expect(mkMapGame(0, 4).getMapUnlockHint('xianxia-beach').ok).toBe(true);
+    test('阶段门槛比较：同境界看 stage（武者 6 阶锁 / 7 阶开）；高境界任意阶段都满足低境界的门槛；stage 缺省 = 1', () => {
+        expect(mkMapGame(0, 6).getMapUnlockHint('xianxia-beach').ok).toBe(false);
+        expect(mkMapGame(0, 7).getMapUnlockHint('xianxia-beach').ok).toBe(true);
         expect(mkMapGame(0, 9).getMapUnlockHint('xianxia-beach').ok).toBe(true);
         expect(mkMapGame(1, 1).getMapUnlockHint('xianxia-beach').ok).toBe(true);   // 炼气初期 > 武者任何阶段
         expect(mkMapGame(0, 1).getMapUnlockHint('xianxia-plains').ok).toBe(false);
@@ -423,51 +426,251 @@ describe('世界地图解锁条件可见（真实 game.js 行为）', () => {
         expect(g.getMapUnlockHint('xianxia-beach')).toMatchObject({ ok: true, stageRequired: 1, stageName: '初期' });
     });
 
+    test('去过的图永远可进（有传送点 = 门槛不再拦）：老玩家亮亮 T71 在海滩，重排后海滩要武者后期——回宗门再传回去不会被拒', () => {
+        const g = mkMapGame(0, 2);                       // 武者初期：海滩锁
+        expect(g.getMapUnlockHint('xianxia-beach').ok).toBe(false);
+        g.persistentState.player.waypoints = ['sect', 'xianxia-mountain', 'xianxia-beach'];
+        expect(g.getMapUnlockHint('xianxia-beach')).toMatchObject({ ok: true, text: '', gateOk: false });
+        expect(g.travelToMap('xianxia-beach')).toBe(true);
+        // 没去过的图仍然按门槛
+        expect(g.getMapUnlockHint('xianxia-plains').ok).toBe(false);
+    });
+
+    test('去过但境界没到门槛的图：面板上是可点的「险」pin（红边 + 险·金丹中期妖兽），进图后日志警告怪等级', () => {
+        // 萌萌形状：武者后期，有森林传送点（旧表武者后期开森林），森林现在 = 金丹中期
+        const g = mkMapGame(0, 8);
+        g.persistentState.player.waypoints = ['sect', 'xianxia-mountain', 'xianxia-beach', 'xianxia-forest'];
+        const maps = Object.fromEntries(g.getAvailableMaps().map(m => [m.type, m]));
+        expect(maps['xianxia-forest']).toMatchObject({ isUnlocked: true, unlockText: '', dangerText: '险·金丹中期妖兽' });
+        expect(maps['xianxia-beach'].dangerText).toBe('');                 // 境界够 → 不标
+        expect(maps['xianxia-plains']).toMatchObject({ isUnlocked: false, dangerText: '' });   // 锁定的也不标（显示的是门槛）
+        g.showMapSelectionPanel();
+        const html = g.showSimpleMapModal.mock.calls[0][0];
+        const forestPin = html.match(/<div class="map-pin unlocked danger[^"]*"[^>]*>[\s\S]*?<\/div>/)?.[0] || '';
+        expect(forestPin).toContain('onclick="game.travelToMap(\'xianxia-forest\'');
+        expect(forestPin).toMatch(/<span class="pin-req pin-danger">险·金丹中期妖兽<\/span>/);
+        expect(html).toContain('.map-pin.unlocked.danger .pin-icon');
+        // 进图 → onMapVisit 警告（怪等级区间从章节来；把当前位置设到森林让 _chapterMapId 能取到）
+        g.metadata.mapChapters = gameMetadata.mapChapters;
+        g.persistentState.currentBackgroundIndex = gameMetadata.mapBackgrounds.findIndex(b => b.type === 'xianxia-forest');
+        g.onMapVisit('xianxia-forest');
+        const warn = g.addBattleLog.mock.calls.map(c => c[0]).find(s => /早已不是你记忆中的模样/.test(s));
+        expect(warn).toBe('⚠ 此地早已不是你记忆中的模样——金丹中期的妖兽盘踞于此（此处妖兽 Lv756 起），小心！');
+        // 境界够的图进图不警告
+        g.addBattleLog.mockClear();
+        g.onMapVisit('xianxia-beach');
+        expect(g.addBattleLog.mock.calls.map(c => c[0]).some(s => /早已不是/.test(s))).toBe(false);
+    });
+
     test('getAvailableMaps() 每张图带 unlockText / stageRequired / stageName（锁定 = 条件文案，已解锁 = 空串），面板 / 传送点列表都从这里取', () => {
         const maps = mkMapGame(0, 1).getAvailableMaps();
         const beach = maps.find(m => m.type === 'xianxia-beach');
-        expect(beach).toMatchObject({ isUnlocked: false, unlockText: '需武者中期', realmRequired: 0, stageRequired: 4, realmName: '武者', stageName: '中期' });
+        expect(beach).toMatchObject({ isUnlocked: false, unlockText: '需武者后期', realmRequired: 0, stageRequired: 7, realmName: '武者', stageName: '后期' });
         expect(maps.find(m => m.type === 'xianxia-mountain')).toMatchObject({ isUnlocked: true, unlockText: '' });
     });
 
-    test('世界地图：锁定节点显示「🔒名字」+ 条件小字「需武者中期」；已解锁 / 当前节点不带条件', () => {
+    test('世界地图（迷雾版）：已发现·锁定的地标 = 灰 pin + 名字 + 条件「需武者后期」；未发现 = 只有星点，没有名字 / 条件', () => {
+        // 武者初期：只到过山峰 → 发现了宗门 / 山峰 + 山峰的相邻图（海滩）；平原 / 峡谷 / … 还在迷雾里
         const g = mkMapGame(0, 1);
         g.showMapSelectionPanel();
         const html = g.showSimpleMapModal.mock.calls[0][0];
-        const beachNode = html.match(/<div class="map-node-abs locked"[^>]*>[\s\S]*?<\/div>/)?.[0] || '';
-        expect(beachNode).toContain('🔒海滩');
-        expect(beachNode).toMatch(/<span class="req">需武者中期<\/span>/);
-        expect(html).toMatch(/<span class="req">需金丹后期<\/span>/);
-        // 已解锁（当前图）和未解锁但门槛已满足的图不带条件
-        const unlockedNodes = html.match(/<div class="map-node-abs (unlocked|current)"[^>]*>[\s\S]*?<\/div>/g) || [];
-        expect(unlockedNodes.length).toBeGreaterThan(0);
-        for (const n of unlockedNodes) expect(n).not.toContain('class="req"');
+        const beachPin = html.match(/<div class="map-pin locked[^"]*"[^>]*>[\s\S]*?<\/div>/)?.[0] || '';
+        expect(beachPin).toContain('>海滩<');
+        expect(beachPin).toMatch(/<span class="pin-req">需武者后期<\/span>/);
+        expect(beachPin).not.toContain('🔒');                       // 不再是「🔒名字」前缀
+        expect(beachPin).not.toContain('onclick');                   // 锁定不可点
+        // 迷雾里的图：只有星点，不暴露名字也不暴露条件
+        const fogPins = html.match(/<div class="map-pin undiscovered"[^>]*>[\s\S]*?<\/div>/g) || [];
+        expect(fogPins.length).toBe(8);                               // 平原 峡谷 沙漠 湖泊 森林 洞穴 火山 仙境（山峰现在只邻海滩）
+        for (const p of fogPins) { expect(p).not.toMatch(/pin-name|pin-req/); }
+        expect(html).not.toContain('需化神前期');                     // 仙境还在迷雾里，条件不可见
+        // 已解锁 / 当前节点不带条件
+        const litPins = html.match(/<div class="map-pin (?:unlocked|current)[^"]*"[^>]*>[\s\S]*?<\/div>/g) || [];
+        expect(litPins.length).toBeGreaterThan(0);
+        for (const n of litPins) expect(n).not.toContain('pin-req');
+        // 不再有圆圈节点和连线
+        expect(html).not.toContain('map-node-abs');
+        expect(html).not.toContain('map-connection');
     });
 
-    test('世界地图：锁定节点不可点（没有 onclick）', () => {
+    test('迷雾遮罩：只给已发现的地标挖洞（SVG mask 里有海滩的椭圆、没有仙境的）', () => {
         const g = mkMapGame(0, 1);
         g.showMapSelectionPanel();
         const html = g.showSimpleMapModal.mock.calls[0][0];
-        const beachNode = html.match(/<div class="map-node-abs locked"[^>]*>[\s\S]*?<\/div>/)?.[0] || '';
-        expect(beachNode).not.toContain('onclick');
+        const maskBlock = html.match(/<mask id="fog-mask-[\w-]+"[\s\S]*?<\/mask>/)?.[0] || '';
+        expect(maskBlock).toContain('<rect');                           // 全屏白 = 全遮
+        const beach = gameMetadata.worldMapLandmarks['xianxia-beach'];
+        const heaven = gameMetadata.worldMapLandmarks['xianxia-heaven'];
+        expect(maskBlock).toContain(`cx="${beach.x}" cy="${beach.y * 0.5625}"`);
+        expect(maskBlock).not.toContain(`cx="${heaven.x}"`);
+        // 洞数 = 宗门 + 已发现的野外图（山峰 / 海滩）= 3
+        expect((maskBlock.match(/<ellipse/g) || []).length).toBe(3);
+        // 迷雾层是一个 SVG，<g mask="url(#id)"> 内部引用（SVG 内引用兼容性 100%；CSS mask: url(#mask元素) 在 Chrome 下整张全露）
+        expect(html).toMatch(/<g mask="url\(#fog-mask-[\w-]+\)">/);
+        expect(html).not.toMatch(/style="[^"]*mask:\s*url\(/);        // 不再用 CSS mask 引用 <mask> 元素
     });
 
-    test('境界够时节点不带条件（武者中期玩家看海滩是可点的，没有 req）', () => {
-        const g = mkMapGame(0, 4);
+    test('发现规则：到过相邻图 → 听说（去过山峰就知道海滩）；没相邻也没到过的在迷雾里', () => {
+        const g = mkMapGame(0, 1);
+        const maps = g.getAvailableMaps();
+        const disc = Object.fromEntries(maps.map(m => [m.type, m.isDiscovered]));
+        expect(disc['xianxia-mountain']).toBe(true);
+        expect(disc['xianxia-beach']).toBe(true);        // 山峰的相邻
+        expect(disc['xianxia-forest']).toBe(false);      // 森林在金丹，和山峰隔着一整块大陆
+        expect(disc['xianxia-plains']).toBe(false);      // 平原邻海滩/峡谷/湖泊——都没去过
+        expect(disc['xianxia-heaven']).toBe(false);
+    });
+
+    test('发现规则：境界到门槛 → 自动发现（不用去过）；到访一张图后它的相邻图也亮；refresh 幂等', () => {
+        // 武者 7 阶：海滩门槛到了 → 海滩发现；但海滩没去过 → 平原仍未知
+        const g7 = mkMapGame(0, 7);
+        const d7 = Object.fromEntries(g7.getAvailableMaps().map(m => [m.type, m.isDiscovered]));
+        expect(d7['xianxia-beach']).toBe(true);
+        expect(d7['xianxia-plains']).toBe(false);
+        // 第一次 refresh：把按规则该发现的固化下来（海滩 = 山峰相邻 + 境界），只报这一次
+        expect(g7.refreshMapDiscovery().sort()).toEqual(['xianxia-beach']);
+        expect(g7.refreshMapDiscovery()).toEqual([]);       // 幂等：没有新发现
+        // 去一趟海滩 → 平原（海滩的相邻）听说
+        g7.onMapVisit('xianxia-beach');
+        const d8 = Object.fromEntries(g7.getAvailableMaps().map(m => [m.type, m.isDiscovered]));
+        expect(d8['xianxia-plains']).toBe(true);
+        expect(d8['xianxia-canyon']).toBe(false);         // 峡谷邻平原/沙漠/湖泊——都没去过
+        expect(g7.addBattleLog.mock.calls.map(c => c[0]).filter(s => /听闻远方/.test(s)).length).toBe(1);
+        expect(g7.addBattleLog.mock.calls.map(c => c[0]).filter(s => /听闻远方/.test(s)).join('|')).toContain('仙侠平原');
+    });
+
+    test('发现态持久化在 player.discoveredMaps；老存档（没有该字段）按 waypoints 回填，幂等', () => {
+        const g = mkMapGame(0, 1);
+        delete g.persistentState.player.discoveredMaps;
+        g.persistentState.player.waypoints = ['sect', 'xianxia-mountain', 'xianxia-desert'];
+        const d = g._normalizeDiscoveredMaps();
+        expect(d).toEqual(expect.arrayContaining(['sect', 'xianxia-mountain', 'xianxia-desert']));
+        expect(g.persistentState.player.discoveredMaps).toBe(d);
+        // 幂等：再跑一次不重复
+        g._normalizeDiscoveredMaps();
+        expect(new Set(g.persistentState.player.discoveredMaps).size).toBe(g.persistentState.player.discoveredMaps.length);
+        // 沙漠去过 → 湖泊 / 峡谷 / 洞穴 听说
+        expect(g.isMapDiscovered('xianxia-lake')).toBe(true);
+        expect(g.isMapDiscovered('xianxia-lake')).toBe(true);
+    });
+
+    test('境界够时地标不带条件（武者 7 阶玩家看海滩是可点的，没有 req）', () => {
+        const g = mkMapGame(0, 7);
         g.showMapSelectionPanel();
         const html = g.showSimpleMapModal.mock.calls[0][0];
-        expect(html).not.toContain('需武者中期');        // 海滩已解锁
-        expect(html).toContain('需武者后期');            // 森林仍锁
-        expect(html).toContain('需金丹后期');            // 仙境仍锁
-        // 海滩节点可点
-        expect(html).toMatch(/map-node-abs unlocked"[^>]*onclick="game\.travelToMap\('xianxia-beach'/);
+        expect(html).not.toContain('需武者后期');        // 海滩已解锁
+        expect(html).not.toContain('需炼气前期');        // 平原只是听说（海滩相邻）但... 平原邻海滩没去过 → 不发现
+        // 海滩 pin 可点
+        expect(html).toMatch(/map-pin unlocked[^>]*onclick="game\.travelToMap\('xianxia-beach'/);
     });
 
     test('travelToMap 门槛不足的拒绝提示说清「需要什么 + 当前是什么」（阶段级；当前 = 武者 2 阶 = 初期）', () => {
         const g = mkMapGame(0, 2);
         expect(g.travelToMap('xianxia-beach')).toBe(false);
         const msg = g.addBattleLog.mock.calls.map(c => c[0]).find(s => /境界不足/.test(s));
-        expect(msg).toBe('境界不足！仙侠海滩 需武者中期（当前 武者初期）才能进入。');
+        expect(msg).toBe('境界不足！仙侠海滩 需武者后期（当前 武者初期）才能进入。');
+    });
+
+    test('主线任务只指向「现在能进的」图 / Boss（重排后每境界 2 张图，后期图初期还进不去）', () => {
+        const env = loadRealGame({ files: ['story-engine.js', 'mainQuest.js'] });
+        const mk = (realm, stage) => {
+            const g = createGameInstance(env.Game);
+            g.metadata = gameMetadata;
+            g.persistentState = { player: { realm: { currentRealm: realm, currentStage: stage, currentLevel: 1 } }, mainQuest: { questData: {} }, mainStory: { viewedScenes: [], currentScene: null } };
+            return new env.sandbox.MainQuestSystem(g);
+        };
+        const rank = (t) => { const q = REQ[t]; return q.realm * 10 + q.stage; };
+        const canEnter = (g, map) => { const q = REQ[map]; const r = g.game.persistentState.player.realm; return r.currentRealm > q.realm || (r.currentRealm === q.realm && r.currentStage >= q.stage); };
+        // 全境界 × 全阶段 × 全等级：visit_map 目标和 kill_boss 目标所在图，玩家当时都能进
+        for (let realm = 0; realm < 6; realm++) {
+            for (let stage = 1; stage <= 10; stage++) {
+                const mq = mk(realm, stage);
+                const cap = REALMS[realm].stages[stage - 1].levelCap;
+                for (let lv = 1; lv <= cap; lv++) {
+                    const quests = mq.generateQuestForLevel(realm, stage, lv);
+                    for (const q of quests) {
+                        for (const o of q.objectives) {
+                            if (o.type === 'visit_map') {
+                                expect(canEnter(mq, o.targetMap), `r${realm}s${stage}l${lv} ${q.name} → ${o.targetMap}`).toBe(true);
+                            }
+                            if (o.type === 'kill_boss') {
+                                const mapOfBoss = Object.keys(gameMetadata.mapEnemyMapping).find(m => gameMetadata.mapEnemyMapping[m].includes(o.targetBoss));
+                                expect(mapOfBoss, `${o.targetBoss} 要在某张图的怪池里`).toBeTruthy();
+                                expect(canEnter(mq, mapOfBoss), `r${realm}s${stage}l${lv} ${q.name} → ${o.targetBoss}@${mapOfBoss}`).toBe(true);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        // 新号：武者初期 → visit_map 只会是山峰（海滩要武者后期）；Boss 只会是冰霜巨人（龙王在海滩）
+        const mq0 = mk(0, 1);
+        const first = mq0.generateQuestForLevel(0, 1, 1).find(q => q.objectives[0].type === 'visit_map');
+        expect(first.objectives[0].targetMap).toBe('xianxia-mountain');
+        expect(mq0.generateBossName(0, 1, 5)).toBe('冰霜巨人');
+        expect(mq0.generateBossName(0, 1, 10)).toBe('冰霜巨人');     // 未过滤时 10 级会抽到 pool[1] = 龙王（海滩，进不去）
+        // 武者后期：海滩开了 → 龙王也能抽到
+        expect(mk(0, 7).generateBossName(0, 8, 10)).toBe('龙王');
+        // 境界最终 Boss（stage 10 最后一级）= 该境界最后一张图的 BOSS，story-data 里有对应剧情
+        const story = readFileSync(new URL('../../story-data.js', import.meta.url), 'utf8');
+        for (let realm = 0; realm < 6; realm++) {
+            const cap = REALMS[realm].stages[9].levelCap;
+            const boss = mk(realm, 10).generateBossName(realm, 10, cap);
+            expect(story, `r${realm}_boss_${boss} 剧情`).toContain(`'r${realm}_boss_${boss}'`);
+        }
+        expect(mk(5, 10).generateBossName(5, 10, REALMS[5].stages[9].levelCap)).toBe('元始天尊');   // 终局
+        // 门槛表顺序 = 底图地理顺序（宗门 → … → 仙境）
+        expect(Object.keys(REQ).sort((a, b) => rank(a) - rank(b))).toEqual([
+            'xianxia-mountain', 'xianxia-beach', 'xianxia-plains', 'xianxia-canyon', 'xianxia-desert',
+            'xianxia-lake', 'xianxia-forest', 'xianxia-cave', 'xianxia-volcano', 'xianxia-heaven'
+        ]);
+    });
+
+    test('老存档迁移：目标图现在进不去的未完成任务 → SaveMigration 删进度 → ensureCurrentQuestState 按新目标重建（不再卡死）', async () => {
+        const { SaveMigration } = await import('../../src/core/SaveMigration.js');
+        const env = loadRealGame({ files: ['story-engine.js', 'mainQuest.js'] });
+        const g = createGameInstance(env.Game);
+        g.metadata = gameMetadata;
+        g.updateMainQuestUI = vi.fn();
+        // 萌萌形状：武者后期，当前任务 = 去森林（旧表武者后期开森林），没有森林传送点
+        g.persistentState = {
+            player: { realm: { currentRealm: 0, currentStage: 8, currentLevel: 1 }, waypoints: ['sect', 'xianxia-mountain', 'xianxia-beach'] },
+            mainQuest: { currentRealm: 0, currentStage: 8, currentLevel: 1, currentLevelQuestIndex: 0, completedQuests: [],
+                questData: { r0_s8_l1_q1: { objectives: [{ type: 'visit_map', targetMap: 'xianxia-forest', current: false }], completed: false } } },
+            mainStory: { viewedScenes: [], currentScene: null }
+        };
+        const mq = new env.sandbox.MainQuestSystem(g);
+        SaveMigration.ensureMapProgress(g.persistentState, gameMetadata);
+        expect(g.persistentState.mainQuest.questData.r0_s8_l1_q1).toBeUndefined();   // 删了
+        expect(mq.getCurrentQuestState()).toBe(null);                                 // 没重建 → 卡死态
+        expect(mq.ensureCurrentQuestState()).toBe(true);
+        const state = mq.getCurrentQuestState();
+        expect(state.objectives[0].targetMap).toBe('xianxia-beach');                  // 武者后期 → 海滩（能进）
+        expect(g.updateMapBackground).toBeUndefined();                               // 没碰场景
+        expect(mq.ensureCurrentQuestState()).toBe(false);                             // 幂等
+        // game.js 登录流程「同等级恢复进度」分支里调了 ensureCurrentQuestState
+        const src = readFileSync(new URL('../../game.js', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
+        expect(src).toMatch(/恢复已有进度[\s\S]{0,400}ensureCurrentQuestState\(\)[\s\S]{0,200}updateMainQuestUI\(\)/);
+        expect(src).toMatch(/ensureMapState\([\s\S]{0,400}ensureMapProgress\(this\.persistentState, this\.metadata\)/);
+    });
+
+    test('章节门槛接线：battle:victory{isBoss, enemy} → onChapterBossKilled(enemy)（副本 dungeonId 不算）；qchapter.js 出口标 / 入口标传送阵可点 → useMapPortal', () => {
+        const src = readFileSync(new URL('../../game.js', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
+        expect(src).toMatch(/eventManager\.on\('battle:victory', \(e\) => \{\s*const enemy = e && e\.data && e\.data\.enemy;\s*if \(!enemy \|\| !enemy\.isBoss \|\| e\.data\.dungeonId\) return;\s*if \(typeof this\.onChapterBossKilled === 'function'\) this\.onChapterBossKilled\(enemy\);/);
+        const q = readFileSync(new URL('../../qchapter.js', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
+        // 出口标：最后一章 + 有下一张图 → 传送阵（class q-chapter-portal，data-portal=end），境界不够 → q-chapter-portal-locked
+        expect(q).toMatch(/exit\.classList\.toggle\('q-chapter-portal', !!endPortal\)/);
+        expect(q).toMatch(/exit\.classList\.toggle\('q-chapter-portal-locked', !!endPortal && !portal\.enabled\)/);
+        expect(q).toMatch(/exit\.dataset\.portal = endPortal \? 'end' : ''/);
+        // 入口标：第 1 章 → 村口传送阵 data-portal=start；非第 1 章 → 「← 返回」
+        expect(q).toMatch(/entry\.dataset\.portal = 'start'/);
+        expect(q).toMatch(/n\.addEventListener\('click', \(\) => \{\s*const which = n\.dataset\.portal;\s*if \(!which\) return;\s*if \(typeof this\.useMapPortal === 'function'\) this\.useMapPortal\(which\);/);
+        // BOSS 没除 → 「深入 →」标挂「需先击败 BOSS」
+        expect(q).toMatch(/gate && gate\.needBoss \? '深入 →（需先击败 BOSS）'/);
+        // CSS：传送阵可点（覆盖 .q-chapter-sign 的 pointer-events: none）
+        const html = readFileSync(new URL('../../index.html', import.meta.url), 'utf8');
+        expect(html).toMatch(/\.q-chapter-sign\.q-chapter-portal \{[^}]*pointer-events: auto; cursor: pointer/);
+        expect(html).toMatch(/\.q-chapter-sign\.q-chapter-portal-locked \{[^}]*cursor: not-allowed/);
     });
 
     test('源码契约：travelToMap / getAvailableMaps / showMapSelectionPanel 都走 getMapUnlockHint，不各拼各的', () => {

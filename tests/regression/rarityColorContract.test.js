@@ -27,8 +27,10 @@ const cssVar = (name) => {
 
 describe('品质色 · 白装冷灰白系（单一来源）', () => {
     test('equipment.js getEquipmentColor：white 三档 = quality-white / border-quality-white / #C9BAB2；不再有 text-ink-soft / border-line/40 当白装', () => {
-        const i = EQUIP.indexOf('white: {');
-        expect(i).toBeGreaterThan(0);
+        const colorMapStart = EQUIP.indexOf('const colorMap = {');
+        expect(colorMapStart).toBeGreaterThan(0);
+        const i = EQUIP.indexOf('white: {', colorMapStart);
+        expect(i).toBeGreaterThan(colorMapStart);
         const block = EQUIP.slice(i, EQUIP.indexOf('}', i));
         expect(block).toContain("text: 'quality-white'");
         expect(block).toContain("border: 'border-quality-white'");

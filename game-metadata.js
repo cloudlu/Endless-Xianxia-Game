@@ -4,11 +4,14 @@ const gameMetadata = {
     // 装备品质定义（简化为5个品质：白、蓝、紫、金、彩）
     // multiplier: 整数属性乘数，pctMultiplier: 百分比属性乘数
     equipmentRarities: [
-        { name: "white", displayName: "白色", multiplier: 1.0, pctMultiplier: 1.0, statCount: 1 },
-        { name: "blue", displayName: "蓝色", multiplier: 1.5, pctMultiplier: 1.2, statCount: 2 },
-        { name: "purple", displayName: "紫色", multiplier: 2.2, pctMultiplier: 1.4, statCount: 3 },
-        { name: "gold", displayName: "黄金", multiplier: 3.2, pctMultiplier: 1.6, statCount: 4 },
-        { name: "rainbow", displayName: "彩色", multiplier: 4.5, pctMultiplier: 2.0, statCount: 5 }
+        // E8：品质查表唯一来源。旧 equipment.js（成功率 / 刷新系数 / 分解返还）与 game.js（中文名）里的重复表都改读这里。
+        // craftSuccess: 合成成功率 = floor(base × decay^(境界档−1))；craftNext: 下一品质（null = 已是最高品质）
+        // disassemble: 分解基础返还；refreshCostMultiplier: 刷新属性品质系数
+        { name: "white", displayName: "白色", multiplier: 1.0, pctMultiplier: 1.0, statCount: 1, craftSuccess: { base: 100, decay: 0.88 }, craftNext: "blue", disassemble: { spiritStones: 5, iron: 15 }, refreshCostMultiplier: 1.0 },
+        { name: "blue", displayName: "蓝色", multiplier: 1.5, pctMultiplier: 1.2, statCount: 2, craftSuccess: { base: 100, decay: 0.88 }, craftNext: "purple", disassemble: { spiritStones: 12, iron: 30 }, refreshCostMultiplier: 1.5 },
+        { name: "purple", displayName: "紫色", multiplier: 2.2, pctMultiplier: 1.4, statCount: 3, craftSuccess: { base: 90, decay: 0.88 }, craftNext: "gold", disassemble: { spiritStones: 20, iron: 50 }, refreshCostMultiplier: 2.0 },
+        { name: "gold", displayName: "黄金", multiplier: 3.2, pctMultiplier: 1.6, statCount: 4, craftSuccess: { base: 40, decay: 0.75 }, craftNext: "rainbow", disassemble: { spiritStones: 30, iron: 75 }, refreshCostMultiplier: 2.8 },
+        { name: "rainbow", displayName: "彩色", multiplier: 4.5, pctMultiplier: 2.0, statCount: 5, craftSuccess: { base: 70, decay: 0.88 }, craftNext: null, disassemble: { spiritStones: 50, iron: 110 }, refreshCostMultiplier: 4.0 }
     ],
     
     // 装备模板
@@ -1861,87 +1864,119 @@ const gameMetadata = {
     // 第 1 章 = mapEnemyZones 原样（老存档进图落在第 1 章，行为不变）。未配 mapChapters 的地图退化为单章。
     mapChapters: {
         "xianxia-mountain": [
-            { name: "雪原入口", zones: [["雪原狼", "山精"], ["山精", "山魈"], ["雪原狼", "山精", "山魈"]], level: [1,10], tintAlpha: 0, landmarks: [{"x":0.22,"name":"猎户木屋","icon":"fa-house-chimney","desc":"屋檐挂着风干的兽肉，主人不知去向。"},{"x":0.68,"name":"结冰溪流","icon":"fa-water","desc":"溪面冻得结实，冰下有鱼影游动。"}] },
-            { name: "冰封瀑布", zones: [["冰原熊", "山妖"], ["岩怪", "石精"], ["冰原熊", "山妖", "岩怪", "石精"]], level: [11,20], tint: 0x9fd8ff, tintAlpha: 0.16, landmarks: [{"x":0.2,"name":"断桥","icon":"fa-archway","desc":"桥断了，下面是冰河。"},{"x":0.66,"name":"冻住的路标","icon":"fa-sign-hanging","desc":"路标被冰封住，只认得出「山门」二字。"}] },
-            { name: "寒极山门", zones: [["神雕", "冰霜巨人"], ["冰霜巨人", "麒麟"], ["神雕", "冰霜巨人", "麒麟"]], level: [21,30], tint: 0x6a3fa0, tintAlpha: 0.24, landmarks: [{"x":0.24,"name":"石灯笼","icon":"fa-fire-flame-simple","desc":"灯笼里的火是冷的，摸一下手指发麻。"},{"x":0.72,"name":"寒极山门","icon":"fa-torii-gate","desc":"山门上刻着「寒极」二字，门后风雪更急。"}] }
+            { name: "雪原入口", zones: [["雪原狼", "山精"], ["山精", "山魈"], ["雪原狼", "山精", "山魈"]], level: [1,30], tintAlpha: 0, landmarks: [{"x":0.22,"name":"猎户木屋","icon":"fa-house-chimney","desc":"屋檐挂着风干的兽肉，主人不知去向。"},{"x":0.68,"name":"结冰溪流","icon":"fa-water","desc":"溪面冻得结实，冰下有鱼影游动。"}] },
+            { name: "冰封瀑布", zones: [["冰原熊", "山妖"], ["岩怪", "石精"], ["冰原熊", "山妖", "岩怪", "石精"]], level: [31,60], tint: 0x9fd8ff, tintAlpha: 0.16, landmarks: [{"x":0.2,"name":"断桥","icon":"fa-archway","desc":"桥断了，下面是冰河。"},{"x":0.66,"name":"冻住的路标","icon":"fa-sign-hanging","desc":"路标被冰封住，只认得出「山门」二字。"}] },
+            { name: "寒极山门", zones: [["神雕", "冰霜巨人"], ["冰霜巨人", "麒麟"], ["神雕", "冰霜巨人", "麒麟"]], level: [61,90], tint: 0x6a3fa0, tintAlpha: 0.24, landmarks: [{"x":0.24,"name":"石灯笼","icon":"fa-fire-flame-simple","desc":"灯笼里的火是冷的，摸一下手指发麻。"},{"x":0.72,"name":"寒极山门","icon":"fa-torii-gate","desc":"山门上刻着「寒极」二字，门后风雪更急。"}] }
         ],
         "xianxia-beach": [
-            { name: "渔村小船", zones: [["鱼精", "虾兵"], ["虾兵", "蟹将"], ["鱼精", "虾兵", "蟹将"]], level: [31,50], tintAlpha: 0, landmarks: [{"x":0.2,"name":"晒网架","icon":"fa-fish","desc":"渔网破了个大洞，像是被什么东西咬的。"},{"x":0.64,"name":"搁浅的小船","icon":"fa-ship","desc":"船底有爪痕，一直延伸到海里。"}] },
-            { name: "码头礁石", zones: [["贝壳精", "海马精"], ["海马精", "鲛人"], ["贝壳精", "海马精", "鲛人"]], level: [51,70], tint: 0xffd9a8, tintAlpha: 0.14, landmarks: [{"x":0.22,"name":"旧码头","icon":"fa-anchor","desc":"木桩上系着断掉的缰绳，潮水一涨就淹。"},{"x":0.7,"name":"礁石群","icon":"fa-water","desc":"礁石间有不少闪闪发光的鳞片。"}] },
-            { name: "珊瑚龙宫", zones: [["海妖", "海怪"], ["海怪", "龙王"], ["海妖", "海怪", "龙王"]], level: [71,90], tint: 0x3f6fb0, tintAlpha: 0.24, landmarks: [{"x":0.26,"name":"珊瑚门","icon":"fa-diamond","desc":"红珊瑚长成拱门的形状，穿过时耳边有歌声。"},{"x":0.74,"name":"龙宫殿柱","icon":"fa-dungeon","desc":"一根盘着龙的殿柱半埋在沙里。"}] }
+            { name: "渔村小船", zones: [["鱼精", "虾兵"], ["虾兵", "蟹将"], ["鱼精", "虾兵", "蟹将"]], level: [91,130], tintAlpha: 0, landmarks: [{"x":0.2,"name":"晒网架","icon":"fa-fish","desc":"渔网破了个大洞，像是被什么东西咬的。"},{"x":0.64,"name":"搁浅的小船","icon":"fa-ship","desc":"船底有爪痕，一直延伸到海里。"}] },
+            { name: "码头礁石", zones: [["贝壳精", "海马精"], ["海马精", "鲛人"], ["贝壳精", "海马精", "鲛人"]], level: [131,170], tint: 0xffd9a8, tintAlpha: 0.14, landmarks: [{"x":0.22,"name":"旧码头","icon":"fa-anchor","desc":"木桩上系着断掉的缰绳，潮水一涨就淹。"},{"x":0.7,"name":"礁石群","icon":"fa-water","desc":"礁石间有不少闪闪发光的鳞片。"}] },
+            { name: "珊瑚龙宫", zones: [["海妖", "海怪"], ["海怪", "龙王"], ["海妖", "海怪", "龙王"]], level: [171,210], tint: 0x3f6fb0, tintAlpha: 0.24, landmarks: [{"x":0.26,"name":"珊瑚门","icon":"fa-diamond","desc":"红珊瑚长成拱门的形状，穿过时耳边有歌声。"},{"x":0.74,"name":"龙宫殿柱","icon":"fa-dungeon","desc":"一根盘着龙的殿柱半埋在沙里。"}] }
         ],
         "xianxia-plains": [
-            { name: "部落帐篷", zones: [["草原狼", "野牛精"], ["野牛精", "风狼"], ["草原狼", "野牛精", "风狼"]], level: [211,220], tintAlpha: 0, landmarks: [{"x":0.2,"name":"部落帐篷","icon":"fa-tent","desc":"帐篷里灶火还温着，人却一个不见。"},{"x":0.66,"name":"勒勒车","icon":"fa-cart-flatbed","desc":"车轮陷进草皮里，车上堆着风干的奶酪。"}] },
-            { name: "图腾柱林", zones: [["鹰妖", "游侠"], ["游侠", "花豹"], ["鹰妖", "游侠", "花豹"]], level: [221,230], tint: 0xffe9b0, tintAlpha: 0.12, landmarks: [{"x":0.24,"name":"图腾柱","icon":"fa-monument","desc":"柱上刻着狼、鹰、牛，眼睛都被人抠掉了。"},{"x":0.72,"name":"风向旗","icon":"fa-flag","desc":"旗子朝着风走的方向，猎人说跟着旗走不会迷路。"}] },
-            { name: "兽骨王庭", zones: [["草原狮", "草原巨兽"], ["草原巨兽", "草原之王"], ["草原狮", "草原巨兽", "草原之王"]], level: [231,240], tint: 0xc0632a, tintAlpha: 0.22, landmarks: [{"x":0.26,"name":"巨兽肋骨","icon":"fa-bone","desc":"一对肋骨比人还高，草从骨缝里长出来。"},{"x":0.74,"name":"王庭石座","icon":"fa-chair","desc":"石座上铺着兽皮，坐上去能听到远处的兽吼。"}] }
+            { name: "部落帐篷", zones: [["草原狼", "野牛精"], ["野牛精", "风狼"], ["草原狼", "野牛精", "风狼"]], level: [211,264], tintAlpha: 0, landmarks: [{"x":0.2,"name":"部落帐篷","icon":"fa-tent","desc":"帐篷里灶火还温着，人却一个不见。"},{"x":0.66,"name":"勒勒车","icon":"fa-cart-flatbed","desc":"车轮陷进草皮里，车上堆着风干的奶酪。"}] },
+            { name: "图腾柱林", zones: [["鹰妖", "游侠"], ["游侠", "花豹"], ["鹰妖", "游侠", "花豹"]], level: [265,317], tint: 0xffe9b0, tintAlpha: 0.12, landmarks: [{"x":0.24,"name":"图腾柱","icon":"fa-monument","desc":"柱上刻着狼、鹰、牛，眼睛都被人抠掉了。"},{"x":0.72,"name":"风向旗","icon":"fa-flag","desc":"旗子朝着风走的方向，猎人说跟着旗走不会迷路。"}] },
+            { name: "兽骨王庭", zones: [["草原狮", "草原巨兽"], ["草原巨兽", "草原之王"], ["草原狮", "草原巨兽", "草原之王"]], level: [318,370], tint: 0xc0632a, tintAlpha: 0.22, landmarks: [{"x":0.26,"name":"巨兽肋骨","icon":"fa-bone","desc":"一对肋骨比人还高，草从骨缝里长出来。"},{"x":0.74,"name":"王庭石座","icon":"fa-chair","desc":"石座上铺着兽皮，坐上去能听到远处的兽吼。"}] }
         ],
         "xianxia-canyon": [
-            { name: "谷口风口", zones: [["峡谷蜥蜴", "秃鹫"], ["秃鹫", "岩蛇"], ["峡谷蜥蜴", "秃鹫", "岩蛇"]], level: [411,433], tintAlpha: 0, landmarks: [{"x":0.22,"name":"风蚀岩人","icon":"fa-person","desc":"风把石头吹成了人形，远看像在招手。"},{"x":0.68,"name":"悬空栈道","icon":"fa-route","desc":"栈道只剩几根木桩，底下是看不见底的谷。"}] },
-            { name: "石柱迷阵", zones: [["风灵", "石巨人"], ["石巨人", "裂石兽"], ["风灵", "石巨人", "裂石兽"]], level: [434,456], tint: 0xd9c5a0, tintAlpha: 0.14, landmarks: [{"x":0.24,"name":"刻字的石柱","icon":"fa-scroll","desc":"每根石柱都刻着字，拼起来是一句「别抬头」。"},{"x":0.72,"name":"秃鹫巢","icon":"fa-feather","desc":"巢里散落着鹰羽，和几块啃干净的骨头。"}] },
-            { name: "崖顶鹰巢", zones: [["峡谷巨鹰", "鹰王"], ["鹰王", "峡谷领主"], ["峡谷巨鹰", "鹰王", "峡谷领主"]], level: [457,480], tint: 0x8a5a2a, tintAlpha: 0.22, landmarks: [{"x":0.26,"name":"鹰王栖木","icon":"fa-crow","desc":"一根被爪子磨得发亮的枯木。"},{"x":0.74,"name":"崖顶裂谷","icon":"fa-mountain-sun","desc":"裂谷对面就是峡谷出口，风从那里灌进来。"}] }
+            { name: "谷口风口", zones: [["峡谷蜥蜴", "秃鹫"], ["秃鹫", "岩蛇"], ["峡谷蜥蜴", "秃鹫", "岩蛇"]], level: [371,399], tintAlpha: 0, landmarks: [{"x":0.22,"name":"风蚀岩人","icon":"fa-person","desc":"风把石头吹成了人形，远看像在招手。"},{"x":0.68,"name":"悬空栈道","icon":"fa-route","desc":"栈道只剩几根木桩，底下是看不见底的谷。"}] },
+            { name: "石柱迷阵", zones: [["风灵", "石巨人"], ["石巨人", "裂石兽"], ["风灵", "石巨人", "裂石兽"]], level: [400,427], tint: 0xd9c5a0, tintAlpha: 0.14, landmarks: [{"x":0.24,"name":"刻字的石柱","icon":"fa-scroll","desc":"每根石柱都刻着字，拼起来是一句「别抬头」。"},{"x":0.72,"name":"秃鹫巢","icon":"fa-feather","desc":"巢里散落着鹰羽，和几块啃干净的骨头。"}] },
+            { name: "崖顶鹰巢", zones: [["峡谷巨鹰", "鹰王"], ["鹰王", "峡谷领主"], ["峡谷巨鹰", "鹰王", "峡谷领主"]], level: [428,455], tint: 0x8a5a2a, tintAlpha: 0.22, landmarks: [{"x":0.26,"name":"鹰王栖木","icon":"fa-crow","desc":"一根被爪子磨得发亮的枯木。"},{"x":0.74,"name":"崖顶裂谷","icon":"fa-mountain-sun","desc":"裂谷对面就是峡谷出口，风从那里灌进来。"}] }
         ],
         "xianxia-desert": [
-            { name: "水井绿洲", zones: [["沙虫", "蛇怪"], ["蛇怪", "仙人掌精"], ["沙虫", "蛇怪", "仙人掌精"]], level: [481,540], tintAlpha: 0, landmarks: [{"x":0.22,"name":"枯水井","icon":"fa-bucket","desc":"井绳垂到底也打不上水，井壁刻满了名字。"},{"x":0.66,"name":"仙人掌花","icon":"fa-seedling","desc":"沙里唯一开花的仙人掌，花瓣能入药。"}] },
-            { name: "石柱神道", zones: [["蝎精", "沙漠巨蜥"], ["沙漠巨蜥", "土妖"], ["蝎精", "沙漠巨蜥", "土妖"]], level: [541,600], tint: 0xffc98a, tintAlpha: 0.14, landmarks: [{"x":0.24,"name":"半埋石柱","icon":"fa-monument","desc":"石柱大半埋在沙里，顶上的太阳图腾还看得清。"},{"x":0.72,"name":"风蚀拱门","icon":"fa-archway","desc":"拱门下风声像诵经，穿过去就听不到了。"}] },
-            { name: "沙王神殿", zones: [["沙妖", "沙暴魔"], ["沙暴魔", "沙漠之王"], ["沙妖", "沙暴魔", "沙漠之王"]], level: [601,660], tint: 0xa0602a, tintAlpha: 0.24, landmarks: [{"x":0.26,"name":"蝎纹石阶","icon":"fa-stairs","desc":"每一级台阶都刻着蝎子，越往上蝎子越大。"},{"x":0.74,"name":"沙王宝座","icon":"fa-crown","desc":"宝座是沙子堆的，却怎么吹也吹不散。"}] }
+            { name: "水井绿洲", zones: [["沙虫", "蛇怪"], ["蛇怪", "仙人掌精"], ["沙虫", "蛇怪", "仙人掌精"]], level: [456,514], tintAlpha: 0, landmarks: [{"x":0.22,"name":"枯水井","icon":"fa-bucket","desc":"井绳垂到底也打不上水，井壁刻满了名字。"},{"x":0.66,"name":"仙人掌花","icon":"fa-seedling","desc":"沙里唯一开花的仙人掌，花瓣能入药。"}] },
+            { name: "石柱神道", zones: [["蝎精", "沙漠巨蜥"], ["沙漠巨蜥", "土妖"], ["蝎精", "沙漠巨蜥", "土妖"]], level: [515,572], tint: 0xffc98a, tintAlpha: 0.14, landmarks: [{"x":0.24,"name":"半埋石柱","icon":"fa-monument","desc":"石柱大半埋在沙里，顶上的太阳图腾还看得清。"},{"x":0.72,"name":"风蚀拱门","icon":"fa-archway","desc":"拱门下风声像诵经，穿过去就听不到了。"}] },
+            { name: "沙王神殿", zones: [["沙妖", "沙暴魔"], ["沙暴魔", "沙漠之王"], ["沙妖", "沙暴魔", "沙漠之王"]], level: [573,630], tint: 0xa0602a, tintAlpha: 0.24, landmarks: [{"x":0.26,"name":"蝎纹石阶","icon":"fa-stairs","desc":"每一级台阶都刻着蝎子，越往上蝎子越大。"},{"x":0.74,"name":"沙王宝座","icon":"fa-crown","desc":"宝座是沙子堆的，却怎么吹也吹不散。"}] }
         ],
         "xianxia-lake": [
-            { name: "石桥柳岸", zones: [["水仙", "鲤鱼精"], ["鲤鱼精", "湖怪"], ["水仙", "鲤鱼精", "湖怪"]], level: [241,296], tintAlpha: 0, landmarks: [{"x":0.2,"name":"石桥","icon":"fa-archway","desc":"桥栏上系满红绳，风一吹像一排小旗。"},{"x":0.66,"name":"老柳树","icon":"fa-tree","desc":"柳条垂进水里，树洞塞满了鱼骨。"}] },
-            { name: "九曲回廊", zones: [["龟妖", "水怪"], ["水怪", "湖妖"], ["龟妖", "水怪", "湖妖"]], level: [297,353], tint: 0xa8d8ff, tintAlpha: 0.14, landmarks: [{"x":0.24,"name":"水上回廊","icon":"fa-route","desc":"回廊九曲，每一曲的柱子都刻着不同的水兽。"},{"x":0.72,"name":"沉船","icon":"fa-ship","desc":"半截船身露出水面，桅杆上停着一只不肯走的鹭。"}] },
-            { name: "湖心龙宫", zones: [["蛟蛇", "淡水鲛人"], ["淡水鲛人", "碧湖龙王"], ["蛟蛇", "淡水鲛人", "碧湖龙王"]], level: [354,410], tint: 0x2a5fa0, tintAlpha: 0.24, landmarks: [{"x":0.26,"name":"龙门石阶","icon":"fa-stairs","desc":"台阶一直伸进湖底，鱼游到这儿会掉头。"},{"x":0.74,"name":"碧湖龙柱","icon":"fa-dungeon","desc":"一根青玉柱子立在湖心，水面绕着它转。"}] }
+            { name: "石桥柳岸", zones: [["水仙", "鲤鱼精"], ["鲤鱼精", "湖怪"], ["水仙", "鲤鱼精", "湖怪"]], level: [631,672], tintAlpha: 0, landmarks: [{"x":0.2,"name":"石桥","icon":"fa-archway","desc":"桥栏上系满红绳，风一吹像一排小旗。"},{"x":0.66,"name":"老柳树","icon":"fa-tree","desc":"柳条垂进水里，树洞塞满了鱼骨。"}] },
+            { name: "九曲回廊", zones: [["龟妖", "水怪"], ["水怪", "湖妖"], ["龟妖", "水怪", "湖妖"]], level: [673,714], tint: 0xa8d8ff, tintAlpha: 0.14, landmarks: [{"x":0.24,"name":"水上回廊","icon":"fa-route","desc":"回廊九曲，每一曲的柱子都刻着不同的水兽。"},{"x":0.72,"name":"沉船","icon":"fa-ship","desc":"半截船身露出水面，桅杆上停着一只不肯走的鹭。"}] },
+            { name: "湖心龙宫", zones: [["蛟蛇", "淡水鲛人"], ["淡水鲛人", "碧湖龙王"], ["蛟蛇", "淡水鲛人", "碧湖龙王"]], level: [715,755], tint: 0x2a5fa0, tintAlpha: 0.24, landmarks: [{"x":0.26,"name":"龙门石阶","icon":"fa-stairs","desc":"台阶一直伸进湖底，鱼游到这儿会掉头。"},{"x":0.74,"name":"碧湖龙柱","icon":"fa-dungeon","desc":"一根青玉柱子立在湖心，水面绕着它转。"}] }
         ],
         "xianxia-forest": [
-            { name: "小桥花香", zones: [["树精", "花妖"], ["花妖", "鹿灵"], ["树精", "花妖", "鹿灵"]], level: [91,130], tintAlpha: 0, landmarks: [{"x":0.2,"name":"花间小桥","icon":"fa-archway","desc":"桥缝里长满了花，踩上去软软的。"},{"x":0.66,"name":"鹿群蹄印","icon":"fa-paw","desc":"泥地上一串蹄印通向林子深处，蹄印里落满花瓣。"}] },
-            { name: "古树密林", zones: [["狐仙", "木怪"], ["藤蔓怪", "森林蜘蛛"], ["狐仙", "木怪", "藤蔓怪", "森林蜘蛛"]], level: [131,170], tint: 0x9fe0a8, tintAlpha: 0.14, landmarks: [{"x":0.24,"name":"千年古树","icon":"fa-tree","desc":"树干粗得十个人抱不拢，树皮上有爪痕。"},{"x":0.72,"name":"蛛网洞口","icon":"fa-spider","desc":"洞口被蛛网封了大半，网里有几件旧兵器。"}] },
-            { name: "树根深渊", zones: [["百花仙子", "妖狐王"], ["妖狐王", "森林守护者"], ["百花仙子", "妖狐王", "森林守护者"]], level: [171,210], tint: 0x2a6a3a, tintAlpha: 0.24, landmarks: [{"x":0.26,"name":"树根拱门","icon":"fa-dungeon","desc":"两条树根绞成拱门，门后光线暗得像夜里。"},{"x":0.74,"name":"狐仙祠堂","icon":"fa-fire-flame-simple","desc":"小祠堂里香灰还热，供着一尊没脸的狐像。"}] }
+            { name: "小桥花香", zones: [["树精", "花妖"], ["花妖", "鹿灵"], ["树精", "花妖", "鹿灵"]], level: [756,834], tintAlpha: 0, landmarks: [{"x":0.2,"name":"花间小桥","icon":"fa-archway","desc":"桥缝里长满了花，踩上去软软的。"},{"x":0.66,"name":"鹿群蹄印","icon":"fa-paw","desc":"泥地上一串蹄印通向林子深处，蹄印里落满花瓣。"}] },
+            { name: "古树密林", zones: [["狐仙", "木怪"], ["藤蔓怪", "森林蜘蛛"], ["狐仙", "木怪", "藤蔓怪", "森林蜘蛛"]], level: [835,912], tint: 0x9fe0a8, tintAlpha: 0.14, landmarks: [{"x":0.24,"name":"千年古树","icon":"fa-tree","desc":"树干粗得十个人抱不拢，树皮上有爪痕。"},{"x":0.72,"name":"蛛网洞口","icon":"fa-spider","desc":"洞口被蛛网封了大半，网里有几件旧兵器。"}] },
+            { name: "树根深渊", zones: [["百花仙子", "妖狐王"], ["妖狐王", "森林守护者"], ["百花仙子", "妖狐王", "森林守护者"]], level: [913,990], tint: 0x2a6a3a, tintAlpha: 0.24, landmarks: [{"x":0.26,"name":"树根拱门","icon":"fa-dungeon","desc":"两条树根绞成拱门，门后光线暗得像夜里。"},{"x":0.74,"name":"狐仙祠堂","icon":"fa-fire-flame-simple","desc":"小祠堂里香灰还热，供着一尊没脸的狐像。"}] }
         ],
         "xianxia-volcano": [
-            { name: "熔岩窟口", zones: [["火灵", "熔岩史莱姆"], ["熔岩史莱姆", "火焰精"], ["火灵", "熔岩史莱姆", "火焰精"]], level: [1111,1409], tintAlpha: 0, landmarks: [{"x":0.22,"name":"黑曜石柱","icon":"fa-monument","desc":"石柱被熔岩磨得发亮，摸上去是温的。"},{"x":0.68,"name":"凤凰巢","icon":"fa-fire-flame-curved","desc":"巢里只剩一根凤凰羽，落地不熄。"}] },
-            { name: "熔岩河", zones: [["熔岩巨兽"], ["彩羽凰"], ["熔岩巨兽", "彩羽凰"]], level: [1410,1709], tint: 0xff9a6a, tintAlpha: 0.14, landmarks: [{"x":0.24,"name":"石索桥","icon":"fa-route","desc":"桥板被烤得发白，过桥得踮着脚。"},{"x":0.72,"name":"熔岩瀑布","icon":"fa-fire-flame-simple","desc":"熔岩从崖顶淌下来，对岸的石头都被烤化了。"}] },
-            { name: "魔像熔殿", zones: [["火凤凰"], ["火山领主"], ["火凤凰", "火山领主"]], level: [1710,2009], tint: 0x8a1a1a, tintAlpha: 0.26, landmarks: [{"x":0.26,"name":"魔像残躯","icon":"fa-chess-rook","desc":"半截魔像倒在殿前，胸口还有一个烧红的洞。"},{"x":0.74,"name":"熔殿大门","icon":"fa-door-open","desc":"门框上刻着「入者无出」，门却是开着的。"}] }
+            { name: "熔岩窟口", zones: [["火灵", "熔岩史莱姆"], ["熔岩史莱姆", "火焰精"], ["火灵", "熔岩史莱姆", "火焰精"]], level: [1156,1254], tintAlpha: 0, landmarks: [{"x":0.22,"name":"黑曜石柱","icon":"fa-monument","desc":"石柱被熔岩磨得发亮，摸上去是温的。"},{"x":0.68,"name":"凤凰巢","icon":"fa-fire-flame-curved","desc":"巢里只剩一根凤凰羽，落地不熄。"}] },
+            { name: "熔岩河", zones: [["熔岩巨兽"], ["彩羽凰"], ["熔岩巨兽", "彩羽凰"]], level: [1255,1352], tint: 0xff9a6a, tintAlpha: 0.14, landmarks: [{"x":0.24,"name":"石索桥","icon":"fa-route","desc":"桥板被烤得发白，过桥得踮着脚。"},{"x":0.72,"name":"熔岩瀑布","icon":"fa-fire-flame-simple","desc":"熔岩从崖顶淌下来，对岸的石头都被烤化了。"}] },
+            { name: "魔像熔殿", zones: [["火凤凰"], ["火山领主"], ["火凤凰", "火山领主"]], level: [1353,1450], tint: 0x8a1a1a, tintAlpha: 0.26, landmarks: [{"x":0.26,"name":"魔像残躯","icon":"fa-chess-rook","desc":"半截魔像倒在殿前，胸口还有一个烧红的洞。"},{"x":0.74,"name":"熔殿大门","icon":"fa-door-open","desc":"门框上刻着「入者无出」，门却是开着的。"}] }
         ],
         "xianxia-cave": [
-            { name: "洞口篝火", zones: [["洞穴蝙蝠", "蜘蛛精"], ["蜘蛛精", "蚯蚓怪"], ["洞穴蝙蝠", "蜘蛛精", "蚯蚓怪"]], level: [661,715], tintAlpha: 0, landmarks: [{"x":0.22,"name":"熄灭的篝火","icon":"fa-fire-flame-simple","desc":"灰里还埋着半块没烤熟的芋头。"},{"x":0.68,"name":"萤石矿脉","icon":"fa-gem","desc":"矿脉在黑暗里发着淡蓝的光，走近更亮。"}] },
-            { name: "水晶地脉", zones: [["洞穴幽灵", "泥浆怪"], ["钟乳怪", "萤石精"], ["洞穴幽灵", "泥浆怪", "钟乳怪", "萤石精"]], level: [716,770], tint: 0x8a6ad0, tintAlpha: 0.16, landmarks: [{"x":0.24,"name":"水晶丛","icon":"fa-diamond","desc":"水晶丛长得比人高，轻轻一碰就发出嗡嗡声。"},{"x":0.72,"name":"地脉裂口","icon":"fa-water","desc":"裂口里往外冒热气，底下有水流的声音。"}] },
-            { name: "影魔祭坛", zones: [["影魔仔"], ["钻地怪"], ["影魔仔", "钻地怪"]], level: [771,825], tint: 0x3a1a5a, tintAlpha: 0.28, landmarks: [{"x":0.26,"name":"影魔石像","icon":"fa-chess-knight","desc":"石像的脸被磨平了，影子却还在动。"},{"x":0.74,"name":"祭坛","icon":"fa-circle-notch","desc":"祭坛上刻着一圈名字，最后一个还没刻完。"}] }
+            { name: "洞口篝火", zones: [["洞穴蝙蝠", "蜘蛛精"], ["蜘蛛精", "蚯蚓怪"], ["洞穴蝙蝠", "蜘蛛精", "蚯蚓怪"]], level: [991,1045], tintAlpha: 0, landmarks: [{"x":0.22,"name":"熄灭的篝火","icon":"fa-fire-flame-simple","desc":"灰里还埋着半块没烤熟的芋头。"},{"x":0.68,"name":"萤石矿脉","icon":"fa-gem","desc":"矿脉在黑暗里发着淡蓝的光，走近更亮。"}] },
+            { name: "水晶地脉", zones: [["洞穴幽灵", "泥浆怪"], ["钟乳怪", "萤石精"], ["洞穴幽灵", "泥浆怪", "钟乳怪", "萤石精"]], level: [1046,1100], tint: 0x8a6ad0, tintAlpha: 0.16, landmarks: [{"x":0.24,"name":"水晶丛","icon":"fa-diamond","desc":"水晶丛长得比人高，轻轻一碰就发出嗡嗡声。"},{"x":0.72,"name":"地脉裂口","icon":"fa-water","desc":"裂口里往外冒热气，底下有水流的声音。"}] },
+            { name: "影魔祭坛", zones: [["影魔仔"], ["钻地怪"], ["影魔仔", "钻地怪"]], level: [1101,1155], tint: 0x3a1a5a, tintAlpha: 0.28, landmarks: [{"x":0.26,"name":"影魔石像","icon":"fa-chess-knight","desc":"石像的脸被磨平了，影子却还在动。"},{"x":0.74,"name":"祭坛","icon":"fa-circle-notch","desc":"祭坛上刻着一圈名字，最后一个还没刻完。"}] }
         ],
         "xianxia-heaven": [
-            { name: "云桥仙树", zones: [["仙鹤", "天女"], ["天女", "云兽"], ["仙鹤", "天女", "云兽"]], level: [826,920], tintAlpha: 0, landmarks: [{"x":0.2,"name":"云桥","icon":"fa-route","desc":"桥是云做的，踩上去像踩在棉花上。"},{"x":0.66,"name":"仙桃树","icon":"fa-seedling","desc":"树上只结了一个桃子，怎么够也够不着。"}] },
-            { name: "仙殿回廊", zones: [["雷兽", "风神"], ["风神", "天将"], ["雷兽", "风神", "天将"]], level: [921,1015], tint: 0xfff0b0, tintAlpha: 0.12, landmarks: [{"x":0.24,"name":"仙殿廊柱","icon":"fa-monument","desc":"廊柱上盘着金龙，龙眼跟着人转。"},{"x":0.72,"name":"风神旗","icon":"fa-flag","desc":"旗面无风自动，旗角指着天门的方向。"}] },
-            { name: "天门天尊", zones: [["仙人"], ["元始天尊"], ["仙人", "元始天尊"]], level: [1016,1110], tint: 0xd4a017, tintAlpha: 0.18, landmarks: [{"x":0.26,"name":"天门","icon":"fa-torii-gate","desc":"门后雷云翻滚，每一道闪电都像在写字。"},{"x":0.74,"name":"天尊法座","icon":"fa-crown","desc":"法座空着，座前的香炉却是满的。"}] }
+            { name: "云桥仙树", zones: [["仙鹤", "天女"], ["天女", "云兽"], ["仙鹤", "天女", "云兽"]], level: [1451,1637], tintAlpha: 0, landmarks: [{"x":0.2,"name":"云桥","icon":"fa-route","desc":"桥是云做的，踩上去像踩在棉花上。"},{"x":0.66,"name":"仙桃树","icon":"fa-seedling","desc":"树上只结了一个桃子，怎么够也够不着。"}] },
+            { name: "仙殿回廊", zones: [["雷兽", "风神"], ["风神", "天将"], ["雷兽", "风神", "天将"]], level: [1638,1823], tint: 0xfff0b0, tintAlpha: 0.12, landmarks: [{"x":0.24,"name":"仙殿廊柱","icon":"fa-monument","desc":"廊柱上盘着金龙，龙眼跟着人转。"},{"x":0.72,"name":"风神旗","icon":"fa-flag","desc":"旗面无风自动，旗角指着天门的方向。"}] },
+            { name: "天门天尊", zones: [["仙人"], ["元始天尊"], ["仙人", "元始天尊"]], level: [1824,2009], tint: 0xd4a017, tintAlpha: 0.18, landmarks: [{"x":0.26,"name":"天门","icon":"fa-torii-gate","desc":"门后雷云翻滚，每一道闪电都像在写字。"},{"x":0.74,"name":"天尊法座","icon":"fa-crown","desc":"法座空着，座前的香炉却是满的。"}] }
         ]
     },
 
     // 地图门槛（realm + stage）：2026-12-20 从「大境界」细化到「阶段」。
-    // 背景：经验曲线改按总等级后（40 × T^1.35），海滩 = 炼气 要 2,127 杀 / 5.9h，新号前 6 小时只能待在山峰——玩家「一直开不了第二张地图」更严重了。
-    // 现在按击杀节奏分布：海滩 163 杀 / 0.5h、森林 693 / 1.5h、平原 2,127 / 4h … 火山 19,705 / 18h（满级 43,683），之后是元婴 / 化神的 endgame 养成。
-    // name 仍是境界名（图鉴分类 / 拒绝提示用）；阶段名从 realmConfig[realm].stages[stage-1].name 取，不在这里重复。
+    // 2026-12-20 晚 · 地图重排（策划建议「从宗门一路杀到仙境」）：旧表的图序和底图地理对不上（第 3 站森林在最右、
+    // 第 9 站飞到浮空仙境、第 10 站又回到火山），且每图怪等级跨度从 30 到 899 不等。现在：
+    //   顺序 = 底图地理：宗门 → 山峰 → 海滩 → 平原 → 峡谷 → 沙漠 → 湖泊 → 森林 → 洞穴 → 火山 → 仙境（浮空岛 = 终点）
+    //   每境界 2 张图（化神只有仙境 = 终局），门槛在境界初期 / 中后期对半切；章节 level 区间见 mapChapters
+    //   击杀节奏：海滩 163 杀 / 0.5h、平原 2,127 / 4h、湖泊 9,227 / 2.6h … 仙境 28,193 → 43,654（满级）
     // 怪物配比（map.js / mapChapter.js：BOSS 8%+2%/境、精英 25%+5%/境）跟 realm 走——门槛前移的图配比也随之下降，和玩家进度匹配。
+    // name 仍是境界名（图鉴分类 / 拒绝提示用）；阶段名从 realmConfig[realm].stages[stage-1].name 取，不在这里重复。
     mapRealmRequirements: {
         "xianxia-mountain":  { realm: 0, stage: 1, name: "武者" },   // 起始地图
-        "xianxia-beach":     { realm: 0, stage: 4, name: "武者" },
-        "xianxia-forest":    { realm: 0, stage: 7, name: "武者" },
+        "xianxia-beach":     { realm: 0, stage: 7, name: "武者" },   // 武者后期
         "xianxia-plains":    { realm: 1, stage: 1, name: "炼气" },
-        "xianxia-lake":      { realm: 1, stage: 4, name: "炼气" },
-        "xianxia-canyon":    { realm: 2, stage: 3, name: "筑基" },
-        "xianxia-desert":    { realm: 2, stage: 6, name: "筑基" },
-        "xianxia-cave":      { realm: 3, stage: 2, name: "金丹" },
-        "xianxia-heaven":    { realm: 3, stage: 7, name: "金丹" },
-        "xianxia-volcano":   { realm: 4, stage: 4, name: "元婴" }
+        "xianxia-canyon":    { realm: 2, stage: 1, name: "筑基" },
+        "xianxia-desert":    { realm: 2, stage: 5, name: "筑基" },   // 筑基中期（levelCap 30/35 切：T466）
+        "xianxia-lake":      { realm: 3, stage: 1, name: "金丹" },
+        "xianxia-forest":    { realm: 3, stage: 5, name: "金丹" },   // 金丹中期（T756）
+        "xianxia-cave":      { realm: 4, stage: 1, name: "元婴" },
+        "xianxia-volcano":   { realm: 4, stage: 5, name: "元婴" },   // 元婴中期（T1126）
+        "xianxia-heaven":    { realm: 5, stage: 1, name: "化神" }    // 终局
     },
 
-    // 地图连接关系
+    // 地图连接关系（2026-12-20 重排：按底图地理）。
+    // 相邻 = 地图上挨着：山峰(左上雪峰) ↔ 海滩(中上湾) ↔ 平原(中部农田) ↔ 峡谷(中右红岩) ↔ 沙漠(火山脚旱地)；
+    // 湖泊在中下，挨着平原 / 峡谷 / 沙漠；森林在右下松林，挨着湖泊 / 沙漠 / 洞穴；洞穴(右侧黑洞) 挨着火山 / 仙境；
+    // 火山(右上) 挨着仙境(浮空岛)。山峰不再邻森林（隔着一整块大陆）。
     mapConnections: {
-        "xianxia-mountain": ["xianxia-beach", "xianxia-forest"],
-        "xianxia-beach": ["xianxia-mountain", "xianxia-forest"],
-        "xianxia-forest": ["xianxia-mountain", "xianxia-beach", "xianxia-plains", "xianxia-lake"],
-        "xianxia-plains": ["xianxia-forest", "xianxia-lake", "xianxia-canyon"],
-        "xianxia-lake": ["xianxia-forest", "xianxia-plains", "xianxia-canyon", "xianxia-desert"],
-        "xianxia-canyon": ["xianxia-plains", "xianxia-lake", "xianxia-desert", "xianxia-cave", "xianxia-heaven"],
-        "xianxia-desert": ["xianxia-lake", "xianxia-canyon", "xianxia-cave"],
-        "xianxia-cave": ["xianxia-canyon", "xianxia-desert", "xianxia-heaven", "xianxia-volcano"],
-        "xianxia-heaven": ["xianxia-canyon", "xianxia-cave", "xianxia-volcano"],
-        "xianxia-volcano": ["xianxia-cave", "xianxia-heaven"]
+        "xianxia-mountain": ["xianxia-beach"],
+        "xianxia-beach": ["xianxia-mountain", "xianxia-plains"],
+        "xianxia-plains": ["xianxia-beach", "xianxia-canyon", "xianxia-lake"],
+        "xianxia-canyon": ["xianxia-plains", "xianxia-desert", "xianxia-lake"],
+        "xianxia-desert": ["xianxia-canyon", "xianxia-lake", "xianxia-forest", "xianxia-cave"],
+        "xianxia-lake": ["xianxia-plains", "xianxia-canyon", "xianxia-desert", "xianxia-forest"],
+        "xianxia-forest": ["xianxia-lake", "xianxia-desert", "xianxia-cave"],
+        "xianxia-cave": ["xianxia-desert", "xianxia-forest", "xianxia-volcano", "xianxia-heaven"],
+        "xianxia-volcano": ["xianxia-cave", "xianxia-heaven"],
+        "xianxia-heaven": ["xianxia-cave", "xianxia-volcano"]
+    },
+
+    // ========== 世界地图地标（2026-12-20 迷雾版） ==========
+    // 底图 Images/qstyle/world-map.webp（2048×1152）上的真实地物位置（百分比，节点中心）。
+    // 旧版节点坐标是随手排的（平原在 22,28 跟底图中部的农田对不上），迷雾要按位置挖洞，坐标必须贴图。
+    // icon：Font Awesome 图标名（不传 fa 前缀）；radius：迷雾挖洞半径（百分比宽，按地物大小）；z：标签上下（避免和相邻标签重叠）。
+    worldMapLandmarks: {
+        "sect":             { x: 20, y: 60, name: "宗门", icon: "home",           radius: 13, label: "down" },
+        "xianxia-mountain": { x: 23, y: 20, name: "山峰", icon: "mountain",       radius: 13, label: "up" },
+        "xianxia-beach":    { x: 38, y: 32, name: "海滩", icon: "umbrella-beach", radius: 12, label: "down" },
+        "xianxia-plains":   { x: 46, y: 55, name: "平原", icon: "wind",           radius: 10, label: "up" },
+        "xianxia-canyon":   { x: 58, y: 42, name: "峡谷", icon: "layer-group",    radius: 11, label: "up" },
+        "xianxia-desert":   { x: 67, y: 51, name: "沙漠", icon: "sun",            radius: 10, label: "down" },
+        "xianxia-lake":     { x: 57, y: 73, name: "湖泊", icon: "water",          radius: 12, label: "down" },
+        "xianxia-forest":   { x: 73, y: 63, name: "森林", icon: "tree",           radius: 12, label: "down" },
+        "xianxia-volcano":  { x: 73, y: 25, name: "火山", icon: "fire",           radius: 12, label: "up" },
+        "xianxia-cave":     { x: 85, y: 42, name: "洞穴", icon: "dungeon",        radius: 10, label: "down" },
+        "xianxia-heaven":   { x: 92, y: 12, name: "仙境", icon: "cloud",          radius: 11, label: "down" }
+    },
+    // 迷雾规则：一张图「被发现」= 玩家到过它 / 境界达到门槛 / 到过它的任一相邻图（听说了那里）。
+    // 发现后永不回迷雾。未发现的图在地图上只是迷雾里的暗轮廓，不显示名字。
+    // 新号默认发现：宗门 + 山峰（出生地）；它们各自的相邻图由规则自动推出。
+    worldMapFog: {
+        discoveredByDefault: ["sect", "xianxia-mountain"],
+        // 「到过相邻图就听说」是否开启（关掉 = 只靠到访 / 境界发现）
+        discoverFromNeighbors: true
     },
 
     // （2026-12-20 删掉了 mapRewardMultipliers：从未有代码读它。经验按「怪等级 = 玩家总等级 × 20」给，若再按图乘 1.2~4× 会破坏刚修好的曲线；
@@ -3590,11 +3625,13 @@ const gameMetadata = {
     // 使用模板动态生成每个等级的任务，替代静态定义
     questTemplateConfig: {
         // 境界主题配置 - 每个境界的地图、Boss、资源等
+        // 2026-12-20 地图重排：maps 按新门槛表（武者 = 山峰+海滩，炼气 = 平原，筑基 = 峡谷+沙漠，金丹 = 湖泊+森林，
+        // 元婴 = 洞穴+火山，化神 = 仙境）。bossPool 只放该境界地图自己的 BOSS（mapEnemyMapping 最后一只），终局 Boss 元始天尊只在化神。
         realmThemes: [
             {   // 武者境 (realm 0)
                 name: '武者',
-                maps: ['xianxia-mountain'],
-                bossPool: ['冰霜巨人'],
+                maps: ['xianxia-mountain', 'xianxia-beach'],
+                bossPool: ['冰霜巨人', '龙王'],
                 primaryResource: 'herbs',
                 secondaryResource: 'iron',
                 crystalUnlockStage: 5,
@@ -3603,8 +3640,8 @@ const gameMetadata = {
             },
             {   // 炼气境 (realm 1)
                 name: '炼气',
-                maps: ['xianxia-mountain', 'xianxia-beach'],
-                bossPool: ['龙王', '海怪'],
+                maps: ['xianxia-plains'],
+                bossPool: ['草原之王'],
                 primaryResource: 'herbs',
                 secondaryResource: 'iron',
                 crystalUnlockStage: 1,
@@ -3613,8 +3650,8 @@ const gameMetadata = {
             },
             {   // 筑基境 (realm 2)
                 name: '筑基',
-                maps: ['xianxia-beach', 'xianxia-plains'],
-                bossPool: ['草原之王'],
+                maps: ['xianxia-canyon', 'xianxia-desert'],
+                bossPool: ['峡谷领主', '沙漠之王'],
                 primaryResource: 'iron',
                 secondaryResource: 'herbs',
                 crystalUnlockStage: 1,
@@ -3623,8 +3660,8 @@ const gameMetadata = {
             },
             {   // 金丹境 (realm 3)
                 name: '金丹',
-                maps: ['xianxia-canyon', 'xianxia-desert'],
-                bossPool: ['峡谷领主', '沙漠之王'],
+                maps: ['xianxia-lake', 'xianxia-forest'],
+                bossPool: ['碧湖龙王', '森林守护者'],
                 primaryResource: 'spiritStones',
                 secondaryResource: 'iron',
                 crystalUnlockStage: 1,
@@ -3633,8 +3670,8 @@ const gameMetadata = {
             },
             {   // 元婴境 (realm 4)
                 name: '元婴',
-                maps: ['xianxia-lake', 'xianxia-forest', 'xianxia-volcano'],
-                bossPool: ['碧湖龙王', '妖狐王', '火山领主'],
+                maps: ['xianxia-cave', 'xianxia-volcano'],
+                bossPool: ['钻地怪', '火山领主'],
                 primaryResource: 'spiritStones',
                 secondaryResource: 'iron',
                 crystalUnlockStage: 1,
@@ -3643,8 +3680,8 @@ const gameMetadata = {
             },
             {   // 化神境 (realm 5)
                 name: '化神',
-                maps: ['xianxia-cave', 'xianxia-heaven'],
-                bossPool: ['钻地怪', '麒麟', '元始天尊'],
+                maps: ['xianxia-heaven'],
+                bossPool: ['元始天尊'],
                 primaryResource: 'spiritStones',
                 secondaryResource: 'iron',
                 crystalUnlockStage: 1,
@@ -3825,7 +3862,7 @@ const gameMetadata = {
             {
                 id: 'warrior_hunt',
                 name: '战斗历练',
-                description: '在山峰地区战斗历练，击杀30只妖兽',
+                description: '在海滩地区战斗历练，击杀30只妖兽',
                 objectives: [
                     { type: 'kill', subType: 'normal', target: 30 }
                 ],
@@ -3871,11 +3908,11 @@ const gameMetadata = {
                 nextQuest: 1
             },
             {
-                id: 'qi_beach_explore',
-                name: '海滩探索',
-                description: '前往海滩地图，探索新的区域',
+                id: 'qi_plains_explore',
+                name: '平原探索',
+                description: '前往平原地图，探索新的区域',
                 objectives: [
-                    { type: 'visit_map', targetMap: 'xianxia-beach' }
+                    { type: 'visit_map', targetMap: 'xianxia-plains' }
                 ],
                 rewards: { exp: 180, spiritStones: 120 },
                 storyTrigger: 'realm1_Q2',
@@ -3884,7 +3921,7 @@ const gameMetadata = {
             {
                 id: 'qi_cultivation',
                 name: '修炼提升',
-                description: '在海滩修炼，提升到5级',
+                description: '在平原修炼，提升到5级',
                 objectives: [
                     { type: 'reach_level', target: 5 }
                 ],
@@ -3893,9 +3930,9 @@ const gameMetadata = {
                 nextQuest: 3
             },
             {
-                id: 'qi_beach_battle',
-                name: '海滩战斗',
-                description: '在海滩地图击败15只妖兽',
+                id: 'qi_plains_battle',
+                name: '平原战斗',
+                description: '在平原地图击败15只妖兽',
                 objectives: [
                     { type: 'kill', subType: 'normal', target: 15 }
                 ],
@@ -3906,9 +3943,9 @@ const gameMetadata = {
             {
                 id: 'qi_secret_realm',
                 name: '秘境挑战',
-                description: '进入炼气境秘境，击败秘境守卫龙王',
+                description: '进入炼气境秘境，击败秘境守卫',
                 objectives: [
-                    { type: 'kill_boss', targetBoss: '龙王' }
+                    { type: 'kill', subType: 'elite', target: 3 }
                 ],
                 rewards: { exp: 300, spiritStones: 250 },
                 storyTrigger: 'realm1_Q5',
@@ -3950,7 +3987,7 @@ const gameMetadata = {
             {
                 id: 'qi_hunt',
                 name: '战斗提升',
-                description: '在海滩地区战斗提升，击杀30只妖兽',
+                description: '在平原地区战斗提升，击杀30只妖兽',
                 objectives: [
                     { type: 'kill', subType: 'normal', target: 30 }
                 ],
@@ -3961,9 +3998,9 @@ const gameMetadata = {
             {
                 id: 'qi_peak',
                 name: '炼气巅峰',
-                description: '挑战海滩地图的BOSS海怪',
+                description: '挑战平原地图的BOSS草原之王',
                 objectives: [
-                    { type: 'kill_boss', targetBoss: '海怪' }
+                    { type: 'kill_boss', targetBoss: '草原之王' }
                 ],
                 rewards: { exp: 550, spiritStones: 450, skillPoints: 2 },
                 storyTrigger: 'realm1_Q10',
@@ -3985,11 +4022,11 @@ const gameMetadata = {
                 nextQuest: 1
             },
             {
-                id: 'foundation_plains',
-                name: '平原探索',
-                description: '前往平原地图，探索新的区域',
+                id: 'foundation_canyon',
+                name: '峡谷探索',
+                description: '前往峡谷地图，探索新的区域',
                 objectives: [
-                    { type: 'visit_map', targetMap: 'xianxia-plains' }
+                    { type: 'visit_map', targetMap: 'xianxia-canyon' }
                 ],
                 rewards: { exp: 300, spiritStones: 240 },
                 storyTrigger: 'realm2_Q2',
@@ -3998,7 +4035,7 @@ const gameMetadata = {
             {
                 id: 'foundation_cultivate',
                 name: '修炼突破',
-                description: '在平原修炼，提升到5级',
+                description: '在峡谷修炼，提升到5级',
                 objectives: [
                     { type: 'reach_level', target: 5 }
                 ],
@@ -4019,8 +4056,8 @@ const gameMetadata = {
             },
             {
                 id: 'foundation_battle',
-                name: '平原战斗',
-                description: '在平原地图击败20只妖兽',
+                name: '峡谷战斗',
+                description: '在峡谷地图击败20只妖兽',
                 objectives: [
                     { type: 'kill', subType: 'normal', target: 20 }
                 ],
@@ -4031,7 +4068,7 @@ const gameMetadata = {
             {
                 id: 'foundation_challenge',
                 name: '秘境挑战',
-                description: '挑战平原秘境中的精英怪物',
+                description: '挑战峡谷秘境中的精英怪物',
                 objectives: [
                     { type: 'kill', subType: 'elite', target: 3 }
                 ],
@@ -4064,7 +4101,7 @@ const gameMetadata = {
             {
                 id: 'foundation_hunt',
                 name: '战斗历练',
-                description: '在平原地区战斗历练，击杀40只妖兽',
+                description: '在峡谷和沙漠地区战斗历练，击杀40只妖兽',
                 objectives: [
                     { type: 'kill', subType: 'normal', target: 40 }
                 ],
@@ -4075,9 +4112,9 @@ const gameMetadata = {
             {
                 id: 'foundation_peak',
                 name: '筑基巅峰',
-                description: '挑战平原地图的BOSS草原之王',
+                description: '挑战沙漠地图的BOSS沙漠之王',
                 objectives: [
-                    { type: 'kill_boss', targetBoss: '草原之王' }
+                    { type: 'kill_boss', targetBoss: '沙漠之王' }
                 ],
                 rewards: { exp: 800, spiritStones: 700, skillPoints: 3 },
                 storyTrigger: 'realm2_Q10',
@@ -4099,22 +4136,22 @@ const gameMetadata = {
                 nextQuest: 1
             },
             {
-                id: 'spiritStonesen_canyon',
-                name: '峡谷探索',
-                description: '前往峡谷地图，探索新的区域',
+                id: 'core_lake',
+                name: '湖泊探索',
+                description: '前往碧湖，探索新的区域',
                 objectives: [
-                    { type: 'visit_map', targetMap: 'xianxia-canyon' }
+                    { type: 'visit_map', targetMap: 'xianxia-lake' }
                 ],
                 rewards: { exp: 470, spiritStones: 360 },
                 storyTrigger: 'realm3_Q2',
                 nextQuest: 2
             },
             {
-                id: 'spiritStonesen_desert',
-                name: '沙漠寻宝',
-                description: '前往沙漠地图，寻找传说中的宝物',
+                id: 'core_forest',
+                name: '森林寻宝',
+                description: '前往松林深处，寻找狐仙祠堂',
                 objectives: [
-                    { type: 'visit_map', targetMap: 'xianxia-desert' }
+                    { type: 'visit_map', targetMap: 'xianxia-forest' }
                 ],
                 rewards: { exp: 540, spiritStones: 410 },
                 storyTrigger: 'realm3_Q3',
@@ -4145,7 +4182,7 @@ const gameMetadata = {
             {
                 id: 'spiritStonesen_battle',
                 name: '深入战斗',
-                description: '在峡谷和沙漠地区深入战斗',
+                description: '在湖泊和森林地区深入战斗',
                 objectives: [
                     { type: 'kill', subType: 'normal', target: 30 }
                 ],
@@ -4189,9 +4226,9 @@ const gameMetadata = {
             {
                 id: 'spiritStonesen_peak',
                 name: '金丹巅峰',
-                description: '挑战峡谷或沙漠地图的BOSS峡谷领主',
+                description: '挑战森林地图的BOSS森林守护者',
                 objectives: [
-                    { type: 'kill_boss', targetBoss: '峡谷领主' }
+                    { type: 'kill_boss', targetBoss: '森林守护者' }
                 ],
                 rewards: { exp: 1050, spiritStones: 950, skillPoints: 3 },
                 storyTrigger: 'realm3_Q10',
@@ -4204,10 +4241,9 @@ const gameMetadata = {
             {
                 id: 'nascent_explore',
                 name: '探索世界',
-                description: '离开门派，探索湖泊和森林',
+                description: '离开门派，探索地图东侧的洞穴',
                 objectives: [
-                    { type: 'visit_map', targetMap: 'xianxia-lake' },
-                    { type: 'visit_map', targetMap: 'xianxia-forest' }
+                    { type: 'visit_map', targetMap: 'xianxia-cave' }
                 ],
                 rewards: { exp: 600, spiritStones: 400 },
                 storyTrigger: 'realm4_Q1',
@@ -4238,9 +4274,9 @@ const gameMetadata = {
             {
                 id: 'nascent_demon',
                 name: '对抗大妖',
-                description: '与强大的妖兽战斗，击败湖龙王',
+                description: '与强大的妖兽战斗，击败洞穴深处的钻地怪',
                 objectives: [
-                    { type: 'kill_boss', targetBoss: '碧湖龙王' }
+                    { type: 'kill_boss', targetBoss: '钻地怪' }
                 ],
                 rewards: { exp: 830, spiritStones: 580, skillPoints: 2 },
                 storyTrigger: 'realm4_Q4',
@@ -4319,9 +4355,8 @@ const gameMetadata = {
             {
                 id: 'deity_truth',
                 name: '世界真相',
-                description: '发现永恒寒冬的真相，探索洞穴和仙境',
+                description: '发现永恒寒冬的真相，登上云端的仙境',
                 objectives: [
-                    { type: 'visit_map', targetMap: 'xianxia-cave' },
                     { type: 'visit_map', targetMap: 'xianxia-heaven' }
                 ],
                 rewards: { exp: 800, spiritStones: 500 },
@@ -4342,9 +4377,9 @@ const gameMetadata = {
             {
                 id: 'deity_heaven',
                 name: '对抗天道',
-                description: '与控制世界的力量对抗，击败地下蠕虫',
+                description: '与控制世界的力量对抗，击败仙境的天将',
                 objectives: [
-                    { type: 'kill_boss', targetBoss: '钻地怪' }
+                    { type: 'kill', subType: 'elite', target: 3 }
                 ],
                 rewards: { exp: 960, spiritStones: 650 },
                 storyTrigger: 'realm5_Q3',
@@ -4397,9 +4432,9 @@ const gameMetadata = {
             {
                 id: 'deity_lock',
                 name: '突破枷锁',
-                description: '打破世界的束缚，击败麒麟',
+                description: '打破世界的束缚，击败仙境的守护神兽',
                 objectives: [
-                    { type: 'kill_boss', targetBoss: '麒麟' }
+                    { type: 'kill', subType: 'boss', target: 3 }
                 ],
                 rewards: { exp: 1400, spiritStones: 1200 },
                 storyTrigger: 'realm5_Q8',

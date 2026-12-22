@@ -316,6 +316,29 @@ class SaveMigration {
             persistentState.visitedLandmarks = out;
         }
 
+        // 2026-12-20 章节门槛（mapChapter.js::onChapterBossKilled）：bossKilledChapters = { [mapType]: number[] }
+        // 每章至少打死 1 只 BOSS 才能深入。老存档没有这个字段 → {}（已首通的章由 isChapterBossKilled 按 clearedChapters 视为达标）
+        const rawBk = persistentState.bossKilledChapters;
+        if (!rawBk || typeof rawBk !== 'object' || Array.isArray(rawBk)) {
+            if (rawBk !== undefined) console.warn('[SaveMigration] bossKilledChapters 非法，已重置:', rawBk);
+            persistentState.bossKilledChapters = {};
+        } else {
+            const out = {};
+            for (const [k, v] of Object.entries(rawBk)) {
+                out[k] = Array.isArray(v) ? [...new Set(v.filter(n => Number.isInteger(n) && n >= 0))] : [];
+            }
+            persistentState.bossKilledChapters = out;
+        }
+
+        // 2026-12-20 地图间传送阵：mapAtEnd = true 表示「落在最后一章尽头」。只对野外 + 多章图成立；
+        // 存档里存着 true 但现在图是宗门 / 单章 / mapZone 不是右段 → 删（登录回村口）
+        if (persistentState.mapAtEnd === true) {
+            const inSect = persistentState.currentBackgroundIndex === 0;
+            if (inSect || persistentState.mapZone !== 2) delete persistentState.mapAtEnd;
+        } else if (persistentState.mapAtEnd !== undefined) {
+            delete persistentState.mapAtEnd;
+        }
+
         return persistentState;
     }
 
@@ -351,6 +374,64 @@ class SaveMigration {
         for (const k of SaveMigration.TRANSIENT_LEFTOVER_KEYS) {
             if (Object.prototype.hasOwnProperty.call(persistentState, k)) delete persistentState[k];
         }
+        return persistentState;
+    }
+
+    /**
+     * 2026-12-20 地图重排后的主线任务兜底（就地修改，幂等）。
+     * 重排把森林 / 湖泊挪到金丹、洞穴挪到元婴、仙境改成化神终局，门槛普涨。老存档里「已激活但没做完」的主线任务
+     * 可能是 visit_map → 森林（旧武者后期就能开）或 kill_boss → 钻地怪（旧化神），现在玩家境界不够进不去 → 主线卡死。
+     * 处理：这类任务的 questData 进度删掉（任务 id 不变，下次 getCurrentLevelQuests 会按新的可达性规则重新生成目标）。
+     * 只动「未完成」的；已完成的不碰（奖励已发）。visited 图（有传送点）永远可进，和 game.getMapUnlockHint 一致。
+     * 判定门槛要 metadata（mapRealmRequirements / realmConfig / mapEnemyMapping / questTemplateConfig），没有就跳过。
+     * @param {Object} persistentState
+     * @param {Object} [metadata]
+     * @returns {Object} 同一个 persistentState
+     */
+    static ensureMapProgress(persistentState, metadata) {
+        if (!persistentState || typeof persistentState !== 'object') return persistentState;
+        const reqTable = metadata && metadata.mapRealmRequirements;
+        const themes = metadata && metadata.questTemplateConfig && metadata.questTemplateConfig.realmThemes;
+        const enemies = metadata && metadata.mapEnemyMapping;
+        const mq = persistentState.mainQuest;
+        if (!reqTable || !themes || !enemies || !mq || typeof mq.questData !== 'object' || !mq.questData) return persistentState;
+
+        const realm = persistentState.player && persistentState.player.realm;
+        if (!realm) return persistentState;
+        const waypoints = Array.isArray(persistentState.player.waypoints) ? persistentState.player.waypoints : [];
+        const canEnter = (mapType) => {
+            if (waypoints.includes(mapType)) return true;
+            const req = reqTable[mapType];
+            if (!req) return true;
+            return realm.currentRealm > req.realm || (realm.currentRealm === req.realm && (realm.currentStage ?? 1) >= (req.stage ?? 1));
+        };
+        const bossMap = (name) => {
+            for (const theme of themes) {
+                const m = (theme.maps || []).find(mapType => (enemies[mapType] || []).includes(name));
+                if (m) return m;
+            }
+            return null;
+        };
+
+        // 当前等级的任务只看当前境界（questData 里可能有上一个境界的残留，那些已经不激活了）
+        const theme = themes[mq.currentRealm];
+        for (const [id, data] of Object.entries(mq.questData)) {
+            if (!data || data.completed) continue;
+            if (!/^r(\d+)_/.test(id) || Number(RegExp.$1) !== mq.currentRealm) continue;
+            const objs = Array.isArray(data.objectives) ? data.objectives : [];
+            const stuck = objs.some(o => {
+                if (o.type === 'visit_map') return !canEnter(o.targetMap);
+                if (o.type === 'kill_boss') { const m = bossMap(o.targetBoss); return m ? !canEnter(m) : false; }
+                return false;
+            });
+            if (stuck) {
+                console.warn(`[SaveMigration] 地图重排：任务 ${id} 的目标现在进不去，重置进度让其重新生成`, JSON.stringify(objs));
+                delete mq.questData[id];
+            }
+        }
+        // currentLevelQuestIndex 指向的任务可能就是被删的那个 → 回到 0（按顺序重新激活）
+        const remaining = Object.keys(mq.questData).filter(id => id.startsWith(`r${mq.currentRealm}_`));
+        if (!remaining.length && Number.isInteger(mq.currentLevelQuestIndex)) mq.currentLevelQuestIndex = 0;
         return persistentState;
     }
 }

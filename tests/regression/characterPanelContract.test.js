@@ -15,6 +15,7 @@ import { readFileSync } from 'node:fs';
 const HTML = readFileSync(new URL('../../index.html', import.meta.url), 'utf8');
 const GAME = readFileSync(new URL('../../game.js', import.meta.url), 'utf8');
 const EQUIP = readFileSync(new URL('../../equipment.js', import.meta.url), 'utf8');
+const EQUIP_PANEL = readFileSync(new URL('../../src/ui/EquipmentPanel.js', import.meta.url), 'utf8');
 
 const PANEL_START = HTML.indexOf('<div id="character-modal"');
 const PANEL_END = HTML.indexOf('<!-- 资源采集弹窗 -->');
@@ -36,7 +37,7 @@ describe('角色面板 · HTML ↔ JS id 契约', () => {
     });
 
     test('JS 查找的 *-modal id 都在面板里且唯一（删了页面就静默少一块）', () => {
-        const wanted = idsLookedUp(GAME + '\n' + EQUIP);
+        const wanted = idsLookedUp(GAME + '\n' + EQUIP + '\n' + EQUIP_PANEL);
         // 不属于角色面板的 id（其它弹窗 / 已知的死引用）。
         // 死引用：max-hp-attr-modal（game.js:3423 查找，新旧 HTML 都没有）、refine-info-modal（equipment.js:651 赋值后从未使用）
         const others = new Set([
@@ -124,5 +125,57 @@ describe('角色面板 · Q 版词汇契约', () => {
         const frame = PANEL.match(/<img id="character-body-modal"[\s\S]*?<\/div>\s*<\/div>/)[0];
         expect(frame).not.toMatch(/absolute bottom-0/);
         expect(PANEL.match(/id="realm-display-modal" class="[^"]*text-gold-ink/)).toBeTruthy();
+    });
+});
+
+describe('角色面板 · 精炼 / 背包 页签（2026-12-21 B 方案：换装中心）', () => {
+    const ids = ['equip-tab-btn-refine', 'equip-tab-btn-bag', 'equip-tab-bag-count', 'equip-tab-slot-name', 'equip-tab-refine', 'equip-tab-bag',
+        'equip-bag-wearing', 'equip-bag-wearing-power', 'equip-bag-list', 'equip-bag-empty', 'unequip-slot-btn-modal', 'open-inventory-btn-modal'];
+
+    test('HTML：两个 .q-tab 页签 + 两个面板（背包页默认 hidden）+ 背包列表容器 + 卸下按钮 + 背包入口按钮；id 各出现一次', () => {
+        for (const id of ids) {
+            expect(PANEL.split(`id="${id}"`).length - 1, id).toBe(1);
+        }
+        expect(PANEL).toMatch(/id="equip-tab-btn-refine" class="q-tab active"/);
+        expect(PANEL).toMatch(/id="equip-tab-btn-bag" class="q-tab"/);
+        expect(PANEL).toMatch(/id="equip-tab-bag" class="hidden"/);
+        // 精炼页原内容（大图 / 名字 / 属性面板 / 精炼+刷新按钮）都包在 #equip-tab-refine 里
+        const refinePane = PANEL.slice(PANEL.indexOf('id="equip-tab-refine"'), PANEL.indexOf('id="equip-tab-bag"'));
+        for (const id of ['refine-equipment-image-modal', 'refine-weapon-name-modal', 'refine-equipment-stats-panel', 'refine-weapon-btn-modal', 'refresh-equipment-btn-modal']) {
+            expect(refinePane, id).toContain(`id="${id}"`);
+        }
+        // 「卸下」在页签行（两个页面都可见——停在背包页时也要能卸，2026-12-21 实机：放精炼页里背包页看不到）
+        const tabRow = PANEL.slice(PANEL.indexOf('id="equip-tab-btn-refine"'), PANEL.indexOf('id="equip-tab-refine"'));
+        expect(tabRow).toContain('id="unequip-slot-btn-modal"');
+        // 「背包」入口和「自动装备」并排（三列 grid）
+        expect(PANEL).toMatch(/grid grid-cols-3 gap-2">\s*<button id="breakthrough-btn-modal"[\s\S]*?<button id="auto-equip-btn-modal"[\s\S]*?<button id="open-inventory-btn-modal" class="q-btn"/);
+        // 提示文案不再只靠「双击卸下」
+        expect(PANEL).not.toContain('双击卸下');
+    });
+
+    test('JS：switchEquipTab / renderEquipBagList / unequipSelectedSlot 存在；页签 / 卸下 / 背包入口有绑定；槽位单击切背包页时跟刷；打开面板恢复页签', () => {
+        for (const fn of ['switchEquipTab(tabId) {', 'renderEquipBagList() {', 'getEquipBagItems(slot) {', 'unequipSelectedSlot(slot) {']) {
+            expect(GAME, fn).toContain(fn);
+        }
+        for (const sel of ["'#equip-tab-btn-refine'", "'#equip-tab-btn-bag'", "'#unequip-slot-btn-modal'", "'#open-inventory-btn-modal'"]) {
+            expect(GAME, sel).toContain(`bindEvent(${sel}, 'click'`);
+        }
+        expect(GAME).toContain("this.switchEquipTab(this.equipTab || 'refine')");     // openCharacterModal
+        expect(GAME).toContain("if (this.equipTab === 'bag') this.renderEquipBagList()");
+        // 背包页每行：装备走唯一入口 es.equip(item)；分解复用 showDisassembleModal 且 after 回调刷列表（不弹背包面板）
+        const render = GAME.slice(GAME.indexOf('getEquipBagItems(slot) {'), GAME.indexOf('unequipSelectedSlot(slot) {'));
+        expect(render).toContain('es.equip(item)');
+        expect(render).toContain('calculateEquipmentCombatPower(item)');                // getEquipBagItems 算每件战力
+        expect(render).toContain('calculateEquipmentCombatPower(wearing)');             // 身上基准
+        expect(render).toContain('b.power - a.power');                                // 战力降序
+        expect(render).toContain('power > wearingPower');                             // ▲ 只给比身上强的
+        expect(render).toContain("{ after: () => this.renderEquipBagList() }");
+        // 列表里的境界标用行内版（.q-realm-badge 是 absolute，在列表行里会飘）
+        expect(render).toContain('q-realm-inline');
+        expect(HTML).toMatch(/\n\s*\.q-realm-inline\s*\{/);
+    });
+
+    test('equipment.refreshAfterEquipmentChange：人物面板停在背包页时跟刷（别的入口换装 → ▲ 变）', () => {
+        expect(EQUIP).toContain("g.equipTab === 'bag' && typeof g.renderEquipBagList === 'function'");
     });
 });

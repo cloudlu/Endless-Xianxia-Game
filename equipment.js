@@ -47,12 +47,276 @@ class EquipmentSystem {
 
     // 获取品质索引 (0=白, 1=蓝, 2=紫, 3=金, 4=彩)
     getRarityIndex(rarity) {
-        const rarityOrder = ['white', 'blue', 'purple', 'gold', 'rainbow'];
-        return rarityOrder.indexOf(rarity);
+        return EquipmentSystem.RARITY_ORDER.indexOf(rarity);
     }
+
+    /** 品质顺序（合成「下一品质」/ 索引共用一份；以前 equipment.js / game.js::getNextRarity 各写一份） */
+    static RARITY_ORDER = ['white', 'blue', 'purple', 'gold', 'rainbow'];
+
+    /**
+     * 品质扩展表的无 metadata 缺省兜底（E8）：运行时以 game.metadata.equipmentRarities 为准，
+     * 这里只在独立脚本 / 旧测试 fixture 缺少新字段时使用；tests/equipment/equipment.test.js E8 契约锁定两边一致。
+     */
+    static DISASSEMBLE_RETURNS = {
+        white: { spiritStones: 5, iron: 15 },
+        blue: { spiritStones: 12, iron: 30 },
+        purple: { spiritStones: 20, iron: 50 },
+        gold: { spiritStones: 30, iron: 75 },
+        rainbow: { spiritStones: 50, iron: 110 }
+    };
+
+    static REFRESH_COST_MULTIPLIERS = {
+        white: 1.0,
+        blue: 1.5,
+        purple: 2.0,
+        gold: 2.8,
+        rainbow: 4.0
+    };
+
+    /**
+     * 合成成功率（百分数）—— 预览（updateCraftSuccessRate）和结算（performCraft）**唯一**来源，以前两处各写一份 switch。
+     *
+     * 两个维度（2026-12-21，用户：「概率根据品质调整，低等级容易些，高等级难些」→「不同玩家阶段的装备也需要递减成功率，金丹应该比武者装备难很多」）：
+     *
+     * 1. 境界（`level` = 装备境界档 1 武者 … 6 化神，合成校验「等级一致」用的就是它）：每高一个境界乘一个衰减系数。
+     * 2. 品质（武者期基准）：白 100 / 蓝 100 / 紫 90 / 金 40。
+     *    - 白 / 蓝 **武者期必成**：武者期玩家停留最久（用户），新手合白装失败只有挫败感、没有平衡价值。
+     *    - 白 / 蓝 / 紫是过渡品质，境界衰减 ×0.88（化神 = 武者的 53%）。
+     *    - **金 → 彩单独陡降：基准 40 × 0.75^档**（武者 40 → 炼气 30 → 筑基 22 → 金丹 16 → 元婴 12 → 化神 9）。
+     *      模拟（.oc-tmp/rainbow-sim.mjs，20,000 次）金 → 彩 70×0.88 时全套彩装：武者 1.3h、金丹 1.7h、化神 1.9h——
+     *      化神只占 42h 境界的 5%，递减几乎没效果。40×0.75：武者 2.2h、金丹 4.1h（境界的 20%）、化神 5.2h（12%）——
+     *      金丹是武者的 1.9 倍。只动金 → 彩，是因为掉率表里金装直接掉 9~14%，合成前三跳在武者期必成，
+     *      真正卡彩装产出的只有最后一跳（合成是彩装主要来源，彩装直接掉率 0.2~1.5%）。
+     *    - 「表面成功率」≠「真实产出」：合成失败**不是全损**，而是 3 件材料换回 1 件原品质——返出来的能继续合。
+     *      真实有效产出 = p / (1 − (1−p)/3)：武者金 40% → 50% 彩/3 金；金丹 16% → 22%；化神 9% → 13%（旧 60% 实际是 69%）。
+     *      这也是为什么光调成功率最多把化神全套拉到 6h（约境界的 14%）——是公式上限，不是参数没调够。
+     *
+     * 合成石 `CRAFT_FUSION_STONE_BONUS` = +20 固定（用户定不动），在境界倍率之后再加、封顶 100。
+     * `rainbow` 不在表里：彩装是最高品质，`performCraft` 在算成功率之前就拦「无法继续合成」——
+     *   以前 switch 里的 `case 'rainbow': 30` 是死代码，顺手删。
+     *
+     * @param {string} rarity 材料品质
+     * @param {number} [level=1] 装备境界档（item.level，1–6）
+     * @returns {number} 0~100（向下取整）
+     */
+    static craftSuccessRate(rarity, level = 1, rarities) {
+        const info = Array.isArray(rarities) ? rarities.find(r => r.name === rarity) : null;
+        const cfg = info?.craftSuccess ?? EquipmentSystem.CRAFT_RATES[rarity];
+        const lvl = Math.min(6, Math.max(1, Math.floor(Number(level) || 1)));
+        const { base, decay } = cfg ?? { base: 70, decay: EquipmentSystem.CRAFT_REALM_DECAY };
+        return Math.floor(base * Math.pow(decay, lvl - 1));
+    }
+
+    /** 实例入口：优先读 metadata.equipmentRarities[].craftSuccess（E8 单一来源），缺省回退静态表（无 metadata 的独立脚本 / 单测） */
+    craftSuccessRate(rarity, level = 1) {
+        return EquipmentSystem.craftSuccessRate(rarity, level, this.game?.metadata?.equipmentRarities);
+    }
+
+    /** 取品质配置（metadata.equipmentRarities 里按 name 查；不存在 → undefined） */
+    getRarityInfo(rarity) {
+        const table = this.game?.metadata?.equipmentRarities;
+        return Array.isArray(table) ? table.find(r => r.name === rarity) : undefined;
+    }
+
+    /** 下一品质：优先 metadata.craftNext；缺字段回退共享 RARITY_ORDER（未知品质保持历史行为 → 首位） */
+    getNextRarity(rarity) {
+        const info = this.getRarityInfo(rarity);
+        if (info && Object.prototype.hasOwnProperty.call(info, 'craftNext')) {
+            return info.craftNext || rarity;
+        }
+        const order = EquipmentSystem.RARITY_ORDER;
+        const currentIndex = order.indexOf(rarity);
+        return order[Math.min(currentIndex + 1, order.length - 1)];
+    }
+
+    /**
+     * 合成前置校验（纯只读）：3 件 / 同类型同等级同品质 / 非彩装。
+     * previewCraft（预览）和 craft（结算）共用，DOM 层只负责收集物品和渲染。
+     * @returns {{ ok: boolean, reason: string|null, message?: string, title?: string,
+     *   type?: string, level?: number, rarity?: string, itemLevel?: number }}
+     */
+    validateCraft(items) {
+        if (!Array.isArray(items) || items.length !== 3) {
+            return { ok: false, reason: 'need_three', message: '需要3个装备才能合成！' };
+        }
+        const firstItem = items[0];
+        const firstType = firstItem.equipmentType || firstItem.type;
+        const firstLevel = firstItem.level || 1;
+        const firstRarity = firstItem.rarity || 'white';
+        const mismatchDetails = [];
+        let mismatchReason = '';
+        for (const item of items) {
+            const itemType = item.equipmentType || item.type;
+            const itemLevel = item.level || 1;
+            const itemRarity = item.rarity || 'white';
+            if (itemType !== firstType) {
+                mismatchDetails.push(`${item.name}: 类型(${itemType})`);
+                if (!mismatchReason) mismatchReason = `类型不匹配: ${firstItem.name}(${firstType}) vs ${item.name}(${itemType})`;
+            }
+            if (itemLevel !== firstLevel) {
+                mismatchDetails.push(`${item.name}: 等级(${itemLevel})`);
+                if (!mismatchReason) mismatchReason = `等级不匹配: ${firstItem.name}(Lv.${firstLevel}) vs ${item.name}(Lv.${itemLevel})`;
+            }
+            if (itemRarity !== firstRarity) {
+                mismatchDetails.push(`${item.name}: 品质(${itemRarity})`);
+                if (!mismatchReason) mismatchReason = `品质不匹配: ${firstItem.name}(${firstRarity}) vs ${item.name}(${itemRarity})`;
+            }
+        }
+        if (mismatchReason) {
+            return { ok: false, reason: 'mismatch', message: mismatchReason, title: mismatchDetails.join('\n'), details: mismatchDetails };
+        }
+        if (firstRarity === 'rainbow') {
+            return { ok: false, reason: 'rainbow', message: '彩色装备已经是最高品质，无法继续合成！' };
+        }
+        const craftItemLevel = Math.max(0, ...items.map(it => Number(it.itemLevel) || 0)) || undefined;
+        return { ok: true, reason: null, type: firstType, level: firstLevel, rarity: firstRarity, itemLevel: craftItemLevel };
+    }
+
+    /** 合成预览（只读，不扣物品 / 石头、不掷骰）：返回 baseRate / bonusRate / rate 与校验结果 */
+    previewCraft(items, { useFusionStone = false } = {}) {
+        const v = this.validateCraft(items);
+        if (!v.ok) return { ...v, baseRate: 0, bonusRate: 0, rate: 0 };
+        const baseRate = this.craftSuccessRate(v.rarity, v.level);
+        const fusionStones = this.game?.persistentState?.player?.consumables?.fusion_stone || 0;
+        const bonusRate = useFusionStone && fusionStones > 0 ? EquipmentSystem.CRAFT_FUSION_STONE_BONUS : 0;
+        const rate = Math.min(baseRate + bonusRate, 100);
+        return { ok: true, reason: null, baseRate, bonusRate, rate };
+    }
+
+    /**
+     * 合成结算（纯逻辑，TODO E5）：校验 → 移除 3 件材料 → 消耗合成石（如勾选且有库存）→ 掷骰
+     * → 成功得下一品质 1 件（记录图鉴）/ 失败返还原品质 1 件。
+     *
+     * @param {Object[]} items 3 件材料（背包里的对象）
+     * @param {{ useFusionStone?: boolean }} [opts]
+     * @returns {{ ok: boolean, result: { success: boolean, equipment: Object }|null, rate: number,
+     *   reason: string|null, message?: string, usedFusionStone?: boolean, baseRate?: number, bonusRate?: number }}
+     */
+    craft(items, { useFusionStone = false } = {}) {
+        const v = this.validateCraft(items);
+        if (!v.ok) {
+            return { ok: false, result: null, rate: 0, reason: v.reason, message: v.message, usedFusionStone: false };
+        }
+        const player = this.game.persistentState.player;
+        if (!Array.isArray(player.inventory)) player.inventory = [];
+        const inventory = player.inventory;
+        const { baseRate, bonusRate, rate } = this.previewCraft(items, { useFusionStone });
+        const usedFusionStone = bonusRate > 0;
+
+        for (const item of items) {
+            const idx = inventory.indexOf(item);
+            if (idx > -1) inventory.splice(idx, 1);
+        }
+        if (usedFusionStone) {
+            player.consumables.fusion_stone -= 1;
+        }
+
+        // 先按下一品质生成（保持原 performCraft 的随机序列），再掷骰；失败返还一件原品质
+        const nextRarity = this.getNextRarity(v.rarity);
+        const nextEquipment = this.generateEquipment(v.type, v.level, nextRarity, v.itemLevel);
+        const success = this.rand() * 100 < rate;
+        const equipment = success
+            ? nextEquipment
+            : this.generateEquipment(v.type, v.level, v.rarity, v.itemLevel);
+        inventory.push(equipment);
+        if (success && this.game.collectionSystem) {
+            this.game.collectionSystem.recordEquipment(equipment);
+        }
+        return {
+            ok: true,
+            result: { success, equipment },
+            rate,
+            baseRate,
+            bonusRate,
+            usedFusionStone,
+            reason: null,
+            message: null,
+        };
+    }
+
+    /** 各品质合成成功率的武者期基准 + 每高一档的乘数（金 → 彩单独陡降，见 craftSuccessRate 注释）。
+     *  键带引号：rarityColorContract 测试按「首个白装对象」定位 getEquipmentColor 块，这里不能被误匹配 */
+    static CRAFT_RATES = {
+        'white': { base: 100, decay: 0.88 },
+        'blue': { base: 100, decay: 0.88 },
+        'purple': { base: 90, decay: 0.88 },
+        'gold': { base: 40, decay: 0.75 },
+    };
+
+    /** 兜底 / 白蓝紫用的境界衰减系数 */
+    static CRAFT_REALM_DECAY = 0.88;
+
+    /** 合成石加成（百分数，固定 +20；预览 / 结算共用） */
+    static CRAFT_FUSION_STONE_BONUS = 20;
 
     /** 百分比类属性：按 pctMultiplier × pctFactor 算，不随 level 线性放大 */
     static PERCENTAGE_STATS = ['criticalRate', 'dodgeRate', 'tenacity', 'accuracy', 'moveSpeed', 'energyRegen', 'critDamage'];
+
+    /**
+     * 精炼加成 —— **唯一**公式入口（calculateEquipmentEffects / updateRefineEquipmentStats / game.calculateEquipmentCombatPower 三处都调它）。
+     *
+     * 2026-12-21 之前三处各写一份，百分比属性已经不一致：
+     *   - calculateEquipmentEffects（真正进战斗）：`0.005 × N`，固定 +0.5%/级、不看基数
+     *   - updateRefineEquipmentStats（精炼面板显示） / calculateEquipmentCombatPower（自动装备比较）：`base × N × 0.1`
+     *   真实存档（亮亮，16 件 +10）：暴击 0.1 的彩装面板显示 +10%、自动装备按 +10% 判「值得换」、实战只 +5%。
+     *   UI 承诺的是「基础属性 +10%/级」（index.html 精炼区提示），这里按承诺统一：每级 +基础值 × 10%。
+     *
+     * `critDamage` 是「暴击伤害加成值」（CombatEngine.rollCritDamage：每 100 点 +1 倍），生成时和百分比属性同一尺度
+     * （base × pctMultiplier × pctFactor），所以精炼也按比例放大；显示时不带 %（见 formatRefineBonus）。
+     *
+     * @param {string} stat
+     * @param {number} baseValue 该属性在装备上的基础值
+     * @param {number} refineLevel 精炼等级（≤0 → 0）
+     * @returns {number} 加成量（和 baseValue 同尺度）
+     */
+    static refineBonus(stat, baseValue, refineLevel) {
+        const n = Math.max(0, Math.floor(Number(refineLevel) || 0));
+        if (n === 0) return 0;
+        const base = Number(baseValue) || 0;
+        if (EquipmentSystem.PERCENTAGE_STATS.includes(stat)) {
+            // 百分比属性：纯比例加成，不做保底（保底 1 会把 5% 暴击一下子推到 105%）
+            return base * n * 0.1;
+        }
+        // 整数属性：+10%/级，保底每级 +1（低级装备 attack 5 → +0.5/级 四舍五入为 0，保底让它至少有感）
+        return Math.max(n, Math.floor(base * n * 0.1));
+    }
+
+    /** 精炼加成的显示文案：比率类属性带 %（1 位小数），critDamage / 整数属性不带 */
+    static formatRefineBonus(stat, bonus) {
+        if (!EquipmentSystem.isRatioStat(stat)) return String(Math.floor(bonus));
+        return `${(bonus * 100).toFixed(1)}%`;
+    }
+
+    /** 显示 / 结算时按「比率」对待的属性：PERCENTAGE_STATS 里去掉 critDamage ——
+     *  critDamage 和它们同一尺度生成（小数），但语义是「暴击伤害加成值」（每 100 点 +1 倍），不带 % */
+    static isRatioStat(stat) {
+        return EquipmentSystem.PERCENTAGE_STATS.includes(stat) && stat !== 'critDamage';
+    }
+
+    /** 属性中文名（精炼面板 / tooltip / 刷新对比卡共用一份；以前三处各手抄一个字典） */
+    static STAT_NAMES = {
+        attack: '攻击',
+        defense: '防御',
+        hp: '生命',
+        maxEnergy: '灵力上限',
+        luck: '幸运',
+        speed: '速度',
+        criticalRate: '暴击率',
+        dodgeRate: '闪避率',
+        tenacity: '韧性',
+        accuracy: '命中率',
+        moveSpeed: '移动速度',
+        energyRegen: '灵力回复',
+        critDamage: '暴击伤害'
+    };
+
+    /** 属性显示文案（不带正负号）：比率类 1 位小数 %，其余整数 */
+    static formatStatValue(stat, value) {
+        if (EquipmentSystem.isRatioStat(stat)) {
+            return `${(value * 100).toFixed(1)}%`;
+        }
+        return String(Math.floor(value));
+    }
 
     /**
      * 按模板算一组属性的最终值 —— generateEquipment（掉落生成）和 previewRefreshStats（刷新）的**唯一**公式入口。
@@ -299,58 +563,158 @@ class EquipmentSystem {
         this.refineEquipment('weapon');
     }
 
-    // 脱下装备
-    unequipEquipment(slot = 'weapon') {
-        const item = this.game.persistentState.player.equipment[slot];
+    /**
+     * 重铸只读前置校验（E6，从 jadeShop.js::reforgeEquipment 搬入）：槽位有装备 / 有重铸石 / 模板与品质存在。
+     * 只读，不改状态——调用方（JadeShop）校验通过后再扣重铸石，避免吞石。
+     * @returns {{ ok: boolean, message?: string, equipment?: Object, template?: Object, rarityInfo?: Object }}
+     */
+    validateReforge(slot) {
+        const equipment = this.game.persistentState.player.equipment?.[slot];
+        if (!equipment) return { ok: false, message: '该槽位没有装备！' };
+        const reforgeStones = this.game.persistentState.player.consumables?.reforge_stone || 0;
+        if (reforgeStones <= 0) return { ok: false, message: '没有重铸石！' };
+        const template = (this.game.metadata?.equipmentTemplates || []).find(t => t.type === equipment.type);
+        const rarityInfo = (this.game.metadata?.equipmentRarities || []).find(r => r.name === equipment.rarity);
+        if (!template || !rarityInfo) return { ok: false, message: '装备数据异常！' };
+        return { ok: true, equipment, template, rarityInfo };
+    }
+
+    /**
+     * 执行重铸（E6）：重新随机属性，保留品质和等级（itemLevel 用装备自己的，老装备缺 itemLevel 才按玩家当前等级补）。
+     * 前置：调用方已通过 validateReforge 并扣除了重铸石；这里只做属性重算（不扣石 / 不存盘）。
+     * @returns {{ success: boolean, message: string, equipment?: Object }}
+     */
+    applyReforge(slot, prepared) {
+        const prep = prepared || this.validateReforge(slot);
+        if (!prep.ok) return { success: false, message: prep.message };
+        const { equipment, template, rarityInfo } = prep;
+
+        const statCount = rarityInfo.statCount;
+        const allStatNames = Object.keys(template.baseStats);
+        const selectedStats = this.shuffle(allStatNames).slice(0, Math.min(statCount, allStatNames.length));
+        const stats = this.calculateStatsFromTemplate(
+            template, selectedStats, equipment.level, equipment.rarity, null,
+            this.resolveItemLevel(equipment.itemLevel)
+        );
+
+        equipment.stats = stats;
+        if (!(Number(equipment.itemLevel) >= 1)) {
+            equipment.itemLevel = this.resolveItemLevel(equipment.itemLevel);
+            if (Number.isInteger(equipment.level) && equipment.level >= 1 && !Number.isInteger(equipment.realm)) {
+                equipment.realm = Math.min(5, equipment.level - 1);
+            }
+        }
+
+        return {
+            success: true,
+            message: `重铸成功！${equipment.rarityDisplayName} ${equipment.name} 属性已刷新`,
+            equipment
+        };
+    }
+
+    /**
+     * 穿装备 —— **唯一**状态变更入口（TODO E4，2026-12-21）。
+     *
+     * 以前四个入口各写一遍「旧装回包 → 新装进槽 → 清缓存 → 刷 UI」：game.equipItem / equipment.autoEquipBestGear（漏刷人物面板）
+     * / equipmentPrompts.confirm（先置 null 再调 equipItem，多余）/ 各处手写 `if (typeof this.game.updateXxx === 'function')` 守卫。
+     * 现在都走这里；UI 刷新统一在 refreshAfterEquipmentChange()，由 UIManager 监听 equipment:changed 触发。
+     *
+     * @param {Object} item                     要穿的装备（type = 槽位）
+     * @param {Object} [opts]
+     * @param {boolean} [opts.fromInventory=true] 物品当前在背包里 → 穿上后从背包移除（掉落 / 购买直接交给弹窗的传 false）
+     * @param {boolean} [opts.deferRefresh=false]  跳过本次 UI 刷新和事件（批量换装用：autoEquipBestGear 循环里传 true，结束后统一刷一次）
+     * @returns {{ ok: boolean, replaced: Object|null, reason?: string }}
+     */
+    equip(item, { fromInventory = true, deferRefresh = false } = {}) {
+        if (!item || !item.type) return { ok: false, replaced: null, reason: 'invalid' };
+        const player = this.game.persistentState.player;
+        const slot = item.type;
+        const replaced = player.equipment[slot] || null;
+        if (!Array.isArray(player.inventory)) player.inventory = [];
+
+        if (fromInventory) {
+            const idx = player.inventory.indexOf(item);
+            if (idx > -1) player.inventory.splice(idx, 1);
+        }
+        player.equipment[slot] = item;
+        if (replaced) player.inventory.push(replaced);
+
+        this.game.invalidateEquipmentEffectsCache();
+        if (deferRefresh) return { ok: true, replaced };
+
+        this.game.addBattleLog(replaced ? `卸下了 ${replaced.name}，装备了 ${item.name}！` : `装备了 ${item.name}！`);
+        this.emitChanged(slot, item, replaced);
+        this.refreshAfterEquipmentChange(slot);
+        return { ok: true, replaced };
+    }
+
+    /**
+     * 卸下装备 —— **唯一**状态变更入口（TODO E3，2026-12-21；合并了 equipment.unequipEquipment 和 game.unequipItem 两套）。
+     *
+     * @param {string} slot
+     * @returns {{ ok: boolean, item: Object|null, reason?: string }} reason: 'empty' 槽位没装备 | 'inventory_full' 背包满（装备留在槽位）
+     */
+    unequip(slot) {
+        const player = this.game.persistentState.player;
+        const item = player.equipment[slot];
         if (!item) {
             this.game.addBattleLog(`${this.getSlotDisplayName(slot)}槽位没有装备！`);
-            return false;
+            return { ok: false, item: null, reason: 'empty' };
         }
-
-        // 将装备从装备槽移到背包
-        const itemName = item.name;
-        if (!Array.isArray(this.game.persistentState.player.inventory)) {
-            this.game.persistentState.player.inventory = [];
-        }
-        // 容量检查必须在确保是数组之后
-        if (this.game.persistentState.player.inventory.length >= SIZES.MAX_INVENTORY_SIZE) {
+        if (!Array.isArray(player.inventory)) player.inventory = [];
+        if (player.inventory.length >= SIZES.MAX_INVENTORY_SIZE) {
             this.game.addBattleLog('背包已满，无法脱下装备！');
-            return false;
+            return { ok: false, item, reason: 'inventory_full' };
         }
-        this.game.persistentState.player.inventory.push(item);
-        this.game.persistentState.player.equipment[slot] = null;  // ✅ 修复：应该清除装备槽，而不是背包
 
-        // ✅ 清除装备效果缓存
+        player.equipment[slot] = null;
+        player.inventory.push(item);
+
         this.game.invalidateEquipmentEffectsCache();
+        this.game.addBattleLog(`卸下了 ${item.name}，已放回背包！`);
+        this.emitChanged(slot, null, item);
+        this.refreshAfterEquipmentChange(slot);
+        return { ok: true, item };
+    }
 
-        // ✅ 立即更新UI（装备改变需要立即反馈）
-        if (this.game.uiManager && typeof this.game.uiManager.updatePlayerStats === 'function') {
-            this.game.uiManager.updatePlayerStats();
-        } else {
-            // 降级方案
-            this.game.updateUI();
+    /** 装备变更事件：UIManager 监听后统一刷新（见 refreshAfterEquipmentChange）。
+     *  走 window.eventManager（和 dungeon.js / mainQuest.js / game.js 同款；浏览器里由 event-manager-browser.js 挂上） */
+    emitChanged(slot, item, previous) {
+        if (typeof window !== 'undefined' && window.eventManager) {
+            window.eventManager.emit('equipment:changed', { slot, item, previous, timestamp: Date.now() });
         }
+    }
 
-        // 更新装备显示
-        this.updateCharacterEquipmentDisplayModal();
-
-        // 更新精炼信息
-        this.updateRefineInfoModal(slot);
-
-        // 更新血条显示
-        if (typeof this.game.updateHealthBars === 'function') {
-            this.game.updateHealthBars();
+    /**
+     * 穿 / 脱之后的统一刷新。所有面板都在这里刷一次，各入口不再手写守卫。
+     * 只在「没有 UIManager」时走降级：UIManager 存在时它监听 equipment:changed 做刷新（见 UIManager.bindEquipmentEvents）。
+     */
+    refreshAfterEquipmentChange(slot) {
+        const g = this.game;
+        // DOM 渲染在 EquipmentPanel（src/ui/EquipmentPanel.js）；这里只负责编排刷新
+        const panel = g.equipmentPanel;
+        if (panel) {
+            panel.updateCharacterEquipmentDisplay();
+            panel.updateCharacterEquipmentDisplayModal();
+            if (slot) panel.updateRefineInfoModal(slot);
         }
+        // 人物面板停在「背包」页时列表跟着刷（别的入口换了装，▲ / 身上基准要变）
+        if (g.equipTab === 'bag' && typeof g.renderEquipBagList === 'function') g.renderEquipBagList();
 
-        // 更新人物面板属性
-        if (typeof this.game.updateCharacterModal === 'function') {
-            this.game.updateCharacterModal();
+        if (g.uiManager) {
+            // UIManager 自己监听 equipment:changed → scheduleUpdate；这里只补它不负责的两个人物面板刷新
+            if (typeof g.updateCharacterModal === 'function') g.updateCharacterModal();
+            return;
         }
+        // 降级（单测 / 早期加载）
+        if (typeof g.updateUI === 'function') g.updateUI();
+        if (typeof g.updateHealthBars === 'function') g.updateHealthBars();
+        if (typeof g.updateCharacterModal === 'function') g.updateCharacterModal();
+    }
 
-        // 添加日志
-        this.game.addBattleLog(`脱下了 ${itemName}`);
-
-        return true;
+    // 脱下装备（向后兼容别名；唯一实现见 unequip）
+    unequipEquipment(slot = 'weapon') {
+        return this.unequip(slot).ok;
     }
 
     // 计算分解返还材料
@@ -370,35 +734,14 @@ class EquipmentSystem {
             refineIron += Math.floor(cost.iron * 0.5);
         }
 
-        // 计算品质材料返还
+        // 计算品质材料返还（E8：读 metadata.equipmentRarities[].disassemble，缺省回退静态表）
         let qualitySpiritStones = 0;
         let qualityIron = 0;
-
-        // 根据装备品质确定返还材料（仅支持标准品质：white, blue, purple, gold, rainbow）
-        if (item.rarity) {
-            switch (item.rarity) {
-                case 'white':
-                    qualitySpiritStones = 5;
-                    qualityIron = 15;
-                    break;
-                case 'blue':
-                    qualitySpiritStones = 12;
-                    qualityIron = 30;
-                    break;
-                case 'purple':
-                    qualitySpiritStones = 20;
-                    qualityIron = 50;
-                    break;
-                case 'gold':
-                    qualitySpiritStones = 30;
-                    qualityIron = 75;
-                    break;
-                case 'rainbow':
-                    qualitySpiritStones = 50;
-                    qualityIron = 110;
-                    break;
-                // 非标准品质不返还材料
-            }
+        const baseReturns = this.getRarityInfo(item.rarity)?.disassemble
+            ?? (item.rarity ? EquipmentSystem.DISASSEMBLE_RETURNS[item.rarity] : null);
+        if (baseReturns) {
+            qualitySpiritStones = Number(baseReturns.spiritStones) || 0;
+            qualityIron = Number(baseReturns.iron) || 0;
         }
 
         return {
@@ -441,7 +784,7 @@ class EquipmentSystem {
             }
         };
 
-        // 处理中文稀有度名称
+        // 处理中文稀有度名称（E8：metadata displayName 也纳入映射；静态表兜底无 metadata / 旧 fixture）
         const rarityMap = {
             '白色': 'white',
             '蓝色': 'blue',
@@ -449,6 +792,12 @@ class EquipmentSystem {
             '黄金': 'gold',
             '彩色': 'rainbow'
         };
+        const rarities = this.game?.metadata?.equipmentRarities;
+        if (Array.isArray(rarities)) {
+            for (const r of rarities) {
+                if (r && r.name && r.displayName) rarityMap[r.displayName] = r.name;
+            }
+        }
 
         const normalizedRarity = rarityMap[rarity] || rarity;
         return colorMap[normalizedRarity]?.[type] || colorMap.white[type];
@@ -495,443 +844,6 @@ class EquipmentSystem {
         }
     }
     
-    // 更新人物装备显示
-    updateCharacterEquipmentDisplay() {
-        if (!this.game.persistentState.player?.equipment) {
-            return;
-        }
-
-        const equipment = this.game.persistentState.player.equipment;
-
-        // 遍历所有装备槽位（从统一配置获取）
-        for (const slot of this.getAllSlotTypes()) {
-            const config = this.getSlotConfig(slot);
-            const elementId = `character-${slot}`;
-            const element = document.getElementById(elementId);
-            const elementModal = document.getElementById(`${elementId}-modal`);
-            const item = equipment[slot];
-
-            // 更新主界面装备槽
-            if (element) {
-                this.updateSingleEquipmentSlot(element, item, slot, config.image);
-            }
-            // 更新弹框内装备槽
-            if (elementModal) {
-                this.updateSingleEquipmentSlot(elementModal, item, slot, config.image);
-            }
-        }
-    }
-
-
-    // 更新单个装备槽的通用方法
-    updateSingleEquipmentSlot(element, item, slot, imageUrl) {
-        if (item) {
-            // 显示装备并设置图片
-            element.style.opacity = '1';
-            element.style.display = ''; // 重置display，防止之前onerror导致的display:none
-            element.src = imageUrl || '';
-            element.onerror = function() { this.style.display = 'none'; };
-
-            // 根据装备品质设置边框颜色
-            const container = element.parentElement;
-            if (container) {
-                const rarity = item.rarityDisplayName || item.rarity;
-                container.style.borderColor = this.getEquipmentColor(rarity, 'color');
-
-                // 隐藏占位图标（图标是container的第二个子元素）
-                const placeholderIcon = container.querySelector('i.fa');
-                if (placeholderIcon) {
-                    placeholderIcon.style.display = 'none';
-                }
-
-                // 境界角标（玩家：「怎么知道现在是什么阶段的装备」——槽位原来只有图标 + 名字）
-                this.renderRealmBadge(container, item);
-            }
-        } else {
-            // 隐藏装备
-            element.style.opacity = '0';
-            element.src = '';
-            const container = element.parentElement;
-            if (container) {
-                container.style.borderColor = 'rgba(61, 43, 43, 0.15)';   // 空槽：墨色淡描边（Q 版纸底，与 .q-slot 默认一致）
-
-                // 显示占位图标
-                const placeholderIcon = container.querySelector('i.fa');
-                if (placeholderIcon) {
-                    placeholderIcon.style.display = '';
-                }
-
-                // 空槽：拿掉角标
-                this.renderRealmBadge(container, null);
-            }
-        }
-    }
-
-    /**
-     * 在容器右上角放 / 更新 / 移除境界角标（.q-realm-badge，样式在 index.html）。
-     * 文案和 class 来自 getRealmBadge（纯函数），这里只管 DOM。
-     * @param {HTMLElement} container
-     * @param {Object|null} item  null / 非装备 → 移除
-     */
-    renderRealmBadge(container, item) {
-        const badge = this.getRealmBadge(item);
-        let el = container.querySelector(':scope > .q-realm-badge');
-        if (!badge) {
-            if (el) el.remove();
-            return;
-        }
-        if (!el) {
-            el = document.createElement('span');
-            container.appendChild(el);
-        }
-        if (el.className !== badge.className) el.className = badge.className;
-        if (el.textContent !== badge.short) el.textContent = badge.short;
-        const title = badge.name;
-        if (el.getAttribute('title') !== title) el.setAttribute('title', `境界：${title}`);
-    }
-
-    // 更新弹框内的装备槽显示
-    updateCharacterEquipmentDisplayModal() {
-        if (!this.game.persistentState.player?.equipment) {
-            return;
-        }
-
-        const equipment = this.game.persistentState.player.equipment;
-
-        // 从统一配置获取所有槽位
-        for (const slot of this.getAllSlotTypes()) {
-            const config = this.getSlotConfig(slot);
-            const elementId = `character-${slot}-modal`;
-            const element = document.getElementById(elementId);
-            const item = equipment[slot];
-
-            if (element) {
-                this.updateSingleEquipmentSlot(element, item, slot, config.image);
-            }
-        }
-    }
-
-    // 更新精炼信息UI
-    updateRefineInfo(selectedSlot = 'weapon') {
-        const item = this.game.persistentState.player.equipment[selectedSlot];
-        const refineInfo = document.getElementById('refine-info');
-
-        // 如果主界面的精炼面板不存在，直接返回（新界面设计）
-        if (!refineInfo) {
-            return;
-        }
-
-        // 从统一配置获取装备图片
-        const equipmentImage = this.getSlotConfig(selectedSlot).image;
-
-        if (item) {
-            // 确保refineLevel有值
-            if (item.refineLevel === undefined) {
-                item.refineLevel = 0;
-            }
-
-            // 显示精炼信息
-            refineInfo.classList.remove('hidden');
-
-            // 更新装备图片
-            const refineImage = document.getElementById('refine-equipment-image');
-            const refineIcon = document.getElementById('refine-equipment-icon');
-            if (refineImage && refineIcon) {
-                const imgSrc = equipmentImage || '';
-                if (imgSrc) {
-                    refineImage.src = imgSrc;
-                    refineImage.style.opacity = '1';
-                    refineImage.style.display = 'block';
-                    refineIcon.style.display = 'none';
-                    refineImage.onerror = function() {
-                        refineImage.style.opacity = '0';
-                        refineIcon.style.display = 'block';
-                    };
-                }
-            }
-
-            // 更新装备名称
-            const refineWeaponNameElement = document.getElementById('refine-weapon-name');
-            if (refineWeaponNameElement) {
-                refineWeaponNameElement.textContent = item.name;
-                // 设置装备颜色
-                const colorClass = this.getEquipmentColorClass(item);
-                refineWeaponNameElement.className = `text-xs font-medium ${colorClass}`;
-            }
-
-            // 更新精炼等级
-            const refineWeaponLevelElement = document.getElementById('refine-weapon-level');
-            if (refineWeaponLevelElement) {
-                refineWeaponLevelElement.textContent = `+${item.refineLevel}`;
-            }
-
-            // 计算下一级精炼所需材料
-            const refineRequirementsElement = document.getElementById('refine-requirements');
-            if (refineRequirementsElement) {
-                if (item.refineLevel < 10) {
-                    const cost = this.calculateRefineCost(item.refineLevel);
-                    refineRequirementsElement.textContent =
-                        `灵石:${cost.spiritStones} 玄铁:${cost.iron}`;
-                } else {
-                    refineRequirementsElement.textContent = '已满级';
-                }
-            }
-        } else {
-            // 没有装备时隐藏精炼信息
-            if (refineInfo) {
-                refineInfo.classList.add('hidden');
-            }
-        }
-    }
-
-    // 更新弹框内的精炼信息
-    updateRefineInfoModal(selectedSlot = 'weapon') {
-        const item = this.game.persistentState.player.equipment[selectedSlot];
-        const refineInfoModal = document.getElementById('refine-info-modal');
-
-        // 装备类型图片映射
-        // 从统一配置获取装备图片
-        const equipmentImage = this.getSlotConfig(selectedSlot).image;
-
-
-        if (item) {
-            // 确保refineLevel有值
-            if (item.refineLevel === undefined) {
-                item.refineLevel = 0;
-            }
-
-            // 更新装备图片
-            const refineImage = document.getElementById('refine-equipment-image-modal');
-            const refineIcon = document.getElementById('refine-equipment-icon-modal');
-            if (refineImage && refineIcon) {
-                const imgSrc = equipmentImage || '';
-                if (imgSrc) {
-                    refineImage.src = imgSrc;
-                    refineImage.style.opacity = '1';
-                    refineImage.style.display = 'block';
-                    refineIcon.style.display = 'none';
-                    refineImage.onerror = function() {
-                        refineImage.style.opacity = '0';
-                        refineIcon.style.display = 'block';
-                    };
-                }
-            }
-
-            // 更新装备名称
-            const refineWeaponNameModal = document.getElementById('refine-weapon-name-modal');
-            if (refineWeaponNameModal) {
-                refineWeaponNameModal.textContent = item.name;
-                const colorClass = this.getEquipmentColorClass(item);
-                refineWeaponNameModal.className = `text-sm font-medium ${colorClass}`;
-            }
-
-            // 更新精炼等级
-            const refineWeaponLevelModal = document.getElementById('refine-weapon-level-modal');
-            if (refineWeaponLevelModal) {
-                refineWeaponLevelModal.textContent = `+${item.refineLevel}`;
-            }
-
-            // 计算下一级精炼所需材料
-            if (item.refineLevel < 10) {
-                const cost = this.calculateRefineCost(item.refineLevel);
-                const requirementsModal = document.getElementById('refine-requirements-modal');
-                if (requirementsModal) {
-                    requirementsModal.textContent = `灵石:${cost.spiritStones} 玄铁:${cost.iron}`;
-                }
-            } else {
-                const requirementsModal = document.getElementById('refine-requirements-modal');
-                if (requirementsModal) {
-                    requirementsModal.textContent = '已满级';
-                }
-            }
-
-            // 更新装备属性详情
-            this.updateRefineEquipmentStats(item);
-        } else {
-            // 没有装备时重置
-            const refineImage = document.getElementById('refine-equipment-image-modal');
-            const refineIcon = document.getElementById('refine-equipment-icon-modal');
-            if (refineImage) refineImage.style.opacity = '0';
-            if (refineIcon) refineIcon.style.display = 'block';
-
-
-            const refineWeaponNameModal = document.getElementById('refine-weapon-name-modal');
-            if (refineWeaponNameModal) {
-                refineWeaponNameModal.textContent = '无';
-                refineWeaponNameModal.className = 'text-sm font-medium text-ink';
-            }
-
-            const refineWeaponLevelModal = document.getElementById('refine-weapon-level-modal');
-            if (refineWeaponLevelModal) {
-                refineWeaponLevelModal.textContent = '+0';
-            }
-
-            const requirementsModal = document.getElementById('refine-requirements-modal');
-            if (requirementsModal) {
-                requirementsModal.textContent = '请选择装备';
-            }
-
-            // 隐藏装备属性面板
-            const statsPanel = document.getElementById('refine-equipment-stats-panel');
-            if (statsPanel) {
-                statsPanel.classList.add('hidden');
-            }
-        }
-
-        // 同时更新装备详情面板（已移到精炼区域，不再需要）
-    }
-
-    // 更新精炼面板中的装备属性显示（显示原属性和加成）
-    updateRefineEquipmentStats(item) {
-        const statsPanel = document.getElementById('refine-equipment-stats-panel');
-        const statsContainer = document.getElementById('refine-equipment-stats');
-
-        if (!statsPanel || !statsContainer || !item || !item.stats) {
-            if (statsPanel) statsPanel.classList.add('hidden');
-            return;
-        }
-
-        // 显示属性面板
-        statsPanel.classList.remove('hidden');
-
-        const statNames = {
-            attack: '攻击',
-            defense: '防御',
-            hp: '生命',
-            maxEnergy: '灵力上限',
-            luck: '幸运',
-            speed: '速度',
-            criticalRate: '暴击率',
-            dodgeRate: '闪避率',
-            tenacity: '韧性',
-            accuracy: '命中率',
-            moveSpeed: '移动速度',
-            energyRegen: '灵力回复',
-            critDamage: '暴击伤害'
-        };
-
-
-        // 格式化属性值
-        const formatValue = (stat, value) => {
-            if (EquipmentSystem.PERCENTAGE_STATS.includes(stat)) {
-                return `${(value * 100).toFixed(1)}%`;
-            }
-            return Math.floor(value);
-        };
-
-        // 生成属性HTML
-        const statsHtml = [];
-
-        // 按优先级排序
-        const statOrder = ['attack', 'defense', 'hp', 'luck', 'speed', 'criticalRate', 'critDamage', 'dodgeRate', 'tenacity', 'accuracy', 'moveSpeed', 'energyRegen'];
-
-        for (const stat of statOrder) {
-            if (!item.stats[stat]) continue;
-
-            // item.stats 存储的是基础属性（精炼不会修改它）
-            const baseValue = item.stats[stat];
-            const refineLevel = item.refineLevel || 0;
-
-            // 精炼加成：百分比属性用百分比加成，整数属性用百分比+保底
-            let bonusValue = 0;
-            if (refineLevel > 0) {
-                if (EquipmentSystem.PERCENTAGE_STATS.includes(stat)) {
-                    // 百分比属性：纯百分比加成，不做保底
-                    bonusValue = baseValue * refineLevel * 0.1;
-                } else {
-                    // 整数属性：保底每级+1
-                    bonusValue = Math.max(refineLevel, Math.floor(baseValue * refineLevel * 0.1));
-                }
-            }
-
-            const statName = statNames[stat] || stat;
-            const baseStr = formatValue(stat, baseValue);
-
-            if (refineLevel > 0 && bonusValue > 0) {
-                // 有精炼加成，显示基础+加成
-                const bonusStr = formatValue(stat, bonusValue);
-                statsHtml.push(`
-                    <div class="flex justify-between items-center py-0.5">
-                        <span class="text-light/70">${statName}</span>
-                        <div class="flex items-center gap-1">
-                            <span class="text-light/80">${baseStr}</span>
-                            <span class="text-accent text-xs">+${bonusStr}</span>
-                        </div>
-                    </div>
-                `);
-            } else {
-                // 无精炼加成，只显示基础值
-                statsHtml.push(`
-                    <div class="flex justify-between items-center py-0.5">
-                        <span class="text-light/70">${statName}</span>
-                        <span class="text-light/80">${baseStr}</span>
-                    </div>
-                `);
-            }
-        }
-
-        statsContainer.innerHTML = statsHtml.join('');
-    }
-
-    // 更新装备详情面板
-    updateEquipmentDetailPanel(slot, item, imageMap) {
-        const detailPanel = document.getElementById('equipment-detail-panel');
-        if (!detailPanel) return;
-
-        if (item) {
-            detailPanel.classList.remove('hidden');
-
-            // 更新装备图片
-            const detailImage = document.getElementById('detail-equipment-image');
-            const detailIcon = document.getElementById('detail-equipment-icon');
-            if (detailImage && detailIcon) {
-                const imgSrc = imageMap[slot] || '';
-                if (imgSrc) {
-                    detailImage.src = imgSrc;
-                    detailImage.style.opacity = '1';
-                    detailImage.style.display = 'block';
-                    detailIcon.style.display = 'none';
-                    detailImage.onerror = function() {
-                        detailImage.style.opacity = '0';
-                        detailIcon.style.display = 'block';
-                    };
-                }
-            }
-
-            // 更新装备名称
-            const detailName = document.getElementById('detail-equipment-name');
-            if (detailName) {
-                detailName.textContent = item.name;
-                const colorClass = this.getEquipmentColorClass(item);
-                detailName.className = `text-sm font-bold ${colorClass}`;
-            }
-
-            // 更新等级和精炼
-            const detailLevel = document.getElementById('detail-equipment-level');
-            if (detailLevel) {
-                detailLevel.textContent = this.getRealmName(item) || `Lv.${item.level}`;
-            }
-
-            const detailRefine = document.getElementById('detail-equipment-refine');
-            if (detailRefine) {
-                detailRefine.textContent = `+${item.refineLevel || 0}`;
-            }
-
-            // 更新属性列表
-            const detailStats = document.getElementById('detail-equipment-stats');
-            if (detailStats && item.stats) {
-                const statsHtml = this.getStatsDescription(item.stats).split(', ').map(stat =>
-                    `<div class="flex items-center gap-1"><i class="fa fa-circle text-accent text-xs" style="font-size: 4px;"></i>${stat}</div>`
-                ).join('');
-                detailStats.innerHTML = statsHtml;
-            }
-        } else {
-            detailPanel.classList.add('hidden');
-        }
-    }
-
-
-
     // 获取槽位显示名称
     getSlotDisplayName(slot) {
         return this.getSlotConfig(slot).name || slot;
@@ -944,16 +856,10 @@ class EquipmentSystem {
         const baseIron = 20;            // 原 baseBlackIron
         const baseSpiritStones = 10;    // 原 baseSpiritCrystal
 
-        // 品质系数
-        const rarityMultipliers = {
-            white: 1.0,
-            blue: 1.5,
-            purple: 2.0,
-            gold: 2.8,
-            rainbow: 4.0
-        };
-
-        const rarityMultiplier = rarityMultipliers[equipment.rarity] || 1.0;
+        // 品质系数（E8：读 metadata.equipmentRarities[].refreshCostMultiplier，缺省回退静态表 / 未知品质 1.0）
+        const rarityMultiplier = this.getRarityInfo(equipment.rarity)?.refreshCostMultiplier
+            ?? EquipmentSystem.REFRESH_COST_MULTIPLIERS[equipment.rarity]
+            ?? 1.0;
 
         // 精炼系数（每级+15%）
         const refineLevel = equipment.refineLevel || 0;
@@ -1055,200 +961,12 @@ class EquipmentSystem {
             this.game.updateUI();
         }
 
-        // 显示确认模态框
-        this.showRefreshConfirmModal(slot, oldStats, newStats, oldName, newName, cost);
+        // 显示确认模态框（DOM 在 EquipmentPanel）
+        if (this.game.equipmentPanel) {
+            this.game.equipmentPanel.showRefreshConfirmModal(slot, oldStats, newStats, oldName, newName, cost);
+        }
 
         return true;
-    }
-
-    // 显示刷新确认模态框
-    showRefreshConfirmModal(slot, oldStats, newStats, oldName, newName, cost) {
-        // 移除已存在的模态框
-        const existingModal = document.getElementById('refresh-confirm-modal');
-        if (existingModal) {
-            existingModal.remove();
-        }
-
-        // 生成属性对比HTML
-        const comparisonHtml = this.generateStatsComparisonHtml(oldStats, newStats);
-
-        const modalHtml = `
-            <div id="refresh-confirm-modal" class="fixed inset-0 bg-ink/40 flex items-center justify-center z-50">
-                <div class="bg-dark border border-glass rounded-xl p-6 max-w-lg w-full mx-4">
-                    <h3 class="text-xl font-bold text-accent mb-2 text-center">装备属性刷新预览</h3>
-                    <div class="text-center text-sm text-light/70 mb-3">${this.getSlotDisplayName(slot)} · ${oldName} → ${newName}</div>
-
-                    <div class="bg-dark/50 rounded-lg p-4 mb-4">
-                        <div class="text-xs text-light/60 mb-2 text-center">
-                            消耗: <span class="text-light/80">${cost.herbs}</span> 灵草,
-                            <span class="text-light/80">${cost.iron}</span> 玄铁,
-                            <span class="text-light/80">${cost.spiritStones}</span> 灵石
-                        </div>
-
-                        <div class="border-t border-glass/30 pt-3 mt-2">
-                            <div class="space-y-1">
-                                ${comparisonHtml}
-                            </div>
-                        </div>
-                    </div>
-
-                    <div class="flex space-x-3">
-                        <button id="cancel-refresh-btn" class="flex-1 bg-dark border border-glass rounded-lg px-4 py-2 text-light hover:bg-dark/80 transition-all flex items-center justify-center">
-                            <i class="fa fa-times mr-2"></i> 取消
-                        </button>
-                        <button id="confirm-refresh-btn" class="flex-1 bg-success rounded-lg px-4 py-2 text-ink font-medium hover:bg-success/80 transition-all flex items-center justify-center">
-                            <i class="fa fa-check mr-2"></i> 确认刷新
-                        </button>
-                    </div>
-                </div>
-            </div>
-        `;
-
-        document.body.insertAdjacentHTML('beforeend', modalHtml);
-
-        // 绑定按钮事件
-        document.getElementById('cancel-refresh-btn').addEventListener('click', () => {
-            this.cancelRefreshStats();
-        });
-
-        document.getElementById('confirm-refresh-btn').addEventListener('click', () => {
-            this.confirmRefreshStats();
-        });
-    }
-
-    // 生成属性对比HTML（显示变化情况）
-    generateStatsComparisonHtml(oldStats, newStats) {
-        const statNames = {
-            attack: '攻击',
-            defense: '防御',
-            hp: '生命',
-            maxEnergy: '灵力上限',
-            luck: '幸运',
-            speed: '速度',
-            criticalRate: '暴击率',
-            dodgeRate: '闪避率',
-            tenacity: '韧性',
-            accuracy: '命中率',
-            moveSpeed: '移动速度',
-            energyRegen: '灵力回复',
-            critDamage: '暴击伤害'
-        };
-
-
-        // 格式化属性值
-        const formatValue = (stat, value) => {
-            if (EquipmentSystem.PERCENTAGE_STATS.includes(stat)) {
-                return `+${(value * 100).toFixed(1)}%`;
-            }
-            return `+${value}`;
-        };
-
-        // 获取所有涉及的属性
-        const allStats = new Set([...Object.keys(oldStats), ...Object.keys(newStats)]);
-        const lines = [];
-
-        // 按优先级排序
-        const statOrder = ['attack', 'defense', 'hp', 'luck', 'speed', 'criticalRate', 'critDamage', 'dodgeRate', 'tenacity', 'accuracy', 'moveSpeed', 'energyRegen'];
-        const sortedStats = [...allStats].sort((a, b) => {
-            return statOrder.indexOf(a) - statOrder.indexOf(b);
-        });
-
-        for (const stat of sortedStats) {
-            if (!statNames[stat]) continue;
-
-            const oldValue = oldStats[stat];
-            const newValue = newStats[stat];
-            const statName = statNames[stat];
-
-            if (oldValue !== undefined && newValue !== undefined) {
-                // 属性都存在，比较变化
-                if (newValue > oldValue) {
-                    // 变好了
-                    lines.push(`
-                        <div class="flex justify-between items-center py-1">
-                            <span class="text-light/80">${statName}</span>
-                            <div class="flex items-center space-x-2">
-                                <span class="text-light/50 line-through">${formatValue(stat, oldValue)}</span>
-                                <span class="text-success">→ ${formatValue(stat, newValue)} ↑</span>
-                            </div>
-                        </div>
-                    `);
-                } else if (newValue < oldValue) {
-                    // 变差了
-                    lines.push(`
-                        <div class="flex justify-between items-center py-1">
-                            <span class="text-light/80">${statName}</span>
-                            <div class="flex items-center space-x-2">
-                                <span class="text-light/50 line-through">${formatValue(stat, oldValue)}</span>
-                                <span class="text-danger">→ ${formatValue(stat, newValue)} ↓</span>
-                            </div>
-                        </div>
-                    `);
-                } else {
-                    // 没变化
-                    lines.push(`
-                        <div class="flex justify-between items-center py-1">
-                            <span class="text-light/80">${statName}</span>
-                            <span class="text-light/70">${formatValue(stat, newValue)}</span>
-                        </div>
-                    `);
-                }
-            } else if (oldValue === undefined && newValue !== undefined) {
-                // 新增属性
-                lines.push(`
-                    <div class="flex justify-between items-center py-1">
-                        <span class="text-light/80">${statName}</span>
-                        <span class="text-accent">${formatValue(stat, newValue)} +新增</span>
-                    </div>
-                `);
-            } else if (oldValue !== undefined && newValue === undefined) {
-                // 删除属性
-                lines.push(`
-                    <div class="flex justify-between items-center py-1">
-                        <span class="text-light/50">${statName}</span>
-                        <span class="text-light/40 line-through">${formatValue(stat, oldValue)} -移除</span>
-                    </div>
-                `);
-            }
-        }
-
-        return lines.join('');
-    }
-
-    // 生成属性列表HTML（保留用于其他地方）
-    generateStatsListHtml(stats, colorClass) {
-        const statNames = {
-            attack: '攻击',
-            defense: '防御',
-            hp: '生命',
-            maxEnergy: '灵力上限',
-            luck: '幸运',
-            speed: '速度',
-            criticalRate: '暴击率',
-            dodgeRate: '闪避率',
-            tenacity: '韧性',
-            accuracy: '命中率',
-            moveSpeed: '移动速度',
-            energyRegen: '灵力回复',
-            critDamage: '暴击伤害'
-        };
-
-
-        const lines = [];
-        for (const stat in stats) {
-            if (statNames[stat]) {
-                const value = stats[stat];
-                let valueStr;
-                if (EquipmentSystem.PERCENTAGE_STATS.includes(stat)) {
-                    valueStr = `+${(value * 100).toFixed(1)}%`;
-                } else {
-                    valueStr = `+${value}`;
-                }
-                lines.push(`<div class="${colorClass}">${statNames[stat]}: ${valueStr}</div>`);
-            }
-        }
-
-        return lines.join('');
     }
 
     // 确认刷新属性
@@ -1262,7 +980,7 @@ class EquipmentSystem {
         const item = this.game.persistentState.player.equipment[slot];
 
         if (!item) {
-            this.closeRefreshConfirmModal();
+            if (this.game.equipmentPanel) this.game.equipmentPanel.closeRefreshConfirmModal();
             this.pendingRefresh = null;
             return false;
         }
@@ -1309,8 +1027,8 @@ class EquipmentSystem {
         this.game.addBattleLog(`原属性: ${oldStatsDesc}`);
         this.game.addBattleLog(`新属性: ${newStatsDesc}`);
 
-        // 关闭模态框
-        this.closeRefreshConfirmModal();
+        // 关闭模态框（DOM 在 EquipmentPanel）
+        if (this.game.equipmentPanel) this.game.equipmentPanel.closeRefreshConfirmModal();
         this.pendingRefresh = null;
 
         return true;
@@ -1318,17 +1036,9 @@ class EquipmentSystem {
 
     // 取消刷新属性
     cancelRefreshStats() {
-        this.closeRefreshConfirmModal();
+        if (this.game.equipmentPanel) this.game.equipmentPanel.closeRefreshConfirmModal();
         this.pendingRefresh = null;
         this.game.addBattleLog('取消了装备属性刷新');
-    }
-
-    // 关闭刷新确认模态框
-    closeRefreshConfirmModal() {
-        const modal = document.getElementById('refresh-confirm-modal');
-        if (modal) {
-            modal.remove();
-        }
     }
 
     // 计算装备效果（返回计算结果，不存储）
@@ -1359,17 +1069,8 @@ class EquipmentSystem {
                     // 跳过 null 值
                     if (item.stats[stat] === null) continue;
 
-                    const refineLevel = item.refineLevel || 0;
-                    let bonus = 0;
-                    if (refineLevel > 0) {
-                        if (EquipmentSystem.PERCENTAGE_STATS.includes(stat)) {
-                            // 百分比属性：固定成长（每级+0.5%），不受装备基础值影响
-                            bonus = 0.005 * refineLevel;
-                        } else {
-                            // 整数属性：保底每级+1
-                            bonus = Math.max(refineLevel, Math.floor(item.stats[stat] * refineLevel * 0.1));
-                        }
-                    }
+                    // 精炼加成走唯一公式入口（和面板显示 / 战力比较同一份）
+                    const bonus = EquipmentSystem.refineBonus(stat, item.stats[stat], item.refineLevel || 0);
                     if (effects[stat] !== undefined) {
                         effects[stat] += item.stats[stat] + bonus;
                     } else {
@@ -1389,36 +1090,12 @@ class EquipmentSystem {
     getStatsDescription(stats) {
         if (!stats) return '';
 
-        const statNames = {
-            attack: '攻击',
-            defense: '防御',
-            hp: '生命',
-            maxEnergy: '灵力上限',
-            luck: '幸运',
-            speed: '速度',
-            criticalRate: '暴击率',
-            dodgeRate: '闪避率',
-            tenacity: '韧性',
-            accuracy: '命中率',
-            moveSpeed: '移动速度',
-            energyRegen: '灵力回复',
-            critDamage: '暴击伤害'
-        };
-
-        // 百分比属性列表
+        const statNames = EquipmentSystem.STAT_NAMES;
 
         const descriptions = [];
         for (const stat in stats) {
             if (statNames[stat]) {
-                const value = stats[stat];
-                if (EquipmentSystem.PERCENTAGE_STATS.includes(stat)) {
-                    // 百分比属性：转换为百分比显示
-                    const percentage = (value * 100).toFixed(1);
-                    descriptions.push(`${statNames[stat]}: +${percentage}%`);
-                } else {
-                    // 整数属性：直接显示
-                    descriptions.push(`${statNames[stat]}: +${value}`);
-                }
+                descriptions.push(`${statNames[stat]}: +${EquipmentSystem.formatStatValue(stat, stats[stat])}`);
             }
         }
 
@@ -1460,53 +1137,22 @@ class EquipmentSystem {
                 const currentItemPower = currentItem ? this.game.calculateEquipmentCombatPower(currentItem) : 0;
 
                 if (!currentItem || newItemPower > currentItemPower) {
-
-                    // 卸下当前装备（如果有）
-                    if (currentItem) {
-                        this.game.persistentState.player.inventory.push(currentItem);
-                    }
-
-                    // 装备新装备
-                    this.game.persistentState.player.equipment[slot] = bestItem;
-
-                    // 从背包中移除新装备
-                    const itemIndex = this.game.persistentState.player.inventory.indexOf(bestItem);
-                    if (itemIndex > -1) {
-                        this.game.persistentState.player.inventory.splice(itemIndex, 1);
-                    }
-
+                    // 走唯一入口；批量换装先不刷新，循环结束统一刷一次（以前这里手写一遍换装，漏刷人物面板装备槽）
+                    this.equip(bestItem, { deferRefresh: true });
                     equippedCount++;
                 }
             }
         }
 
-        // 清除装备效果缓存
-        this.game.invalidateEquipmentEffectsCache();
-
-        // ✅ 立即更新UI（装备改变需要立即反馈）
-        if (this.game.uiManager && typeof this.game.uiManager.updatePlayerStats === 'function') {
-            this.game.uiManager.updatePlayerStats();
-        }
-        if (typeof this.game.updateHealthBars === 'function') {
-            this.game.updateHealthBars();
-        }
-        if (!this.game.uiManager) {
-            // 降级方案
-            this.game.updateUI();
-        }
-
-        // 更新人物面板属性（内部会调用updateCharacterEquipmentDisplayModal）
-        this.updateCharacterEquipmentDisplay();
-        if (typeof this.game.updateCharacterModal === 'function') {
-            this.game.updateCharacterModal();
-        }
-
-        // 添加日志
-        if (equippedCount > 0) {
-            this.game.addBattleLog(`一键装备完成，共装备了 ${equippedCount} 件装备！`);
-        } else {
+        if (equippedCount === 0) {
             this.game.addBattleLog('没有找到更好的装备！');
+            return;
         }
+
+        // 统一刷新一次（缓存已在 equip 里清）
+        this.emitChanged(null, null, null);
+        this.refreshAfterEquipmentChange(null);
+        this.game.addBattleLog(`一键装备完成，共装备了 ${equippedCount} 件装备！`);
     }
     
     /**

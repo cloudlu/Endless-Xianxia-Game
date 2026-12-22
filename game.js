@@ -135,6 +135,9 @@ class EndlessCultivationGame {
         // 初始化装备系统（浏览器环境使用window，Node环境使用require的模块）
         const EquipmentSystemClass = typeof window !== 'undefined' ? window.EquipmentSystem : require('./equipment');
         this.equipmentSystem = new EquipmentSystemClass(this);
+        // 装备面板渲染（src/ui/EquipmentPanel.js：从 equipment.js 抽出的 DOM 方法；equipmentSystem 只留纯逻辑）
+        const EquipmentPanelClass = typeof window !== 'undefined' ? window.EquipmentPanel : require('./src/ui/EquipmentPanel');
+        this.equipmentPanel = EquipmentPanelClass ? new EquipmentPanelClass(this) : null;
 
         // 初始化境界技能系统
         const RealmSkillSystemClass = typeof window !== 'undefined' ? window.RealmSkillSystem : require('./realmSkillSystem');
@@ -419,6 +422,8 @@ class EndlessCultivationGame {
                 } else {
                     // 同等级，恢复已有进度（任务缓存会在首次访问时自动生成）
                     this.mainQuestSystem.getCurrentLevelQuests();
+                    // 2026-12-20 地图重排迁移：SaveMigration.ensureMapProgress 删掉的卡死任务在这里按新目标重建（幂等）
+                    this.mainQuestSystem.ensureCurrentQuestState();
                     this.mainQuestSystem.updateMainQuestUI();
                     console.log('[主线任务] 恢复任务进度 -', realm, '境', stage, '阶', level, '级');
                 }
@@ -844,7 +849,8 @@ class EndlessCultivationGame {
         const {
             bypassAdjacentCheck = false,  // 允许传送绕过
             teleportType = null,          // 'waypoint', 'item', 'admin', null
-            fromSect = false              // 从宗门出发（传送阵）：不限相邻 + 0 灵力；境界门槛照旧
+            fromSect = false,             // 从宗门出发（传送阵）：不限相邻 + 0 灵力；境界门槛照旧
+            entry = 'start'               // 进图落点：'start' = 第 1 章村口（默认）；'end' = 最后一章右边界尽头（从下一张图的村口传送阵回来）
         } = options;
 
         const currentMapType = this.metadata.mapBackgrounds[
@@ -911,8 +917,16 @@ class EndlessCultivationGame {
         // 执行移动
         this.persistentState.player.energy -= energyCost;
         this.persistentState.currentBackgroundIndex = targetIndex;
-        // 新地图从村口（左段入口）开始：不带着旧地图的"上次所在段"
-        this.persistentState.mapZone = 0;
+        // 新地图从村口（左段入口）开始：不带着旧地图的"上次所在段"。
+        // entry = 'end'（从下一张图的村口传送阵回来）：落在最后一章右边界尽头内侧，从哪来回哪去
+        const atEnd = entry === 'end' && !toSect;
+        this.persistentState.mapZone = atEnd ? 2 : 0;
+        this.persistentState.mapAtEnd = atEnd;
+        if (atEnd && typeof this.getMapChapterCount === 'function' && this.getMapChapterCount() > 1) {
+            // 此时 currentBackgroundIndex 已是目标图：_chapterMapId() 解析到的就是它
+            if (!this.persistentState.mapChapter || typeof this.persistentState.mapChapter !== 'object') this.persistentState.mapChapter = {};
+            this.persistentState.mapChapter[targetMapType] = this.getMapChapterCount() - 1;
+        }
         // 世界地图面板（临时 DOM）是这次传送的入口：成功后关掉，失败时留着让玩家换目标
         const mapModal = typeof document !== 'undefined' && document.getElementById('temp-map-modal');
         if (mapModal) mapModal.remove();
@@ -972,17 +986,23 @@ class EndlessCultivationGame {
      * 2026-12-20 门槛从大境界细化到阶段（metadata.mapRealmRequirements.{realm, stage, name}）：
      *   经验曲线改按总等级后，海滩 = 炼气 要 2,127 杀 / 5.9h——新号前 6 小时只能待在山峰。现在海滩 = 武者中期（163 杀 / 0.5h）。
      *   比较规则：realm 高 → 开；同 realm → stage ≥ 门槛；stage 缺省（老配置形状）= 1。宗门没有门槛（不在表里 → ok）。
-     * @returns {{ ok: boolean, text: string, realmRequired: number, stageRequired: number, realmName: string, stageName: string }}
+     * 2026-12-20 晚 地图重排：**去过的图（有传送点）永远可进**——门槛只在「第一次进入」时生效。
+     *   重排后老玩家亮亮 T71 在海滩（新门槛 T91），没有这条她回宗门后就进不去自己正在刷的图了。
+     * @returns {{ ok: boolean, text: string, realmRequired: number, stageRequired: number, realmName: string, stageName: string, gateOk: boolean }}
      *   text：锁定时「需武者中期」（境界 + 阶段名，阶段名取 realmConfig），已解锁 / 无配置为 ''
+     *   gateOk：只看境界够不够门槛（不含「去过」）；ok && !gateOk = 靠传送点进的高境界图（重排后老玩家），面板要标「险」
      */
     getMapUnlockHint(mapType) {
         const req = this.metadata.mapRealmRequirements?.[mapType];
-        if (!req) return { ok: true, text: '', realmRequired: 0, stageRequired: 1, realmName: '', stageName: '' };
+        if (!req) return { ok: true, text: '', realmRequired: 0, stageRequired: 1, realmName: '', stageName: '', gateOk: true };
         const realm = this.persistentState.player.realm;
         const stageRequired = Math.max(1, req.stage ?? 1);
-        const ok = realm.currentRealm > req.realm || (realm.currentRealm === req.realm && (realm.currentStage ?? 1) >= stageRequired);
+        const gateOk = realm.currentRealm > req.realm || (realm.currentRealm === req.realm && (realm.currentStage ?? 1) >= stageRequired);
+        // 去过 = 有传送点：传送阵认地方，不认境界
+        const visited = (this.persistentState.player.waypoints || []).includes(mapType);
+        const ok = gateOk || visited;
         const stageName = this.metadata.realmConfig?.[req.realm]?.stages?.[stageRequired - 1]?.name || '';
-        return { ok, text: ok ? '' : `需${req.name}${stageName}`, realmRequired: req.realm, stageRequired, realmName: req.name, stageName };
+        return { ok, text: ok ? '' : `需${req.name}${stageName}`, realmRequired: req.realm, stageRequired, realmName: req.name, stageName, gateOk };
     }
 
     // 获取当前可进入的地图列表（宗门不是"可进入的野外图"，不在这里——它有自己的入口：#return-sect-btn）
@@ -1006,9 +1026,75 @@ class EndlessCultivationGame {
                     stageName: hint.stageName,
                     isUnlocked: hint.ok,
                     unlockText: hint.text,       // 锁定时的条件文案（「需武者中期」），面板直接显示
+                    // 2026-12-20 地图重排：靠传送点进来的高境界图（去过但境界没到门槛）→ 能点，但标「险」
+                    dangerText: hint.ok && hint.gateOk === false ? `险·${hint.realmName}${hint.stageName}妖兽` : '',
+                    isDiscovered: this.isMapDiscovered(mapBg.type),   // 迷雾：未发现 = 面板上只是暗轮廓，不显示名字 / 条件
                     isCurrent
                 };
             });
+    }
+
+    /**
+     * 世界地图迷雾（2026-12-20）：每张图三个状态
+     *   未发现（迷雾里，只有暗轮廓）→ 已发现·锁定（迷雾散开，显示名字 + 门槛）→ 已解锁（可去）。
+     * 发现记录存 player.discoveredMaps（和 waypoints 并列，老存档按 waypoints 回填）。
+     * 发现规则（metadata.worldMapFog）：到过它 / 境界达到门槛 / 到过它的相邻图（听说了那里）；发现后不回迷雾。
+     */
+    _normalizeDiscoveredMaps() {
+        const player = this.persistentState?.player;
+        if (!player) return [];
+        if (!Array.isArray(player.discoveredMaps)) player.discoveredMaps = [];
+        const discovered = player.discoveredMaps;
+        const cfg = this.metadata?.worldMapFog || {};
+        // 默认发现（出生地）+ 去过的图（waypoints）幂等补齐
+        for (const t of [...(cfg.discoveredByDefault || []), ...(player.waypoints || [])]) {
+            if (!discovered.includes(t)) discovered.push(t);
+        }
+        return discovered;
+    }
+
+    /** 某张图是否已被发现（不再被迷雾遮住）。不看配置表 = 视为已发现（不拦） */
+    isMapDiscovered(mapType) {
+        const discovered = this._normalizeDiscoveredMaps();
+        if (discovered.includes(mapType)) return true;
+        if (mapType === 'sect') return true;
+        if (!this.metadata?.mapRealmRequirements?.[mapType]) return true;
+        // 发现是派生状态（不依赖「什么时候结算」）：境界达门槛 → 听说；到过它的任一相邻图 → 听说
+        return this._discoverReasons(mapType).length > 0;
+    }
+
+    /** 这张图为什么被发现（空数组 = 还在迷雾里）：'visited' / 'realm' / 'neighbor' */
+    _discoverReasons(mapType) {
+        const reasons = [];
+        const player = this.persistentState?.player;
+        if ((player?.waypoints || []).includes(mapType)) reasons.push('visited');
+        if (this.getMapUnlockHint(mapType).ok) reasons.push('realm');
+        const neighbors = this.metadata?.mapConnections?.[mapType] || [];
+        const visited = player?.waypoints || [];
+        // 只看「到过」的相邻图——听说不会连锁传播（去过山峰知道海滩，但不会因此知道海滩另一头的平原）
+        if (this.metadata?.worldMapFog?.discoverFromNeighbors !== false && neighbors.some(n => visited.includes(n))) {
+            reasons.push('neighbor');
+        }
+        return reasons;
+    }
+
+    /**
+     * 把当前按规则应发现的图固化到 player.discoveredMaps（给日志 / 存档用）。
+     * 发现本身是派生的（isMapDiscovered 随时按规则算），这里只负责「谁是新发现的」这个事件。
+     * @returns {string[]} 本次新固化的地图类型
+     */
+    refreshMapDiscovery() {
+        const discovered = this._normalizeDiscoveredMaps();
+        const newFound = [];
+        const wilds = (this.metadata?.mapBackgrounds || []).filter(bg => bg.type !== 'sect');
+        for (const bg of wilds) {
+            if (discovered.includes(bg.type)) continue;
+            if (this._discoverReasons(bg.type).length) {
+                discovered.push(bg.type);
+                newFound.push(bg.type);
+            }
+        }
+        return newFound;
     }
 
     // 地图首次访问处理
@@ -1029,6 +1115,29 @@ class EndlessCultivationGame {
             this.persistentState.player.exp += bonus.exp;
             this.persistentState.resources.spiritStones = (this.persistentState.resources.spiritStones || 0) + bonus.spiritStones;
             this.addBattleLog(`首次探索！获得 ${bonus.exp} 经验和 ${bonus.spiritStones} 灵石`);
+        }
+
+        // 到过这里 → 它自己 + 听说过的相邻图都不再是迷雾（发现是派生的，refresh 只负责报「新发现」）
+        const heard = this.refreshMapDiscovery().filter(t => t !== mapType);
+        for (const t of heard) {
+            const m = this.metadata.mapBackgrounds.find(bg => bg.type === t);
+            this.addBattleLog(`听闻远方有一处「${m?.name || t}」…已在世界地图上标出。`);
+        }
+
+        // 2026-12-20 地图重排：传送点永久可进，但老玩家「去过」的图可能已变成高境界图（萌萌 T129 有森林传送点，森林现在 = 金丹中期 756 级起）。
+        // 境界没到门槛却靠传送点进来的 → 明确警告，别让玩家以为能打
+        const req = this.metadata.mapRealmRequirements?.[mapType];
+        if (req) {
+            const realm = this.persistentState.player.realm;
+            const gateOk = realm.currentRealm > req.realm || (realm.currentRealm === req.realm && (realm.currentStage ?? 1) >= (req.stage ?? 1));
+            if (!gateOk) {
+                const stageName = this.metadata.realmConfig?.[req.realm]?.stages?.[Math.max(1, req.stage ?? 1) - 1]?.name || '';
+                // 怪等级按 mapType 查第 1 章区间（不用 getEnemyLevelRange：那个看的是当前所在图，onMapVisit 可能在切图前被调）
+                const chapters = this.metadata.mapChapters?.[mapType];
+                const lo = Array.isArray(chapters) && chapters[0] && Array.isArray(chapters[0].level) ? chapters[0].level[0] : null;
+                const lv = Number.isFinite(lo) ? `（此处妖兽 Lv${lo} 起）` : '';
+                this.addBattleLog(`⚠ 此地早已不是你记忆中的模样——${req.name}${stageName}的妖兽盘踞于此${lv}，小心！`);
+            }
         }
     }
 
@@ -1054,249 +1163,334 @@ class EndlessCultivationGame {
         });
     }
 
-    // 显示地图选择面板 - 绝对定位（配合背景图片）
+    /**
+     * 世界地图（2026-12-20 迷雾版）：底图全亮是主角，上面盖一层「迷雾」按已发现的地标挖洞；节点是地标 pin（图标 + 名字），不再是圆圈 + 连线。
+     *   未发现：迷雾里只有一颗微弱的「?」星点（不知道那是什么）
+     *   已发现·锁定：迷雾散开，pin 灰 + 门槛小字（「需武者中期」），不可点
+     *   已解锁：pin 亮、可点；当前位置脉冲
+     * 坐标 / 图标 / 挖洞半径全部来自 metadata.worldMapLandmarks（单一真相源），不在这里写死。
+     */
     showMapSelectionPanel() {
         const maps = this.getAvailableMaps();
+        const landmarks = this.metadata.worldMapLandmarks || {};
+        const inSect = this.isSectMap();
+        // 从宗门打开（传送阵）：不限相邻 + 0 灵力；野外打开：老规则（相邻 + 10 灵力）
+        const travelOpts = inSect ? ", { fromSect: true }" : '';
+        // SVG mask / filter 的 id 按弹窗实例唯一化（旧弹窗没关再开一个 → 两个同 id 的 <mask> 会串）
+        const maskId = `fog-mask-${Date.now().toString(36)}`, softId = `fog-soft-${Date.now().toString(36)}`;
 
-        // 地图节点位置（基于背景图片的地理布局 - 百分比坐标）
-        // 宗门（2026-12-19）：在山峰左下——「山脚宗门 → 上山」的地理关系。它不在 getAvailableMaps()（不是野外），
-        // 下面单独画：永远可点（0 灵力回家 = 右上角 🏠 按钮），当前在宗门时是 current 绿
-        const SECT_POS = { x: 4, y: 93, name: "宗门" };   // 山峰 (5,80) 正下方：节点 65px / 容器 520px，垂直间隔 13% = 68px 刚好不重叠
-        const mapPositions = {
-            "xianxia-mountain": { x: 5, y: 80, name: "山峰" },   
-            "xianxia-beach":    { x: 8,  y: 25, name: "海滩" },   
-            "xianxia-forest":   { x: 50, y: 36, name: "森林" },   
-            "xianxia-plains":   { x: 22, y: 28, name: "平原" },   
-            "xianxia-lake":     { x: 60, y: 55, name: "湖泊" },   
-            "xianxia-canyon":   { x: 42, y: 55, name: "峡谷" },   
-            "xianxia-desert":   { x: 42, y: 72, name: "沙漠" },   
-            "xianxia-cave":     { x: 78, y: 28, name: "洞穴" },   
-            "xianxia-heaven":   { x: 95, y: 15, name: "仙境" },   
-            "xianxia-volcano":  { x: 68, y: 38, name: "火山" }    
-        };
+        // 迷雾遮罩：整个迷雾层是一个 SVG（viewBox 100×56.25 = 容器 16:9）。
+        //   <mask> 里：白 rect = 全遮；每个已发现地标一个黑色椭圆（高斯模糊柔边）= 洞。SVG 内部引用 mask，兼容性 100%
+        //   （试过 CSS mask: url(#mask-element) —— Chrome 把 <mask> 当图像处理，maskUnits 不生效，整张图变成全露）
+        // 迷雾本体 = 两层噪声纹理 <image>（stitchTiles 无缝）叠在深蓝底色上，全部套同一个 mask；纹理用 CSS transform 缓慢飘动
+        // 没发现的地标不挖洞；发现但锁定 / 已解锁都挖（看得见地方，只是去不去的问题）
+        const holes = Object.entries(landmarks)
+            .filter(([type]) => type === 'sect' || this.isMapDiscovered(type))
+            .map(([, lm]) => {
+                const rx = lm.radius * 1.15, ry = lm.radius * 1.15 * 0.5625 * 0.95;     // 容器 16:9 → 纵向乘 0.5625 才是屏幕上的正圆；×1.15 让地标周围多露一圈景
+                return `<ellipse cx="${lm.x}" cy="${lm.y * 0.5625}" rx="${rx}" ry="${ry}" filter="url(#${softId})"/>`;
+            })
+            .join('');
+        const noise = (seed, freq, oct, color) => `data:image/svg+xml;utf8,${encodeURIComponent(
+            `<svg xmlns='http://www.w3.org/2000/svg' width='600' height='600'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='${freq}' numOctaves='${oct}' seed='${seed}' stitchTiles='stitch'/><feColorMatrix values='${color}'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>`)}`;
+        const fogSvg = `
+            <svg class="world-map-fog" viewBox="0 0 100 56.25" preserveAspectRatio="none" aria-hidden="true">
+                <defs>
+                    <filter id="${softId}" x="-50%" y="-50%" width="200%" height="200%">
+                        <feGaussianBlur stdDeviation="2.2"/>
+                    </filter>
+                    <mask id="${maskId}" maskUnits="userSpaceOnUse" x="0" y="0" width="100" height="56.25">
+                        <rect x="0" y="0" width="100" height="56.25" fill="white"/>
+                        ${holes}
+                    </mask>
+                </defs>
+                <g mask="url(#${maskId})">
+                    <rect x="0" y="0" width="100" height="56.25" fill="#0d1533" opacity="0.86"/>
+                    <image class="fog-tex fog-tex-a" href="${noise(7, 0.008, 3, '0 0 0 0 0.55  0 0 0 0 0.62  0 0 0 0 0.85  0 0 0 0.55 0')}" x="0" y="0" width="100" height="56.25" preserveAspectRatio="xMidYMid slice" opacity="0.4"/>
+                    <image class="fog-tex fog-tex-b" href="${noise(21, 0.016, 2, '0 0 0 0 0.35  0 0 0 0 0.42  0 0 0 0 0.7  0 0 0 0.5 0')}" x="0" y="0" width="100" height="56.25" preserveAspectRatio="xMidYMid slice" opacity="0.3"/>
+                </g>
+            </svg>`;
 
-        // 连接线定义（按路线顺序：山峰→海滩→平原→峡谷→沙漠→湖泊→森林→火山→洞穴→仙境）
-        const connections = [
-            ["xianxia-mountain", "xianxia-beach"],
-            ["xianxia-beach", "xianxia-plains"],
-            ["xianxia-plains", "xianxia-canyon"],
-            ["xianxia-canyon", "xianxia-desert"],
-            ["xianxia-desert", "xianxia-lake"],
-            ["xianxia-lake", "xianxia-forest"],
-            ["xianxia-forest", "xianxia-volcano"],
-            ["xianxia-volcano", "xianxia-cave"],
-            ["xianxia-cave", "xianxia-heaven"]
-        ];
-
-        // 构建HTML
         let html = `
         <style>
             .world-map-container {
                 position: relative;
                 width: 100%;
-                height: 520px;
-                border-radius: 12px;
+                aspect-ratio: 16 / 9;
+                max-height: 62vh;
+                border-radius: 14px;
                 overflow: hidden;
+                background: #0b1020;
+                box-shadow: 0 20px 50px rgba(0,0,0,0.5), inset 0 0 0 1px rgba(96,165,250,0.25);
             }
             .world-map-bg {
                 position: absolute;
                 inset: 0;
-                opacity: 0.55;
             }
             .world-map-bg img {
                 width: 100%;
                 height: 100%;
                 object-fit: cover;
+                display: block;
             }
-            .map-svg-layer {
+            /* 迷雾层：一个 SVG（<mask> 挖洞 + 两层噪声纹理 <image>）；纹理用 CSS transform 缓慢飘动 */
+            .world-map-fog {
                 position: absolute;
                 inset: 0;
                 width: 100%;
                 height: 100%;
                 pointer-events: none;
+                z-index: 2;
+                overflow: hidden;
             }
-            .map-connection {
-                stroke: rgba(150, 180, 220, 0.3);
-                stroke-width: 1;
-                fill: none;
+            .fog-tex {
+                transform-box: fill-box;
+                transform-origin: 0 0;
+                will-change: transform;
             }
-            .map-connection.active {
-                stroke: rgba(96, 165, 250, 0.4);
-                stroke-width: 1.5;
+            .fog-tex-a { animation: fog-drift-a 70s linear infinite; }
+            .fog-tex-b { animation: fog-drift-b 110s linear infinite; }
+            @keyframes fog-drift-a {
+                from { transform: translate(0, 0); }
+                to   { transform: translate(-6%, -6%); }
             }
-            /* 宗门→山峰：回家路，永远可走，虚线区分于野外间的实线 */
-            .map-connection.sect {
-                stroke: rgba(52, 211, 153, 0.45);
-                stroke-width: 1.5;
-                stroke-dasharray: 2 1.5;
+            @keyframes fog-drift-b {
+                from { transform: translate(0, 0); }
+                to   { transform: translate(5%, 4%); }
             }
-            .map-node-abs {
+            /* 迷雾边缘的微光（洞口一圈淡淡的冷光，像雾在散） */
+            .world-map-fog-glow {
                 position: absolute;
-                width: 65px;
-                height: 65px;
-                border-radius: 50%;
+                inset: 0;
+                pointer-events: none;
+                z-index: 3;
+                box-shadow: inset 0 0 80px rgba(10, 14, 30, 0.6);
+            }
+
+            /* ---------- 地标 pin ---------- */
+            .map-pin {
+                position: absolute;
+                z-index: 10;
+                transform: translate(-50%, -100%);
                 display: flex;
                 flex-direction: column;
                 align-items: center;
-                justify-content: center;
+                gap: 3px;
                 cursor: pointer;
-                transition: all 0.3s;
-                font-size: 11px;
-                text-align: center;
-                transform: translate(-50%, -50%);
-                pointer-events: auto;
-                backdrop-filter: blur(8px);
-                z-index: 10;
+                transition: transform 0.25s ease, filter 0.25s ease;
+                filter: drop-shadow(0 4px 6px rgba(0,0,0,0.55));
             }
-            .map-node-abs.unlocked {
-                background: linear-gradient(135deg, rgba(74, 158, 255, 0.95), rgba(59, 130, 246, 0.95));
-                border: 3px solid #60a5fa;
-                color: white;
-                box-shadow: 0 0 18px rgba(74, 158, 255, 0.6);
+            .map-pin .pin-icon {
+                width: 38px;
+                height: 38px;
+                border-radius: 50% 50% 50% 4px;
+                transform: rotate(-45deg);
+                display: flex;
+                align-items: center;
+                justify-content: center;
+                background: linear-gradient(135deg, #4a9eff, #3b82f6);
+                border: 2px solid rgba(255,255,255,0.85);
+                box-shadow: 0 0 16px rgba(74,158,255,0.6);
             }
-            .map-node-abs.unlocked:hover {
-                transform: translate(-50%, -50%) scale(1.25);
-                box-shadow: 0 0 35px rgba(74, 158, 255, 1);
+            .map-pin .pin-icon i {
+                transform: rotate(45deg);
+                color: #fff;
+                font-size: 15px;
+                text-shadow: 0 1px 2px rgba(0,0,0,0.5);
+            }
+            .map-pin .pin-name {
+                font-size: 12px;
+                font-weight: 700;
+                color: #fff;
+                line-height: 1.2;
+                padding: 2px 9px;
+                border-radius: 999px;
+                background: rgba(10, 14, 30, 0.78);
+                border: 1px solid rgba(96,165,250,0.4);
+                white-space: nowrap;
+                text-shadow: 0 1px 2px rgba(0,0,0,0.8);
+                transition: opacity 0.2s;
+            }
+            /* 标签放上方：图标下、名字上，pin 的锚点还是图标尖（底部） */
+            .map-pin.label-up .pin-name { order: -1; }
+            .map-pin.label-up { gap: 2px; }
+
+            .map-pin.unlocked:hover {
+                transform: translate(-50%, -100%) scale(1.18);
+                filter: drop-shadow(0 6px 14px rgba(74,158,255,0.8));
                 z-index: 20;
             }
-            .map-node-abs.current {
-                background: linear-gradient(135deg, rgba(16, 185, 129, 0.95), rgba(5, 150, 105, 0.95));
-                border: 4px solid #34d399;
-                animation: pulse-glow 2s infinite;
-                box-shadow: 0 0 30px rgba(16, 185, 129, 0.9);
+            .map-pin.unlocked:hover .pin-name { background: rgba(30, 58, 138, 0.95); }
+
+            .map-pin.current .pin-icon {
+                background: linear-gradient(135deg, #10b981, #059669);
+                border-color: #d1fae5;
+                box-shadow: 0 0 22px rgba(16,185,129,0.9);
+                animation: pin-pulse 1.8s ease-in-out infinite;
             }
-            .map-node-abs.locked {
-                background: rgba(30, 30, 50, 0.9);
-                border: 3px solid rgba(74, 158, 255, 0.3);
-                color: #9ca3af;
+            .map-pin.current .pin-name {
+                border-color: rgba(52,211,153,0.8);
+                background: rgba(6, 78, 59, 0.9);
+            }
+            .map-pin.current { cursor: default; }
+            @keyframes pin-pulse {
+                0%, 100% { box-shadow: 0 0 14px rgba(16,185,129,0.6); }
+                50%      { box-shadow: 0 0 30px rgba(16,185,129,1); }
+            }
+
+            /* 已发现·锁定：灰石 pin + 金色门槛小字；不可点 */
+            .map-pin.locked {
                 cursor: not-allowed;
+                filter: grayscale(0.6) drop-shadow(0 4px 6px rgba(0,0,0,0.55));
             }
-            /* 锁定节点的解锁条件小字：挂在圆下方（65px 圆放不下两行），金色调 + 深底，和地图底图分离 */
-            .map-node-abs.locked .req {
-                position: absolute;
-                top: calc(100% + 2px);
-                left: 50%;
-                transform: translateX(-50%);
-                white-space: nowrap;
+            .map-pin.locked .pin-icon {
+                background: linear-gradient(135deg, #4b5563, #374151);
+                border-color: rgba(209,213,219,0.5);
+                box-shadow: 0 0 8px rgba(0,0,0,0.5);
+            }
+            .map-pin.locked .pin-icon i { color: #d1d5db; }
+            .map-pin.locked .pin-name {
+                color: #d1d5db;
+                border-color: rgba(148,163,184,0.35);
+                background: rgba(20, 22, 32, 0.85);
+            }
+            .map-pin .pin-req {
                 font-size: 10px;
-                font-weight: bold;
-                line-height: 1.3;
-                padding: 1px 6px;
-                border-radius: 999px;
+                font-weight: 700;
                 color: #fde68a;
-                background: rgba(20, 18, 30, 0.85);
-                border: 1px solid rgba(253, 230, 138, 0.35);
+                padding: 1px 7px;
+                border-radius: 999px;
+                background: rgba(20, 18, 30, 0.9);
+                border: 1px solid rgba(253,230,138,0.35);
+                white-space: nowrap;
+            }
+            .map-pin.label-up .pin-req { order: -2; }
+
+            /* 2026-12-20 地图重排：去过但境界没到门槛的图（靠传送点能进）——可点的红边 pin + 「险」标 */
+            .map-pin.unlocked.danger .pin-icon {
+                background: linear-gradient(135deg, #7f1d1d, #991b1b);
+                border-color: rgba(252,165,165,0.8);
+                box-shadow: 0 0 16px rgba(239,68,68,0.6);
+            }
+            .map-pin.unlocked.danger .pin-name {
+                color: #fecaca;
+                border-color: rgba(239,68,68,0.6);
+            }
+            .map-pin .pin-danger {
+                color: #fecaca;
+                border-color: rgba(239,68,68,0.55);
+                background: rgba(40, 10, 10, 0.9);
+            }
+
+            /* 宗门：家，暖青色，永远可去 */
+            .map-pin.sect-home .pin-icon {
+                background: linear-gradient(135deg, #6ee7b7, #2dd4bf);
+                border-color: #f0fdfa;
+                box-shadow: 0 0 18px rgba(45,212,191,0.65);
+            }
+            .map-pin.sect-home .pin-icon i { color: #062a26; text-shadow: none; }
+            .map-pin.sect-home .pin-name {
+                color: #062a26;
+                background: rgba(204,251,241,0.92);
+                border-color: rgba(45,212,191,0.8);
                 text-shadow: none;
+            }
+            .map-pin.sect-home:hover {
+                transform: translate(-50%, -100%) scale(1.18);
+                filter: drop-shadow(0 6px 14px rgba(45,212,191,0.8));
+                z-index: 20;
+            }
+
+            /* 未发现：迷雾里的一颗微弱星点，不知道是什么 */
+            .map-pin.undiscovered {
+                cursor: help;
+                transform: translate(-50%, -50%);
+                filter: none;
                 pointer-events: none;
             }
-            /* 宗门：不受境界解锁影响，永远是「家」——暖青色 + 🏠，hover 放大 */
-            .map-node-abs.sect-home {
-                background: linear-gradient(135deg, rgba(110, 231, 183, 0.95), rgba(45, 212, 191, 0.95));
-                border: 3px solid #5eead4;
-                color: #062a26;
-                box-shadow: 0 0 16px rgba(45, 212, 191, 0.55);
+            .map-pin.undiscovered .pin-dot {
+                width: 10px;
+                height: 10px;
+                border-radius: 50%;
+                background: rgba(186, 200, 240, 0.55);
+                box-shadow: 0 0 12px rgba(186,200,240,0.5);
+                animation: dot-twinkle 3.2s ease-in-out infinite;
             }
-            .map-node-abs.sect-home:hover {
-                transform: translate(-50%, -50%) scale(1.25);
-                box-shadow: 0 0 32px rgba(45, 212, 191, 1);
-                z-index: 20;
-            }
-            .map-node-abs.sect-home .name { text-shadow: none; }
-            .map-node-abs .home-icon { font-size: 15px; line-height: 1.1; }
-            .map-node-abs .name {
-                font-weight: bold;
-                font-size: 12px;
-                line-height: 1.2;
-                text-shadow: 0 1px 3px rgba(0,0,0,0.8);
-            }
-            @keyframes pulse-glow {
-                0%, 100% { box-shadow: 0 0 20px rgba(16, 185, 129, 0.6); }
-                50% { box-shadow: 0 0 45px rgba(16, 185, 129, 1); }
+            @keyframes dot-twinkle {
+                0%, 100% { opacity: 0.25; transform: scale(0.8); }
+                50%      { opacity: 0.8;  transform: scale(1.1); }
             }
         </style>
         <div class="world-map-container">
-            <!-- 背景图：A2 Q 版世界地图（2026-12-19，Images/qstyle/world-map.webp 2048×1152 去水印；节点坐标按百分比，不依赖具体图） -->
+            <!-- 背景图：A2 Q 版世界地图（Images/qstyle/world-map.webp 2048×1152）——迷雾版让它全亮，地基本身就是地图 -->
             <div class="world-map-bg">
                 <img src="Images/qstyle/world-map.webp" alt="世界地图" onerror="this.parentElement.style.opacity=0">
             </div>
+            <!-- 迷雾（SVG：<mask> 挖洞 + 噪声纹理）：见上方 fogSvg -->
+            ${fogSvg}
+            <div class="world-map-fog-glow"></div>`;
 
-            <!-- SVG连接线层 -->
-            <svg class="map-svg-layer" viewBox="0 0 100 100" preserveAspectRatio="none">`;
-
-        // 绘制连接线
-        connections.forEach(([from, to]) => {
-            const fromPos = mapPositions[from];
-            const toPos = mapPositions[to];
-            if (!fromPos || !toPos) return;
-
-            const fromMap = maps.find(m => m.type === from);
-            const toMap = maps.find(m => m.type === to);
-            const isActive = (fromMap?.isUnlocked || toMap?.isUnlocked);
-
-            html += `<line class="map-connection ${isActive ? 'active' : ''}"
-                x1="${fromPos.x}" y1="${fromPos.y}"
-                x2="${toPos.x}" y2="${toPos.y}"/>`;
-        });
-        // 宗门 → 山峰：回家路（永远 active，不受解锁影响）
-        html += `<line class="map-connection sect" x1="${SECT_POS.x}" y1="${SECT_POS.y}" x2="${mapPositions['xianxia-mountain'].x}" y2="${mapPositions['xianxia-mountain'].y}"/>`;
-
-        html += '</svg>';
-
-        // 宗门节点：不在 maps 里，单独画。当前在宗门 → current（绿，📍），否则 sect-home（青，🏠）；都能点。
+        // 宗门节点：不在 maps 里，单独画。当前在宗门 → current（📍），否则 sect-home（🏠）；都能点。
         // 已在宗门时点它 = 只关弹窗（travelToMap 没有同图守卫，会白白重建场景）
-        const inSect = this.isSectMap();
-        html += `<div class="map-node-abs ${inSect ? 'current' : 'sect-home'}"
-            style="left: ${SECT_POS.x}%; top: ${SECT_POS.y}%;"
+        const sectLm = landmarks.sect || { x: 20, y: 60, name: '宗门', icon: 'home', label: 'down' };
+        html += `<div class="map-pin ${inSect ? 'current' : 'sect-home'} label-${sectLm.label}"
+            style="left: ${sectLm.x}%; top: ${sectLm.y}%;"
             onclick="${inSect ? "document.getElementById('temp-map-modal')?.remove()" : "game.travelToMap('sect')"}">
-            <span class="home-icon">${inSect ? '📍' : '🏠'}</span>
-            <span class="name">${SECT_POS.name}</span>
+            <span class="pin-icon"><i class="fa fa-${sectLm.icon}"></i></span>
+            <span class="pin-name">${inSect ? '📍 ' : ''}${sectLm.name}</span>
         </div>`;
 
-        // 绘制地图节点
-        Object.entries(mapPositions).forEach(([mapType, pos]) => {
+        // 野外地标：按 metadata.worldMapLandmarks 的顺序画（没有配置的图不画——坐标不明不该乱放）
+        for (const [mapType, lm] of Object.entries(landmarks)) {
+            if (mapType === 'sect') continue;
             const map = maps.find(m => m.type === mapType);
-            if (!map) return;
+            if (!map) continue;
 
-            let nodeClass = 'locked';
-            let prefix = '🔒';
-            if (map.isCurrent) {
-                nodeClass = 'current';
-                prefix = '📍';
-            } else if (map.isUnlocked) {
-                nodeClass = 'unlocked';
-                prefix = '';
+            if (!map.isDiscovered) {
+                // 迷雾里：只有星点，没有名字 / 条件
+                html += `<div class="map-pin undiscovered" style="left: ${lm.x}%; top: ${lm.y}%;"><span class="pin-dot"></span></div>`;
+                continue;
             }
 
-            if (map.isUnlocked && !map.isCurrent) {
-                // 从宗门打开（传送阵）：不限相邻 + 0 灵力；野外打开：老规则（相邻 + 10 灵力）
-                const travelOpts = this.isSectMap() ? ", { fromSect: true }" : '';
-                html += `<div class="map-node-abs ${nodeClass}"
-                    style="left: ${pos.x}%; top: ${pos.y}%;"
+            const labelCls = `label-${lm.label || 'down'}`;
+            if (map.isCurrent) {
+                html += `<div class="map-pin current ${labelCls}" style="left: ${lm.x}%; top: ${lm.y}%;">
+                    <span class="pin-icon"><i class="fa fa-${lm.icon}"></i></span>
+                    <span class="pin-name">📍 ${lm.name}</span>
+                </div>`;
+            } else if (map.isUnlocked) {
+                // 去过但境界没到门槛（重排后老玩家的传送点）：可点，但名字旁挂「险」
+                const danger = map.dangerText ? ` danger ${labelCls}` : ` ${labelCls}`;
+                html += `<div class="map-pin unlocked${danger}" style="left: ${lm.x}%; top: ${lm.y}%;"
                     onclick="game.travelToMap('${mapType}'${travelOpts})">
-                    <span class="name">${pos.name}</span>
+                    <span class="pin-icon"><i class="fa fa-${lm.icon}"></i></span>
+                    <span class="pin-name">${lm.name}</span>
+                    ${map.dangerText ? `<span class="pin-req pin-danger">${map.dangerText}</span>` : ''}
                 </div>`;
             } else {
-                // 锁定的节点写明条件（「需炼气期」）；当前节点 isUnlocked → unlockText 为空，不显示
-                const req = map.unlockText ? `<span class="req">${map.unlockText}</span>` : '';
-                html += `<div class="map-node-abs ${nodeClass}"
-                    style="left: ${pos.x}%; top: ${pos.y}%;">
-                    <span class="name">${prefix}${pos.name}</span>${req}
+                // 已发现·锁定：写明条件（「需武者中期」）
+                html += `<div class="map-pin locked ${labelCls}" style="left: ${lm.x}%; top: ${lm.y}%;">
+                    <span class="pin-icon"><i class="fa fa-${lm.icon}"></i></span>
+                    <span class="pin-name">${lm.name}</span>
+                    ${map.unlockText ? `<span class="pin-req">${map.unlockText}</span>` : ''}
                 </div>`;
             }
-        });
+        }
 
         html += '</div>';
+
+        const discoveredCount = maps.filter(m => m.isDiscovered).length;
         html += `
         <div class="text-center mt-4 p-3 rounded-lg bg-dark/50 border border-primary/10">
             <p class="text-sm text-light/70 flex items-center justify-center gap-4 flex-wrap">
                 <span class="flex items-center gap-1.5">
                     <i class="fa fa-mouse-pointer text-primary text-xs"></i>
-                    <span>点击节点移动</span>
+                    <span>点击地标前往</span>
                 </span>
                 <span class="w-px h-4 bg-primary/30"></span>
                 <span class="flex items-center gap-1.5">
                     <i class="fa fa-bolt text-spirit text-xs"></i>
-                    <span>${this.isSectMap() ? '传送阵出发：不耗灵力、不限相邻' : '消耗 10 灵力 · 仅相邻地图'}</span>
+                    <span>${inSect ? '传送阵出发：不耗灵力、不限相邻' : '消耗 10 灵力 · 仅相邻地图'}</span>
                 </span>
                 <span class="w-px h-4 bg-primary/30"></span>
                 <span class="flex items-center gap-1.5">
@@ -1308,7 +1502,13 @@ class EndlessCultivationGame {
                     <span class="text-teal-300 text-xs">🏠</span>
                     <span>宗门 = 回家（不耗灵力）</span>
                 </span>
+                <span class="w-px h-4 bg-primary/30"></span>
+                <span class="flex items-center gap-1.5">
+                    <i class="fa fa-compass text-amber-300/80 text-xs"></i>
+                    <span>已探明 ${discoveredCount} / ${maps.length}</span>
+                </span>
             </p>
+            <p class="text-xs text-light/40 mt-2">迷雾深处尚有未知之地——去相邻的地方走走、提升境界，会打听到它们的位置。</p>
         </div>`;
 
         // 显示在模态框中
@@ -1336,7 +1536,7 @@ class EndlessCultivationGame {
                         </div>
                         <h2 class="text-2xl font-bold bg-gradient-to-r from-primary to-spirit-light bg-clip-text text-transparent">修仙世界</h2>
                     </div>
-                    <p class="text-sm text-light/60">沿着灵脉探索各个神秘区域</p>
+                    <p class="text-sm text-light/60">迷雾之下，是尚未踏足的天地</p>
                 </div>
                 <!-- 内容区域 -->
                 <div class="relative z-10">
@@ -1718,7 +1918,7 @@ class EndlessCultivationGame {
         if (cpModalElement) cpModalElement.textContent = combatPower.toLocaleString();
         
         // 更新人物装备显示
-        this.equipmentSystem.updateCharacterEquipmentDisplay();
+        if (this.equipmentPanel) this.equipmentPanel.updateCharacterEquipmentDisplay();
         
         // 更新挂机时间显示
         const afkTimeElement = document.getElementById('afk-time');
@@ -1741,7 +1941,7 @@ class EndlessCultivationGame {
         }
         
         // 更新精炼信息
-        this.equipmentSystem.updateRefineInfo(this.selectedRefineSlot);
+        if (this.equipmentPanel) this.equipmentPanel.updateRefineInfo(this.selectedRefineSlot);
         
     }
     
@@ -2202,15 +2402,6 @@ class EndlessCultivationGame {
             this.renderMiniMap(true);
         });
         
-        // 装备相关按钮
-        bindEvent('#equip-item-btn', 'click', () => {
-            this.showEquipMenu();
-        });
-        
-        bindEvent('#unequip-item-btn', 'click', () => {
-            this.showUnequipMenu();
-        });
-        
         // 背包按钮
         bindEvent('#open-inventory-btn', 'click', () => {
             this.showInventory();
@@ -2326,7 +2517,7 @@ class EndlessCultivationGame {
                 const selectedSlot = slot.dataset.slot;
                 this.selectedRefineSlot = selectedSlot;
                 // 更新精炼信息
-                this.equipmentSystem.updateRefineInfoModal(selectedSlot);
+                if (this.equipmentPanel) this.equipmentPanel.updateRefineInfoModal(selectedSlot);
                 // 更新选中样式
                 document.querySelectorAll('.equipment-slot-modal').forEach(s => {
                     s.classList.remove('border-accent', 'border-gold', 'selected');
@@ -2336,20 +2527,28 @@ class EndlessCultivationGame {
                 slot.classList.add('border-gold');
                 // 选中态用 box-shadow 金环（.q-slot.selected）：描边色被 equipment.updateSingleEquipmentSlot 按品质内联写入，class 盖不住
                 slot.classList.add('selected');
+                // 「背包」页跟着换部位
+                if (this.equipTab === 'bag') this.renderEquipBagList();
             });
 
-            // 双击装备槽脱下装备
+            // 双击装备槽脱下装备（走唯一入口 unequip；空槽 / 背包满由它日志 + 返回 reason）
             slot.addEventListener('dblclick', () => {
-                const selectedSlot = slot.dataset.slot;
-                this.equipmentSystem.unequipEquipment(selectedSlot);
+                this.unequipSelectedSlot(slot.dataset.slot);
             });
         });
+
+        // 人物面板「精炼 / 背包」页签 + 卸下按钮 + 背包入口（2026-12-21 B 方案）
+        bindEvent('#equip-tab-btn-refine', 'click', () => { this.switchEquipTab('refine'); });
+        bindEvent('#equip-tab-btn-bag', 'click', () => { this.switchEquipTab('bag'); });
+        bindEvent('#unequip-slot-btn-modal', 'click', () => { this.unequipSelectedSlot(); });
+        bindEvent('#open-inventory-btn-modal', 'click', () => { this.showInventory(); });
 
         // 人物弹框内的精炼按钮
         bindEvent('#refine-weapon-btn-modal', 'click', () => {
             const slot = this.selectedRefineSlot || 'weapon';
             this.equipmentSystem.refineEquipment(slot);
-            this.equipmentSystem.updateRefineInfoModal(slot);
+            if (this.equipmentPanel) this.equipmentPanel.updateRefineInfoModal(slot);
+            if (this.equipTab === 'bag') this.renderEquipBagList();
         });
 
         // 人物弹框内的刷新按钮
@@ -2383,7 +2582,7 @@ class EndlessCultivationGame {
             equipmentSlots.forEach(slot => {
                 slot.addEventListener('click', () => {
                         const selectedSlot = slot.dataset.slot;
-                        this.equipmentSystem.updateRefineInfo(selectedSlot);
+                        if (this.equipmentPanel) this.equipmentPanel.updateRefineInfo(selectedSlot);
                         // 存储当前选中的装备槽位
                         this.selectedRefineSlot = selectedSlot;
                         // 更新装备槽位的样式
@@ -2393,13 +2592,9 @@ class EndlessCultivationGame {
                         slot.classList.add('border-accent');
                     });
                 
-                // 添加双击事件来卸下装备
+                // 双击卸下（走唯一入口 unequip）
                 slot.addEventListener('dblclick', () => {
-                    const selectedSlot = slot.dataset.slot;
-                    const item = this.persistentState.player.equipment[selectedSlot];
-                    if (item) {
-                        this.unequipItem(selectedSlot);
-                    }
+                    this.unequipItem(slot.dataset.slot);
                 });
             });
             (`成功绑定 ${equipmentSlots.length} 个装备槽位事件`);
@@ -2523,6 +2718,14 @@ class EndlessCultivationGame {
         if (typeof window !== 'undefined' && window.eventManager && window.PlayerStats) {
             window.eventManager.on('battle:victory', () => {
                 window.PlayerStats.addKill(this.persistentState);
+            });
+        }
+        // 章节门槛（2026-12-20）：野外打死本章 BOSS → 记达标，深入下一章的路开了（mapChapter.js::onChapterBossKilled）
+        if (typeof window !== 'undefined' && window.eventManager) {
+            window.eventManager.on('battle:victory', (e) => {
+                const enemy = e && e.data && e.data.enemy;
+                if (!enemy || !enemy.isBoss || e.data.dungeonId) return;
+                if (typeof this.onChapterBossKilled === 'function') this.onChapterBossKilled(enemy);
             });
         }
 
@@ -2807,9 +3010,6 @@ class EndlessCultivationGame {
         const p = this.persistentState.player;
         const rb = this.metadata.realmConfig ? this.calculateRealmBonus() : { attack: 0, defense: 0, hp: 0, luck: 0, speed: 0 };
 
-                // 百分比属性列表
-        const percentageStats = ['criticalRate', 'dodgeRate', 'accuracy', 'tenacity', 'moveSpeed', 'energyRegen'];
-
         // 先计算基础+装备+境界的属性
         // 注意：内部统一使用小数格式（0.05表示5%），显示时才转换为百分比
         const baseStats = {
@@ -3073,9 +3273,8 @@ class EndlessCultivationGame {
         const stat = breakdown[statName];
         if (!stat) return '';
 
-        // 百分比属性列表（内部使用小数，显示时乘100）
-        const percentageStats = ['criticalRate', 'dodgeRate', 'accuracy', 'tenacity', 'moveSpeed', 'energyRegen'];
-        const isPercentage = percentageStats.includes(statName);
+        // 比率类属性（内部小数，显示乘 100）：单一来源 EquipmentSystem.isRatioStat
+        const isPercentage = EquipmentSystem.isRatioStat(statName);
 
         // 格式化函数：百分比属性乘100显示
         const formatValue = (val) => isPercentage ? (val * 100).toFixed(1) : Math.floor(val);
@@ -3121,8 +3320,7 @@ class EndlessCultivationGame {
         const stat = breakdown[statName];
         if (!stat) return '';
 
-        const percentageStats = ['criticalRate', 'dodgeRate', 'accuracy', 'tenacity', 'moveSpeed', 'energyRegen'];
-        const isPercentage = percentageStats.includes(statName);
+        const isPercentage = EquipmentSystem.isRatioStat(statName);
         const formatValue = (val) => isPercentage ? (val * 100).toFixed(1) : Math.floor(val);
         const unit = isPercentage ? '%' : '';
 
@@ -3250,18 +3448,11 @@ class EndlessCultivationGame {
     calculateEquipmentCombatPower(item) {
         if (!item || !item.stats) return 0;
         const refineLevel = item.refineLevel || 0;
-        const percentageStats = ['criticalRate', 'dodgeRate', 'tenacity', 'accuracy', 'moveSpeed', 'energyRegen'];
         const effectiveStats = {};
         for (const stat in item.stats) {
-            let bonus = 0;
-            if (refineLevel > 0) {
-                if (percentageStats.includes(stat)) {
-                    bonus = item.stats[stat] * refineLevel * 0.1;
-                } else {
-                    bonus = Math.max(refineLevel, Math.floor(item.stats[stat] * refineLevel * 0.1));
-                }
-            }
-            effectiveStats[stat] = item.stats[stat] + bonus;
+            // 精炼加成走唯一公式入口（和进战斗的 calculateEquipmentEffects / 精炼面板显示同一份；
+            // 以前这里手抄一份，百分比属性按 base×N×0.1、实战却只 +0.5%/级 → 自动装备判「值得换」实战不变强）
+            effectiveStats[stat] = item.stats[stat] + EquipmentSystem.refineBonus(stat, item.stats[stat], refineLevel);
         }
         return this.calculateCombatPower(effectiveStats);
     }
@@ -3597,6 +3788,13 @@ class EndlessCultivationGame {
         // 发放突破奖励
         this.addBattleLog('突破成功！');
         this.updateCharacterBodyImage();
+
+        // 世界地图迷雾：境界到了门槛的图现在「听说」了（不用再打开地图才发现）
+        const newlyFound = this.refreshMapDiscovery();
+        for (const t of newlyFound) {
+            const m = this.metadata.mapBackgrounds.find(bg => bg.type === t);
+            this.addBattleLog(`境界精进，听闻远方有一处「${m?.name || t}」…已在世界地图上标出。`);
+        }
         // 角色面板开着时立即刷新（按钮 / 需求提示 / 境界 / 等级 / 立绘 / 经验条）；面板关着也只多一次 DOM 查找
         if (typeof this.updateCharacterModal === 'function') {
             this.updateCharacterModal();
@@ -3734,6 +3932,8 @@ class EndlessCultivationGame {
             this.updateCharacterModal();
             // 面板关闭期间可能已升级 / 获得突破石，重新计算突破按钮状态
             this.updateBreakthroughState();
+            // 「精炼 / 背包」页签：恢复上次停在的页（默认精炼），背包页数据是打开时现算的
+            this.switchEquipTab(this.equipTab || 'refine');
         }
     }
 
@@ -3919,10 +4119,10 @@ class EndlessCultivationGame {
         this.updateCharacterBodyImageModal();
 
         // 更新装备显示
-        this.equipmentSystem.updateCharacterEquipmentDisplayModal();
+        if (this.equipmentPanel) this.equipmentPanel.updateCharacterEquipmentDisplayModal();
 
         // 更新精炼信息
-        this.equipmentSystem.updateRefineInfoModal(this.selectedRefineSlot || 'weapon');
+        if (this.equipmentPanel) this.equipmentPanel.updateRefineInfoModal(this.selectedRefineSlot || 'weapon');
     }
 
     // 更新弹框内人物立绘
@@ -5210,6 +5410,8 @@ class EndlessCultivationGame {
                         if (typeof window !== 'undefined' && window.SaveMigration) {
                             window.SaveMigration.ensureMapState(this.persistentState, this.metadata.mapBackgrounds);
                             window.SaveMigration.pruneTransientKeys(this.persistentState);
+                            // 2026-12-20 地图重排：老存档里目标图现在进不去的主线任务 → 删进度（下面 ensureCurrentQuestState 按新规则重建）
+                            window.SaveMigration.ensureMapProgress(this.persistentState, this.metadata);
                         } else if (this.persistentState.currentBackgroundIndex === undefined) {
                             this.persistentState.currentBackgroundIndex = 0;
                             this.persistentState.mapIndexVersion = 2;
@@ -5509,6 +5711,7 @@ class EndlessCultivationGame {
         this.persistentState.player.inventory = [];   // 装备和物品
         this.persistentState.player.consumables = {}; // 消耗品计数（合成石、重铸石等）
         this.persistentState.player.waypoints = [];   // 解锁的传送点
+        this.persistentState.player.discoveredMaps = [];   // 世界地图上已被发现（走出迷雾）的图：见 isMapDiscovered / refreshMapDiscovery
 
         // 4. 初始化技能（使用新的技能树系统）
         if (this.metadata.realmSkills && this.realmSkillSystem) {
@@ -5894,238 +6097,88 @@ class EndlessCultivationGame {
     // 获取装备图标
 
 
-    // 更新合成成功率
+    // 更新合成成功率（DOM 层只收集槽位物品 / 渲染文案；校验与成功率在 EquipmentSystem.previewCraft）
     updateCraftSuccessRate() {
         const slots = document.querySelectorAll('[craft-data-slot]');
         const items = [];
         const confirmCraftBtn = document.getElementById('confirm-craft');
         const rateElement = document.getElementById('craft-success-rate');
 
-        // 收集所有放入槽位的物品
         slots.forEach(slot => {
             const itemId = slot.dataset.itemId;
             if (itemId) {
                 const item = this.persistentState.player.inventory[itemId];
-                if (item) {
-                    items.push(item);
-                }
+                if (item) items.push(item);
             }
         });
 
-        // 检查是否有3个物品
-        if (items.length !== 3) {
-            rateElement.textContent = '需要3件装备';
-            rateElement.title = '';
+        const useFusionStoneCheckbox = document.getElementById('use-fusion-stone');
+        const info = this.equipmentSystem.previewCraft(items, {
+            useFusionStone: !!(useFusionStoneCheckbox && useFusionStoneCheckbox.checked)
+        });
+
+        if (!info.ok) {
+            if (info.reason === 'need_three') {
+                rateElement.textContent = '需要3件装备';
+                rateElement.title = '';
+            } else if (info.reason === 'rainbow') {
+                rateElement.textContent = '无法继续合成';
+                rateElement.title = info.message;
+            } else {
+                rateElement.textContent = '条件不满足';
+                rateElement.title = info.title || '';
+            }
             // 禁用合成按钮
             if (confirmCraftBtn) {
                 confirmCraftBtn.disabled = true;
                 confirmCraftBtn.classList.add('opacity-50', 'cursor-not-allowed');
             }
-            return;
+            return info;
         }
 
-        // 检查物品是否相同类型、等级和品质
-        const firstItem = items[0];
-        const firstType = firstItem.equipmentType || firstItem.type;
-        const firstLevel = firstItem.level || 1;
-        const firstRarity = firstItem.rarity || 'white';
-
-        let mismatchDetails = [];
-        const isValid = items.every((item) => {
-            const itemType = item.equipmentType || item.type;
-            const itemLevel = item.level || 1;
-            const itemRarity = item.rarity || 'white';
-
-            if (itemType !== firstType) {
-                mismatchDetails.push(`${item.name}: 类型(${itemType})`);
-            }
-            if (itemLevel !== firstLevel) {
-                mismatchDetails.push(`${item.name}: 等级(${itemLevel})`);
-            }
-            if (itemRarity !== firstRarity) {
-                mismatchDetails.push(`${item.name}: 品质(${itemRarity})`);
-            }
-            return itemType === firstType && itemLevel === firstLevel && itemRarity === firstRarity;
-        });
-
-        if (isValid) {
-            // 计算成功率（根据品质）
-            let successRate = 70; // 基础成功率
-
-            switch (firstRarity) {
-                case 'white':
-                    successRate = 90;
-                    break;
-                case 'blue':
-                    successRate = 80;
-                    break;
-                case 'purple':
-                    successRate = 70;
-                    break;
-                case 'gold':
-                    successRate = 60;
-                    break;
-                case 'rainbow':
-                    successRate = 30;  // 彩色合成成功率降低（原50%）
-                    break;
-            }
-
-            // 检查是否使用合成石
-            const useFusionStoneCheckbox = document.getElementById('use-fusion-stone');
-            const fusionStones = this.persistentState.player.consumables?.fusion_stone || 0;
-            let bonusRate = 0;
-
-            if (useFusionStoneCheckbox && useFusionStoneCheckbox.checked && fusionStones > 0) {
-                bonusRate = 20;  // 合成石提供20%加成
-            }
-
-            const totalRate = Math.min(successRate + bonusRate, 100);  // 最高100%
-            rateElement.textContent = bonusRate > 0 ? `${totalRate}% (+${bonusRate}%)` : `${successRate}%`;
-            rateElement.title = bonusRate > 0 ? `基础${successRate}% + 合成石${bonusRate}%` : '';
-            // 启用合成按钮
-            if (confirmCraftBtn) {
-                confirmCraftBtn.disabled = false;
-                confirmCraftBtn.classList.remove('opacity-50', 'cursor-not-allowed');
-            }
-        } else {
-            rateElement.textContent = '条件不满足';
-            rateElement.title = mismatchDetails.join('\n');
-            // 禁用合成按钮
-            if (confirmCraftBtn) {
-                confirmCraftBtn.disabled = true;
-                confirmCraftBtn.classList.add('opacity-50', 'cursor-not-allowed');
-            }
+        rateElement.textContent = info.bonusRate > 0 ? `${info.rate}% (+${info.bonusRate}%)` : `${info.baseRate}%`;
+        rateElement.title = info.bonusRate > 0 ? `基础${info.baseRate}% + 合成石${info.bonusRate}%` : '';
+        // 启用合成按钮
+        if (confirmCraftBtn) {
+            confirmCraftBtn.disabled = false;
+            confirmCraftBtn.classList.remove('opacity-50', 'cursor-not-allowed');
         }
+        return info;
     }
     
-    // 执行合成
+    // 执行合成（DOM 层只收集槽位物品 / 播放音效和结果动画；合成逻辑在 EquipmentSystem.craft）
     performCraft(skipInventoryUpdate = false) {
         const slots = document.querySelectorAll('[craft-data-slot]');
-        const itemIds = [];
         const items = [];
 
-        // 检查是否使用合成石
-        const useFusionStoneCheckbox = document.getElementById('use-fusion-stone');
-        const fusionStones = this.persistentState.player.consumables?.fusion_stone || 0;
-        let useFusionStone = false;
-        let bonusRate = 0;
-
-        if (useFusionStoneCheckbox && useFusionStoneCheckbox.checked && fusionStones > 0) {
-            useFusionStone = true;
-            bonusRate = 20;
-        }
-
-        // 收集所有放入槽位的物品
         slots.forEach(slot => {
             const itemId = slot.dataset.itemId;
             if (itemId) {
-                itemIds.push(parseInt(itemId));
                 const item = this.persistentState.player.inventory[itemId];
-                if (item) {
-                    items.push(item);
-                }
+                if (item) items.push(item);
             }
         });
 
-        // 检查是否有3个物品
-        if (items.length !== 3) {
-            this.addBattleLog('需要3个装备才能合成！');
-            return;
+        const useFusionStoneCheckbox = document.getElementById('use-fusion-stone');
+        const useFusionStone = !!(useFusionStoneCheckbox && useFusionStoneCheckbox.checked);
+        const outcome = this.equipmentSystem.craft(items, { useFusionStone });
+
+        if (!outcome.ok) {
+            const msg = outcome.reason === 'mismatch' ? `合成失败！${outcome.message}` : outcome.message;
+            this.addBattleLog(msg);
+            return outcome;
         }
 
-        // 检查物品是否相同类型、等级和品质
-        const firstItem = items[0];
-        const firstType = firstItem.equipmentType || firstItem.type;
-        const firstLevel = firstItem.level || 1;
-        const firstRarity = firstItem.rarity || 'white';
-
-        let mismatchReason = '';
-        const isValid = items.every((item) => {
-            const itemType = item.equipmentType || item.type;
-            const itemLevel = item.level || 1;
-            const itemRarity = item.rarity || 'white';
-
-            if (itemType !== firstType) {
-                mismatchReason = `类型不匹配: ${items[0].name}(${firstType}) vs ${item.name}(${itemType})`;
-                return false;
-            }
-            if (itemLevel !== firstLevel) {
-                mismatchReason = `等级不匹配: ${items[0].name}(Lv.${firstLevel}) vs ${item.name}(Lv.${itemLevel})`;
-                return false;
-            }
-            if (itemRarity !== firstRarity) {
-                mismatchReason = `品质不匹配: ${items[0].name}(${firstRarity}) vs ${item.name}(${itemRarity})`;
-                return false;
-            }
-            return true;
-        });
-
-        if (!isValid) {
-            this.addBattleLog(`合成失败！${mismatchReason}`);
-            return;
-        }
-
-        // ✅ 检查是否为彩色装备（最高品质，无法继续合成）
-        if (firstRarity === 'rainbow') {
-            this.addBattleLog('彩色装备已经是最高品质，无法继续合成！');
-            return;
-        }
-
-        // 计算成功率
-        let successRate = 70;
-        switch (firstRarity) {
-            case 'white':
-                successRate = 90;
-                break;
-            case 'blue':
-                successRate = 80;
-                break;
-            case 'purple':
-                successRate = 70;
-                break;
-            case 'gold':
-                successRate = 60;
-                break;
-            case 'rainbow':
-                successRate = 30;  // 彩色合成成功率30%
-                break;
-        }
-
-        // 添加合成石加成
-        const totalRate = Math.min(successRate + bonusRate, 100);
-
-        // 从背包中移除物品（从后往前移除，避免索引混乱）
-        itemIds.sort((a, b) => b - a);
-        itemIds.forEach(id => {
-            this.persistentState.player.inventory.splice(id, 1);
-        });
-
-        // 消耗合成石
-        if (useFusionStone) {
-            this.persistentState.player.consumables.fusion_stone -= 1;
+        if (outcome.usedFusionStone) {
             this.addBattleLog('使用了合成石，成功率+20%！');
         }
 
-        // 生成新装备（itemLevel 取三件材料的最大值：合成不该让装备「变年轻」；老存档材料没有 itemLevel → resolveItemLevel 回退玩家当前等级）
-        const newRarity = this.getNextRarity(firstRarity);
-        const craftItemLevel = Math.max(0, ...items.map(it => Number(it.itemLevel) || 0)) || undefined;
-        const newEquipment = this.equipmentSystem.generateEquipment(firstType, firstLevel, newRarity, craftItemLevel);
-
-        // 合成结果
+        const { success, equipment: newEquipment } = outcome.result;
         const resultSlot = document.getElementById('craft-result-slot');
 
-        // 随机源走 CombatEngine.rand()（和装备生成同一可注入 PRNG）
-        if (CombatEngine.rand() * 100 < totalRate) {
-            // 合成成功
-            this.persistentState.player.inventory.push(newEquipment);
-
-            // 图鉴：记录合成获得的新装备
-            if (this.collectionSystem) {
-                this.collectionSystem.recordEquipment(newEquipment);
-            }
-
+        if (success) {
             this.addBattleLog(`合成成功！获得了${newEquipment.rarityDisplayName} ${newEquipment.name}！`);
-            
+
             // 播放合成成功声音
             const successSound = document.getElementById('craft-success-sound');
             if (successSound) {
@@ -6137,21 +6190,18 @@ class EndlessCultivationGame {
                     successSound.currentTime = 0;
                 }, 2000);
             }
-            
+
             // 显示合成成功动画，使用装备品质对应的颜色
             const newEquipmentColorClass = this.equipmentSystem.getEquipmentColorClass(newEquipment);
             resultSlot.innerHTML = `
                 <div class="q-craft-item">
-                    <i class="fa ${this.equipmentSystem.getEquipmentIcon(firstType)} q-craft-icon"></i>
+                    <i class="fa ${this.equipmentSystem.getEquipmentIcon(newEquipment.type)} q-craft-icon"></i>
                     <div class="q-craft-name ${newEquipmentColorClass}">${newEquipment.name}</div>
                 </div>
             `;
         } else {
-            // 合成失败，返回一个原品质的装备
-            const failedEquipment = this.equipmentSystem.generateEquipment(firstType, firstLevel, firstRarity, craftItemLevel);
-            this.persistentState.player.inventory.push(failedEquipment);
-            this.addBattleLog(`合成失败！获得了${failedEquipment.rarityDisplayName} ${failedEquipment.name}！`);
-            
+            this.addBattleLog(`合成失败！获得了${newEquipment.rarityDisplayName} ${newEquipment.name}！`);
+
             // 播放合成失败声音
             const failSound = document.getElementById('craft-fail-sound');
             if (failSound) {
@@ -6163,13 +6213,13 @@ class EndlessCultivationGame {
                     failSound.currentTime = 0;
                 }, 2000);
             }
-            
+
             // 显示合成失败动画，使用装备品质对应的颜色
-            const failedEquipmentColorClass = this.equipmentSystem.getEquipmentColorClass(failedEquipment);
+            const failedEquipmentColorClass = this.equipmentSystem.getEquipmentColorClass(newEquipment);
             resultSlot.innerHTML = `
                 <div class="q-craft-item q-craft-fail">
-                    <i class="fa ${this.equipmentSystem.getEquipmentIcon(firstType)} q-craft-icon"></i>
-                    <div class="q-craft-name ${failedEquipmentColorClass}">${failedEquipment.name}</div>
+                    <i class="fa ${this.equipmentSystem.getEquipmentIcon(newEquipment.type)} q-craft-icon"></i>
+                    <div class="q-craft-name ${failedEquipmentColorClass}">${newEquipment.name}</div>
                 </div>
             `;
         }
@@ -6183,13 +6233,12 @@ class EndlessCultivationGame {
                 this.showInventory();
             }, 3000);
         }
+        return outcome;
     }
     
-    // 获取下一个品质
+    // 获取下一个品质（品质顺序 / craftNext 在 EquipmentSystem）
     getNextRarity(rarity) {
-        const rarityOrder = ['white', 'blue', 'purple', 'gold', 'rainbow'];
-        const currentIndex = rarityOrder.indexOf(rarity);
-        return rarityOrder[Math.min(currentIndex + 1, rarityOrder.length - 1)];
+        return this.equipmentSystem.getNextRarity(rarity);
     }
 
     // 获取可用于合成的3件装备（公共方法）
@@ -6433,14 +6482,10 @@ class EndlessCultivationGame {
     
     // 获取品质的中文名称
     getRarityDisplayName(rarity) {
-        const rarityNames = {
-            white: '',
-            blue: '蓝色',
-            purple: '紫色',
-            gold: '金色',
-            rainbow: '彩色'
-        };
-        return rarityNames[rarity] || '';
+        // E8：中文名统一读 metadata.equipmentRarities[].displayName（唯一来源；不再手抄 rarityNames）
+        const table = this.metadata?.equipmentRarities;
+        const info = Array.isArray(table) ? table.find(r => r && r.name === rarity) : null;
+        return (info && info.displayName) || '';
     }
     
     // 自动合成装备
@@ -6610,180 +6655,26 @@ class EndlessCultivationGame {
     // 计算装备效果
 
     
-    // 显示装备菜单
-    showEquipMenu() {
-        // 确保背包存在
-        if (!this.persistentState.player.inventory) {
-            this.persistentState.player.inventory = [];
-        }
-
-        // 背包里的装备（2026-12-20：原来还有一条 `item.level <= calculateTotalLevel()`——level 是境界档 1~6、总等级 1~2010，
-        // 永远 true 的死过滤；它唯一的实际作用是顺带挡掉没有 level 的消耗品，这里显式保留这一条）
-        const availableEquipment = this.persistentState.player.inventory.filter(
-            item => item && item.type !== 'consumable'
-        );
-
-        if (availableEquipment.length === 0) {
-            this.showAlertModal('提示', '背包中没有可用的装备！', 'warning');
-            return;
-        }
-
-        // 创建选项列表（境界名代替「等级: 1~6」——玩家看不出 1~6 是什么阶段）
-        const items = availableEquipment.map(item => ({
-            name: item.name,
-            description: `${this.equipmentSystem.getSlotDisplayName(item.type)} | 境界: ${this.equipmentSystem.getRealmName(item)} | ${this.equipmentSystem.getStatsDescription(item.stats)}`
-        }));
-
-        // 显示选择模态框
-        this.showSelectionModal('选择要装备的物品', '点击选择要装备的物品', items, (index) => {
-            const selectedItem = availableEquipment[index];
-            // 从背包中移除装备
-            const inventoryIndex = this.persistentState.player.inventory.indexOf(selectedItem);
-            if (inventoryIndex > -1) {
-                this.persistentState.player.inventory.splice(inventoryIndex, 1);
-            }
-            // 装备物品
-            this.equipItem(selectedItem);
-        });
-    }
-
-    // 显示卸下装备菜单
-    showUnequipMenu() {
-        // 获取已装备的物品
-        const equippedItems = [];
-        for (const slot in this.persistentState.player.equipment) {
-            const item = this.persistentState.player.equipment[slot];
-            if (item) {
-                equippedItems.push({ ...item, slot });
-            }
-        }
-
-        if (equippedItems.length === 0) {
-            this.showAlertModal('提示', '没有已装备的物品！', 'warning');
-            return;
-        }
-
-        // 创建选项列表
-        const items = equippedItems.map(item => ({
-            name: item.name,
-            description: `${item.slot} | ${this.equipmentSystem.getStatsDescription(item.stats)}`
-        }));
-
-        // 显示选择模态框
-        this.showSelectionModal('选择要卸下的物品', '点击选择要卸下的物品', items, (index) => {
-            this.unequipItem(equippedItems[index].slot);
-        });
-    }
-    
-    // 装备物品
+    // 显示装备菜单 / 卸下菜单：2026-12-21 删除。唯一入口是 #equip-item-btn / #unequip-item-btn（game.js 绑定），
+    // 但这两个 id 在 index.html 里从未存在 → 两个方法零可达。穿脱走 backpack 右键「装备」/ 人物面板槽位双击，
+    // 统一入口见 EquipmentSystem.equip / unequip（TODO E4）
+    // 装备物品（薄转发 → EquipmentSystem.equip，唯一状态变更入口；保留方法名给现有调用方 / 测试）
     equipItem(item) {
-        // 检查是否已有同类型装备
-        const existingItem = this.persistentState.player.equipment[item.type];
-
-        // ✅ 触发事件
+        // 兼容旧事件契约（UIManager / 测试监听 equipment:equip）
         if (typeof eventManager !== 'undefined' && eventManager) {
             eventManager.emit('equipment:equip', {
                 item,
-                replacedItem: existingItem,
+                replacedItem: this.persistentState.player.equipment[item.type] || null,
                 slot: item.type,
                 timestamp: Date.now()
             });
         }
-
-        // 装备新物品
-        this.persistentState.player.equipment[item.type] = item;
-
-        // 如果有旧装备，将其放回背包
-        if (existingItem) {
-            // 确保背包存在
-            if (!this.persistentState.player.inventory) {
-                this.persistentState.player.inventory = [];
-            }
-            // 将旧装备放回背包
-            this.persistentState.player.inventory.push(existingItem);
-        }
-
-        // ✅ 清除装备效果缓存
-        this.invalidateEquipmentEffectsCache();
-
-        // 计算装备效果
-        this.equipmentSystem.calculateEquipmentEffects();
-
-        // 更新装备栏显示
-        this.equipmentSystem.updateCharacterEquipmentDisplay();
-        this.equipmentSystem.updateCharacterEquipmentDisplayModal();
-
-        // ✅ 立即更新UI（装备改变需要立即反馈）
-        if (this.uiManager && typeof this.uiManager.updatePlayerStats === 'function') {
-            this.uiManager.updatePlayerStats();
-        } else {
-            this.updateUI();
-        }
-
-        // 更新人物面板属性
-        if (typeof this.updateCharacterModal === 'function') {
-            this.updateCharacterModal();
-        }
-
-        // 更新血条显示
-        if (typeof this.updateHealthBars === 'function') {
-            this.updateHealthBars();
-        }
-
-        // 添加日志
-        if (existingItem) {
-            this.addBattleLog(`卸下了 ${existingItem.name}，装备了 ${item.name}！`);
-        } else {
-            this.addBattleLog(`装备了 ${item.name}！`);
-        }
+        return this.equipmentSystem.equip(item);
     }
     
-    // 卸下物品
+    // 卸下物品（薄转发 → EquipmentSystem.unequip；保留方法名给现有调用方）
     unequipItem(slot) {
-        const item = this.persistentState.player.equipment[slot];
-        if (item) {
-            // ✅ 检查背包是否已满
-            if (this.isInventoryFull()) {
-                this.addBattleLog('⚠️ 背包已满！无法卸下装备！');
-                return;
-            }
-
-            // 卸下物品
-            this.persistentState.player.equipment[slot] = null;
-
-            // ✅ 使用addToInventory方法添加装备（带容量检查）
-            const success = this.addToInventory(item);
-            if (!success) {
-                // 如果添加失败，恢复装备
-                this.persistentState.player.equipment[slot] = item;
-                return;
-            }
-
-            // ✅ 清除装备效果缓存
-            this.invalidateEquipmentEffectsCache();
-
-            // 计算装备效果
-            this.equipmentSystem.calculateEquipmentEffects();
-
-            // 更新装备栏显示
-            this.equipmentSystem.updateCharacterEquipmentDisplay();
-            this.equipmentSystem.updateCharacterEquipmentDisplayModal();
-
-            // ✅ 立即更新UI（装备改变需要立即反馈）
-            if (this.uiManager && typeof this.uiManager.updatePlayerStats === 'function') {
-                this.uiManager.updatePlayerStats();
-            } else {
-                this.updateUI();
-            }
-
-            // 更新人物面板属性
-            if (typeof this.updateCharacterModal === 'function') {
-                this.updateCharacterModal();
-            }
-
-            // 添加日志
-            this.addBattleLog(`卸下了 ${item.name}，已放回背包！`);
-        }
+        return this.equipmentSystem.unequip(slot).ok;
     }
     
     // 比较装备好坏
@@ -6828,10 +6719,8 @@ class EndlessCultivationGame {
     checkAndEquipBetterGear(item) {
         const currentItem = this.persistentState.player.equipment[item.type];
 
-        // 没有当前装备，直接穿上
+        // 没有当前装备，直接穿上（equip 默认 fromInventory=true，会自己从背包移除）
         if (!currentItem) {
-            const inventoryIndex = this.persistentState.player.inventory.indexOf(item);
-            if (inventoryIndex > -1) this.persistentState.player.inventory.splice(inventoryIndex, 1);
             this.equipItem(item);
             return true;
         }
@@ -6841,8 +6730,6 @@ class EndlessCultivationGame {
         const currentItemPower = this.calculateEquipmentCombatPower(currentItem);
 
         if (newItemPower > currentItemPower) {
-            const inventoryIndex = this.persistentState.player.inventory.indexOf(item);
-            if (inventoryIndex > -1) this.persistentState.player.inventory.splice(inventoryIndex, 1);
             this.equipItem(item);
             return true;
         }
@@ -7293,7 +7180,15 @@ class EndlessCultivationGame {
     }
 
     // 显示分解确认模态框
-    showDisassembleModal(item, inventory, index) {
+    /**
+     * 分解确认弹窗。
+     * @param {Object} item
+     * @param {Object[]} inventory  所在数组（确认时 splice）
+     * @param {number} index        在 inventory 里的下标
+     * @param {Object} [opts]       2026-12-21：从人物面板「背包」页调时传 { after: () => void }——默认 after 是 showInventory()（会打开背包面板，
+     *                              人物面板里分解不该把背包弹出来）；index 也会在点击确认时重新解析（列表渲染到点击之间背包可能变了）
+     */
+    showDisassembleModal(item, inventory, index, opts = {}) {
         const returns = this.equipmentSystem.calculateDisassembleReturns(item);
         const itemName = item.name || '未知装备';
         const stonesAmount = returns.spiritStones || 0;
@@ -7303,6 +7198,8 @@ class EndlessCultivationGame {
         const infoDiv = document.getElementById('disassemble-modal-info');
         const confirmBtn = document.getElementById('confirm-disassemble');
         const cancelBtn = document.getElementById('cancel-disassemble');
+
+        if (!modal || !infoDiv || !confirmBtn || !cancelBtn) return;
 
         // 设置分解信息
         infoDiv.innerHTML = `
@@ -7335,12 +7232,14 @@ class EndlessCultivationGame {
 
         // 添加新的事件监听器
         newConfirmBtn.addEventListener('click', () => {
-            inventory.splice(index, 1);
+            // 点击时重新解析下标（列表渲染 → 点击之间背包可能已变）；找不到就不动背包，只发材料兜底
+            const i = inventory.indexOf(item);
+            if (i > -1) inventory.splice(i, 1);
             this.persistentState.resources.spiritStones = (this.persistentState.resources.spiritStones || 0) + stonesAmount;
             this.persistentState.resources.iron = (this.persistentState.resources.iron || 0) + ironAmount;
             this.addBattleLog(`分解 ${itemName} 获得了 ${stonesAmount} 灵石, ${ironAmount} 玄铁！`);
             this.updateUI();
-            this.showInventory();
+            if (typeof opts.after === 'function') opts.after(); else this.showInventory();
             modal.classList.add('hidden');
         });
 
@@ -7382,6 +7281,107 @@ class EndlessCultivationGame {
                 try { tab.onShow?.(); } catch (e) { console.warn('tab onShow error', e); }
             }
         }
+    }
+
+    /**
+     * 人物面板「精炼 / 背包」页签（2026-12-21 B 方案：人物面板变成换装中心）。
+     * 「背包」页 = 当前选中槽位部位的背包装备列表（按战力降序，比身上强的标 ▲），点「装备」直接穿上、身上那件自动回包。
+     * 解决的玩家问题：「装备卸下后不知道怎么手动选择穿戴」——卸下 → 切到背包页看到它 → 点一下穿回，一个面板内闭环。
+     * @param {'refine'|'bag'} tabId
+     */
+    switchEquipTab(tabId) {
+        this.equipTab = tabId;
+        const refineBtn = document.getElementById('equip-tab-btn-refine');
+        const bagBtn = document.getElementById('equip-tab-btn-bag');
+        const refinePane = document.getElementById('equip-tab-refine');
+        const bagPane = document.getElementById('equip-tab-bag');
+        if (!refinePane || !bagPane) return;
+        const isBag = tabId === 'bag';
+        refinePane.classList.toggle('hidden', isBag);
+        bagPane.classList.toggle('hidden', !isBag);
+        refineBtn?.classList.toggle('active', !isBag);
+        bagBtn?.classList.toggle('active', isBag);
+        if (isBag) this.renderEquipBagList();
+    }
+
+    /** 当前选中槽位的背包装备（战力降序）；selectedRefineSlot 无效时回退 weapon */
+    getEquipBagItems(slot) {
+        const s = slot || this.selectedRefineSlot || 'weapon';
+        const inv = this.persistentState.player.inventory || [];
+        return inv
+            .filter(item => item && item.type === s)
+            .map(item => ({ item, power: this.calculateEquipmentCombatPower(item) }))
+            .sort((a, b) => b.power - a.power);
+    }
+
+    /** 渲染人物面板「背包」页：身上对比基准 + 列表（每行：品质色名字 / 境界 / 精炼 / 战力 ▲ / 属性 / [装备] [分解]） */
+    renderEquipBagList() {
+        const listEl = document.getElementById('equip-bag-list');
+        const emptyEl = document.getElementById('equip-bag-empty');
+        const wearingEl = document.getElementById('equip-bag-wearing');
+        const wearingPowerEl = document.getElementById('equip-bag-wearing-power');
+        const slotNameEl = document.getElementById('equip-tab-slot-name');
+        const countEl = document.getElementById('equip-tab-bag-count');
+        if (!listEl || !emptyEl) return;
+
+        const slot = this.selectedRefineSlot || 'weapon';
+        const es = this.equipmentSystem;
+        const slotName = es.getSlotDisplayName(slot);
+        const inv = this.persistentState.player.inventory || [];
+        const entries = this.getEquipBagItems(slot);
+        const wearing = this.persistentState.player.equipment[slot] || null;
+        const wearingPower = wearing ? this.calculateEquipmentCombatPower(wearing) : 0;
+
+        if (slotNameEl) slotNameEl.textContent = `${slotName} · 背包 ${entries.length} 件`;
+        if (countEl) countEl.textContent = entries.length ? `(${inv.filter(i => i && i.type !== 'consumable').length})` : '';
+        if (wearingEl) wearingEl.textContent = wearing ? wearing.name : '无';
+        if (wearingPowerEl) wearingPowerEl.textContent = wearing ? `战力 ${wearingPower}` : '';
+
+        listEl.innerHTML = '';
+        emptyEl.classList.toggle('hidden', entries.length > 0);
+
+        for (const { item, power } of entries) {
+            const colorClass = es.getEquipmentColorClass(item);
+            const isBetter = power > wearingPower;
+            const refine = item.refineLevel || 0;
+            const badge = es.getRealmBadge(item);
+            const row = document.createElement('div');
+            row.className = `q-inset rounded-xl p-2 text-xs ${isBetter ? 'ring-2 ring-success/60' : ''}`;
+            row.innerHTML = `
+                <div class="flex items-center gap-2">
+                    <span class="${colorClass} font-bold truncate">${String(item.name ?? '').replace(/</g, '&lt;')}</span>
+                    ${badge ? `<span class="q-realm-inline q-realm-${badge.idx}" title="境界：${badge.name}">${badge.short}</span>` : ''}
+                    ${refine ? `<span class="text-gold-ink font-bold">+${refine}</span>` : ''}
+                    <span class="ml-auto shrink-0 ${isBetter ? 'text-success font-bold' : 'text-ink-soft'}">
+                        <i class="fa fa-bolt mr-0.5"></i>${power}${isBetter ? ' <i class="fa fa-caret-up"></i>' : ''}
+                    </span>
+                </div>
+                <div class="text-ink-soft truncate mt-0.5">${es.getStatsDescription(item.stats)}</div>
+                <div class="flex gap-1.5 mt-1.5">
+                    <button class="q-btn q-btn-gold flex-1 !py-1 !text-xs" data-equip-bag="equip" data-tooltip="${isBetter ? '战力更高，推荐装备' : '战力不如身上，仍可装备'}"><i class="fa fa-hands"></i> 装备</button>
+                    <button class="q-btn flex-1 !py-1 !text-xs" data-equip-bag="disassemble" data-tooltip="分解成灵石 / 玄铁"><i class="fa fa-recycle"></i> 分解</button>
+                </div>`;
+            row.querySelector('[data-equip-bag="equip"]').addEventListener('click', () => {
+                es.equip(item);
+                this.renderEquipBagList();
+            });
+            row.querySelector('[data-equip-bag="disassemble"]').addEventListener('click', () => {
+                this.showDisassembleModal(item, inv, inv.indexOf(item), { after: () => this.renderEquipBagList() });
+            });
+            listEl.appendChild(row);
+        }
+    }
+
+    /** 卸下当前选中槽位（人物面板「卸下」按钮 / 槽位双击）；背包满时弹提示 */
+    unequipSelectedSlot(slot) {
+        const s = slot || this.selectedRefineSlot || 'weapon';
+        const res = this.equipmentSystem.unequip(s);
+        if (!res.ok && res.reason === 'inventory_full') {
+            this.showAlertModal?.('背包已满', '背包满了，先把一些装备分解或合成再卸下', 'warning');
+        } else if (res.ok && this.equipTab === 'bag') {
+            this.renderEquipBagList();
+        }
+        return res;
     }
 
     // 显示背包
@@ -7744,8 +7744,26 @@ class EndlessCultivationGame {
                 this.updateUI();
                 this.showInventory();
             } else {
-                // 显示操作菜单
+                // 显示操作菜单（装备）
                 const contextMenu = document.getElementById('context-menu');
+
+                // 对比行（2026-12-21）：身上同部位 → 这件，战力高标 ▲。以前右键「使用/装备」没有任何对比，
+                // 玩家不知道换了是变强还是变弱（和获得装备弹窗 / 人物面板背包页用同一个 calculateEquipmentCombatPower）
+                const compareEl = document.getElementById('context-compare');
+                const useLabel = document.getElementById('context-use-label');
+                if (useLabel) useLabel.textContent = '装备';      // 装备不该叫「使用」
+                if (compareEl) {
+                    const wearing = this.persistentState.player.equipment[item.type] || null;
+                    const newPower = this.calculateEquipmentCombatPower(item);
+                    const curPower = wearing ? this.calculateEquipmentCombatPower(wearing) : 0;
+                    const better = newPower > curPower;
+                    const esc = (s) => String(s ?? '').replace(/</g, '&lt;');
+                    compareEl.innerHTML = wearing
+                        ? `身上：<span class="${this.equipmentSystem.getEquipmentColorClass(wearing)} font-bold">${esc(wearing.name)}</span> <span class="text-ink-soft">战力 ${curPower}</span><br>` +
+                          `这件：<span class="text-ink font-bold">${esc(item.name)}</span> <span class="${better ? 'text-success font-bold' : 'text-ink-soft'}">战力 ${newPower}${better ? ' <i class="fa fa-caret-up"></i>' : ''}</span>`
+                        : `<span class="text-ink-soft">该部位未装备</span><br>这件：<span class="text-ink font-bold">${esc(item.name)}</span> <span class="text-success font-bold">战力 ${newPower} <i class="fa fa-caret-up"></i></span>`;
+                    compareEl.classList.remove('hidden');
+                }
 
                 // 先显示再量尺寸：display:none 时 offsetWidth/offsetHeight 为 0，
                 // 旧实现先量后显示 → 边界检查永远通过，首次弹出固定在鼠标处（视口外则被裁）
@@ -7779,24 +7797,25 @@ class EndlessCultivationGame {
 
                 // 绑定菜单选项点击事件
                 document.getElementById('context-use').onclick = () => {
-                    // 使用/装备
-                    const equippedItem = this.persistentState.player.equipment[item.type];
-                    inventory.splice(index, 1);
+                    // 装备：走唯一入口（equip 默认 fromInventory=true，自己从背包移除；以前这里先 splice 再 equipItem，冗余）
+                    contextMenu.classList.add('hidden');
+                    document.getElementById('context-compare')?.classList.add('hidden');
                     this.equipItem(item);
                     this.updateUI();
                     this.showInventory();
-                    contextMenu.classList.add('hidden');
                 };
                 
                 document.getElementById('context-disassemble').onclick = () => {
                     // 分解 - 使用自定义模态框
                     contextMenu.classList.add('hidden');
+                    document.getElementById('context-compare')?.classList.add('hidden');
                     this.showDisassembleModal(item, inventory, index);
                 };
                 
                 document.getElementById('context-drop').onclick = async () => {
                     // 丢弃（Q 版确认框，替代原生 confirm）
                     contextMenu.classList.add('hidden');
+                    document.getElementById('context-compare')?.classList.add('hidden');
                     if (!(await this.showConfirmModal('丢弃装备', `确定要丢弃 ${item.name} 吗？丢弃后无法找回。`, { danger: true, confirmText: '丢弃' }))) return;
                     inventory.splice(index, 1);
                     this.addBattleLog(`已丢弃 ${item.name}！`);
@@ -7811,6 +7830,7 @@ class EndlessCultivationGame {
             const contextMenu = document.getElementById('context-menu');
             if (contextMenu && !contextMenu.contains(e.target)) {
                 contextMenu.classList.add('hidden');
+                document.getElementById('context-compare')?.classList.add('hidden');
             }
         });
         
@@ -8162,6 +8182,13 @@ class EndlessCultivationGame {
         // 只有在战斗模式中才能使用普通攻击
         if (!this.transientState.battle.inBattle) {
             this.addBattleLog('只有在战斗模式中才能使用普通攻击！');
+            return;
+        }
+
+        // 单敌人已倒地：胜负已分，正在等 closeBattleModal（2 秒延迟）关窗。这期间自动战斗 tick / 手动连点
+        // 都不能再砍——以前会冲到倒地的敌人身上再打几下（用户反馈：敌人倒地后还继续攻击）。
+        // 多敌人模式按目标各自的 hp 结算，不在这里拦。
+        if (this.transientState.battle.battleMode !== 'multi' && this._isSingleEnemyDefeated()) {
             return;
         }
 

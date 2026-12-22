@@ -269,6 +269,45 @@ class ConfigValidator {
                 for (const f of ['multiplier', 'pctMultiplier']) {
                     if (!(Number.isFinite(r[f]) && r[f] > 0)) errors.push(`equipmentRarities[${r.name}].${f} 必须是正数: ${r[f]}`);
                 }
+                // E8 扩展字段均为可选（旧配置 / 测试 fixture 可只给基础字段）；给了就必须合法，否则运行时静默回退默认表
+                if (r.displayName !== undefined && (typeof r.displayName !== 'string' || !r.displayName)) {
+                    errors.push(`equipmentRarities[${r.name}].displayName 必须是非空字符串: ${r.displayName}`);
+                }
+                if (r.craftSuccess !== undefined) {
+                    const cs = r.craftSuccess;
+                    if (!cs || typeof cs !== 'object') {
+                        errors.push(`equipmentRarities[${r.name}].craftSuccess 必须是 { base, decay } 对象`);
+                    } else {
+                        if (!(Number.isFinite(cs.base) && cs.base >= 0 && cs.base <= 100)) errors.push(`equipmentRarities[${r.name}].craftSuccess.base 必须在 0~100: ${cs.base}`);
+                        if (!(Number.isFinite(cs.decay) && cs.decay > 0 && cs.decay <= 1)) errors.push(`equipmentRarities[${r.name}].craftSuccess.decay 必须在 (0, 1]: ${cs.decay}`);
+                    }
+                }
+                if (r.disassemble !== undefined) {
+                    const d = r.disassemble;
+                    if (!d || typeof d !== 'object') {
+                        errors.push(`equipmentRarities[${r.name}].disassemble 必须是 { spiritStones, iron } 对象`);
+                    } else {
+                        for (const f of ['spiritStones', 'iron']) {
+                            if (!(Number.isFinite(d[f]) && d[f] >= 0)) errors.push(`equipmentRarities[${r.name}].disassemble.${f} 必须是非负数: ${d[f]}`);
+                        }
+                    }
+                }
+                if (r.refreshCostMultiplier !== undefined && !(Number.isFinite(r.refreshCostMultiplier) && r.refreshCostMultiplier > 0)) {
+                    errors.push(`equipmentRarities[${r.name}].refreshCostMultiplier 必须是正数: ${r.refreshCostMultiplier}`);
+                }
+            }
+        }
+        // craftNext 引用完整性要等所有品质 name 收齐后再查（允许指向表里后面的品质）
+        if (Array.isArray(metadata.equipmentRarities)) {
+            for (const r of metadata.equipmentRarities) {
+                if (!r || typeof r.name !== 'string' || !r.name) continue;
+                if (r.craftNext !== undefined && r.craftNext !== null) {
+                    if (typeof r.craftNext !== 'string' || !r.craftNext) {
+                        errors.push(`equipmentRarities[${r.name}].craftNext 必须是品质名或 null: ${JSON.stringify(r.craftNext)}`);
+                    } else if (!rarityNameSet.has(r.craftNext)) {
+                        errors.push(`equipmentRarities[${r.name}].craftNext 引用了 equipmentRarities 里没有的品质: ${r.craftNext}`);
+                    }
+                }
             }
         }
         if (rarityNameSet.size > 0 && metadata.dropRates && typeof metadata.dropRates === 'object') {

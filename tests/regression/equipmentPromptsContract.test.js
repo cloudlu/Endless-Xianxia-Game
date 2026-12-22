@@ -95,13 +95,15 @@ describe('装备替换 / 潜力装备确认弹窗 · equipmentPrompts.js', () =>
         expect(HTML).toMatch(/\n\s*\.q-msg-warn\s*\{/);
     });
 
-    test('行为不变：取消 → 新装备进背包 + 战斗日志 + updateUI；确认 → 旧装备进背包、卸下、equipItem(新)、日志；点遮罩 = 放入背包', () => {
+    test('行为不变：取消 → 新装备进背包 + 战斗日志 + updateUI；确认 → 走 EquipmentSystem.equip（旧装回包 / 从背包移除 / 刷新都在它里面）；点遮罩 = 放入背包', () => {
         const open = method(PROMPTS, '_open(');
         expect(open).toContain("overlay.addEventListener('click'");
         expect(open).toContain('e.target === overlay');          // 遮罩
         expect(open).toContain('inventory.push(newItem)');        // 取消
-        expect(open).toContain('equipItem(newItem)');             // 确认
-        expect(open).toContain('inventory.push(currentItem)');    // 旧装备回背包
+        // 确认：2026-12-21 起不再手写「旧装回包 → 置 null → splice → equipItem」，统一入口 equip(item, { fromInventory })
+        expect(open).toContain('equipmentSystem.equip(newItem, { fromInventory: !!cfg.removeFromInventory })');
+        expect(open).not.toContain('inventory.push(currentItem)'); // 旧装备回包由 equip 负责
+        expect(open).not.toMatch(/equipment\[[^\]]+\]\s*=\s*null/); // 不再先置 null
         expect(open).toContain('updateUI()');
         expect(open).toContain('[data-action]');
         expect(PROMPTS).not.toMatch(/\.onclick = /);

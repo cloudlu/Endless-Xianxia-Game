@@ -60,6 +60,11 @@ class UIManager {
         this.addListener('battle:targetSelected', () => this.scheduleUpdate('multiEnemyPanel'));
 
         // ========== 装备系统UI更新（细粒度）==========
+        // equipment:changed = 穿 / 脱的唯一变更事件（EquipmentSystem.equip / unequip / autoEquipBestGear 都发），
+        // 替代各入口手写的「uiManager.updatePlayerStats() || game.updateUI()」守卫。
+        // 刷的粒度：playerStats（HUD 攻防 / 血条 / 战力）+ healthBars（装备 hp 变了血条上限要跟着变）。
+        this.addListener('equipment:changed', () => this.scheduleUpdate('playerStats', 'healthBars'));
+        // 旧事件（game.equipItem 入口仍发 equipment:equip；equipment:check 是「捡到装备时」的检查事件，不是变更）
         this.addListener('equipment:equip', () => this.scheduleUpdate('playerStats'));
         this.addListener('equipment:check', () => this.scheduleUpdate('playerStats'));
 

@@ -91,6 +91,21 @@ describe('UIManager', () => {
 
             expect(equipCall).toBeDefined();
         });
+
+        test('应该监听 equipment:changed（穿 / 脱唯一变更事件）并刷 playerStats + healthBars（装备 hp 变了血条上限要跟）', () => {
+            uiManager.init(mockEventManager);
+
+            const call = mockEventManager.on.mock.calls.find(
+                call => call[0] === 'equipment:changed'
+            );
+
+            expect(call).toBeDefined();
+            // 触发回调 → scheduleUpdate 应登记这两种
+            uiManager.pendingUpdates.clear();
+            call[1]({ slot: 'weapon', item: { id: 'x' }, previous: null });
+            expect(uiManager.pendingUpdates.has('playerStats')).toBe(true);
+            expect(uiManager.pendingUpdates.has('healthBars')).toBe(true);
+        });
     });
 
     describe('UI更新调度', () => {

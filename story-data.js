@@ -43,14 +43,14 @@ window.StoryData = {
             title: '门派贡献',
             pages: [
                 { text: '你完成了门派分配的任务，获得了资源和声望。', speaker: '旁白', speakerImage: 'assets/characters/character_01_narrator.jpg' },
-                { text: '很好，你已经证明了自己的价值。接下来前往海滩秘境探索，炼气境的路还很长。', speaker: '师尊', speakerImage: 'assets/characters/character_04_master.jpg' }
+                { text: '很好，你已经证明了自己的价值。接下来前往山峰下的海滩，武者境的路还很长。', speaker: '师尊', speakerImage: 'assets/characters/character_04_master.jpg' }
             ]
         },
         'beach_explore_complete': {
             chapter: 1,
-            title: '海滩初探',
+            title: '平原初探',
             pages: [
-                { text: '你来到了海滩，海浪拍打着礁石，远处有强大的气息。', speaker: '旁白', speakerImage: 'assets/characters/character_01_narrator.jpg' }
+                { text: '你来到了广阔的平原，风中带着青草的芬芳，远处有强大的气息。', speaker: '旁白', speakerImage: 'assets/characters/character_01_narrator.jpg' }
             ]
         },
         'secret_realm_complete': {
@@ -72,7 +72,7 @@ window.StoryData = {
             chapter: 1,
             title: '炼气巅峰',
             pages: [
-                { text: '你击败了海滩的BOSS，炼气境已达到巅峰！', speaker: '旁白', speakerImage: 'assets/characters/character_01_narrator.jpg' },
+                { text: '你击败了平原的BOSS草原之王，炼气境已达到巅峰！', speaker: '旁白', speakerImage: 'assets/characters/character_01_narrator.jpg' },
                 { text: '你已经准备好突破到筑基境了。', speaker: '师尊', speakerImage: 'assets/characters/character_04_master.jpg' }
             ]
         },
@@ -94,9 +94,9 @@ window.StoryData = {
         },
         'foundation_plains_complete': {
             chapter: 2,
-            title: '平原探索',
+            title: '峡谷探索',
             pages: [
-                { text: '你来到了广阔的平原，风中带着青草的芬芳。', speaker: '旁白', speakerImage: 'assets/characters/character_01_narrator.jpg' }
+                { text: '你来到了险峻的峡谷，风从谷底灌上来，带着石屑。', speaker: '旁白', speakerImage: 'assets/characters/character_01_narrator.jpg' }
             ]
         },
         'foundation_resource_complete': {
@@ -138,16 +138,16 @@ window.StoryData = {
         },
         'spiritStonesen_canyon_complete': {
             chapter: 3,
-            title: '峡谷探索',
+            title: '湖泊探索',
             pages: [
-                { text: '你来到了险峻的峡谷，四周是悬崖峭壁。', speaker: '旁白', speakerImage: 'assets/characters/character_01_narrator.jpg' }
+                { text: '你来到了碧湖，柳岸的石桥上系满红绳，湖水绕着湖心的青玉柱打转。', speaker: '旁白', speakerImage: 'assets/characters/character_01_narrator.jpg' }
             ]
         },
         'spiritStonesen_desert_complete': {
             chapter: 3,
-            title: '沙漠寻宝',
+            title: '森林寻宝',
             pages: [
-                { text: '你穿越了茫茫沙漠，发现了传说中的遗迹！', speaker: '旁白', speakerImage: 'assets/characters/character_01_narrator.jpg' }
+                { text: '你穿过松林深处的树根拱门，找到了传说中的狐仙祠堂！', speaker: '旁白', speakerImage: 'assets/characters/character_01_narrator.jpg' }
             ]
         },
         'spiritStonesen_evil_complete': {
@@ -182,9 +182,9 @@ window.StoryData = {
         },
         'nascent_volcano_complete': {
             chapter: 4,
-            title: '火山探索',
+            title: '洞穴探索',
             pages: [
-                { text: '你来到了炽热的火山，岩浆在脚下流淌。', speaker: '旁白', speakerImage: 'assets/characters/character_01_narrator.jpg' }
+                { text: '你走进了地图东侧的黑洞，萤石的光在黑暗里一闪一闪。', speaker: '旁白', speakerImage: 'assets/characters/character_01_narrator.jpg' }
             ]
         },
         'nascent_demon_complete': {
@@ -303,19 +303,19 @@ window.StoryData = {
         ]},
         'r1_stage_4_start': { chapter: 1, title: '炼气·踏入中期', pages: [
             { text: '炼气前期的修炼已告一段落，你体内的灵力流转更加顺畅。', speaker: '旁白', speakerImage: 'assets/characters/character_01_narrator.jpg' },
-            { text: '"海滩深处的妖兽越来越强，正好拿来磨砺你的灵力。"师兄递给你一瓶丹药。', speaker: '师兄' }
+            { text: '"平原深处的妖兽越来越强，正好拿来磨砺你的灵力。"师兄递给你一瓶丹药。', speaker: '师兄' }
         ]},
         'r2_stage_4_start': { chapter: 2, title: '筑基·踏入中期', pages: [
             { text: '筑基的基础已经稳固，你可以感受到灵力在经脉中奔涌。', speaker: '旁白', speakerImage: 'assets/characters/character_01_narrator.jpg' },
-            { text: '弟子来报："师尊，平原深处发现了大量妖兽活动，需要您前去查看！"', speaker: '弟子', speakerImage: 'assets/characters/character_06_disciple.jpg' }
+            { text: '弟子来报："师尊，峡谷深处发现了大量妖兽活动，需要您前去查看！"', speaker: '弟子', speakerImage: 'assets/characters/character_06_disciple.jpg' }
         ]},
         'r3_stage_4_start': { chapter: 3, title: '金丹·踏入中期', pages: [
             { text: '金丹前期的修炼让你的内丹更加凝实，金光隐隐透体而出。', speaker: '旁白', speakerImage: 'assets/characters/character_01_narrator.jpg' },
-            { text: '长老捋了捋胡须："金丹中期是修炼的关键节点，峡谷和沙漠中的机缘不可错过。"', speaker: '长老', speakerImage: 'assets/characters/character_07_elder.jpg' }
+            { text: '长老捋了捋胡须："金丹中期是修炼的关键节点，湖泊和森林中的机缘不可错过。"', speaker: '长老', speakerImage: 'assets/characters/character_07_elder.jpg' }
         ]},
         'r4_stage_4_start': { chapter: 4, title: '元婴·踏入中期', pages: [
             { text: '元婴前期的探索让你对这个世界有了更深的了解。', speaker: '旁白', speakerImage: 'assets/characters/character_01_narrator.jpg' },
-            { text: '故友传讯："你在湖泊和森林的探索引起了某些势力的注意，小心行事。"', speaker: '故友', speakerImage: 'assets/characters/character_08_old_friend.jpg' }
+            { text: '故友传讯："你在洞穴和火山的探索引起了某些势力的注意，小心行事。"', speaker: '故友', speakerImage: 'assets/characters/character_08_old_friend.jpg' }
         ]},
         'r5_stage_4_start': { chapter: 5, title: '化神·踏入中期', pages: [
             { text: '化神前期的修炼让你感受到了天道的力量。', speaker: '旁白', speakerImage: 'assets/characters/character_01_narrator.jpg' },
@@ -355,15 +355,15 @@ window.StoryData = {
         ]},
         'r1_stage_10_start': { chapter: 1, title: '炼气·大圆满', pages: [
             { text: '炼气大圆满的境界近在咫尺，你的灵力已经精纯到了极致。', speaker: '旁白', speakerImage: 'assets/characters/character_01_narrator.jpg' },
-            { text: '"海滩深处有一只远古海怪，击败它，你就能突破到筑基境！"师兄为你打气。', speaker: '师兄' }
+            { text: '"平原深处有一头草原之王，击败它，你就能突破到筑基境！"师兄为你打气。', speaker: '师兄' }
         ]},
         'r2_stage_10_start': { chapter: 2, title: '筑基·大圆满', pages: [
             { text: '筑基大圆满，你的灵力根基稳如磐石。', speaker: '旁白', speakerImage: 'assets/characters/character_01_narrator.jpg' },
-            { text: '"师尊，平原之王出现了！它就在东方！"弟子的声音中带着一丝紧张。', speaker: '弟子' }
+            { text: '"师尊，沙王神殿的沙漠之王现世了！它就在火山脚下！"弟子的声音中带着一丝紧张。', speaker: '弟子' }
         ]},
         'r3_stage_10_start': { chapter: 3, title: '金丹·大圆满', pages: [
             { text: '金丹大圆满，丹田中的金丹散发出璀璨光芒。', speaker: '旁白', speakerImage: 'assets/characters/character_01_narrator.jpg' },
-            { text: '长老沉声道："峡谷领主是金丹境最终的考验，战胜它，元婴可期。"', speaker: '长老', speakerImage: 'assets/characters/character_07_elder.jpg' }
+            { text: '长老沉声道："森林深处的守护者是金丹境最终的考验，战胜它，元婴可期。"', speaker: '长老', speakerImage: 'assets/characters/character_07_elder.jpg' }
         ]},
         'r4_stage_10_start': { chapter: 4, title: '元婴·大圆满', pages: [
             { text: '元婴大圆满的境界让你拥有了移山填海的力量。', speaker: '旁白', speakerImage: 'assets/characters/character_01_narrator.jpg' },
@@ -375,57 +375,59 @@ window.StoryData = {
         ]},
 
         // ===== 模板系统：Boss 战后剧情 =====
-        // 武者境 Boss
+        // 2026-12-20 地图重排（宗门 → 山峰 → 海滩 → 平原 → 峡谷 → 沙漠 → 湖泊 → 森林 → 洞穴 → 火山 → 仙境）：
+        //   Boss 剧情按「Boss 所在地图的新境界」归卷：龙王/海怪/麒麟 → 武者（海滩/山峰），草原之王 → 炼气（平原），
+        //   峡谷/沙漠 → 筑基，碧湖龙王/森林守护者 → 金丹，钻地怪/火山领主 → 元婴，元始天尊 → 化神（终局独占）。
+        //   key 仍是 r{境界}_boss_{名}（mainQuest.js::generateQuestFromTemplate 按境界 + bossPool 拼）。
+        // 武者境 Boss（山峰 + 海滩）
         'r0_boss_冰霜巨人': { chapter: 0, title: '冰霜巨人之战', pages: [
-            { text: '冰霜巨人轰然倒地，冰屑飞溅！你在武者境的实力已经无人能敌。', speaker: '旁白', speakerImage: 'assets/characters/character_01_narrator.jpg' },
-            { text: '"好！很好！"师尊眼中闪过光芒，"你已经做好了踏入炼气境的准备。"', speaker: '师尊', speakerImage: 'assets/characters/character_04_master.jpg' }
+            { text: '冰霜巨人轰然倒地，冰屑飞溅！山峰的深处，传来一声更为古老的兽吼。', speaker: '旁白', speakerImage: 'assets/characters/character_01_narrator.jpg' },
+            { text: '"好！很好！"师尊眼中闪过光芒，"山下的海滩上妖气正盛，龙宫的东西……也该会一会了。"', speaker: '师尊', speakerImage: 'assets/characters/character_04_master.jpg' }
         ]},
-        // 炼气境 Boss
-        'r1_boss_龙王': { chapter: 1, title: '龙王之战', pages: [
+        'r0_boss_龙王': { chapter: 0, title: '龙王之战', pages: [
             { text: '龙王发出最后的咆哮，倒在了你的脚下。海面的波涛渐渐平息。', speaker: '旁白', speakerImage: 'assets/characters/character_01_narrator.jpg' },
-            { text: '"龙王的内丹是炼气的绝佳材料！"师兄兴奋地捡起战利品。', speaker: '师兄' }
+            { text: '"龙王的内丹是炼气的绝佳材料！"师尊兴奋地捡起战利品。', speaker: '师尊', speakerImage: 'assets/characters/character_04_master.jpg' }
         ]},
-        'r1_boss_海怪': { chapter: 1, title: '海怪之战', pages: [
-            { text: '海怪巨大的身躯沉入海底，溅起滔天巨浪。炼气境，圆满！', speaker: '旁白', speakerImage: 'assets/characters/character_01_narrator.jpg' },
-            { text: '"你已经准备好突破到筑基境了。"师兄为你递上突破丹药。', speaker: '师兄' }
+        'r0_boss_麒麟': { chapter: 0, title: '麒麟之战', pages: [
+            { text: '寒极山门后，远古神兽麒麟踏雪而来。它没有咆哮，只是静静地看着你——像是在等一个答案。', speaker: '旁白', speakerImage: 'assets/characters/character_01_narrator.jpg' },
+            { text: '一战后，麒麟化作金色光点散去，雪地上只留下一枚温热的鳞。武者境，圆满！', speaker: '旁白', speakerImage: 'assets/characters/character_01_narrator.jpg' },
+            { text: '"凡人的身体已经装不下你的修为了。"师尊望着山门，"去平原吧，那里有你需要的第一缕灵气。"', speaker: '师尊', speakerImage: 'assets/characters/character_04_master.jpg' }
         ]},
-        // 筑基境 Boss
-        'r2_boss_草原之王': { chapter: 2, title: '草原之王之战', pages: [
-            { text: '草原之王倒下了，平原上的妖兽纷纷逃散。筑基境，圆满！', speaker: '旁白', speakerImage: 'assets/characters/character_01_narrator.jpg' },
-            { text: '"师尊威武！"弟子们欢呼雀跃，你的声望在门派中达到了顶峰。', speaker: '弟子' }
+        // 炼气境 Boss（平原）
+        'r1_boss_草原之王': { chapter: 1, title: '草原之王之战', pages: [
+            { text: '草原之王倒下了，平原上的妖兽纷纷逃散。炼气境，圆满！', speaker: '旁白', speakerImage: 'assets/characters/character_01_narrator.jpg' },
+            { text: '"你已经准备好突破到筑基境了。"师兄为你递上突破丹药，"再往东是峡谷和沙漠，那里不是你现在能去的地方。"', speaker: '师兄' }
         ]},
-        // 金丹境 Boss
-        'r3_boss_峡谷领主': { chapter: 3, title: '峡谷领主之战', pages: [
+        // 筑基境 Boss（峡谷 + 沙漠）
+        'r2_boss_峡谷领主': { chapter: 2, title: '峡谷领主之战', pages: [
             { text: '峡谷领主的巨大身躯轰然倒塌，峡谷中回荡着胜利的回声。', speaker: '旁白', speakerImage: 'assets/characters/character_01_narrator.jpg' },
-            { text: '长老捋须微笑："金丹圆满，元婴可期。你的成就已经超过了我的预期。"', speaker: '长老', speakerImage: 'assets/characters/character_07_elder.jpg' }
+            { text: '"筑基的根基已经稳了。"弟子来报，"沙漠那边发现了一座半埋的神殿，里面应该有不少好东西。"', speaker: '弟子', speakerImage: 'assets/characters/character_06_disciple.jpg' }
         ]},
-        'r3_boss_沙漠之王': { chapter: 3, title: '沙漠之王之战', pages: [
-            { text: '沙漠之王在烈日下化为飞灰，沙漠恢复了往日的宁静。', speaker: '旁白', speakerImage: 'assets/characters/character_01_narrator.jpg' },
-            { text: '"金丹境的考验你已经全部通过了。"长老为你指引前方的道路。', speaker: '长老' }
+        'r2_boss_沙漠之王': { chapter: 2, title: '沙漠之王之战', pages: [
+            { text: '沙漠之王在烈日下化为飞灰，沙王神殿的入口显露出来。筑基境，圆满！', speaker: '旁白', speakerImage: 'assets/characters/character_01_narrator.jpg' },
+            { text: '"筑基境的考验你已经全部通过了。"弟子们欢呼雀跃，你的声望在门派中达到了顶峰。', speaker: '弟子', speakerImage: 'assets/characters/character_06_disciple.jpg' }
         ]},
-        // 元婴境 Boss
-        'r4_boss_碧湖龙王': { chapter: 4, title: '碧湖龙王之战', pages: [
+        // 金丹境 Boss（湖泊 + 森林）
+        'r3_boss_碧湖龙王': { chapter: 3, title: '碧湖龙王之战', pages: [
             { text: '碧湖龙王的咆哮声渐渐消失在湖面上。湖水晶莹如镜。', speaker: '旁白', speakerImage: 'assets/characters/character_01_narrator.jpg' },
-            { text: '"元婴的力量果然非同凡响。"故友感叹道，"你已经是这个世界最顶尖的强者之一了。"', speaker: '故友' }
+            { text: '长老捋须微笑："金丹前期，能胜过一湖之主，不错。湖对岸的松林里，有一位守了千年的老朋友，去见见它。"', speaker: '长老', speakerImage: 'assets/characters/character_07_elder.jpg' }
         ]},
-        'r4_boss_妖狐王': { chapter: 4, title: '妖狐王之战', pages: [
-            { text: '妖狐王的幻术在你面前土崩瓦解，它化作一缕青烟消散。', speaker: '旁白', speakerImage: 'assets/characters/character_01_narrator.jpg' },
-            { text: '"妖狐王已除，森林恢复了安宁。"故友望着远方，"火山领主还在等着你。"', speaker: '故友' }
+        'r3_boss_森林守护者': { chapter: 3, title: '森林守护者之战', pages: [
+            { text: '千年守护者的身躯倒下时，没有怨恨，只有解脱。树根深渊里透出久违的阳光。金丹境，圆满！', speaker: '旁白', speakerImage: 'assets/characters/character_01_narrator.jpg' },
+            { text: '"它守的不是森林，是森林后面那个洞。"长老望着地图东侧的黑洞，"元婴境的路，从那里开始。"', speaker: '长老', speakerImage: 'assets/characters/character_07_elder.jpg' }
+        ]},
+        // 元婴境 Boss（洞穴 + 火山）
+        'r4_boss_钻地怪': { chapter: 4, title: '钻地怪之战', pages: [
+            { text: '巨大的蠕虫在影魔祭坛前化为灰烬，洞穴深处的地脉裂口露了出来——热气从里面涌出。', speaker: '旁白', speakerImage: 'assets/characters/character_01_narrator.jpg' },
+            { text: '"地脉那头是火山。"故友看着地图，"洞穴和火山之间有条旧路，我小时候走过。"', speaker: '故友', speakerImage: 'assets/characters/character_08_old_friend.jpg' }
         ]},
         'r4_boss_火山领主': { chapter: 4, title: '火山领主之战', pages: [
             { text: '火山领主的火焰在你面前熄灭！岩浆凝固，火山归于沉寂。元婴境，圆满！', speaker: '旁白', speakerImage: 'assets/characters/character_01_narrator.jpg' },
-            { text: '"化神境的考验才是真正的挑战。"故友的眼中闪过一丝担忧。', speaker: '故友' }
+            { text: '火山口上方，那座浮空的岛清清楚楚地悬在云里。故友的眼中闪过一丝担忧："化神境的考验才是真正的挑战。"', speaker: '故友', speakerImage: 'assets/characters/character_08_old_friend.jpg' }
         ]},
-        // 化神境 Boss
-        'r5_boss_钻地怪': { chapter: 5, title: '钻地怪之战', pages: [
-            { text: '巨大的蠕虫在洞穴中化为灰烬，洞穴恢复了光明。', speaker: '旁白', speakerImage: 'assets/characters/character_01_narrator.jpg' },
-            { text: '天道之音："这个世界的守护者不止一个，真正的考验才刚刚开始。"', speaker: '天道之音', speakerImage: 'assets/characters/character_09_heavenly_dao.jpg' }
-        ]},
-        'r5_boss_麒麟': { chapter: 5, title: '麒麟之战', pages: [
-            { text: '远古神兽麒麟发出最后的咆哮，化作金色光点消散。', speaker: '旁白', speakerImage: 'assets/characters/character_01_narrator.jpg' },
-            { text: '天道之音："你打破了世界的第二层封印...元始天尊正在等待你。"', speaker: '天道之音', speakerImage: 'assets/characters/character_09_heavenly_dao.jpg' }
-        ]},
+        // 化神境 Boss（仙境 = 终局）
         'r5_boss_元始天尊': { chapter: 5, title: '最终之战', pages: [
+            { text: '云桥尽头，天门洞开。元始天尊的身影在雷云中若隐若现——他就是永恒寒冬的封印本身。', speaker: '旁白', speakerImage: 'assets/characters/character_01_narrator.jpg' },
             { text: '元始天尊的身影在天空中渐渐消散，永恒寒冬的枷锁出现了裂痕...', speaker: '旁白', speakerImage: 'assets/characters/character_01_narrator.jpg' },
             { text: '天空裂开一道金光，温暖的阳光洒落大地。寒冬，终于要结束了。', speaker: '旁白', speakerImage: 'assets/characters/character_01_narrator.jpg' }
         ]},
@@ -466,30 +468,30 @@ window.StoryData = {
 
         // ===== 炼气卷新增场景 (Q3-Q9) =====
         'realm1_Q3': { chapter: 1, title: '修炼提升', pages: [{ text: '炼气境的修炼比武者境更加精深，你感受到了灵力的流动。', speaker: '旁白', speakerImage: 'assets/characters/character_01_narrator.jpg' }] },
-        'realm1_Q4': { chapter: 1, title: '海滩战斗', pages: [{ text: '海滩上的妖兽比山峰的更加强大，但你应对自如。', speaker: '旁白', speakerImage: 'assets/characters/character_01_narrator.jpg' }] },
+        'realm1_Q4': { chapter: 1, title: '平原战斗', pages: [{ text: '平原上的妖兽比海滩的更加强大，但你应对自如。', speaker: '旁白', speakerImage: 'assets/characters/character_01_narrator.jpg' }] },
         'realm1_Q6': { chapter: 1, title: '灵石猎人', pages: [{ text: '灵石是高级修仙的必备资源，你已经学会了如何高效收集。', speaker: '旁白', speakerImage: 'assets/characters/character_01_narrator.jpg' }] },
         'realm1_Q8': { chapter: 1, title: '深入修炼', pages: [{ text: '你的灵力越来越精纯，炼气境的巅峰即将到来。', speaker: '旁白', speakerImage: 'assets/characters/character_01_narrator.jpg' }] },
-        'realm1_Q9': { chapter: 1, title: '战斗提升', pages: [{ text: '你已经准备好挑战海滩的最终BOSS了。', speaker: '师尊', speakerImage: 'assets/characters/character_04_master.jpg' }] },
+        'realm1_Q9': { chapter: 1, title: '战斗提升', pages: [{ text: '你已经准备好挑战平原的最终BOSS了。', speaker: '师尊', speakerImage: 'assets/characters/character_04_master.jpg' }] },
 
         // ===== 筑基卷场景 (Q1-Q9) =====
         'realm2_Q1': { chapter: 2, title: '开山立派', pages: [{ text: '你收集了足够的资源，开始在门派中建立自己的势力。', speaker: '旁白', speakerImage: 'assets/characters/character_01_narrator.jpg' }] },
-        'realm2_Q2': { chapter: 2, title: '平原探索', pages: [{ text: '你来到了广阔的平原，风中带着青草的芬芳。', speaker: '旁白', speakerImage: 'assets/characters/character_01_narrator.jpg' }] },
+        'realm2_Q2': { chapter: 2, title: '峡谷探索', pages: [{ text: '你来到了险峻的峡谷，风从谷底灌上来，带着石屑。', speaker: '旁白', speakerImage: 'assets/characters/character_01_narrator.jpg' }] },
         'realm2_Q3': { chapter: 2, title: '修炼突破', pages: [{ text: '筑基境的修炼更加深入，你感受到了灵力的质变。', speaker: '旁白', speakerImage: 'assets/characters/character_01_narrator.jpg' }] },
-        'realm2_Q7': { chapter: 2, title: '精英猎手', pages: [{ text: '平原上的精英怪物已经被你一一击败。', speaker: '旁白', speakerImage: 'assets/characters/character_01_narrator.jpg' }] },
+        'realm2_Q7': { chapter: 2, title: '精英猎手', pages: [{ text: '峡谷里的精英怪物已经被你一一击败。', speaker: '旁白', speakerImage: 'assets/characters/character_01_narrator.jpg' }] },
         'realm2_Q8': { chapter: 2, title: '深入修炼', pages: [{ text: '你距离筑基境的巅峰只差一步了。', speaker: '旁白', speakerImage: 'assets/characters/character_01_narrator.jpg' }] },
-        'realm2_Q9': { chapter: 2, title: '战斗历练', pages: [{ text: '你已经准备好挑战平原的最终BOSS了。', speaker: '师尊', speakerImage: 'assets/characters/character_04_master.jpg' }] },
+        'realm2_Q9': { chapter: 2, title: '战斗历练', pages: [{ text: '你已经准备好挑战沙漠的最终BOSS了。', speaker: '师尊', speakerImage: 'assets/characters/character_04_master.jpg' }] },
 
         // ===== 金丹卷场景 (Q1-Q9) =====
         'realm3_Q1': { chapter: 3, title: '门派地位', pages: [{ text: '你在门派中的地位越来越高，获得了更多的资源和支持。', speaker: '旁白', speakerImage: 'assets/characters/character_01_narrator.jpg' }] },
-        'realm3_Q2': { chapter: 3, title: '峡谷探索', pages: [{ text: '你来到了险峻的峡谷，四周是悬崖峭壁。', speaker: '旁白', speakerImage: 'assets/characters/character_01_narrator.jpg' }] },
-        'realm3_Q3': { chapter: 3, title: '沙漠寻宝', pages: [{ text: '你穿越了茫茫沙漠，发现了传说中的遗迹！', speaker: '旁白', speakerImage: 'assets/characters/character_01_narrator.jpg' }] },
+        'realm3_Q2': { chapter: 3, title: '湖泊探索', pages: [{ text: '你来到了碧湖，柳岸的石桥上系满红绳，湖水绕着湖心的青玉柱打转。', speaker: '旁白', speakerImage: 'assets/characters/character_01_narrator.jpg' }] },
+        'realm3_Q3': { chapter: 3, title: '森林寻宝', pages: [{ text: '你穿过松林深处的树根拱门，找到了传说中的狐仙祠堂！', speaker: '旁白', speakerImage: 'assets/characters/character_01_narrator.jpg' }] },
         'realm3_Q7': { chapter: 3, title: '精英挑战', pages: [{ text: '金丹境的精英怪物实力强大，但你也不弱。', speaker: '旁白', speakerImage: 'assets/characters/character_01_narrator.jpg' }] },
         'realm3_Q8': { chapter: 3, title: '修炼突破', pages: [{ text: '金丹的修炼接近圆满，元婴境的大门即将打开。', speaker: '旁白', speakerImage: 'assets/characters/character_01_narrator.jpg' }] },
         'realm3_Q9': { chapter: 3, title: '秘境守卫', pages: [{ text: '击败了两位秘境守卫，你已准备好最终挑战。', speaker: '旁白', speakerImage: 'assets/characters/character_01_narrator.jpg' }] },
 
         // ===== 元婴卷场景 (Q1-Q9) =====
         'realm4_Q1': { chapter: 4, title: '探索世界', pages: [{ text: '你离开了门派，开始探索这个广阔的世界。', speaker: '旁白', speakerImage: 'assets/characters/character_01_narrator.jpg' }] },
-        'realm4_Q2': { chapter: 4, title: '火山探索', pages: [{ text: '你来到了炽热的火山，岩浆在脚下流淌。', speaker: '旁白', speakerImage: 'assets/characters/character_01_narrator.jpg' }] },
+        'realm4_Q2': { chapter: 4, title: '洞穴探索', pages: [{ text: '你走进了地图东侧的黑洞，萤石的光在黑暗里一闪一闪。', speaker: '旁白', speakerImage: 'assets/characters/character_01_narrator.jpg' }] },
         'realm4_Q5': { chapter: 4, title: '战斗提升', pages: [{ text: '元婴境的战斗让你实力大增。', speaker: '旁白', speakerImage: 'assets/characters/character_01_narrator.jpg' }] },
         'realm4_Q6': { chapter: 4, title: '精英猎手', pages: [{ text: '你已经可以轻松应对各种精英挑战。', speaker: '旁白', speakerImage: 'assets/characters/character_01_narrator.jpg' }] },
         'realm4_Q8': { chapter: 4, title: '深入修炼', pages: [{ text: '元婴境的巅峰就在眼前，化神境的门槛已经打开。', speaker: '旁白', speakerImage: 'assets/characters/character_01_narrator.jpg' }] },
@@ -499,7 +501,7 @@ window.StoryData = {
         'realm5_Q2': { chapter: 5, title: '探索收集', pages: [{ text: '在化神境的修炼中，每一份资源都至关重要。', speaker: '旁白', speakerImage: 'assets/characters/character_01_narrator.jpg' }] },
         'realm5_Q5': { chapter: 5, title: '战斗提升', pages: [{ text: '化神境的战斗已经接近神级。', speaker: '旁白', speakerImage: 'assets/characters/character_01_narrator.jpg' }] },
         'realm5_Q8': { chapter: 5, title: '修炼巅峰', pages: [{ text: '你已达到化神境的修炼巅峰。', speaker: '旁白', speakerImage: 'assets/characters/character_01_narrator.jpg' }] },
-        'realm5_Q9': { chapter: 5, title: '突破枷锁', pages: [{ text: '你击败了麒麟，打破了世界的一层封印！', speaker: '旁白', speakerImage: 'assets/characters/character_01_narrator.jpg' }] }
+        'realm5_Q9': { chapter: 5, title: '突破枷锁', pages: [{ text: '你击败了元始天尊，永恒寒冬的封印出现了裂痕！', speaker: '旁白', speakerImage: 'assets/characters/character_01_narrator.jpg' }] }
     },
 
     // ========== 任务间叙事节拍（环境叙事）==========
@@ -818,36 +820,36 @@ window.StoryData = {
         // 武者卷
         '0_chapter_start': { '村长': 2 },
         'r0_boss_冰霜巨人': { '师尊': 1 },
+        'r0_boss_龙王': { '师尊': 1 },
         'r0_realm_final': { '师尊': 1 },
         // 炼气卷
         '1_chapter_start': { '师尊': 1 },
         'r1_stage_4_start': { '师兄': 1 },
         'r1_stage_7_start': { '师兄': 1 },
         'r1_stage_10_start': { '师兄': 1 },
-        'r1_boss_龙王': { '师兄': 1 },
-        'r1_boss_海怪': { '师兄': 1 },
+        'r1_boss_草原之王': { '师兄': 1 },
         'r1_realm_final': { '师兄': 1 },
         // 筑基卷
         '2_chapter_start': { '长老': 1, '弟子': 1 },
         'r2_stage_4_start': { '弟子': 1 },
         'r2_stage_10_start': { '弟子': 1 },
-        'r2_boss_草原之王': { '弟子': 1 },
+        'r2_boss_峡谷领主': { '弟子': 1 },
+        'r2_boss_沙漠之王': { '弟子': 1 },
         'r2_realm_final': { '弟子': 1 },
         // 金丹卷
         '3_chapter_start': { '师尊': 1 },
         'r3_stage_4_start': { '长老': 1 },
         'r3_stage_7_start': { '长老': 1 },
         'r3_stage_10_start': { '长老': 1 },
-        'r3_boss_峡谷领主': { '长老': 1 },
-        'r3_boss_沙漠之王': { '长老': 1 },
+        'r3_boss_碧湖龙王': { '长老': 1 },
+        'r3_boss_森林守护者': { '长老': 1 },
         'r3_realm_final': { '长老': 1 },
         // 元婴卷
         '4_chapter_start': { '故友': 1 },
         'r4_stage_4_start': { '故友': 1 },
         'r4_stage_7_start': { '故友': 1 },
         'r4_stage_10_start': { '故友': 1 },
-        'r4_boss_碧湖龙王': { '故友': 1 },
-        'r4_boss_妖狐王': { '故友': 1 },
+        'r4_boss_钻地怪': { '故友': 1 },
         'r4_boss_火山领主': { '故友': 1 },
         'r4_realm_final': { '故友': 2 },
         // 化神卷
@@ -855,6 +857,7 @@ window.StoryData = {
         'r5_stage_4_start': { '天道之音': 1 },
         'r5_stage_7_start': { '天道之音': 1 },
         'r5_stage_10_start': { '天道之音': 1 },
+        'r5_boss_元始天尊': { '天道之音': 1 },
         'r5_realm_final': { '天道之音': 1 }
     }
 };

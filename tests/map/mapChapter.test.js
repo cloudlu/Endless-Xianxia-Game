@@ -47,7 +47,7 @@ function mkGame(P, mapP) {
             ]
         }
     };
-    g.persistentState = { currentBackgroundIndex: 1, mapChapter: {}, clearedChapters: {}, player: { level: 1, realm: { currentRealm: 0 } } };
+    g.persistentState = { currentBackgroundIndex: 1, mapChapter: {}, clearedChapters: {}, bossKilledChapters: {}, player: { level: 1, realm: { currentRealm: 0 } } };
     g.transientState = { sceneMonsters: [], battle: { inBattle: false } };
     g.mapScene = { PLAYER_BOUNDARY: 37, SKY_SIZE: 10, player: { position: { x: 10, y: 0, z: 0, clone() { return this; } } } };
     for (const n of Object.getOwnPropertyNames(mapP || {})) if (typeof mapP[n] === 'function' && n !== 'constructor') g[n] = mapP[n].bind(g);
@@ -171,37 +171,69 @@ describe('mapChapter.js · 章节内分布（每章都有普通 / 精英 / BOSS�
         } finally { Math.random = origRandom; }
     });
 
-    it('2026-12-20 敌人等级固定区间：配了 level: [lo, hi] 的章，怪等级只取区间内随机，不再跟玩家等级走', () => {
-        game.metadata.mapChapters.m1[1].level = [40, 60];
-        game.calculateTotalLevel = vi.fn(() => 200);   // 玩家远强于区间
+    it('2026-12-20 敌人等级固定区间 + 段带：配了 level: [lo, hi] 的章，[lo, hi] 切成三个重叠的段带（左 / 中 / 右），怪等级只在所在段的带内随机，不再跟玩家等级走', () => {
+        game.metadata.mapChapters.m1[1].level = [40, 61];   // span 21 → 左 40-48 / 中 46-55 / 右 53-61（相邻段重叠 3 级）
+        game.calculateTotalLevel = vi.fn(() => 200);   // 玩家远强于区间：不压
         const origRandom = Math.random;
         try {
             game.persistentState.mapChapter = { m1: 1 };
-            Math.random = () => 0;     // 区间下限
+            expect([0, 1, 2].map(z => P.getZoneLevelBand.call(game, z))).toEqual([{ lo: 40, hi: 48 }, { lo: 46, hi: 55 }, { lo: 53, hi: 61 }]);
+            // 真实节奏：山峰第 1 章 1-30 → 左 1-13 / 中 10-21 / 右 18-30——段间重叠、不是一下跳 10 级
+            game.metadata.mapChapters.m1[1].level = [1, 30];
+            expect([0, 1, 2].map(z => P.getZoneLevelBand.call(game, z))).toEqual([{ lo: 1, hi: 13 }, { lo: 10, hi: 21 }, { lo: 18, hi: 30 }]);
+            // 单级区间 / 两级区间不崩
+            game.metadata.mapChapters.m1[1].level = [5, 5];
+            expect([0, 1, 2].map(z => P.getZoneLevelBand.call(game, z))).toEqual([{ lo: 5, hi: 5 }, { lo: 5, hi: 5 }, { lo: 5, hi: 5 }]);
+            game.metadata.mapChapters.m1[1].level = [40, 61];
+            Math.random = () => 0;     // 段带下限
             P.generateChapterMonsters.call(game);
-            expect(game.transientState.sceneMonsters[0].level).toBe(40);
-            Math.random = () => 0.999; // 区间上限
+            const byZone = zone => game.transientState.sceneMonsters.filter(m => m.zone === zone && !m.isElite && !m.isBoss);
+            expect(byZone(0).map(m => m.level)).toEqual(expect.arrayContaining([40]));
+            expect(byZone(2).map(m => m.level)).toEqual(expect.arrayContaining([53]));
+            Math.random = () => 0.999; // 段带上限
             P.generateChapterMonsters.call(game);
-            expect(game.transientState.sceneMonsters[0].level).toBe(60);
+            expect(byZone(0).map(m => m.level)).toEqual(expect.arrayContaining([48]));
+            expect(byZone(2).map(m => m.level)).toEqual(expect.arrayContaining([61]));
+            // 所有普通怪都落在自己段的带里；精英 = 带 + 2；BOSS = 本段上限 + 3
+            for (const m of game.transientState.sceneMonsters) {
+                const b = P.getZoneLevelBand.call(game, m.zone);
+                if (m.isBoss) expect(m.level).toBe(b.hi + 3);
+                else if (m.isElite) expect(m.level).toBe(b.hi + 2);    // random 0.999 → 带上限 +2
+                else { expect(m.level).toBeGreaterThanOrEqual(b.lo); expect(m.level).toBeLessThanOrEqual(b.hi); }
+            }
         } finally { Math.random = origRandom; }
     });
 
-    it('固定区间 · 软上限：怪等级 ≤ 玩家 + 5——误入高图的低级玩家不被秒；但玩家远低于区间时不往下压（不低于下限，高图怪不能比低图还弱）', () => {
-        game.metadata.mapChapters.m1[1].level = [40, 60];
+    it('固定区间 · 软上限只在误入高图时生效（玩家 < 章下限 → 怪 ≤ 玩家 + 5）；在本章推进的玩家不被压——段带保留', () => {
+        game.metadata.mapChapters.m1[1].level = [40, 61];
         const origRandom = Math.random;
         try {
             game.persistentState.mapChapter = { m1: 1 };
-            Math.random = () => 0.999;   // 区间随机 → 上限 60
-            game.calculateTotalLevel = vi.fn(() => 50);   // 玩家 T=50 → 软上限 55：60 被压到 55
+            Math.random = () => 0.5;
+            game.calculateTotalLevel = vi.fn(() => 45);    // 玩家 T=45 在本章推进：不压（段带 40-61 内）
             P.generateChapterMonsters.call(game);
-            expect(game.transientState.sceneMonsters[0].level).toBe(55);
-            Math.random = () => 0;       // 区间随机 → 下限 40；玩家 T=50 → 不压
+            const normal = game.transientState.sceneMonsters.filter(m => !m.isElite && !m.isBoss);
+            expect(normal.filter(m => m.zone === 0).map(m => m.level)).toEqual(expect.arrayContaining([44]));
+            expect(normal.filter(m => m.zone === 2).map(m => m.level)).toEqual(expect.arrayContaining([57]));
+            expect(game.transientState.sceneMonsters.some(m => m.level > 50)).toBe(true);   // 右段没被压平
+            game.calculateTotalLevel = vi.fn(() => 30);    // 玩家 T=30 < 章下限 40（误入）→ 上限 35：所有怪 ≤ 35
             P.generateChapterMonsters.call(game);
-            expect(game.transientState.sceneMonsters[0].level).toBe(40);
-            game.calculateTotalLevel = vi.fn(() => 10);   // 玩家 T=10 → 软上限 15 < 下限 40：取下限 40
-            Math.random = () => 0.999;
-            P.generateChapterMonsters.call(game);
-            expect(game.transientState.sceneMonsters[0].level).toBe(40);
+            for (const m of game.transientState.sceneMonsters) expect(m.level).toBeLessThanOrEqual(35);
+            expect(game.transientState.sceneMonsters.every(m => m.level >= 1)).toBe(true);
+        } finally { Math.random = origRandom; }
+    });
+
+    it('旧行为（没配 level）：玩家 ± 1 + levelOffset，精英 +1 / BOSS +2（原来精英和 BOSS 同级，右段顶点不明显）', () => {
+        const origRandom = Math.random;
+        try {
+            Math.random = () => 0.9;   // floor(0.9×3) = 2 → 玩家 +1
+            game.calculateTotalLevel = vi.fn(() => 20);
+            expect(P.rollEnemyLevel.call(game, { kind: 'normal' })).toBe(21);
+            expect(P.rollEnemyLevel.call(game, { kind: 'elite' })).toBe(22);
+            expect(P.rollEnemyLevel.call(game, { kind: 'boss' })).toBe(23);
+            game.persistentState.mapChapter = { m1: 2 };   // levelOffset 4
+            expect(P.rollEnemyLevel.call(game, { kind: 'normal' })).toBe(25);
+            expect(P.getZoneLevelBand.call(game, 0)).toBe(null);   // 固定区间才有段带
         } finally { Math.random = origRandom; }
     });
 
@@ -243,9 +275,17 @@ describe('mapChapter.js · 章节内分布（每章都有普通 / 精英 / BOSS�
             const prev = byMap[gates[i - 1][0]][2].level[1];
             expect(byMap[gates[i][0]][0].level[0], `${gates[i][0]} 第 1 章应紧接 ${gates[i - 1][0]} 第 3 章`).toBe(prev + 1);
         }
-        expect(byMap['xianxia-volcano'][2].level[1]).toBe(MAXT - 1);
-        expect(byMap['xianxia-mountain'][0].level).toEqual([1, 10]);
-        expect(byMap['xianxia-beach'][0].level).toEqual([31, 50]);
+        // 2026-12-20 地图重排：仙境是终点（不再是火山）
+        expect(byMap['xianxia-heaven'][2].level[1]).toBe(MAXT - 1);
+        expect(byMap['xianxia-mountain'][0].level).toEqual([1, 30]);
+        expect(byMap['xianxia-beach'][0].level).toEqual([91, 130]);
+        // 每图怪等级跨度都在 60–300 之间（重排前火山 899 级 = 平原 30 级的 30 倍）
+        for (const [k, chs] of Object.entries(byMap)) {
+            const span = chs[2].level[1] - chs[0].level[0] + 1;
+            if (k === 'xianxia-heaven') { expect(span).toBe(559); continue; }   // 终局含化神全程
+            expect(span, `${k} 跨度 ${span}`).toBeGreaterThanOrEqual(60);
+            expect(span, `${k} 跨度 ${span}`).toBeLessThanOrEqual(300);
+        }
     });
 
     it('每章生成的怪只出该章三段池里的名字；右段的怪都是该章右段池的', () => {
@@ -270,6 +310,8 @@ describe('mapChapter.js · generateChapterMonsters / switchChapter', () => {
     const mapP = loadPrototype('map.js');
     let game;
     beforeEach(() => { game = mkGame(P, mapP); });
+    // 章节门槛：深入前先打死本章一只 BOSS（2026-12-20 用户建议）
+    const killBoss = () => { P.onChapterBossKilled.call(game, { isBoss: true, chapter: game.getCurrentChapterIndex() }); };
 
     it('generateChapterMonsters：按当前章节重摆全图 24 只，全部带 uid / zone / chapter', () => {
         P.generateChapterMonsters.call(game);
@@ -280,7 +322,46 @@ describe('mapChapter.js · generateChapterMonsters / switchChapter', () => {
         expect(game.renderMiniMap).toHaveBeenCalled();
     });
 
+    it('章节门槛：没打本章 BOSS → switchChapter(+1) false、状态不变、日志说明；打死 1 只 → 放行', () => {
+        expect(P.isChapterBossKilled.call(game)).toBe(false);
+        expect(P.getChapterGate.call(game)).toMatchObject({ ok: false, needBoss: true });
+        const before = game.transientState.sceneMonsters;
+        expect(P.switchChapter.call(game, 1)).toBe(false);
+        expect(game.persistentState.mapChapter).toEqual({});
+        expect(game.transientState.sceneMonsters).toBe(before);
+        expect(game.addBattleLog).toHaveBeenCalledWith(expect.stringContaining('先击败一只 BOSS'));
+        // 打死一只本章 BOSS → 记达标 + 日志「路开了」
+        expect(P.onChapterBossKilled.call(game, { isBoss: true, chapter: 0 })).toBe(true);
+        expect(game.persistentState.bossKilledChapters).toEqual({ m1: [0] });
+        expect(game.addBattleLog).toHaveBeenCalledWith('本章 BOSS 已除，通往「第 2 章 · 深处」的路开了！');
+        expect(P.isChapterBossKilled.call(game)).toBe(true);
+        expect(P.onChapterBossKilled.call(game, { isBoss: true, chapter: 0 })).toBe(false);   // 第二只不再记 / 不刷日志
+        expect(P.switchChapter.call(game, 1)).toBe(true);
+        expect(game.persistentState.mapChapter).toEqual({ m1: 1 });
+        // 第 2 章的 BOSS 没打：还是进不了第 3 章
+        expect(P.switchChapter.call(game, 1)).toBe(false);
+        expect(game.persistentState.mapChapter).toEqual({ m1: 1 });
+    });
+
+    it('门槛只认带本章标的 BOSS：任务强制刷的 BOSS 现在也打 chapter 标 → 算；没标 / 别章的 → 不算', () => {
+        expect(P.onChapterBossKilled.call(game, { isBoss: true })).toBe(false);
+        expect(P.onChapterBossKilled.call(game, { isBoss: true, chapter: 1 })).toBe(false);
+        expect(P.onChapterBossKilled.call(game, { isBoss: true, chapter: '0' })).toBe(false);
+        expect(game.persistentState.bossKilledChapters).toEqual({});
+        expect(P.switchChapter.call(game, 1)).toBe(false);
+        expect(P.onChapterBossKilled.call(game, { isBoss: true, chapter: 0, questBoss: true })).toBe(true);   // 任务 BOSS 也算
+        expect(game.persistentState.bossKilledChapters).toEqual({ m1: [0] });
+    });
+
+    it('老存档兜底：已首通（clearedChapters）的章视为已达标，不用再打', () => {
+        game.persistentState.clearedChapters = { m1: [0] };
+        expect(P.isChapterBossKilled.call(game)).toBe(true);
+        expect(P.getChapterGate.call(game)).toMatchObject({ ok: true, needBoss: false });
+        expect(P.switchChapter.call(game, 1)).toBe(true);
+    });
+
     it('switchChapter(+1)：mapChapter[本图] + 1，怪重摆为第 2 章的池，等级偏移生效', () => {
+        killBoss();
         expect(P.switchChapter.call(game, 1)).toBe(true);
         expect(game.persistentState.mapChapter).toEqual({ m1: 1 });
         const names = new Set(game.transientState.sceneMonsters.map(m => m.baseName));
@@ -302,11 +383,24 @@ describe('mapChapter.js · generateChapterMonsters / switchChapter', () => {
         expect(game.persistentState.mapChapter).toEqual({});
     });
 
-    it('switchChapter(−1)：回到前一章，怪重摆，mapChapter 减 1', () => {
+    it('switchChapter(−1)：回到前一章，怪重摆，mapChapter 减 1；玩家落在上一章右边界内侧（从哪来回哪去）', () => {
         game.persistentState.mapChapter = { m1: 2 };
+        game.mapScene.PLAYER_BOUNDARY = 117;
         expect(P.switchChapter.call(game, -1)).toBe(true);
         expect(game.persistentState.mapChapter).toEqual({ m1: 1 });
         expect(game.transientState.sceneMonsters.every(m => m.chapter === 1)).toBe(true);
+        // 右边界 117 − 7 = 110：在 EXIT_MARGIN(4) 之外不会被 checkChapterEdge 立刻再触发；mapZone = 右段
+        expect(game.mapScene.player.position.x).toBe(110);
+        expect(game.persistentState.mapZone).toBe(2);
+        // 再深入回第 3 章（第 2 章的 BOSS 已在更早打死 / 这里没打 → 先被拦）
+        expect(P.switchChapter.call(game, 1)).toBe(false);
+    });
+
+    it('退回不需要门槛（往回永远可以），深入才要', () => {
+        game.persistentState.mapChapter = { m1: 1 };
+        expect(P.isChapterBossKilled.call(game)).toBe(false);
+        expect(P.switchChapter.call(game, -1)).toBe(true);
+        expect(game.persistentState.mapChapter).toEqual({ m1: 0 });
     });
 
     it('宗门：switchChapter 永远 false', () => {
@@ -314,19 +408,25 @@ describe('mapChapter.js · generateChapterMonsters / switchChapter', () => {
         expect(P.switchChapter.call(game, 1)).toBe(false);
     });
 
-    it('切章后玩家回到本章左边界出生点（x = SPAWN_X），渲染体由 refreshSceneEnemies 重建', () => {
+    it('深入后玩家回到本章左边界出生点（x = SPAWN_X），渲染体由 refreshSceneEnemies 重建', () => {
+        killBoss();
         game.refreshSceneEnemies = vi.fn();
         game.mapScene.PLAYER_BOUNDARY = 117;
         P.switchChapter.call(game, 1);
         expect(game.mapScene.player.position.x).toBe(-108);
         expect(game.mapScene.player.position.z).toBe(0);
+        expect(game.persistentState.mapZone).toBe(0);
         expect(game.refreshSceneEnemies).toHaveBeenCalledTimes(1);
     });
 
-    it('自动寻怪：canAutoHuntAdvanceChapter 仅在有下一章时为 true；宗门 / 最后一章为 false', () => {
+    it('自动寻怪：canAutoHuntAdvanceChapter = 有下一章 且 本章 BOSS 已除；宗门 / 最后一章 / 没打 BOSS 为 false', () => {
+        expect(P.canAutoHuntAdvanceChapter.call(game)).toBe(false);       // 第 1 章没打 BOSS
+        killBoss();
         expect(P.canAutoHuntAdvanceChapter.call(game)).toBe(true);        // 第 1 / 3 章
         game.persistentState.mapChapter = { m1: 1 };
-        expect(P.canAutoHuntAdvanceChapter.call(game)).toBe(true);        // 第 2 / 3 章
+        expect(P.canAutoHuntAdvanceChapter.call(game)).toBe(false);       // 第 2 章没打 BOSS
+        killBoss();
+        expect(P.canAutoHuntAdvanceChapter.call(game)).toBe(true);
         game.persistentState.mapChapter = { m1: 2 };
         expect(P.canAutoHuntAdvanceChapter.call(game)).toBe(false);       // 最后一章
         game.persistentState.mapChapter = { m1: 0 };
@@ -334,10 +434,12 @@ describe('mapChapter.js · generateChapterMonsters / switchChapter', () => {
         expect(P.canAutoHuntAdvanceChapter.call(game)).toBe(false);
     });
 
-    it('advanceAutoHuntChapter：走到右边界；走路期间不重复发起；战斗 / 最后一章返回 false', () => {
+    it('advanceAutoHuntChapter：走到右边界；走路期间不重复发起；战斗 / 最后一章 / 没打 BOSS 返回 false', () => {
         game.movePlayerTo = vi.fn();
         game.mapScene.PLAYER_BOUNDARY = 117;
         game.mapScene.GROUND_Y = 0;
+        expect(P.advanceAutoHuntChapter.call(game)).toBe(false);          // BOSS 没打：不自动深入
+        killBoss();
         expect(P.advanceAutoHuntChapter.call(game)).toBe(true);
         expect(game.movePlayerTo).toHaveBeenCalledTimes(1);
         const target = game.movePlayerTo.mock.calls[0][0];
@@ -421,7 +523,19 @@ describe('mapChapter.js · checkChapterEdge（走到边界 → 切章）', () =>
         game.checkLevelUp = vi.fn();
     });
 
-    it('走到右边界（x ≥ 113）：首通 + 深入下一章；玩家落在新章村口', () => {
+    const killBoss = () => { P.onChapterBossKilled.call(game, { isBoss: true, chapter: game.getCurrentChapterIndex() }); };
+
+    it('走到右边界（x ≥ 113）但本章 BOSS 没打 → false、不切章、不发首通奖励、日志提示先打 BOSS', () => {
+        expect(P.checkChapterEdge.call(game, 113)).toBe(false);
+        expect(game.persistentState.mapChapter).toEqual({});
+        expect(game.persistentState.clearedChapters.m1).toBeUndefined();
+        expect(game.persistentState.player.exp).toBe(0);
+        expect(game.refreshSceneEnemies).not.toHaveBeenCalled();
+        expect(game.addBattleLog).toHaveBeenCalledWith(expect.stringContaining('先击败右段的一只 BOSS'));
+    });
+
+    it('走到右边界且 BOSS 已除：首通 + 深入下一章；玩家落在新章村口', () => {
+        killBoss();
         expect(P.checkChapterEdge.call(game, 113)).toBe(true);
         expect(game.persistentState.mapChapter).toEqual({ m1: 1 });
         expect(game.persistentState.clearedChapters.m1).toEqual([0]);
@@ -430,20 +544,28 @@ describe('mapChapter.js · checkChapterEdge（走到边界 → 切章）', () =>
         expect(game.mapScene.chapterFx.index).toBe(1);
     });
 
-    it('走到左边界（x ≤ −113）且不在第 1 章 → 退回上一章；第 1 章 → false 不动', () => {
+    it('走到左边界（x ≤ −113）且不在第 1 章 → 退回上一章（落在右边界内侧）；第 1 章 → false 不动', () => {
         expect(P.checkChapterEdge.call(game, -113)).toBe(false);
         expect(game.persistentState.mapChapter).toEqual({});
         game._chapterEdgeAt = 0;
         game.persistentState.mapChapter = { m1: 1 };
         expect(P.checkChapterEdge.call(game, -113)).toBe(true);
         expect(game.persistentState.mapChapter).toEqual({ m1: 0 });
-        expect(game.persistentState.mapZone).toBe(0);
+        expect(game.persistentState.mapZone).toBe(2);
+        expect(game.mapScene.player.position.x).toBe(110);
     });
 
     it('冷却：刚切完章立刻再调 → false（不重复触发、不刷屏）', () => {
+        killBoss();
         expect(P.checkChapterEdge.call(game, 117)).toBe(true);
         expect(P.checkChapterEdge.call(game, 117)).toBe(false);
         expect(game.persistentState.mapChapter).toEqual({ m1: 1 });
+    });
+
+    it('冷却也盖住「BOSS 没打」提示：站在线上不会每帧刷屏', () => {
+        expect(P.checkChapterEdge.call(game, 117)).toBe(false);
+        expect(P.checkChapterEdge.call(game, 117)).toBe(false);
+        expect(game.addBattleLog.mock.calls.filter(c => /先击败右段/.test(c[0]))).toHaveLength(1);
     });
 
     it('没走到边界（中间）→ false；宗门 / 单章图 / 战斗中 → false', () => {
@@ -471,6 +593,7 @@ describe('mapChapter.js · checkChapterEdge（走到边界 → 切章）', () =>
     });
 
     it('别的图的章节进度不受影响：切章只写本图的 key', () => {
+        killBoss();
         game.persistentState.mapChapter = { other: 2 };
         expect(P.checkChapterEdge.call(game, 117)).toBe(true);
         expect(game.persistentState.mapChapter).toEqual({ other: 2, m1: 1 });
@@ -688,5 +811,94 @@ describe('mapChapters（真实 metadata）', () => {
                 }
             });
         }
+    });
+});
+
+// 2026-12-20 地图间传送阵（用户建议）：第 1 章村口 = 回宗门 / 上一张图；最后一章尽头 = 下一张图。章节内部不传送。
+// 逻辑在 mapChapter.js（getNeighborMaps / getMapPortal / useMapPortal），落点由 travelToMap(entry) + getSpawnX(atEnd) 决定
+describe('mapChapter.js · 地图间传送阵（村口 / 尽头）', () => {
+    const P = loadPrototype('mapChapter.js');
+    const mapP = loadPrototype('map.js');
+    let game;
+    beforeEach(() => {
+        game = mkGame(P, mapP);
+        // 三张图 a < b < c（推进顺序 = 首章 level 下限），当前在 b 的第 1 章
+        game.metadata.mapBackgrounds = [{ type: 'sect', name: '青云宗' }, { type: 'a', name: '甲地' }, { type: 'b', name: '乙地' }, { type: 'c', name: '丙地' }];
+        game.metadata.mapRealmRequirements = { a: { realm: 0, stage: 1, name: '武者' }, b: { realm: 0, stage: 3, name: '武者' }, c: { realm: 1, stage: 1, name: '炼气' } };
+        game.metadata.mapChapters = {
+            a: [{ name: 'a1', zones: [['狼'], ['熊'], ['蛇']], level: [1, 30] }, { name: 'a2', zones: [['狼'], ['熊'], ['蛇']], level: [31, 60] }],
+            b: [{ name: 'b1', zones: [['狼'], ['熊'], ['蛇']], level: [61, 90] }, { name: 'b2', zones: [['狼'], ['熊'], ['蛇']], level: [91, 110] }, { name: 'b3', zones: [['狼'], ['熊'], ['蛇']], level: [111, 130] }],
+            c: [{ name: 'c1', zones: [['狼'], ['熊'], ['蛇']], level: [131, 200] }]
+        };
+        game.metadata.mapEnemyZones = { a: [['狼'], ['熊'], ['蛇']], b: [['狼'], ['熊'], ['蛇']], c: [['狼'], ['熊'], ['蛇']] };
+        game.metadata.mapEnemyMapping = { ...game.metadata.mapEnemyMapping, a: ALL, c: ALL };
+        game.persistentState.currentBackgroundIndex = 2;
+        game.persistentState.mapChapter = { b: 0 };
+        game.getMapUnlockHint = vi.fn(() => ({ ok: true, text: '', gateOk: true }));
+        game.mapScene.PLAYER_BOUNDARY = 117;
+        game.travelToMap = vi.fn(function (t, o) { this.persistentState.currentBackgroundIndex = this.metadata.mapBackgrounds.findIndex(b => b.type === t); return true; });
+    });
+
+    it('getNeighborMaps：按首章 level 下限排推进顺序（不靠对象键顺序）→ 上一张 / 下一张；第一张 prev = null、最后一张 next = null', () => {
+        expect(P.getNeighborMaps.call(game)).toEqual({ prev: 'a', next: 'c' });
+        game.metadata.mapChapters = { c: [{ name: 'c', level: [1, 10] }], b: [{ name: 'b', level: [11, 20] }], a: [{ name: 'a', level: [21, 30] }] };
+        game.persistentState.currentBackgroundIndex = 3;   // 在 c
+        expect(P.getNeighborMaps.call(game)).toEqual({ prev: null, next: 'b' });
+    });
+
+    it('getMapPortal(start)：第 1 章 → 有上一张图 = 去上一张；第一张图 = 回宗门；非第 1 章 → null', () => {
+        expect(P.getMapPortal.call(game, 'start')).toMatchObject({ where: 'start', kind: 'map', target: 'a', enabled: true });
+        expect(P.getMapPortal.call(game, 'start').label).toContain('甲地');
+        game.persistentState.mapChapter = { b: 1 };
+        expect(P.getMapPortal.call(game, 'start')).toBe(null);
+        game.persistentState.currentBackgroundIndex = 1;   // 在 a（第一张）
+        expect(P.getMapPortal.call(game, 'start')).toMatchObject({ kind: 'sect', target: 'sect' });
+    });
+
+    it('getMapPortal(end)：最后一章 → 下一张图（境界不够 → enabled:false + 门槛文案）；非最后一章 → null；最后一张图 → kind none', () => {
+        game.persistentState.mapChapter = { b: 2 };
+        expect(P.getMapPortal.call(game, 'end')).toMatchObject({ where: 'end', kind: 'map', target: 'c', enabled: true });
+        expect(P.getMapPortal.call(game, 'end').label).toBe('传送阵 · 前往丙地');
+        game.getMapUnlockHint = vi.fn(() => ({ ok: false, text: '需炼气前期', gateOk: false }));
+        const locked = P.getMapPortal.call(game, 'end');
+        expect(locked).toMatchObject({ enabled: false, hint: '需炼气前期才能进入' });
+        expect(locked.label).toBe('传送阵 · 丙地（需炼气前期）');
+        game.persistentState.mapChapter = { b: 1 };
+        expect(P.getMapPortal.call(game, 'end')).toBe(null);
+        game.persistentState.currentBackgroundIndex = 3;   // 在 c（最后一张）
+        expect(P.getMapPortal.call(game, 'end')).toMatchObject({ kind: 'none' });
+    });
+
+    it('useMapPortal(end)：境界够 → travelToMap(下一张, bypassAdjacent, waypoint, entry: start) + 日志', () => {
+        game.persistentState.mapChapter = { b: 2 };
+        expect(P.useMapPortal.call(game, 'end')).toBe(true);
+        expect(game.travelToMap).toHaveBeenCalledWith('c', { bypassAdjacentCheck: true, teleportType: 'waypoint', fromSect: false, entry: 'start' });
+        expect(game.addBattleLog).toHaveBeenCalledWith('穿过传送阵，来到 丙地的村口。');
+    });
+
+    it('useMapPortal(start)：回上一张图 → entry: end（落在上一张图的尽头，从哪来回哪去）；第一张图回宗门 → fromSect', () => {
+        expect(P.useMapPortal.call(game, 'start')).toBe(true);
+        expect(game.travelToMap).toHaveBeenCalledWith('a', { bypassAdjacentCheck: true, teleportType: 'waypoint', fromSect: false, entry: 'end' });
+        game.persistentState.currentBackgroundIndex = 1;
+        expect(P.useMapPortal.call(game, 'start')).toBe(true);
+        expect(game.travelToMap).toHaveBeenCalledWith('sect', { bypassAdjacentCheck: true, teleportType: 'waypoint', fromSect: true, entry: 'end' });
+    });
+
+    it('useMapPortal：境界不够 → 日志 + 打开世界地图，不传送；不在对应章 / kind none / 战斗中 → false', () => {
+        game.persistentState.mapChapter = { b: 2 };
+        game.getMapUnlockHint = vi.fn(() => ({ ok: false, text: '需炼气前期', gateOk: false }));
+        game.showMapSelectionPanel = vi.fn();
+        expect(P.useMapPortal.call(game, 'end')).toBe(false);
+        expect(game.travelToMap).not.toHaveBeenCalled();
+        expect(game.addBattleLog).toHaveBeenCalledWith('传送阵黯淡无光：需炼气前期才能进入。');
+        expect(game.showMapSelectionPanel).toHaveBeenCalledTimes(1);
+        expect(P.useMapPortal.call(game, 'start')).toBe(false);     // 不在第 1 章
+        game.persistentState.mapChapter = { b: 0 };
+        game.transientState.battle.inBattle = true;
+        expect(P.useMapPortal.call(game, 'start')).toBe(false);
+        game.transientState.battle.inBattle = false;
+        game.persistentState.currentBackgroundIndex = 3;             // 最后一张图的尽头：kind none
+        expect(P.useMapPortal.call(game, 'end')).toBe(false);
+        expect(game.travelToMap).not.toHaveBeenCalled();
     });
 });

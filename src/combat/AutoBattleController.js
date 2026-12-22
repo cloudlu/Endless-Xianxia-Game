@@ -52,12 +52,17 @@ class AutoBattleController {
             : game?.persistentState?.player;
 
         if (battle && battle.inBattle) {
+            // 单敌人已倒地（等 closeBattleModal 关窗的 2 秒里）：这一拍不出手
+            const enemyDefeated = typeof game?._isSingleEnemyDefeated === 'function'
+                ? game._isSingleEnemyDefeated()
+                : false;
             const decision = AutoBattlePolicy.decide({
                 inBattle: true,
                 enemy: game?.transientState?.enemy || null,
                 playerStats,
                 energy: game?.persistentState?.player?.energy,
-                settings
+                settings,
+                enemyDefeated
             });
 
             if (decision.shouldAttack) {

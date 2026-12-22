@@ -835,4 +835,46 @@ describe('enemyDefeated / playerDefeated 事件（真实源码）', () => {
         expect(cb).not.toHaveBeenCalled();
         expect(g.autoSelectNextTarget).toHaveBeenCalledTimes(1);
     });
+
+    // 2026-12-20 玩家 report：开自动战斗后敌人倒地了还继续攻击。
+    // enemyDefeated → closeBattleModal 有 2 秒延迟，这期间再调 enemyDefeated 会重复发奖励 / 事件
+    it('单敌人重入保护：第二次 enemyDefeated 不再发事件 / 经验 / 日志（_defeated 标）', () => {
+        const cb = vi.fn(); eventManager.on('battle:victory', cb);
+        g.enemyDefeated();
+        expect(g.transientState.enemy._defeated).toBe(true);
+        expect(g.persistentState.player.exp).toBe(100 + Math.floor(3 * 20 * 1.5));   // 190：只发一次
+        const logsAfterFirst = g.logs.length;
+        g.enemyDefeated();
+        g.enemyDefeated();
+        expect(cb).toHaveBeenCalledTimes(1);
+        expect(g.persistentState.player.exp).toBe(190);
+        expect(g.logs.length).toBe(logsAfterFirst);
+    });
+
+    it('_isSingleEnemyDefeated：单敌人 hp ≤ 0 或 _defeated → true；满血 / 没敌人 / 多敌人 → false', () => {
+        expect(g._isSingleEnemyDefeated()).toBe(true);                 // beforeEach 里 hp: 0
+        g.transientState.enemy.hp = 50;
+        expect(g._isSingleEnemyDefeated()).toBe(false);
+        g.transientState.enemy._defeated = true;
+        expect(g._isSingleEnemyDefeated()).toBe(true);
+        g.transientState.enemy = null;
+        expect(g._isSingleEnemyDefeated()).toBe(false);
+        g.transientState.enemy = { hp: 0, _defeated: true };
+        g.transientState.battle.battleMode = 'multi';
+        expect(g._isSingleEnemyDefeated()).toBe(false);               // 多敌人不适用
+    });
+
+    it('useSkill：单敌人已倒地 → 不放技能（在查装备 / 技能树之前就返回，不出战斗日志）', () => {
+        g.transientState.battle.inBattle = true;
+        g.transientState.enemy.hp = 50;
+        g.transientState.enemy._defeated = true;
+        g.persistentState.player.skills = { equipped: {}, levels: {} };   // 没装备技能：没被拦的话会打「槽位没有装备技能」日志
+        const before = g.logs.length;
+        g.useSkill('attack');
+        expect(g.logs.length).toBe(before);
+        // 没倒地 → 正常走到后面的校验（会打日志）
+        delete g.transientState.enemy._defeated;
+        g.useSkill('attack');
+        expect(g.logs.length).toBe(before + 1);
+    });
 });

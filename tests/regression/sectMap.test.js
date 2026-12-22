@@ -142,36 +142,56 @@ describe('宗门 · game.js 规则（真实方法）', () => {
         expect(maps.some(m => m.type === 'xianxia-mountain')).toBe(true);
     });
 
-    it('showMapSelectionPanel()：宗门作为独立节点画在山峰左下（SECT_POS），不在 mapPositions（它不是野外图）；连线 sect→山峰；当前在宗门 → current 且点击只关弹窗，在野外 → sect-home 且 travelToMap(sect)', () => {
-        // 直接读源码：mapPositions / SECT_POS 是方法内常量
+    it('showMapSelectionPanel()（迷雾版）：地标坐标 / 图标来自 metadata.worldMapLandmarks（宗门在表里、和野外同表）；没有圆圈节点 / 连线；当前在宗门 → current 且点击只关弹窗，在野外 → sect-home 且 travelToMap(sect)', () => {
+        // 直接读源码：方法内不再写死坐标，全部查 metadata.worldMapLandmarks
         const body = GAME_SRC.slice(GAME_SRC.indexOf('showMapSelectionPanel() {'), GAME_SRC.indexOf('showSimpleMapModal(html) {'));
-        expect(body).toContain('const SECT_POS = { x: 4, y: 93, name: "宗门" };');
-        expect(body).toMatch(/mapPositions = \{[^}]*"xianxia-mountain"/);                 // 野外表照旧
-        expect(body).not.toMatch(/mapPositions = \{[^}]*sect/);                              // 宗门不混进野外表
-        expect(body).toMatch(/<line class="map-connection sect" x1="\$\{SECT_POS\.x\}"/);   // 回家路虚线
-        // 节点：两种状态
+        expect(body).not.toContain('mapPositions');                 // 旧的手写坐标表已删
+        expect(body).not.toContain('SECT_POS');
+        expect(body).toContain('this.metadata.worldMapLandmarks');
+        expect(body).not.toContain('map-node-abs');                 // 圆圈节点
+        expect(body).not.toContain('map-connection');               // 连线
+        expect(body).toContain('world-map-fog');                    // 迷雾层
+        // 宗门 pin：两种状态
         expect(body).toMatch(/\$\{inSect \? 'current' : 'sect-home'\}/);
         expect(body).toMatch(/onclick="\$\{inSect \? "[^"]*temp-map-modal[^"]*" : "game\.travelToMap\('sect'\)"\}"/);
-        expect(body).toMatch(/\$\{inSect \? '📍' : '🏠'\}/);
         expect(body).toContain('宗门 = 回家（不耗灵力）');
         expect(GAME_SRC).toMatch(/game\.travelToMap\('\$\{mapType\}'\$\{travelOpts\}\)/);
+        // metadata：宗门 + 10 张野外图都有坐标，百分比在图内，都有图标 / 挖洞半径
+        const lm = gameMetadata.worldMapLandmarks;
+        expect(Object.keys(lm)).toEqual(expect.arrayContaining(['sect', ...Object.keys(gameMetadata.mapRealmRequirements)]));
+        expect(Object.keys(lm)).toHaveLength(11);
+        for (const [t, v] of Object.entries(lm)) {
+            expect(v.x, t).toBeGreaterThanOrEqual(0); expect(v.x, t).toBeLessThanOrEqual(100);
+            expect(v.y, t).toBeGreaterThanOrEqual(0); expect(v.y, t).toBeLessThanOrEqual(100);
+            expect(v.icon, t).toMatch(/^[a-z0-9-]+$/);
+            expect(v.radius, t).toBeGreaterThan(5); expect(v.radius, t).toBeLessThan(15);
+            expect(['up', 'down'], v.label).toContain(v.label);
+        }
+        // 任意两个地标的 pin 图标不叠：中心距（按容器比例折算）≥ 7% 宽（≈ 84px @ 1200px；pin 图标 38px），标签靠 label 上/下分流
+        const pts = Object.values(lm);
+        for (let i = 0; i < pts.length; i++) for (let j = i + 1; j < pts.length; j++) {
+            const d = Math.hypot(pts[i].x - pts[j].x, (pts[i].y - pts[j].y) * 0.5625);
+            expect(d, `${Object.keys(lm)[i]} vs ${Object.keys(lm)[j]}`).toBeGreaterThanOrEqual(7);
+        }
     });
 
-    it('世界地图宗门节点（真实方法）：野外打开 → travelToMap(sect) 0 灵力成功并关弹窗；宗门里打开 → 节点是 current', () => {
+    it('世界地图宗门 pin（真实方法）：野外打开 → travelToMap(sect) 0 灵力成功并关弹窗；宗门里打开 → pin 是 current；11 个 pin（野外 10 张图全在迷雾里也有星点）', () => {
         const g = mkGame(env);
         g.showSimpleMapModal = vi.fn();
         g.isSectMap = vi.fn(() => false);                 // 在野外
         g.showMapSelectionPanel();
         const html = g.showSimpleMapModal.mock.calls[0][0];
-        expect(html).toMatch(/map-node-abs sect-home[^>]*onclick="game\.travelToMap\('sect'\)"/);
-        expect(html).toMatch(/<span class="home-icon">🏠<\/span>/);
+        expect(html).toMatch(/map-pin sect-home[^>]*onclick="game\.travelToMap\('sect'\)"/);
+        expect(html).toMatch(/<i class="fa fa-home"><\/i>/);
         g.isSectMap = vi.fn(() => true);                  // 在宗门
         g.showMapSelectionPanel();
         const html2 = g.showSimpleMapModal.mock.calls[1][0];
-        expect(html2).toMatch(/map-node-abs current[^>]*onclick="document\.getElementById\('temp-map-modal'\)\?\.remove\(\)"/);
-        expect(html2).toMatch(/<span class="home-icon">📍<\/span>/);
-        // 10 个野外节点 + 1 宗门 = 11 个 .map-node-abs（野外 10 张图：山峰→…→仙境）
-        expect((html.match(/class="map-node-abs /g) || []).length).toBe(11);
+        expect(html2).toMatch(/map-pin current[^>]*onclick="document\.getElementById\('temp-map-modal'\)\?\.remove\(\)"/);
+        expect(html2).toMatch(/<span class="pin-name">📍 宗门<\/span>/);
+        // 10 个野外 pin + 1 宗门 = 11 个 .map-pin（迷雾里的也是 pin，只是 undiscovered）
+        expect((html.match(/class="map-pin /g) || []).length).toBe(11);
+        // mkGame 的 waypoints 只有山峰 → 海滩听说（山峰现在只邻海滩）；其余 8 张在迷雾里
+        expect((html.match(/class="map-pin undiscovered"/g) || []).length).toBe(8);
     });
 
     it('travelToMap(sect)：永远可进（不看境界）、0 灵力、不走相邻检查、不触发 onMapVisit、mapZone=0、调 onMapChanged', () => {

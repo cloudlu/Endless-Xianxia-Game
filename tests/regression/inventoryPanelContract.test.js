@@ -106,6 +106,30 @@ describe('背包面板 · JS 生成的物品格 / tooltip / 合成槽走 CSS 类
         }
     });
 
+    test('右键菜单（2026-12-21）：第一项叫「装备」不叫「使用/装备」；顶部 #context-compare 对比行 = 身上 → 这件（战力 + ▲）；关菜单时一起隐藏', () => {
+        expect(HTML).toContain('id="context-compare"');
+        expect(HTML).toContain('id="context-use-label"');
+        expect(HTML).not.toContain('使用/装备');
+        const body = GAME.slice(GAME.indexOf('createItemElement(item, index, container) {'), GAME.indexOf('createItemElement(item, index, container) {') + 9000);
+        // 对比行：用 calculateEquipmentCombatPower 算两边战力、比身上强才给 ▲
+        const cmpStart = body.indexOf("getElementById('context-compare')");
+        expect(cmpStart).toBeGreaterThan(0);
+        const cmp = body.slice(cmpStart, body.indexOf("contextMenu.style.left = '0px'", cmpStart));
+        expect(cmp).toContain('calculateEquipmentCombatPower(item)');
+        expect(cmp).toContain('calculateEquipmentCombatPower(wearing)');
+        expect(cmp).toContain('fa-caret-up');
+        expect(cmp).toContain('newPower > curPower');
+        // 文案
+        expect(body).toContain("textContent = '装备'");
+        // 关菜单时隐藏对比行（不能残留上一次的内容）
+        expect(body.match(/getElementById\('context-compare'\)\?\.classList\.add\('hidden'\)/g)?.length).toBeGreaterThanOrEqual(2);
+        // 装备走唯一入口：不再先 splice 再 equipItem
+        const useStart = body.indexOf("getElementById('context-use').onclick");
+        const useBody = body.slice(useStart, useStart + 400);
+        expect(useBody).toContain('this.equipItem(item)');
+        expect(useBody).not.toContain('inventory.splice(index, 1)');
+    });
+
     test('CSS 定义了 .q-item / .q-tip / .q-craft-slot / .q-craft-slot.drag-over / .q-menu-item', () => {
         for (const sel of ['\\.q-item\\s*\\{', '\\.q-item-img', '\\.q-tip\\s*\\{', '\\.q-craft-slot\\s*\\{', '\\.q-craft-slot\\.drag-over', '\\.q-craft-item', '\\.q-tab\\s*\\{', '\\.q-menu-item\\s*\\{', '\\.q-btn-danger\\s*\\{', '\\.q-btn-sm\\s*\\{']) {
             expect(HTML, sel).toMatch(new RegExp('\\n\\s*' + sel));

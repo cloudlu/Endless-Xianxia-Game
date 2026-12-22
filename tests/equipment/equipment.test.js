@@ -32,6 +32,7 @@ import { describe, it, test, expect, vi, beforeEach, beforeAll, afterEach } from
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
 import EquipmentSystem from '../../equipment.js';
+import EquipmentPanel from '../../src/ui/EquipmentPanel.js';
 import { CombatEngine } from '../../src/combat/CombatEngine.js';
 import { eventManager } from '../../src/core/EventManager.js';
 import { loadRealGame, createGameInstance } from '../utils/loadRealGame.js';
@@ -41,9 +42,10 @@ import { loadRealGame, createGameInstance } from '../utils/loadRealGame.js';
 /** 真实 sizes.js（equipment.js 读浏览器全局 SIZES；顶层 const 是词法绑定，用独立 vm 加载后从 module.exports 取） */
 const SIZES = (() => { const ctx = { module: { exports: {} } }; vm.runInNewContext(readFileSync(new URL('../../sizes.js', import.meta.url), 'utf8'), ctx); return ctx.module.exports; })();
 const MAX_INVENTORY = SIZES.MAX_INVENTORY_SIZE;
-beforeAll(() => { globalThis.SIZES = SIZES; globalThis.CombatEngine = CombatEngine; });
-beforeEach(() => { CombatEngine.resetRng(); });
-afterEach(() => { CombatEngine.resetRng(); });
+// equipment.js::emitChanged 走 window.eventManager（浏览器经典脚本拿全局）；vitest 里 globalThis 就是 window
+beforeAll(() => { globalThis.SIZES = SIZES; globalThis.CombatEngine = CombatEngine; globalThis.window = globalThis; });
+beforeEach(() => { CombatEngine.resetRng(); globalThis.eventManager = eventManager; eventManager.clear(); });
+afterEach(() => { CombatEngine.resetRng(); eventManager.clear(); });
 
 // 真实 metadata 形状（取自 game-metadata.js 的几个模板，数值是缩小的测试值，公式不在这里手抄）
 const TEMPLATES = [
@@ -92,64 +94,125 @@ const SWORD = { id: 'w1', name: '白银龙冠', type: 'weapon', rarity: 'epic', 
 
 function mkSystem(g) {
     const s = new EquipmentSystem(g);
-    // 这两个是纯 DOM 渲染方法，沙箱里 document 为空会走到 null 守卫；这里打桩只为记录"被调过"
-    s.updateCharacterEquipmentDisplayModal = vi.fn();
-    s.updateRefineInfoModal = vi.fn();
+    // 这三个是纯 DOM 渲染方法，已抽到 EquipmentPanel；这里打桩只为记录"被调过"
+    g.equipmentPanel = new EquipmentPanel(g);
+    g.equipmentPanel.updateCharacterEquipmentDisplay = vi.fn();
+    g.equipmentPanel.updateCharacterEquipmentDisplayModal = vi.fn();
+    g.equipmentPanel.updateRefineInfoModal = vi.fn();
     return s;
 }
 
-describe('EquipmentSystem.unequipEquipment（真实源码）', () => {
+describe('EquipmentSystem.unequip（真实源码；唯一卸下入口，unequipEquipment 是别名）', () => {
     let g, s;
-    beforeEach(() => { g = mkGame({ equipment: { weapon: SWORD, armor: null } }); s = mkSystem(g); });
+    beforeEach(() => { eventManager.clear(); g = mkGame({ equipment: { weapon: SWORD, armor: null } }); s = mkSystem(g); });
+    afterEach(() => eventManager.clear());
 
-    it('成功：装备进背包尾部、槽位置 null、缓存失效、各面板刷新、日志、return true', () => {
-        expect(s.unequipEquipment('weapon')).toBe(true);
+    it('成功：装备进背包尾部、槽位置 null、缓存失效、各面板刷新、日志、发 equipment:changed、return { ok, item }', () => {
+        const cb = vi.fn(); eventManager.on('equipment:changed', cb);
+        const res = s.unequip('weapon');
+        expect(res).toEqual({ ok: true, item: SWORD });
         expect(g.persistentState.player.equipment.weapon).toBeNull();
         expect(g.persistentState.player.inventory).toEqual([SWORD]);
         expect(g.invalidateEquipmentEffectsCache).toHaveBeenCalledTimes(1);
-        expect(s.updateCharacterEquipmentDisplayModal).toHaveBeenCalledTimes(1);
-        expect(s.updateRefineInfoModal).toHaveBeenCalledWith('weapon');
-        expect(g.updateHealthBars).toHaveBeenCalledTimes(1);
+        expect(g.equipmentPanel.updateCharacterEquipmentDisplay).toHaveBeenCalledTimes(1);
+        expect(g.equipmentPanel.updateCharacterEquipmentDisplayModal).toHaveBeenCalledTimes(1);
+        expect(g.equipmentPanel.updateRefineInfoModal).toHaveBeenCalledWith('weapon');
+        expect(g.updateHealthBars).toHaveBeenCalledTimes(1);        // 无 uiManager → 降级直接刷
         expect(g.updateCharacterModal).toHaveBeenCalledTimes(1);
-        expect(g.addBattleLog).toHaveBeenCalledWith('脱下了 白银龙冠');
-        // 没有 uiManager → 降级走 updateUI
+        expect(g.addBattleLog).toHaveBeenCalledWith('卸下了 白银龙冠，已放回背包！');
         expect(g.updateUI).toHaveBeenCalledTimes(1);
+        // 事件 payload
+        expect(cb).toHaveBeenCalledTimes(1);
+        expect(cb.mock.calls[0][0].data).toMatchObject({ slot: 'weapon', item: null, previous: SWORD });
     });
 
-    it('有 uiManager.updatePlayerStats 时走它，不走降级 updateUI', () => {
-        g.uiManager = { updatePlayerStats: vi.fn() };
-        s.unequipEquipment('weapon');
-        expect(g.uiManager.updatePlayerStats).toHaveBeenCalledTimes(1);
+    it('有 uiManager 时不再手刷 updateUI / updateHealthBars（交给 UIManager 监听 equipment:changed）；人物面板仍由这里刷', () => {
+        g.uiManager = { updatePlayerStats: vi.fn(), scheduleUpdate: vi.fn() };
+        s.unequip('weapon');
         expect(g.updateUI).not.toHaveBeenCalled();
+        expect(g.updateHealthBars).not.toHaveBeenCalled();
+        expect(g.uiManager.updatePlayerStats).not.toHaveBeenCalled();
+        expect(g.updateCharacterModal).toHaveBeenCalledTimes(1);
+        expect(g.equipmentPanel.updateCharacterEquipmentDisplayModal).toHaveBeenCalledTimes(1);
     });
 
-    it('默认参数 slot = weapon', () => {
-        s.unequipEquipment();
+    it('unequipEquipment 别名：默认参数 slot = weapon，返回 boolean', () => {
+        expect(s.unequipEquipment()).toBe(true);
         expect(g.persistentState.player.equipment.weapon).toBeNull();
     });
 
-    it('槽位没有装备：日志 + return false，状态不变', () => {
-        expect(s.unequipEquipment('armor')).toBe(false);
+    it('槽位没有装备：日志 + { ok: false, reason: empty }，状态不变', () => {
+        expect(s.unequip('armor')).toEqual({ ok: false, item: null, reason: 'empty' });
         expect(g.persistentState.player.inventory).toEqual([]);
         expect(g.addBattleLog).toHaveBeenCalledWith('护甲槽位没有装备！');
         expect(g.invalidateEquipmentEffectsCache).not.toHaveBeenCalled();
         expect(g.updateUI).not.toHaveBeenCalled();
     });
 
-    it('背包已满：日志 + return false，装备留在槽位（不能既脱下又丢装备）', () => {
+    it('背包已满：日志 + { ok: false, reason: inventory_full }，装备留在槽位（不能既脱下又丢装备）', () => {
         expect(MAX_INVENTORY).toBeGreaterThan(0);
         g.persistentState.player.inventory = Array.from({ length: MAX_INVENTORY }, () => ({ id: 'x' }));
-        expect(s.unequipEquipment('weapon')).toBe(false);
+        expect(s.unequip('weapon')).toEqual({ ok: false, item: SWORD, reason: 'inventory_full' });
         expect(g.persistentState.player.equipment.weapon).toBe(SWORD);
         expect(g.persistentState.player.inventory).toHaveLength(MAX_INVENTORY);
         expect(g.addBattleLog).toHaveBeenCalledWith('背包已满，无法脱下装备！');
+        expect(g.invalidateEquipmentEffectsCache).not.toHaveBeenCalled();
     });
 
     it('inventory 不是数组：先修正成数组再脱下', () => {
         g.persistentState.player.inventory = undefined;
-        expect(s.unequipEquipment('weapon')).toBe(true);
+        expect(s.unequip('weapon').ok).toBe(true);
         expect(Array.isArray(g.persistentState.player.inventory)).toBe(true);
         expect(g.persistentState.player.inventory).toEqual([SWORD]);
+    });
+
+    describe('autoEquipBestGear：逐件走 equip(deferRefresh)，结束后只刷新一次 + 发一次 equipment:changed', () => {
+        const power = (item) => (item.stats && item.stats.attack) || 0;
+        beforeEach(() => { g.calculateEquipmentCombatPower = vi.fn(power); });
+
+        it('两件更好的都换上：旧装回包、新装出包；人物面板装备槽 / 精炼区 / 属性各刷一次（以前漏刷 updateCharacterEquipmentDisplayModal）', () => {
+            const cb = vi.fn(); eventManager.on('equipment:changed', cb);
+            const OLD_W = { id: 'ow', name: '旧剑', type: 'weapon', stats: { attack: 5 } };
+            const NEW_W = { id: 'nw', name: '新剑', type: 'weapon', stats: { attack: 50 } };
+            const NEW_A = { id: 'na', name: '新甲', type: 'armor', stats: { attack: 30 } };
+            g.persistentState.player.equipment = { weapon: OLD_W, armor: null };
+            g.persistentState.player.inventory = [NEW_W, NEW_A];
+
+            s.autoEquipBestGear();
+
+            expect(g.persistentState.player.equipment.weapon).toBe(NEW_W);
+            expect(g.persistentState.player.equipment.armor).toBe(NEW_A);
+            expect(g.persistentState.player.inventory).toEqual([OLD_W]);
+            // 刷新只做一次（不是每件一次）
+            expect(g.equipmentPanel.updateCharacterEquipmentDisplay).toHaveBeenCalledTimes(1);
+            expect(g.equipmentPanel.updateCharacterEquipmentDisplayModal).toHaveBeenCalledTimes(1);
+            expect(g.updateCharacterModal).toHaveBeenCalledTimes(1);
+            expect(g.invalidateEquipmentEffectsCache).toHaveBeenCalledTimes(2);   // 每件 equip 清一次（状态变更），刷新合并
+            expect(cb).toHaveBeenCalledTimes(1);
+            expect(g.addBattleLog).toHaveBeenCalledWith('一键装备完成，共装备了 2 件装备！');
+        });
+
+        it('没有更好的：状态不变、不刷新、不发事件、日志「没有找到更好的装备」', () => {
+            const cb = vi.fn(); eventManager.on('equipment:changed', cb);
+            g.persistentState.player.equipment = { weapon: { ...SWORD, stats: { attack: 999 } }, armor: null };
+            g.persistentState.player.inventory = [{ id: 'w', type: 'weapon', stats: { attack: 1 } }];
+
+            s.autoEquipBestGear();
+
+            expect(g.equipmentPanel.updateCharacterEquipmentDisplay).not.toHaveBeenCalled();
+            expect(g.updateUI).not.toHaveBeenCalled();
+            expect(cb).not.toHaveBeenCalled();
+            expect(g.addBattleLog).toHaveBeenCalledWith('没有找到更好的装备！');
+        });
+
+        it('同战力不换（严格大于才换）', () => {
+            g.persistentState.player.equipment = { weapon: { id: 'cur', type: 'weapon', stats: { attack: 50 } }, armor: null };
+            const same = { id: 'same', type: 'weapon', stats: { attack: 50 } };
+            g.persistentState.player.inventory = [same];
+            s.autoEquipBestGear();
+            expect(g.persistentState.player.equipment.weapon.id).toBe('cur');
+            expect(g.persistentState.player.inventory).toEqual([same]);
+        });
     });
 
     it('getSlotDisplayName / getSlotConfig / getAllSlotTypes / isEquipmentType：metadata 没配槽位时的回退', () => {
@@ -386,15 +449,15 @@ describe('calculateRefineCost / calculateDisassembleReturns / calculateRefreshCo
 
 // ==================== calculateEquipmentEffects / calculateEquipmentStats ====================
 
-describe('calculateEquipmentEffects：各槽位累加，精炼按属性类型加成（百分比 +0.5%/级，整数 max(级, floor(值×级×0.1)))', () => {
+describe('calculateEquipmentEffects：各槽位累加，精炼加成走 refineBonus 唯一入口（每级 +基础值×10%，整数保底每级 +1）', () => {
     it('空槽位跳过；stats 为 null 跳过；精炼加成按类型', () => {
         const s = mk();
         s.game.persistentState.player.equipment = {
-            weapon: { stats: { attack: 100, criticalRate: 0.05 }, refineLevel: 4 },     // attack +max(4, 40)=+40；crit +0.02
+            weapon: { stats: { attack: 100, criticalRate: 0.05 }, refineLevel: 4 },     // attack +max(4, 40)=+40；crit +0.05×4×0.1=+0.02
             armor: { stats: { defense: 50 }, refineLevel: 0 },
             helmet: null,
             boots: { stats: null },
-            ring: { stats: { hp: 200, luck: 3, critDamage: 20 }, refineLevel: 2 },      // hp +max(2, 40)=+40；luck +max(2,0)=+2；critDamage 百分比类 +0.01
+            ring: { stats: { hp: 200, luck: 3, critDamage: 20 }, refineLevel: 2 },      // hp +40；luck +max(2,0)=+2；critDamage +20×2×0.1=+4
         };
         const e = s.calculateEquipmentEffects();
         expect(e.attack).toBe(140);
@@ -402,9 +465,69 @@ describe('calculateEquipmentEffects：各槽位累加，精炼按属性类型加
         expect(e.defense).toBe(50);
         expect(e.hp).toBe(240);
         expect(e.luck).toBe(5);
-        expect(e.critDamage).toBeCloseTo(20.01, 9);
+        expect(e.critDamage).toBeCloseTo(24, 9);
         expect(e.dodgeRate).toBe(0);                       // 未出现的是 0 不是 undefined（UI 直接读）
         expect(Object.keys(e)).toHaveLength(13);
+    });
+});
+
+// 2026-12-21 发现（数值 bug，TODO E1）：精炼加成三处各写一份——calculateEquipmentEffects（进战斗）百分比属性
+// 固定 +0.5%/级不看基数，updateRefineEquipmentStats（面板）/ calculateEquipmentCombatPower（自动装备比较）按
+// base×N×0.1。真实存档「亮亮」16 件 +10：暴击 0.1 的彩装面板显示 +10%、自动装备判「值得换」、实战只 +5%。
+// 收口到 EquipmentSystem.refineBonus，这里锁住三处一致 + 公式形状。
+describe('EquipmentSystem.refineBonus：精炼加成唯一公式（三处调用结果必须一致）', () => {
+    it('公式形状：比率属性 base×N×0.1 无保底；整数属性 max(N, floor(base×N×0.1))；N≤0 / 非数 → 0', () => {
+        expect(EquipmentSystem.refineBonus('criticalRate', 0.1, 10)).toBeCloseTo(0.1, 12);     // 暴击 10% +10 级 → +10%（翻倍）
+        expect(EquipmentSystem.refineBonus('criticalRate', 0.1, 0)).toBe(0);
+        expect(EquipmentSystem.refineBonus('criticalRate', 0.1, -3)).toBe(0);
+        expect(EquipmentSystem.refineBonus('criticalRate', 0.1, NaN)).toBe(0);
+        expect(EquipmentSystem.refineBonus('criticalRate', 0.1, 3.9)).toBeCloseTo(0.03, 12);   // N 向下取整（3 级）
+        expect(EquipmentSystem.refineBonus('attack', 100, 4)).toBe(40);
+        expect(EquipmentSystem.refineBonus('attack', 5, 4)).toBe(4);                            // floor(2)=2 → 保底 4
+        expect(EquipmentSystem.refineBonus('luck', 3, 2)).toBe(2);                              // floor(0.6)=0 → 保底 2
+        expect(EquipmentSystem.refineBonus('critDamage', 20, 2)).toBeCloseTo(4, 12);            // 和比率属性同尺度生成 → 同比例放大
+    });
+
+    it('进战斗 / 面板 / 战力三处对同一件装备算出同一个加成', () => {
+        const s = mk();
+        const item = { type: 'weapon', stats: { attack: 100, criticalRate: 0.1, critDamage: 20, luck: 3 }, refineLevel: 10, rarity: 'rainbow' };
+        s.game.persistentState.player.equipment = { weapon: item };
+        // ① 进战斗
+        const eff = s.calculateEquipmentEffects();
+        expect(eff.criticalRate).toBeCloseTo(0.1 + 0.1, 12);
+        expect(eff.critDamage).toBeCloseTo(20 + 20, 12);
+        expect(eff.attack).toBe(200);
+        expect(eff.luck).toBe(13);
+        // ② 战力比较：effectiveStats = base + refineBonus，再喂给 calculateCombatPower；这里拆开验 effectiveStats 的每个分量
+        const bonus = (stat) => EquipmentSystem.refineBonus(stat, item.stats[stat], item.refineLevel);
+        expect(bonus('criticalRate')).toBeCloseTo(eff.criticalRate - item.stats.criticalRate, 12);
+        expect(bonus('critDamage')).toBeCloseTo(eff.critDamage - item.stats.critDamage, 12);
+        expect(bonus('attack')).toBe(eff.attack - item.stats.attack);
+        // ③ 面板显示文案：critDamage 不带 %（旧版 PERCENTAGE_STATS 判成百分比 → 20 显示「2000.0%」）
+        expect(EquipmentSystem.formatStatValue('criticalRate', 0.1)).toBe('10.0%');
+        expect(EquipmentSystem.formatStatValue('critDamage', 20)).toBe('20');
+        expect(EquipmentSystem.formatStatValue('attack', 123.7)).toBe('123');
+        expect(EquipmentSystem.formatStatValue('accuracy', 0.25)).toBe('25.0%');
+    });
+
+    it('源码契约：equipment.js / game.js 不再手抄精炼公式（0.005×N / ×0.1 只许出现在 refineBonus 里）', () => {
+        const strip = (src) => src.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:])\/\/[^\n]*/g, '$1');
+        const eq = strip(readFileSync(new URL('../../equipment.js', import.meta.url), 'utf8'));
+        const gm = strip(readFileSync(new URL('../../game.js', import.meta.url), 'utf8'));
+        const panel = strip(readFileSync(new URL('../../src/ui/EquipmentPanel.js', import.meta.url), 'utf8'));
+        const eqNoRB = eq.replace(/static refineBonus[\s\S]*?\n    }/, '');
+        expect(eqNoRB).not.toMatch(/0\.005\s*\*/);
+        expect(eqNoRB).not.toMatch(/\*\s*0\.1\b/);
+        expect(gm).not.toMatch(/0\.005\s*\*/);
+        expect(gm).not.toMatch(/refineLevel\s*\*\s*0\.1/);
+        // 三处定义都必须调 refineBonus（按方法定义头定位，不按调用行）；面板方法已抽到 EquipmentPanel
+        for (const [src, sig] of [[eq, 'calculateEquipmentEffects() {'], [panel, 'updateRefineEquipmentStats(item) {']]) {
+            const i = src.indexOf(sig);
+            expect(i, sig).toBeGreaterThan(0);
+            expect(src.slice(i, src.indexOf('\n    }', i)), sig).toContain('refineBonus(');
+        }
+        const i = gm.indexOf('calculateEquipmentCombatPower(item) {');
+        expect(gm.slice(i, gm.indexOf('\n    }', i)), 'calculateEquipmentCombatPower').toContain('refineBonus(');
     });
 });
 
@@ -421,7 +544,7 @@ describe('previewRefreshStats：百分比属性与生成同公式（曾乘 level
             stats: { attack: 300, criticalRate: 0.1 }, ...item };
         s.game.persistentState.player.equipment = { weapon: base };
         s.game.persistentState.resources = { herbs: 1000, iron: 1000, spiritStones: 1000 };
-        s.showRefreshConfirmModal = vi.fn();
+        s.game.equipmentPanel = { showRefreshConfirmModal: vi.fn(), closeRefreshConfirmModal: vi.fn() };
         return s;
     }
 
@@ -483,7 +606,7 @@ describe('previewRefreshStats：百分比属性与生成同公式（曾乘 level
         expect(s.pendingRefresh).toMatchObject({ slot: 'weapon', oldStats: { attack: 300, criticalRate: 0.1 }, oldName: '仙飞剑' });
         expect(s.pendingRefresh.newStats).toBeTruthy();
         expect(s.pendingRefresh.cost).toEqual({ herbs: 84, iron: 56, spiritStones: 28 });
-        expect(s.showRefreshConfirmModal).toHaveBeenCalledTimes(1);
+        expect(s.game.equipmentPanel.showRefreshConfirmModal).toHaveBeenCalledTimes(1);
     });
 });
 
@@ -551,8 +674,10 @@ function mkRealGame() {
     g.transientState = { battle: { battleLog: [] }, enemy: null };
     g.metadata = mkGame().metadata;
     g.equipmentSystem = new EquipmentSystem(g);
-    g.equipmentSystem.updateCharacterEquipmentDisplay = vi.fn();
-    g.equipmentSystem.updateCharacterEquipmentDisplayModal = vi.fn();
+    g.equipmentPanel = new EquipmentPanel(g);
+    g.equipmentPanel.updateCharacterEquipmentDisplay = vi.fn();
+    g.equipmentPanel.updateCharacterEquipmentDisplayModal = vi.fn();
+    g.equipmentPanel.updateRefineInfoModal = vi.fn();
     g.equipmentSystem.getStatsDescription = vi.fn(() => 'atk+1');
     g.equipmentSystem.getEquipmentColorClass = vi.fn(() => 'text-white');
     g.equipmentSystem.getSlotDisplayName = vi.fn((t) => t);
@@ -567,59 +692,78 @@ function mkRealGame() {
     return g;
 }
 
-describe('game.js::equipItem（真实源码）', () => {
+describe('game.js::equipItem（真实源码；薄转发 → EquipmentSystem.equip，保留 equipment:equip 事件契约）', () => {
     let g;
     beforeEach(() => { eventManager.clear(); g = mkRealGame(); });
     afterEach(() => eventManager.clear());
 
-    it('装备到空槽：先发 equipment:equip（replacedItem = null），再穿、缓存失效、重算效果、刷新面板', () => {
+    it('装备到空槽：先发 equipment:equip（replacedItem = null），equip 再发 equipment:changed；穿、缓存失效、刷新面板', () => {
         const cb = vi.fn(); eventManager.on('equipment:equip', cb);
+        const cb2 = vi.fn(); eventManager.on('equipment:changed', cb2);
         const sword = { id: 's1', name: '铁剑', type: 'weapon', stats: { attack: 10 } };
-        g.equipItem(sword);
+        const res = g.equipItem(sword);
+        expect(res).toEqual({ ok: true, replaced: null });
         expect(cb).toHaveBeenCalledTimes(1);
         const ev = cb.mock.calls[0][0];
         expect(ev.name).toBe('equipment:equip');
         expect(ev.data).toMatchObject({ item: sword, replacedItem: null, slot: 'weapon' });
         expect(ev.data.timestamp).toBeGreaterThan(0);
+        expect(cb2).toHaveBeenCalledTimes(1);
+        expect(cb2.mock.calls[0][0].data).toMatchObject({ slot: 'weapon', item: sword, previous: null });
         expect(g.persistentState.player.equipment.weapon).toBe(sword);
         expect(g.persistentState.player.inventory).toEqual([]);
         expect(g.invalidateEquipmentEffectsCache).toHaveBeenCalledTimes(1);
-        expect(g.equipmentSystem.updateCharacterEquipmentDisplay).toHaveBeenCalledTimes(1);
-        expect(g.equipmentSystem.updateCharacterEquipmentDisplayModal).toHaveBeenCalledTimes(1);
+        expect(g.equipmentPanel.updateCharacterEquipmentDisplay).toHaveBeenCalledTimes(1);
+        expect(g.equipmentPanel.updateCharacterEquipmentDisplayModal).toHaveBeenCalledTimes(1);
         expect(g.updateUI).toHaveBeenCalledTimes(1);
+        expect(g.addBattleLog).toHaveBeenCalledWith('装备了 铁剑！');
     });
 
-    it('替换：旧装备进背包尾部，事件里 replacedItem 是旧装备', () => {
+    it('替换：旧装备进背包尾部，事件里 replacedItem 是旧装备；日志「卸下了 X，装备了 Y」', () => {
         const cb = vi.fn(); eventManager.on('equipment:equip', cb);
         const old = { id: 'old', name: '木剑', type: 'weapon' };
         const fresh = { id: 'new', name: '铁剑', type: 'weapon' };
         g.persistentState.player.equipment.weapon = old;
-        g.equipItem(fresh);
+        const res = g.equipItem(fresh);
+        expect(res).toEqual({ ok: true, replaced: old });
         expect(cb.mock.calls[0][0].data.replacedItem).toBe(old);
         expect(g.persistentState.player.equipment.weapon).toBe(fresh);
         expect(g.persistentState.player.inventory).toEqual([old]);
+        expect(g.addBattleLog).toHaveBeenCalledWith('卸下了 木剑，装备了 铁剑！');
     });
 
-    it('inventory 不存在时先建数组再放旧装备；有 uiManager.updatePlayerStats 时走它不走 updateUI', () => {
+    it('inventory 不存在时先建数组再放旧装备；有 uiManager 时不手刷 updateUI（UIManager 监听 equipment:changed）', () => {
         const old = { id: 'old', type: 'armor' }, fresh = { id: 'new', type: 'armor' };
         g.persistentState.player.equipment.armor = old;
         g.persistentState.player.inventory = undefined;
         g.uiManager = { updatePlayerStats: vi.fn() };
         g.equipItem(fresh);
         expect(g.persistentState.player.inventory).toEqual([old]);
-        expect(g.uiManager.updatePlayerStats).toHaveBeenCalledTimes(1);
         expect(g.updateUI).not.toHaveBeenCalled();
+        expect(g.updateCharacterModal).toHaveBeenCalledTimes(1);
     });
 
-    it('eventManager 不存在时不抛（typeof 守卫）', () => {
+    it('物品在背包里时默认从背包移除（fromInventory）；显式传 false 则不移除', () => {
+        const a = { id: 'a', type: 'weapon' }, b = { id: 'b', type: 'armor' };
+        g.persistentState.player.inventory = [a, b];
+        g.equipmentSystem.equip(a);
+        expect(g.persistentState.player.inventory).toEqual([b]);
+        g.equipmentSystem.equip(b, { fromInventory: false });
+        expect(g.persistentState.player.inventory).toEqual([b]);
+        expect(g.persistentState.player.equipment.armor).toBe(b);
+    });
+
+    it('eventManager 不存在时不抛（typeof 守卫；game.equipItem 的裸标识符 + equipment.emitChanged 的 window.eventManager 都要挡）', () => {
         const sword = { id: 'x', type: 'weapon' };
         delete GAME_SANDBOX.eventManager;
+        delete globalThis.eventManager;
         try {
             const g2 = mkRealGame();
             expect(() => g2.equipItem(sword)).not.toThrow();
             expect(g2.persistentState.player.equipment.weapon).toBe(sword);
             expect(() => g2.checkAndEquipBetterGearWithPrompt(sword)).not.toThrow();
-        } finally { GAME_SANDBOX.eventManager = eventManager; }
+            expect(() => g2.equipmentSystem.unequip('weapon')).not.toThrow();
+        } finally { GAME_SANDBOX.eventManager = eventManager; globalThis.eventManager = eventManager; }
     });
 });
 
@@ -674,6 +818,150 @@ describe('game.js::checkAndEquipBetterGearWithPrompt（真实源码）', () => {
     });
 });
 
+// ==================== 人物面板「精炼 / 背包」页签（2026-12-21 B 方案）====================
+// 玩家问题：「装备卸下后不知道怎么手动选择穿戴」。背包页 = 当前槽位部位的背包装备（战力降序、比身上强的标 ▲），
+// 点「装备」走唯一入口 es.equip。这里用最小 DOM stub 测行为：排序 / ▲ / 身上基准 / 空态 / 点装备后穿上 + 列表刷新。
+describe('game.js::renderEquipBagList / switchEquipTab / unequipSelectedSlot（真实源码 + 最小 DOM）', () => {
+    let g, els, prevDoc;
+    /** 最小元素：记 class / innerHTML / textContent；innerHTML 赋值时重置 children，含 data-equip-bag="x" 的按出现顺序造子按钮
+     *  （供 querySelector('[data-equip-bag="x"]') 找到并绑 click）；支持 appendChild */
+    function mkEl(tag) {
+        const el = {
+            tag, className: '', textContent: '', children: [], listeners: {},
+            classList: { _s: new Set(), add(...c) { c.forEach(x => this._s.add(x)); }, remove(...c) { c.forEach(x => this._s.delete(x)); }, toggle(c, f) { f ? this._s.add(c) : this._s.delete(c); }, contains(c) { return this._s.has(c); } },
+            addEventListener(t, fn) { (this.listeners[t] ||= []).push(fn); },
+            querySelector(sel) { const m = sel.match(/data-equip-bag="(\w+)"/); return m ? this.children.find(c => c._bag === m[1]) : null; },
+            appendChild(c) { this.children.push(c); return c; },
+        };
+        let _html = '';
+        Object.defineProperty(el, 'innerHTML', { get: () => _html, set: (v) => {
+            _html = v;
+            el.children = [...String(v).matchAll(/data-equip-bag="(\w+)"/g)].map(m => { const b = mkEl('button'); b._bag = m[1]; return b; });
+        } });
+        return el;
+    }
+    beforeEach(() => {
+        eventManager.clear();
+        g = mkRealGame();
+        g.calculateEquipmentCombatPower = vi.fn((item) => item ? ((item.stats && item.stats.attack) || 0) + 10 * (item.refineLevel || 0) : 0);
+        g.equipmentSystem.getEquipmentColorClass = vi.fn(() => 'text-ink');
+        g.equipmentSystem.getRealmBadge = vi.fn(() => null);
+        g.equipmentSystem.getSlotDisplayName = vi.fn((s) => ({ weapon: '武器', armor: '护甲' }[s] || s));
+        g.selectedRefineSlot = 'weapon';
+        els = {};
+        for (const id of ['equip-bag-list', 'equip-bag-empty', 'equip-bag-wearing', 'equip-bag-wearing-power', 'equip-tab-slot-name', 'equip-tab-bag-count',
+            'equip-tab-btn-refine', 'equip-tab-btn-bag', 'equip-tab-refine', 'equip-tab-bag']) els[id] = mkEl('div');
+        // game.js 在 vm 沙箱里跑，document 要挂到 GAME_SANDBOX（宿主 vi.stubGlobal 它看不见）
+        prevDoc = GAME_SANDBOX.document;
+        GAME_SANDBOX.document = {
+            getElementById: (id) => els[id] || null,
+            createElement: (tag) => mkEl(tag),
+        };
+    });
+    afterEach(() => { GAME_SANDBOX.document = prevDoc; eventManager.clear(); });
+
+    const NEW = { id: 'new', name: '新剑', type: 'weapon', stats: { attack: 50 } };       // power 50
+    const MID = { id: 'mid', name: '中剑', type: 'weapon', stats: { attack: 30 } };       // power 30
+    const OLD = { id: 'old', name: '旧剑', type: 'weapon', stats: { attack: 40 } };       // power 40（身上）
+
+    it('列表：只含当前部位、按战力降序、比身上强的行带 ▲ + ring、身上基准显示名字和战力、页签计数', () => {
+        g.persistentState.player.equipment.weapon = OLD;
+        g.persistentState.player.inventory = [MID, { id: 'a', type: 'armor', stats: { attack: 99 } }, NEW];
+        g.renderEquipBagList();
+
+        const rows = els['equip-bag-list'].children;
+        expect(rows).toHaveLength(2);
+        expect(rows[0].innerHTML).toContain('新剑');
+        expect(rows[1].innerHTML).toContain('中剑');
+        expect(rows[0].innerHTML).toContain('fa-caret-up');                    // 50 > 40
+        expect(rows[0].className).toContain('ring-success/60');
+        expect(rows[1].innerHTML).not.toContain('fa-caret-up');               // 30 < 40
+        expect(rows[1].className).not.toContain('ring-success');
+        expect(els['equip-bag-wearing'].textContent).toBe('旧剑');
+        expect(els['equip-bag-wearing-power'].textContent).toBe('战力 40');
+        expect(els['equip-tab-slot-name'].textContent).toBe('武器 · 背包 2 件');
+        expect(els['equip-bag-empty'].classList.contains('hidden')).toBe(true);
+    });
+
+    it('同战力不算更强（严格大于）；身上为空时所有都 ▲ 且基准显示「无」', () => {
+        g.persistentState.player.equipment.weapon = null;
+        g.persistentState.player.inventory = [OLD];
+        g.renderEquipBagList();
+        expect(els['equip-bag-list'].children[0].innerHTML).toContain('fa-caret-up');
+        expect(els['equip-bag-wearing'].textContent).toBe('无');
+        expect(els['equip-bag-wearing-power'].textContent).toBe('');
+
+        g.persistentState.player.equipment.weapon = OLD;
+        g.renderEquipBagList();
+        expect(els['equip-bag-list'].children[0].innerHTML).not.toContain('fa-caret-up');
+    });
+
+    it('空态：该部位背包没装备 → 列表空 + 空态卡显示', () => {
+        g.persistentState.player.inventory = [{ id: 'a', type: 'armor' }];
+        g.renderEquipBagList();
+        expect(els['equip-bag-list'].children).toHaveLength(0);
+        expect(els['equip-tab-slot-name'].textContent).toBe('武器 · 背包 0 件');
+        expect(els['equip-bag-empty'].classList.contains('hidden')).toBe(false);
+    });
+
+    it('点「装备」→ 走 es.equip（身上旧装回包、新装出包）→ 列表重渲染（新装成为基准、旧装回到列表）', () => {
+        g.persistentState.player.equipment.weapon = OLD;
+        g.persistentState.player.inventory = [MID, NEW];
+        g.equipTab = 'bag';
+        g.renderEquipBagList();
+        const equipBtn = els['equip-bag-list'].children[0].querySelector('[data-equip-bag="equip"]');
+        equipBtn.listeners.click[0]();
+
+        expect(g.persistentState.player.equipment.weapon).toBe(NEW);
+        expect(g.persistentState.player.inventory).toEqual([MID, OLD]);
+        expect(els['equip-bag-wearing'].textContent).toBe('新剑');
+        expect(els['equip-bag-wearing-power'].textContent).toBe('战力 50');
+        // 列表 = 中剑 30 + 旧剑 40（旧装回包），都 < 新剑 50 → 无 ▲
+        expect(els['equip-bag-list'].children).toHaveLength(2);
+        expect(els['equip-bag-list'].children[0].innerHTML).toContain('旧剑');   // 40 > 30 排前
+        expect(els['equip-bag-list'].children[1].innerHTML).toContain('中剑');
+        for (const r of els['equip-bag-list'].children) expect(r.innerHTML).not.toContain('fa-caret-up');
+    });
+
+    it('switchEquipTab：切 .active / .hidden；切到背包页才渲染；unequipSelectedSlot 背包满时弹提示', () => {
+        const render = vi.spyOn(g, 'renderEquipBagList');
+        g.switchEquipTab('bag');
+        expect(els['equip-tab-btn-bag'].classList.contains('active')).toBe(true);
+        expect(els['equip-tab-btn-refine'].classList.contains('active')).toBe(false);
+        expect(els['equip-tab-refine'].classList.contains('hidden')).toBe(true);
+        expect(els['equip-tab-bag'].classList.contains('hidden')).toBe(false);
+        expect(render).toHaveBeenCalledTimes(1);
+        g.switchEquipTab('refine');
+        expect(render).toHaveBeenCalledTimes(1);                                 // 精炼页不渲染列表
+        expect(els['equip-tab-bag'].classList.contains('hidden')).toBe(true);
+
+        // 卸下：背包满 → showAlertModal('背包已满', ...)
+        g.uiManager = {};                                                        // 让 refreshAfterEquipmentChange 走 uiManager 分支（不碰 DOM）
+        g.showAlertModal = vi.fn();
+        g.persistentState.player.inventory = Array.from({ length: MAX_INVENTORY }, () => ({ id: 'x' }));
+        g.persistentState.player.equipment.weapon = OLD;
+        const res = g.unequipSelectedSlot();
+        expect(res.ok).toBe(false);
+        expect(g.showAlertModal).toHaveBeenCalledWith('背包已满', expect.stringContaining('背包满了'), 'warning');
+    });
+
+    it('卸下成功且停在背包页 → 列表刷新，卸下的装备出现在列表里（闭环）', () => {
+        g.uiManager = {};
+        g.equipTab = 'bag';
+        g.persistentState.player.equipment.weapon = OLD;
+        g.persistentState.player.inventory = [NEW];
+        g.renderEquipBagList();
+        expect(els['equip-bag-list'].children).toHaveLength(1);
+        const res = g.unequipSelectedSlot();
+        expect(res.ok).toBe(true);
+        // refreshAfterEquipmentChange 里 equipTab === 'bag' → 再刷一次；此时卸下的旧剑在列表里
+        expect(els['equip-bag-wearing'].textContent).toBe('无');
+        expect(els['equip-bag-list'].children).toHaveLength(2);
+        expect(els['equip-bag-list'].children[0].innerHTML).toContain('新剑');  // 50 > 40 仍在最前
+        expect(els['equip-bag-list'].children[1].innerHTML).toContain('旧剑');
+    });
+});
+
 // ==================== 2026-12-20 平衡重构 §3.3：装备按等级缩放 + 境界可见 + 数据层拆分 ====================
 // 玩家问题：「怎么知道现在是什么阶段的装备」+「装备形同虚设」。
 // 旧：整数属性 = base × level(1~6) × rarity —— 满级彩武 +135 攻（T2010 裸身 48735 的 0.3%）；item.level 一个字段当缩放因子 / 等级门槛 / 境界档三种用途，
@@ -691,8 +979,9 @@ const REAL_REALM = gameMetadata.realmConfig;
 const REAL_RARITIES = gameMetadata.equipmentRarities;
 /** 真实玩家曲线（EnemyScaling 已与 game.js 21 点交叉验证） */
 const ES = (() => { const s = { window: {}, Math, Number, Object, Array }; vm.createContext(s); vm.runInContext(readFileSync(new URL('../../src/combat/EnemyScaling.js', import.meta.url), 'utf8'), s); return s.window.EnemyScaling; })();
-// equipment.js 在浏览器里从 window.EnemyScaling 取玩家曲线（index.html 先于它加载）；Node 测试里挂一个最小的 window
-beforeAll(() => { globalThis.window = { EnemyScaling: ES }; });
+// equipment.js 在浏览器里从 window.EnemyScaling 取玩家曲线（index.html 先于它加载）；Node 测试里挂到 globalThis.window（= globalThis，见文件头 beforeAll）。
+// 2026-12-21：原来这里是整体替换 `globalThis.window = { EnemyScaling }`，会把 window.eventManager（emitChanged 用）一起抹掉 → 改成合并
+beforeAll(() => { globalThis.window = globalThis; globalThis.EnemyScaling = ES; });
 const growthOf = (T, key) => ES.equipmentGrowth(T, key, REAL_REALM);
 
 describe('calculateStatsFromTemplate：整数攻/防/血按 itemLevel 跟玩家曲线缩放（旧 × level 1~6 已删）', () => {
@@ -897,7 +1186,7 @@ describe('previewRefreshStats：刷新保留 itemLevel（不按当前等级重�
         const g80 = growthOf(80, 'attack'), g500 = growthOf(500, 'attack');
         s.game.persistentState.player.equipment = { weapon: { id: 'w', type: 'weapon', level: 3, realm: 2, itemLevel: 80, rarity: 'purple', refineLevel: 0, name: 'x', stats: {} } };
         s.game.persistentState.resources = { herbs: 1e6, iron: 1e6, spiritStones: 1e6 };
-        s.showRefreshConfirmModal = vi.fn();
+        s.game.equipmentPanel = { showRefreshConfirmModal: vi.fn(), closeRefreshConfirmModal: vi.fn() };
         expect(s.previewRefreshStats('weapon')).toBe(true);
         const ns = s.pendingRefresh.newStats;
         expect(ns.attack).toBe(Math.floor(10 * 2.2 * g80));
@@ -905,15 +1194,18 @@ describe('previewRefreshStats：刷新保留 itemLevel（不按当前等级重�
     });
 });
 
-describe('死过滤删除：showEquipMenu 不再按 item.level <= calculateTotalLevel() 过滤（1~6 vs 1~2010 永远 true）', () => {
-    it('game.js 源码里没有这条过滤；描述改为境界名（getRealmName）', () => {
+describe('死代码删除：showEquipMenu / showUnequipMenu（唯一入口 #equip-item-btn / #unequip-item-btn 在 index.html 里从未存在）', () => {
+    it('game.js 里不再有这两个方法和它们的绑定', () => {
         const src = codeOnly(readFileSync(new URL('../../game.js', import.meta.url), 'utf8'));
-        expect(src).not.toMatch(/item\.level\s*<=\s*this\.calculateTotalLevel\(\)/);
-        expect(src).toMatch(/showEquipMenu[\s\S]{0,900}getRealmName/);
+        expect(src).not.toMatch(/showEquipMenu\s*\(/);
+        expect(src).not.toMatch(/showUnequipMenu\s*\(/);
+        expect(src).not.toMatch(/equip-item-btn|unequip-item-btn/);
     });
-    it('equipment.js 源码里也没有（checkAndEquipBetterGear 那条）', () => {
-        const src = codeOnly(readFileSync(new URL('../../equipment.js', import.meta.url), 'utf8'));
-        expect(src).not.toMatch(/item\.level\s*<=\s*this\.game\.calculateTotalLevel\(\)/);
+    it('它们原来那条 item.level <= calculateTotalLevel() 死过滤也随方法一起没了（equipment.js 那条同理）', () => {
+        const g = codeOnly(readFileSync(new URL('../../game.js', import.meta.url), 'utf8'));
+        const e = codeOnly(readFileSync(new URL('../../equipment.js', import.meta.url), 'utf8'));
+        expect(g).not.toMatch(/item\.level\s*<=\s*this\.calculateTotalLevel\(\)/);
+        expect(e).not.toMatch(/item\.level\s*<=\s*this\.game\.calculateTotalLevel\(\)/);
     });
 });
 
@@ -926,12 +1218,14 @@ describe('UI 拼串：背包格子 / 装备槽 / tooltip / 获得弹窗 / 装备
         expect(fn).not.toMatch(/等级: \$\{item\.realmName/);
     });
     it('updateSingleEquipmentSlot：有装备时 container 里有 .q-realm-badge，空槽时移除', () => {
-        const src = readFileSync(new URL('../../equipment.js', import.meta.url), 'utf8');
+        const src = readFileSync(new URL('../../src/ui/EquipmentPanel.js', import.meta.url), 'utf8');
         const fn = src.slice(src.indexOf('updateSingleEquipmentSlot(element, item, slot, imageUrl) {'), src.indexOf('updateSingleEquipmentSlot(element, item, slot, imageUrl) {') + 2200);
         expect(fn).toMatch(/q-realm-badge/);
     });
     it('renderRealmBadge 行为（最小 DOM stub）：放 / 更新 / 移除；class 与文案来自 getRealmBadge', () => {
         const s = mk();
+        s.game.equipmentSystem = s;
+        const panel = new EquipmentPanel(s.game);
         s.game.metadata.realmConfig = REAL_REALM;
         const makeEl = (tag) => ({ tag, className: '', textContent: '', attrs: {}, removed: false, children: [],
             setAttribute(k, v) { this.attrs[k] = v; }, getAttribute(k) { return this.attrs[k]; }, remove() { this.removed = true; } });
@@ -942,22 +1236,22 @@ describe('UI 拼串：背包格子 / 装备槽 / tooltip / 获得弹窗 / 装备
         vi.stubGlobal('document', doc);
         try {
             // 放
-            s.renderRealmBadge(container, { realm: 2, level: 3 });
+            panel.renderRealmBadge(container, { realm: 2, level: 3 });
             expect(container.children).toHaveLength(1);
             const badge = container.children[0];
             expect(badge.className).toBe('q-realm-badge q-realm-2');
             expect(badge.textContent).toBe('筑');
             expect(badge.getAttribute('title')).toBe('境界：筑基');
             // 更新（复用同一个元素，不重复 append）
-            s.renderRealmBadge(container, { realm: 5 });
+            panel.renderRealmBadge(container, { realm: 5 });
             expect(container.children).toHaveLength(1);
             expect(badge.className).toBe('q-realm-badge q-realm-5');
             expect(badge.textContent).toBe('神');
             // 移除（空槽 / 非装备）
-            s.renderRealmBadge(container, null);
+            panel.renderRealmBadge(container, null);
             expect(badge.removed).toBe(true);
             // 没有角标时移除不抛
-            expect(() => s.renderRealmBadge(container, { type: 'consumable' })).not.toThrow();
+            expect(() => panel.renderRealmBadge(container, { type: 'consumable' })).not.toThrow();
         } finally { vi.unstubAllGlobals(); }
     });
 });
@@ -1026,5 +1320,287 @@ describe('SaveMigration.migrateEquipmentFields(player, totalLevel, metadata)：�
     it('game.js 加载存档时调用了它（在 normalizePlayerInventory 之后，传 metadata）', () => {
         const src = codeOnly(readFileSync(new URL('../../game.js', import.meta.url), 'utf8'));
         expect(src).toMatch(/SaveMigration\.migrateEquipmentFields\(\s*player[\s\S]{0,120}metadata/);
+    });
+});
+
+// ==================== E5：合成纯逻辑 EquipmentSystem.craft / previewCraft ====================
+describe('EquipmentSystem.craft / previewCraft：合成逻辑从 game.js DOM 中拆出（纯逻辑，可单测）', () => {
+    let uid = 0;
+    const eq = (type, rarity, level = 1, extra = {}) => ({
+        id: `c${++uid}`, name: `${rarity}${type}${uid}`, type, level, rarity, refineLevel: 0, stats: { attack: 1 }, ...extra,
+    });
+    const mkCraft = ({ inventory, stones = 0 } = {}) => {
+        const s = mk({ rarities: REAL_RARITIES, inventory });
+        s.game.persistentState.player.consumables = { fusion_stone: stones };
+        s.game.collectionSystem = { recordEquipment: vi.fn() };
+        return s;
+    };
+
+    it('不足 3 件 → { ok:false, reason:"need_three", result:null }，不动背包、不掷骰', () => {
+        const items = [eq('weapon', 'white'), eq('weapon', 'white')];
+        const s = mkCraft({ inventory: [...items] });
+        const rng = vi.fn(() => 0);
+        CombatEngine.rng = rng;
+        const r = s.craft(items);
+        expect(r).toMatchObject({ ok: false, result: null, rate: 0, reason: 'need_three' });
+        expect(s.game.persistentState.player.inventory).toEqual(items);
+        expect(rng).not.toHaveBeenCalled();
+    });
+
+    it('类型 / 等级 / 品质不一致 → reason:"mismatch" + message（带原因），不动背包', () => {
+        const a = eq('weapon', 'white', 1); const b = eq('armor', 'white', 1); const c = eq('weapon', 'white', 1);
+        const s = mkCraft({ inventory: [a, b, c] });
+        const r = s.craft([a, b, c]);
+        expect(r.ok).toBe(false);
+        expect(r.reason).toBe('mismatch');
+        expect(r.message).toBe(`类型不匹配: ${a.name}(weapon) vs ${b.name}(armor)`);
+        expect(s.game.persistentState.player.inventory).toEqual([a, b, c]);
+
+        const d = eq('weapon', 'white', 1); const e = eq('weapon', 'white', 2); const f = eq('weapon', 'white', 1);
+        const s2 = mkCraft({ inventory: [d, e, f] });
+        expect(s2.craft([d, e, f]).message).toBe(`等级不匹配: ${d.name}(Lv.1) vs ${e.name}(Lv.2)`);
+
+        const g = eq('weapon', 'white'); const h = eq('weapon', 'blue'); const i = eq('weapon', 'white');
+        const s3 = mkCraft({ inventory: [g, h, i] });
+        expect(s3.craft([g, h, i]).message).toBe(`品质不匹配: ${g.name}(white) vs ${h.name}(blue)`);
+    });
+
+    it('彩色装备不可继续合成 → reason:"rainbow" + message，不动背包', () => {
+        const items = [eq('weapon', 'rainbow'), eq('weapon', 'rainbow'), eq('weapon', 'rainbow')];
+        const s = mkCraft({ inventory: [...items] });
+        const r = s.craft(items);
+        expect(r).toMatchObject({ ok: false, result: null, rate: 0, reason: 'rainbow', message: '彩色装备已经是最高品质，无法继续合成！' });
+        expect(s.game.persistentState.player.inventory).toEqual(items);
+    });
+
+    it('成功：按背包身份移除 3 件材料、产出下一品质 1 件、图鉴记录；rate / result.success / result.equipment', () => {
+        const a = eq('weapon', 'white', 1, { itemLevel: 80 });
+        const b = eq('weapon', 'white', 1, { itemLevel: 120 });
+        const c = eq('weapon', 'white', 1, { itemLevel: 50 });
+        const x = eq('weapon', 'blue', 1); const y = eq('armor', 'white', 1);
+        const s = mkCraft({ inventory: [a, x, b, y, c] });
+        CombatEngine.rng = () => 0.999;                               // 武者白 100% 必成
+        const r = s.craft([a, b, c]);
+        expect(r.ok).toBe(true);
+        expect(r.rate).toBe(100);
+        expect(r.reason).toBeNull();
+        expect(r.result.success).toBe(true);
+        const produced = r.result.equipment;
+        expect(produced.rarity).toBe('blue');
+        expect(produced.itemLevel).toBe(120);                         // 取材料最大 itemLevel
+        expect(s.game.persistentState.player.inventory).toEqual([x, y, produced]);
+        expect(s.game.collectionSystem.recordEquipment).toHaveBeenCalledWith(produced);
+    });
+
+    it('失败：同样消耗 3 件、返还 1 件原品质（小白鼠：化神蓝 52%，rand 0.99 败），图鉴不记录', () => {
+        const items = [eq('weapon', 'blue', 6), eq('weapon', 'blue', 6), eq('weapon', 'blue', 6)];
+        const s = mkCraft({ inventory: [...items] });
+        CombatEngine.rng = () => 0.99;
+        const r = s.craft(items);
+        expect(r.ok).toBe(true);
+        expect(r.rate).toBe(52);
+        expect(r.result.success).toBe(false);
+        expect(r.result.equipment.rarity).toBe('blue');
+        expect(s.game.persistentState.player.inventory).toHaveLength(1);
+        expect(s.game.persistentState.player.inventory[0]).toBe(r.result.equipment);
+        expect(s.game.collectionSystem.recordEquipment).not.toHaveBeenCalled();
+    });
+
+    it('合成石：加成 +20 且封顶 100、扣 1 颗；没库存时不加成也不扣', () => {
+        const golds = () => [eq('weapon', 'gold', 4), eq('weapon', 'gold', 4), eq('weapon', 'gold', 4)];
+        // 金丹金 16 + 20 = 36：0.30 无石败、有石成
+        const items1 = golds();
+        const s1 = mkCraft({ inventory: items1, stones: 1 });
+        CombatEngine.rng = () => 0.30;
+        const r1 = s1.craft(items1, { useFusionStone: true });
+        expect(r1).toMatchObject({ ok: true, rate: 36, usedFusionStone: true });
+        expect(r1.result.success).toBe(true);
+        expect(s1.game.persistentState.player.consumables.fusion_stone).toBe(0);
+
+        const items2 = golds();
+        const s2 = mkCraft({ inventory: items2, stones: 0 });
+        CombatEngine.rng = () => 0.30;
+        const r2 = s2.craft(items2, { useFusionStone: true });
+        expect(r2).toMatchObject({ ok: true, rate: 16, usedFusionStone: false });
+        expect(r2.result.success).toBe(false);
+        expect(s2.game.persistentState.player.consumables.fusion_stone).toBe(0);
+
+        const items3 = [eq('weapon', 'white'), eq('weapon', 'white'), eq('weapon', 'white')];
+        const s3 = mkCraft({ inventory: items3, stones: 1 });
+        CombatEngine.rng = () => 0;
+        const r3 = s3.craft(items3, { useFusionStone: true });
+        expect(r3.rate).toBe(100);                                    // 100 + 20 封顶 100
+        expect(r3.result.success).toBe(true);
+    });
+
+    it('随机源走 CombatEngine.rand()，同种子结果一致；Math.random 0 次', () => {
+        const spy = vi.spyOn(Math, 'random').mockImplementation(() => 0.5);
+        try {
+            const run = () => {
+                const items = [eq('weapon', 'purple'), eq('weapon', 'purple'), eq('weapon', 'purple')];
+                const s = mkCraft({ inventory: items });
+                CombatEngine.rng = seeded(4321);
+                const r = s.craft(items);
+                return { success: r.result.success, name: r.result.equipment.name, stats: r.result.equipment.stats };
+            };
+            expect(run()).toEqual(run());
+            expect(spy).toHaveBeenCalledTimes(0);
+        } finally { spy.mockRestore(); }
+    });
+
+    it('previewCraft：只读预览（不扣物品 / 石头、不掷骰）；返回 baseRate / bonusRate / rate 与校验原因', () => {
+        const rng = vi.fn(() => 0);
+        CombatEngine.rng = rng;
+        const white = [eq('weapon', 'white'), eq('weapon', 'white'), eq('weapon', 'white')];
+        const s = mkCraft({ inventory: white, stones: 2 });
+        expect(s.previewCraft(white, { useFusionStone: false })).toMatchObject({ ok: true, baseRate: 100, bonusRate: 0, rate: 100 });
+        expect(s.previewCraft(white, { useFusionStone: true })).toMatchObject({ ok: true, baseRate: 100, bonusRate: 20, rate: 100 });
+        expect(s.game.persistentState.player.inventory).toEqual(white);
+        expect(s.game.persistentState.player.consumables.fusion_stone).toBe(2);
+
+        const gold = [eq('weapon', 'gold', 4), eq('weapon', 'gold', 4), eq('weapon', 'gold', 4)];
+        const s2 = mkCraft({ inventory: gold, stones: 1 });
+        expect(s2.previewCraft(gold, { useFusionStone: true })).toMatchObject({ ok: true, baseRate: 16, bonusRate: 20, rate: 36 });
+
+        expect(s2.previewCraft(gold.slice(0, 2))).toMatchObject({ ok: false, reason: 'need_three' });
+        const rainbow = [eq('weapon', 'rainbow'), eq('weapon', 'rainbow'), eq('weapon', 'rainbow')];
+        expect(s2.previewCraft(rainbow)).toMatchObject({ ok: false, reason: 'rainbow' });
+        const mixed = [eq('weapon', 'white'), eq('armor', 'white'), eq('weapon', 'blue')];
+        const p = s2.previewCraft(mixed);
+        expect(p.ok).toBe(false);
+        expect(p.reason).toBe('mismatch');
+        expect(p.title).toContain('类型(armor)');
+        expect(p.title).toContain('品质(blue)');
+        expect(rng).not.toHaveBeenCalled();
+    });
+});
+
+// ==================== E6：重铸逻辑从 jadeShop.js 搬入 equipment.js ====================
+describe('EquipmentSystem.validateReforge / applyReforge（E6：属性重算在 equipment.js，jadeShop 只扣石头）', () => {
+    const TEMPLATES_R = [{ type: 'weapon', baseStats: { attack: 10, speed: 2, criticalRate: 0.05, critDamage: 10 } }];
+    const RARITIES_R = [{ name: 'gold', statCount: 4, multiplier: 3.2, pctMultiplier: 1.6 }];
+    const mkReforge = ({ equipment = { type: 'weapon', rarity: 'gold', level: 3, name: '仙飞剑', stats: {} }, stones = 1, templates = TEMPLATES_R, rarities = RARITIES_R } = {}) => {
+        const s = mk({ templates, rarities, equipment: { weapon: equipment } });
+        s.game.persistentState.player.consumables = { reforge_stone: stones };
+        s.game.saveGameState = vi.fn();
+        return s;
+    };
+
+    it('validateReforge 只读校验：空槽 / 没石头 / 缺模板 / 缺品质 → ok:false + 文案；通过返回装备 / 模板 / 品质', () => {
+        const noEq = mkReforge({ equipment: null });
+        expect(noEq.validateReforge('weapon')).toMatchObject({ ok: false, message: '该槽位没有装备！' });
+        const noStone = mkReforge({ stones: 0 });
+        expect(noStone.validateReforge('weapon')).toMatchObject({ ok: false, message: '没有重铸石！' });
+        const noTpl = mkReforge({ templates: [] });
+        expect(noTpl.validateReforge('weapon')).toMatchObject({ ok: false, message: '装备数据异常！' });
+        const noRar = mkReforge({ rarities: [] });
+        expect(noRar.validateReforge('weapon')).toMatchObject({ ok: false, message: '装备数据异常！' });
+        for (const s of [noEq, noStone, noTpl, noRar]) expect(s.game.persistentState.player.consumables.reforge_stone).toBe(s === noStone ? 0 : 1);
+
+        const ok = mkReforge();
+        const prep = ok.validateReforge('weapon');
+        expect(prep.ok).toBe(true);
+        expect(prep.template).toBe(TEMPLATES_R[0]);
+        expect(prep.rarityInfo).toBe(RARITIES_R[0]);
+    });
+
+    it('applyReforge：重算属性（真实公式）、保留 itemLevel、不碰重铸石（由 jadeShop 扣）；同种子可复现', () => {
+        CombatEngine.rng = () => 0.999999;
+        const s = mkReforge();
+        const item = s.game.persistentState.player.equipment.weapon;
+        item.itemLevel = 80;
+        s.game.persistentState.resources = {};
+        const r = s.applyReforge('weapon');
+        expect(r.success).toBe(true);
+        expect(r.equipment).toBe(item);
+        expect(s.game.persistentState.player.consumables.reforge_stone).toBe(1);   // apply 不扣
+        expect(item.itemLevel).toBe(80);
+        expect(item.stats.criticalRate).toBeCloseTo(0.05 * 1.6, 9);
+        expect(item.stats.critDamage).toBeCloseTo(10 * 1.6, 9);
+        expect(r.message).toBe('重铸成功！undefined 仙飞剑 属性已刷新');     // 装备没有 rarityDisplayName 的既有拼串行为
+
+        // 老装备没有 itemLevel：按玩家当前等级补齐并顺手补 realm（保留原行为）
+        CombatEngine.rng = () => 0.5;
+        const s2 = mkReforge({ equipment: { type: 'weapon', rarity: 'gold', level: 3, name: '仙飞剑', stats: {} } });
+        s2.game.calculateTotalLevel = () => 500;
+        const r2 = s2.applyReforge('weapon');
+        expect(r2.equipment.itemLevel).toBe(500);
+        expect(r2.equipment.realm).toBe(2);
+    });
+
+    it('源码契约：jadeShop.js 不再做属性重算（无 calculateStatsFromTemplate / shuffle / generateEquipment）；equipment.js 有 validateReforge / applyReforge', () => {
+        const strip = (src) => src.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:])\/\/[^\n]*/g, '$1');
+        const shop = strip(readFileSync(new URL('../../jadeShop.js', import.meta.url), 'utf8'));
+        const eq = strip(readFileSync(new URL('../../equipment.js', import.meta.url), 'utf8'));
+        expect(shop).not.toMatch(/calculateStatsFromTemplate\s*\(/);
+        expect(shop).not.toMatch(/\.shuffle\s*\(/);
+        expect(shop).not.toMatch(/Math\.random/);
+        expect(eq).toMatch(/validateReforge\(slot\)/);
+        expect(eq).toMatch(/applyReforge\(slot, prepared\)/);
+    });
+});
+
+// ==================== E8：品质表收口到 metadata.equipmentRarities ====================
+describe('E8：品质扩展字段（craftSuccess / craftNext / disassemble / refreshCostMultiplier）从 metadata 读取，静态表只做缺省兜底', () => {
+    it('自定义 metadata 值生效：成功率 / 下一品质 / 分解返还 / 刷新成本都按品质表走', () => {
+        const rarities = [
+            { name: 'white', displayName: '白', statCount: 1, multiplier: 1, pctMultiplier: 1,
+                craftSuccess: { base: 50, decay: 0.5 }, craftNext: 'blue',
+                disassemble: { spiritStones: 7, iron: 9 }, refreshCostMultiplier: 2 },
+            { name: 'blue', displayName: '蓝', statCount: 2, multiplier: 1.5, pctMultiplier: 1.2,
+                craftSuccess: { base: 20, decay: 0.5 }, craftNext: null,
+                disassemble: { spiritStones: 11, iron: 13 }, refreshCostMultiplier: 3 }
+        ];
+        const s = mk({ rarities });
+        expect(s.craftSuccessRate('white', 1)).toBe(50);
+        expect(s.craftSuccessRate('white', 2)).toBe(25);
+        expect(s.craftSuccessRate('blue', 1)).toBe(20);
+        expect(s.getNextRarity('white')).toBe('blue');
+        expect(s.getNextRarity('blue')).toBe('blue');
+        expect(s.calculateDisassembleReturns({ rarity: 'white', refineLevel: 0 })).toEqual({ spiritStones: 7, iron: 9 });
+        expect(s.calculateDisassembleReturns({ rarity: 'blue', refineLevel: 0 })).toEqual({ spiritStones: 11, iron: 13 });
+        expect(s.calculateRefreshCost({ rarity: 'white', refineLevel: 0 })).toEqual({ herbs: 60, iron: 40, spiritStones: 20 });
+        expect(s.calculateRefreshCost({ rarity: 'blue', refineLevel: 0 })).toEqual({ herbs: 90, iron: 60, spiritStones: 30 });
+    });
+
+    it('真实 game-metadata.js 五个品质的新字段齐备，且与 equipment.js 静态兜底表 / 运行时结果一致（防两处漂移）', () => {
+        const by = Object.fromEntries(REAL_RARITIES.map(r => [r.name, r]));
+        const expected = {
+            white: { displayName: '白色', craftSuccess: { base: 100, decay: 0.88 }, craftNext: 'blue', disassemble: { spiritStones: 5, iron: 15 }, refreshCostMultiplier: 1.0 },
+            blue: { displayName: '蓝色', craftSuccess: { base: 100, decay: 0.88 }, craftNext: 'purple', disassemble: { spiritStones: 12, iron: 30 }, refreshCostMultiplier: 1.5 },
+            purple: { displayName: '紫色', craftSuccess: { base: 90, decay: 0.88 }, craftNext: 'gold', disassemble: { spiritStones: 20, iron: 50 }, refreshCostMultiplier: 2.0 },
+            gold: { displayName: '黄金', craftSuccess: { base: 40, decay: 0.75 }, craftNext: 'rainbow', disassemble: { spiritStones: 30, iron: 75 }, refreshCostMultiplier: 2.8 },
+            rainbow: { displayName: '彩色', craftSuccess: { base: 70, decay: 0.88 }, craftNext: null, disassemble: { spiritStones: 50, iron: 110 }, refreshCostMultiplier: 4.0 }
+        };
+        expect(REAL_RARITIES.map(r => r.name)).toEqual(['white', 'blue', 'purple', 'gold', 'rainbow']);
+        for (const [name, want] of Object.entries(expected)) {
+            expect(by[name], name).toMatchObject(want);
+            expect(EquipmentSystem.craftSuccessRate(name, 2), `${name} 静态兜底`).toBe(Math.floor(want.craftSuccess.base * want.craftSuccess.decay));
+        }
+        const s = mk({ rarities: REAL_RARITIES });
+        for (const name of ['white', 'blue', 'purple', 'gold']) {
+            expect(s.getNextRarity(name), name).toBe(expected[name].craftNext);
+            expect(s.calculateDisassembleReturns({ rarity: name, refineLevel: 0 }), name).toEqual(expected[name].disassemble);
+            expect(s.calculateRefreshCost({ rarity: name, refineLevel: 0 }).herbs, name).toBe(Math.floor(30 * expected[name].refreshCostMultiplier));
+        }
+        expect(s.craftSuccessRate('gold', 4)).toBe(16);
+    });
+
+    it('game.getRarityDisplayName 读 metadata displayName，未知品质回空串', () => {
+        const g = createGameInstance(Game);
+        g.metadata = { equipmentRarities: REAL_RARITIES };
+        expect(g.getRarityDisplayName('white')).toBe('白色');
+        expect(g.getRarityDisplayName('gold')).toBe('黄金');
+        expect(g.getRarityDisplayName('nope')).toBe('');
+        g.metadata = { equipmentRarities: [{ name: 'gold', displayName: '自定义金' }] };
+        expect(g.getRarityDisplayName('gold')).toBe('自定义金');
+    });
+
+    it('源码契约：equipment.js 不再手抄品质返还 switch / 刷新系数表；game.js 不再手抄 rarityNames', () => {
+        const eq = codeOnly(readFileSync(new URL('../../equipment.js', import.meta.url), 'utf8'));
+        const gm = codeOnly(readFileSync(new URL('../../game.js', import.meta.url), 'utf8'));
+        expect(eq).not.toMatch(/case 'white':\s*qualitySpiritStones/);
+        expect(eq).not.toMatch(/rarityMultipliers\s*=\s*\{/);
+        expect(gm).not.toMatch(/rarityNames\s*=\s*\{/);
     });
 });

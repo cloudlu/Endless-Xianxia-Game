@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, beforeAll, vi } from 'vitest';
 import { SaveMigration } from '../../src/core/SaveMigration.js';
 
 describe('SaveMigration.normalizePlayerInventory() - 背包结构统一', () => {
@@ -365,5 +365,102 @@ describe('SaveMigration.pruneTransientKeys() - 存档里的临时状态残留', 
         expect(() => SaveMigration.pruneTransientKeys(null)).not.toThrow();
         expect(SaveMigration.pruneTransientKeys(null)).toBe(null);
         expect(() => SaveMigration.pruneTransientKeys('str')).not.toThrow();
+    });
+});
+
+describe('SaveMigration.ensureMapProgress() - 2026-12-20 地图重排后主线任务兜底', () => {
+    // 真实 metadata（ESM）
+    let MD;
+    beforeAll(async () => { MD = (await import('../../game-metadata.js')).default; });
+    const mk = (realm, stage, questData, waypoints = []) => ({
+        player: { realm: { currentRealm: realm, currentStage: stage, currentLevel: 1 }, waypoints },
+        mainQuest: { currentRealm: realm, currentStage: stage, currentLevel: 1, currentLevelQuestIndex: 0, questData, completedQuests: [] }
+    });
+    const quest = (objectives, completed = false) => ({ objectives, completed });
+
+    it('目标图现在进不去的未完成任务 → 删进度（旧森林 = 武者后期就能去，现在 = 金丹中期）', () => {
+        const ps = mk(0, 7, {
+            'r0_s7_l1_q1': quest([{ type: 'visit_map', targetMap: 'xianxia-forest', current: false }]),
+            'r0_s6_l1_q1': quest([{ type: 'kill', subType: 'normal', target: 10, current: 10 }], true)
+        });
+        SaveMigration.ensureMapProgress(ps, MD);
+        expect(ps.mainQuest.questData['r0_s7_l1_q1']).toBeUndefined();
+        expect(ps.mainQuest.questData['r0_s6_l1_q1']).toBeDefined();            // 已完成的不碰
+    });
+
+    it('kill_boss 目标 Boss 所在图现在进不去 → 也删（旧化神钻地怪在洞穴，现在洞穴 = 元婴）', () => {
+        const ps = mk(3, 5, { 'r3_s5_l5_q1': quest([{ type: 'kill_boss', targetBoss: '钻地怪', current: false }]) });
+        SaveMigration.ensureMapProgress(ps, MD);
+        expect(ps.mainQuest.questData['r3_s5_l5_q1']).toBeUndefined();
+    });
+
+    it('去过的图（有传送点）永远算能进：萌萌 T129 有森林传送点 → 森林任务保留', () => {
+        const ps = mk(0, 7, { 'r0_s7_l1_q1': quest([{ type: 'visit_map', targetMap: 'xianxia-forest', current: false }]) }, ['sect', 'xianxia-forest']);
+        SaveMigration.ensureMapProgress(ps, MD);
+        expect(ps.mainQuest.questData['r0_s7_l1_q1']).toBeDefined();
+    });
+
+    it('能进的任务不动；当前境界够门槛（炼气初期看海滩）不动', () => {
+        const ps = mk(1, 1, {
+            'r1_s1_l1_q1': quest([{ type: 'visit_map', targetMap: 'xianxia-beach', current: false }]),
+            'r1_s1_l1_q2': quest([{ type: 'kill_boss', targetBoss: '草原之王', current: false }])
+        });
+        const snap = JSON.stringify(ps.mainQuest.questData);
+        SaveMigration.ensureMapProgress(ps, MD);
+        expect(JSON.stringify(ps.mainQuest.questData)).toBe(snap);
+    });
+
+    it('幂等：跑两次结果一样；没 metadata / 没任务 / null 都不抛', () => {
+        const ps = mk(0, 7, { 'r0_s7_l1_q1': quest([{ type: 'visit_map', targetMap: 'xianxia-forest', current: false }]) });
+        SaveMigration.ensureMapProgress(ps, MD);
+        const snap = JSON.stringify(ps.mainQuest);
+        SaveMigration.ensureMapProgress(ps, MD);
+        expect(JSON.stringify(ps.mainQuest)).toBe(snap);
+        expect(() => SaveMigration.ensureMapProgress(null, MD)).not.toThrow();
+        expect(() => SaveMigration.ensureMapProgress({ player: {} }, MD)).not.toThrow();
+        expect(() => SaveMigration.ensureMapProgress(mk(0, 1, {}), undefined)).not.toThrow();
+    });
+
+    it('三个真实存档形状（武者初期/中期/后期 都在山峰或海滩做任务）→ 不动', () => {
+        for (const [stage, bg] of [[1, 'xianxia-mountain'], [6, 'xianxia-mountain'], [8, 'xianxia-mountain']]) {
+            const ps = mk(0, stage, {
+                [`r0_s${stage}_l1_q1`]: quest([{ type: 'visit_map', targetMap: bg, current: true }], true),
+                [`r0_s${stage}_l1_q2`]: quest([{ type: 'kill', subType: 'normal', target: 10, current: 3 }])
+            });
+            const snap = JSON.stringify(ps.mainQuest.questData);
+            SaveMigration.ensureMapProgress(ps, MD);
+            expect(JSON.stringify(ps.mainQuest.questData)).toBe(snap);
+        }
+    });
+});
+
+describe('SaveMigration.ensureMapState() · 2026-12-20 章节门槛 / 地图间传送阵字段', () => {
+    const MAPS = [{ type: 'sect' }, { type: 'a' }, { type: 'b' }];
+
+    it('bossKilledChapters：缺 → {}；脏值（重复 / 负数 / 非数组）→ 规范化；幂等', () => {
+        const ps = { currentBackgroundIndex: 1 };
+        SaveMigration.ensureMapState(ps, MAPS);
+        expect(ps.bossKilledChapters).toEqual({});
+        ps.bossKilledChapters = { a: [0, 0, 1, -1, 'x', 2], b: 'nope', c: [3, 3] };
+        SaveMigration.ensureMapState(ps, MAPS);
+        expect(ps.bossKilledChapters).toEqual({ a: [0, 1, 2], b: [], c: [3] });
+        const snap = JSON.stringify(ps);
+        SaveMigration.ensureMapState(ps, MAPS);
+        expect(JSON.stringify(ps)).toBe(snap);
+    });
+
+    it('mapAtEnd：true 只在野外 + 右段时保留；宗门 / 非右段 / 非 true 值 → 删', () => {
+        const ps = { currentBackgroundIndex: 1, mapZone: 2, mapAtEnd: true };
+        SaveMigration.ensureMapState(ps, MAPS);
+        expect(ps.mapAtEnd).toBe(true);
+        ps.currentBackgroundIndex = 0;                       // 宗门
+        SaveMigration.ensureMapState(ps, MAPS);
+        expect(ps.mapAtEnd).toBeUndefined();
+        ps.currentBackgroundIndex = 1; ps.mapAtEnd = true; ps.mapZone = 1;   // 中段：不在尽头
+        SaveMigration.ensureMapState(ps, MAPS);
+        expect(ps.mapAtEnd).toBeUndefined();
+        ps.mapAtEnd = 'yes'; ps.mapZone = 2;
+        SaveMigration.ensureMapState(ps, MAPS);
+        expect(ps.mapAtEnd).toBeUndefined();
     });
 });

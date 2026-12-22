@@ -1,9 +1,10 @@
 // qchapter.js — 地图章节表现层（PixiJS + DOM）
-// 逻辑在 mapChapter.js（切章 / 首通 / 分布 / 地标 / 迷雾），这里只画五样东西，全部挂在本文件自己的原型方法上：
+// 逻辑在 mapChapter.js（切章 / 首通 / 分布 / 地标 / 迷雾 / 章节门槛 / 地图间传送阵），这里只画五样东西，全部挂在本文件自己的原型方法上：
 //   1. 章节色调叠层：当前章 config.tint / tintAlpha → 一张盖满卷轴的乘法矩形（场景整体变冷 / 变暗，角色也不例外 = 氛围）
 //   2. 章节标题卡：切章 / 进图时 DOM 卡片「第 N 章 · 名字」淡入停 2.2s 淡出（#q-chapter-title）
-//   3. 边界出口标：右边界「深入 →」（最后一章「尽头」）、非第 1 章的左边界「← 返回」；DOM 悬浮标随摄像机滚动
-//   4. 章节名：左上角地图名旁（#q-chapter-label）+ 小地图弹窗顶部的章节点条（#q-chapter-dots：①②③，当前高亮、已通打勾）
+//   3. 边界出口标：右边界「深入 →」（本章 BOSS 没除 → 挂「需先击败 BOSS」）；最后一章右边界 = 地图间传送阵「前往下一张图」（境界不够 → 灰 + 门槛）；
+//      第 1 章左边界 = 村口传送阵「回宗门 / 上一张图」；非第 1 章的左边界「← 返回」。DOM 悬浮标随摄像机滚动；传送阵可点（useMapPortal）
+//   4. 章节名：左上角地图名旁（#q-chapter-label）+ 小地图弹窗顶部的章节点条（#q-chapter-dots：①②③，当前高亮、已通打勾、门槛开 ✦）
 //   5. 地标木牌（2026-12-20）：本章 landmarks 各一块 .q-landmark（icon + 名字）随摄像机滚动；走近到访后变淡打勾
 // 依赖 qmap.js：建场景时把 mapLayer 挂到 mapScene.layer、帧循环每帧调 _qchapterTick、_qmapWorldToLayer 做坐标换算。
 // 宗门 / 单章图（没配 mapChapters）：全部不画。
@@ -68,6 +69,18 @@
             if (id === 'q-chapter-title') n.setAttribute('aria-live', 'polite');
             host.appendChild(n);
         }
+        // 地图间传送阵（2026-12-20）：出口标 / 入口标变成传送阵时可点（CSS .q-chapter-portal 开 pointer-events）。
+        // 非传送章（「深入 →」/「← 返回」）走 qmap 帧循环的边界检测，不点
+        for (const id of ['q-chapter-exit', 'q-chapter-entry']) {
+            const n = el(id);
+            if (!n) continue;
+            n.setAttribute('role', 'button');
+            n.addEventListener('click', () => {
+                const which = n.dataset.portal;
+                if (!which) return;
+                if (typeof this.useMapPortal === 'function') this.useMapPortal(which);
+            });
+        }
         // 5. 地标木牌（2026-12-20）：每章配置的地标各一块，data-lm=下标；位置 / 到访态在 _qchapterSync 每帧同步
         if (typeof this.getChapterLandmarks === 'function') {
             for (const lm of this.getChapterLandmarks()) {
@@ -115,22 +128,38 @@
 
         setText(el('q-chapter-label'), ` · 第 ${idx + 1} 章 ${cfg.name}`);
 
-        // 出口标：右边界「深入 →」（最后一章「尽头」）；左边界「← 返回」只在非第 1 章
+        // 出口标：右边界「深入 →」（最后一章 = 地图间传送阵「前往下一张图」；BOSS 没打 → 挂「需先击败 BOSS」）；
+        // 左边界：第 1 章 = 村口传送阵（回宗门 / 上一张图，可点）；非第 1 章「← 返回」
         const place = (node, x) => {
             if (!node) return;
             const p = typeof this._qmapWorldToLayer === 'function' ? this._qmapWorldToLayer(x, 0) : null;
             node.style.display = p ? '' : 'none';
             if (p) node.style.left = p.x + 'px';
         };
+        const gate = typeof this.getChapterGate === 'function' ? this.getChapterGate() : null;
+        const portal = typeof this.getMapPortal === 'function' ? this.getMapPortal('end') : null;
+        const endPortal = idx >= last && portal && portal.kind === 'map';
         const exit = el('q-chapter-exit');
         place(exit, B - EXIT_SIGN_X);
         if (exit) {
-            setText(exit, idx >= last ? '尽头' : '深入 →');
-            exit.classList.toggle('q-chapter-sign-end', idx >= last);
+            exit.classList.toggle('q-chapter-sign-end', idx >= last && !endPortal);
+            exit.classList.toggle('q-chapter-portal', !!endPortal);
+            exit.classList.toggle('q-chapter-portal-locked', !!endPortal && !portal.enabled);
+            const txt = endPortal ? portal.label : (idx >= last ? '尽头' : (gate && gate.needBoss ? '深入 →（需先击败 BOSS）' : '深入 →'));
+            setText(exit, txt);
+            exit.dataset.portal = endPortal ? 'end' : '';
         }
         const entry = el('q-chapter-entry');
-        if (entry) entry.style.display = idx > 0 ? '' : 'none';
-        if (idx > 0) { place(entry, -B + EXIT_SIGN_X); setText(entry, '← 返回'); }
+        // 第 1 章左边界 = 村口传送阵（地图间）；非第 1 章 = 「← 返回」切章；单章图两者都无
+        const startPortal = idx === 0 && typeof this.getMapPortal === 'function' ? this.getMapPortal('start') : null;
+        if (entry) entry.style.display = idx > 0 || (startPortal && startPortal.kind !== 'none') ? '' : 'none';
+        if (idx > 0) { place(entry, -B + EXIT_SIGN_X); setText(entry, '← 返回'); entry.dataset.portal = ''; }
+        else if (startPortal && startPortal.kind !== 'none') {
+            place(entry, -B + EXIT_SIGN_X);
+            entry.classList.add('q-chapter-portal');
+            setText(entry, startPortal.label);
+            entry.dataset.portal = 'start';
+        }
 
         // 地标木牌：位置随摄像机；到访后变淡打勾（icon 换成 fa-check）。到访态只在变化时写 DOM
         if (typeof this.getChapterLandmarks === 'function') {
@@ -149,7 +178,7 @@
             }
         }
 
-        // 小地图章节点条：①②③… 当前章高亮，已首通的打勾（弹窗关着时 sync 不跑 renderMiniMap，但这里只改 DOM，便宜）
+        // 小地图章节点条：①②③… 当前章高亮，已首通的打勾，BOSS 已除（门槛开）但没首通的 ✦（弹窗关着时 sync 不跑 renderMiniMap，但这里只改 DOM，便宜）
         const dots = el('q-chapter-dots');
         if (dots) {
             const cleared = clearedSet(this);
@@ -157,10 +186,12 @@
             if (dots.dataset.sig !== sig) {
                 dots.dataset.sig = sig;
                 const names = this.metadata.mapChapters[this._chapterMapId()];
+                const bossOk = (i) => typeof this.isChapterBossKilled === 'function' && this.isChapterBossKilled(i);
                 dots.innerHTML = names.map((c, i) => {
                     const cls = i === idx ? ' is-cur' : cleared.has(i) ? ' is-cleared' : '';
-                    const mark = cleared.has(i) && i !== idx ? '✓' : (CIRCLED[i] || i + 1);
-                    return `<span class="q-chapter-dot${cls}" title="第 ${i + 1} 章 ${c.name}">${mark}<em>${c.name}</em></span>`;
+                    const mark = cleared.has(i) && i !== idx ? '✓' : (bossOk(i) && !cleared.has(i) ? '✦' : (CIRCLED[i] || i + 1));
+                    const tip = `第 ${i + 1} 章 ${c.name}${bossOk(i) ? '' : '（击败 BOSS 后可深入）'}`;
+                    return `<span class="q-chapter-dot${cls}" title="${tip}">${mark}<em>${c.name}</em></span>`;
                 }).join('');
             }
         }

@@ -318,3 +318,66 @@ describe('敌方攻击命中回调（真实 attackEnemy 流程）', () => {
         expect(game.addBattleLog).toHaveBeenCalledWith('护盾吸收了11点伤害！剩余护盾：989');
     });
 });
+
+/**
+ * 2026-12-20 玩家 report：开启自动战斗后，敌人倒地后还继续攻击。
+ *
+ * 根因：enemyDefeated() 结算完后 closeBattleModal 有 2 秒延迟（看倒地动画），这期间
+ * transientState.battle.inBattle 仍是 true；AutoBattleController 每 1 秒 tick 一次，
+ * 只看 inBattle → 又调 attackEnemy() → 玩家冲到倒地的敌人身上再砍。
+ * 修复：attackEnemy() 入口 + AutoBattleController.tick() 都看 game._isSingleEnemyDefeated()。
+ */
+describe('敌人倒地后不再出手（真实 attackEnemy 流程）', () => {
+    let Game, game, flushRaf;
+
+    beforeEach(() => {
+        const loaded = loadRealGame({ frameMs: 250, files: ['combatlogic.js'] });
+        Game = loaded.Game;
+        flushRaf = loaded.flushRaf;
+        game = createGame(Game, loaded.sandbox);
+        // 这一节要跑真实的 enemyDefeated 流程，不要 mock
+        delete game.enemyDefeated;
+        game.showEnemyDefeatedAnimation = vi.fn();
+        game.checkLevelUp = vi.fn();
+        game.getActualStats = () => ({ maxHp: 100 });
+        game.persistentState.resources = { herbs: 0, iron: 0, spiritStones: 0, breakthroughStones: 0 };
+        game.persistentState.player.exp = 0;
+        game.persistentState.player.energy = 100;
+        game.persistentState.player.maxEnergy = 100;
+        game.equipmentSystem = { generateEquipmentDrop: vi.fn(() => null) };
+        game.metadata = {};                                   // 无 breakthroughDropRates → 跳过突破石掉落
+        game.closeBattleModal = vi.fn();
+    });
+
+    test('一击击杀 → enemyDefeated 发一次 battle:victory；之后 2 秒窗口内再 attackEnemy（自动战斗 tick）不出手', () => {
+        vi.spyOn(CombatEngine, 'rng').mockReturnValue(0.5);
+        const victories = [];
+        game.__events.on('battle:victory', (e) => victories.push(e.data));
+        game.transientState.enemy.hp = 1;                       // 一刀死
+        game.persistentState.player.attack = 1000;
+
+        runOneRound(game, flushRaf);                            // 第一刀：击杀
+        expect(victories).toHaveLength(1);
+        expect(game.transientState.battle.inBattle).toBe(true); // closeBattleModal 还没跑（2 秒延迟）
+        expect(game.transientState.enemy.hp).toBeLessThanOrEqual(0);
+
+        // 自动战斗 tick 在窗口内连砍 3 刀：都不该出手（没有攻击动画、没有伤害数字、没有第二次 victory）
+        game.showDamage.mockClear();
+        game.audioSystem.playSound.mockClear();
+        runOneRound(game, flushRaf);
+        runOneRound(game, flushRaf);
+        runOneRound(game, flushRaf);
+        expect(victories).toHaveLength(1);
+        expect(game.showDamage).not.toHaveBeenCalled();
+        expect(game.audioSystem.playSound).not.toHaveBeenCalled();
+        expect(game.addBattleLog).not.toHaveBeenCalledWith('只有在战斗模式中才能使用普通攻击！');
+    });
+
+    test('_defeated 标已打但 hp 还没扣到 0（极端时序）→ 同样不出手；多敌人模式不拦', () => {
+        game.transientState.enemy._defeated = true;
+        runOneRound(game, flushRaf);
+        expect(game.showDamage).not.toHaveBeenCalled();
+        game.transientState.battle.battleMode = 'multi';
+        expect(() => game.attackEnemy()).not.toThrow();
+    });
+});
