@@ -38,6 +38,7 @@ const PROJECT = {
     StoryData: 'readonly', storyScenes: 'readonly', game: 'readonly',
     QArt: 'readonly', QFacing: 'readonly', QBar: 'readonly', B2D: 'readonly',
     EnemyScaling: 'readonly', SkillFx: 'readonly',      // src/combat/ 经典脚本（index.html <script src>），挂 window
+    MapBgm: 'readonly',                                  // src/audio/MapBgm.js 经典脚本（index.html <script src>），挂 window；window.mapBgm = 实例
     // 模块守卫（if (typeof module !== 'undefined' && module.exports)）
     module: 'readonly', require: 'readonly',
 };

@@ -53,6 +53,7 @@ describe('battle2d · 场景生命周期与句柄形状', () => {
         expect(b3d.isSceneReady).toBe(true);
         expect(b3d.isAttacking).toBe(false);
         expect(b3d.enemyDefeated).toBe(false);
+
         expect(b3d.playerDefeated).toBe(false);
         expect(game.transientState.battle.inBattle).toBe(true);
         expect(apps).toHaveLength(1);
@@ -65,6 +66,35 @@ describe('battle2d · 场景生命周期与句柄形状', () => {
         expect(c.x).toBe(b3d.player.position.x);
         c.copyFrom(b3d.enemy.position);
         expect(c.x).toBe(b3d.enemy.position.x);
+    });
+
+    it('S7+MapBgm：开战 BGM 接线——MapBgm 在 → playBattle（副本传 id / 野外 null）；不在 → battle-music 兜底（TDZ 回归锁）', async () => {
+        const { sandbox, Game, flushAll } = await setup();
+        const mb = { playBattle: vi.fn(), playMap: vi.fn(), stopAll: vi.fn(), setVolumeSettings: vi.fn() };
+        sandbox.window.MapBgm = function () { return mb; };
+        sandbox.window.mapBgm = null;
+        const mk = () => { const g = mkGame(Game); g.audioSystem = { playSound: vi.fn() }; return g; };
+        // 野外战斗 → playBattle(null)
+        const g1 = mk();
+        g1.createBattleScene();
+        await flushAll();
+        expect(mb.playBattle).toHaveBeenCalledTimes(1);
+        expect(mb.playBattle.mock.calls[0][0]).toBe(null);
+        // 副本战斗 → 实参 = currentDungeon。回归锁：实参曾引用函数体后面才 const 的 dungeonId（TDZ）→ MapBgm 已加载时开战即 ReferenceError、场景建不出来
+        const g2 = mk();
+        g2.dungeon = { currentDungeon: 'herb_garden', currentDifficulty: 'normal' };
+        g2.createBattleScene();
+        await flushAll();
+        expect(mb.playBattle).toHaveBeenCalledTimes(2);
+        expect(mb.playBattle.mock.calls[1][0]).toBe('herb_garden');
+        // MapBgm 不在（老缓存 / vm 单测）→ 旧 battle-music 兜底
+        const g3 = mk();
+        const ps = g3.audioSystem.playSound;
+        delete sandbox.window.MapBgm;
+        g3.createBattleScene();
+        await flushAll();
+        expect(ps).toHaveBeenCalledWith('battle-music');
+        sandbox.window.MapBgm = function () { return mb; };   // 还原（其实每个用例都是新沙箱，这里防手误）
     });
 
     it('标题 = 怪物所在地图名；背景取该地图对应分段的底图', async () => {
@@ -174,6 +204,109 @@ describe('battle2d · 攻击动画时序（与原 battle3d 一致）', () => {
         expect(b3d.isAttacking).toBe(false);
         expect(st.effects.length).toBe(0);   // 残影都已过期销毁
     });
+
+    // ==================== S7 普攻强化（拖尾 + 命中光效；battle-presentation.md §十五） ====================
+    // 玩家反馈「直来直去」的高频来源：24 个技能有 6 种运动 + 两层光效，普攻还是原始冲刺——没有拖尾、
+    // 命中只有受击方闪红（_b2dHit），没有光效贴图。S7 = 普攻链路补齐（battle2d.js 单文件，逻辑层零改动）：
+    //   ① 玩家普攻拖尾（playAttackAnimation / playAttackAnimationToTarget，冲程 30%~70% 每 28ms 一次）
+    //   ② 玩家普攻命中 fx-slash（青白 tint）+ 暴击叠 fx-ring（金）——rush-multi 每斩都有 slash，普攻命中反而裸的
+    //   ③ 敌人冲刺拖尾（playEnemyAttackAnimation，红 tint）
+    //   ④ 灵宠冲刺拖尾（playPetAttackAnimation，灵宠色）
+    //   ⑤ _b2dTrail(b3d, x, color, lucky, yRatio) 加挂点高度参数——灵宠矮，固定 0.45 躯干高度不合适
+
+    it('S7 玩家普攻：冲程留拖尾（e.trail）+ 命中帧 fx-slash 光效（e.fx）；回调契约 / 归位不变', async () => {
+        const r = await s3Setup({}, { frameMs: 0 });
+        const { game, b3d, st } = r;
+        const hit = vi.fn(), end = vi.fn();
+        game.playAttackAnimation(hit, end);
+        expect(b3d.isAttacking).toBe(true);
+        // 500ms / 50ms = 10 帧，冲程 30%~70% = 第 4~7 帧有活拖尾；hit 在 0.45 = 第 5 帧
+        let trailMax = 0, fxMax = 0;
+        s3Run(r, 10, () => {
+            trailMax = Math.max(trailMax, st.effects.filter(e => e.trail === true).length);
+            fxMax = Math.max(fxMax, st.effects.filter(e => e.fx === true).length);
+        });
+        expect(hit).toHaveBeenCalledTimes(1);
+        expect(end).toHaveBeenCalledTimes(1);
+        expect(trailMax).toBeGreaterThanOrEqual(1);   // 冲程中段至少 1 条拖尾活着
+        expect(fxMax).toBeGreaterThanOrEqual(1);      // 命中帧有 fx-slash 光效
+        expect(b3d.isAttacking).toBe(false);
+        expect(b3d.player.position.x).toBe(b3d._b2dState.actors.get(b3d.player).homeX);
+    });
+
+    it('S7 玩家普攻暴击（opts.crit）：fx-slash 之外再叠 fx-ring（金色）', async () => {
+        const r = await s3Setup({}, { frameMs: 0 });
+        const { game, st } = r;
+        const hit = vi.fn(), end = vi.fn();
+        game.playAttackAnimation(hit, end, { crit: true });
+        let ringMax = 0;
+        s3Run(r, 10, () => { ringMax = Math.max(ringMax, st.effects.filter(e => e.fx === true && /fx-ring/.test(e.key || '')).length); });
+        expect(hit).toHaveBeenCalledTimes(1);
+        expect(end).toHaveBeenCalledTimes(1);
+        expect(ringMax).toBeGreaterThanOrEqual(1);    // 暴击有 ring 光效
+    });
+
+    it('S7 敌人普攻：冲程留暗红拖尾 + 命中 fx-burst（既有）不变', async () => {
+        const r = await s3Setup({}, { frameMs: 0 });
+        const { game, b3d, st } = r;
+        const hit = vi.fn(), end = vi.fn();
+        game.playEnemyAttackAnimation(hit, end);
+        let trailMax = 0, fxMax = 0;
+        s3Run(r, 12, () => {
+            trailMax = Math.max(trailMax, st.effects.filter(e => e.trail === true).length);
+            fxMax = Math.max(fxMax, st.effects.filter(e => e.fx === true).length);
+        });
+        expect(hit).toHaveBeenCalledTimes(1);
+        expect(end).toHaveBeenCalledTimes(1);
+        expect(trailMax).toBeGreaterThanOrEqual(1);   // 敌人冲程有拖尾
+        expect(fxMax).toBeGreaterThanOrEqual(1);      // 玩家躯干 fx-burst（S4a 既有）
+        expect(b3d.enemy.position.x).toBe(b3d._b2dState.actors.get(b3d.enemy).homeX);
+    });
+
+    it('S7 灵宠普攻：冲程留灵宠色拖尾（低挂点）+ 命中 fx-slash（既有）不变', async () => {
+        const pet = { typeId: 'spirit_fox', level: 5, name: '灵狐', quality: 2, hp: 30, maxHp: 30, energy: 10, maxEnergy: 100 };
+        const r = await s3Setup({ pets: [pet] });
+        const { game, b3d, st } = r;
+        expect(b3d.pet).toBeTruthy();
+        const onHit = vi.fn();
+        game.playPetAttackAnimation(onHit);
+        let trailMax = 0, fxMax = 0;
+        s3Run(r, 8, () => {
+            trailMax = Math.max(trailMax, st.effects.filter(e => e.trail === true).length);
+            fxMax = Math.max(fxMax, st.effects.filter(e => e.fx === true).length);
+        });
+        expect(onHit).toHaveBeenCalledTimes(1);
+        expect(trailMax).toBeGreaterThanOrEqual(1);   // 灵宠冲程有拖尾
+        expect(fxMax).toBeGreaterThanOrEqual(1);      // 敌人躯干 fx-slash（S4a 既有）
+        expect(b3d.pet.position.x).toBe(b3d._b2dState.actors.get(b3d.pet).homeX);
+    });
+
+    it('S7 多敌普攻 playAttackAnimationToTarget：冲程拖尾 + 命中 fx-slash 落指定目标（目标 = battleEnemies[1]）', async () => {
+        const r = await s3Setup({}, { frameMs: 0 });
+        const { game } = r;
+        const mk = (i) => ({ name: '狼' + i, id: 'snow_wolf', hp: 20, maxHp: 20, isBoss: false, isElite: false, isFlying: false, position: { x: 0, z: 0 }, level: 1 });
+        game.createMultiEnemyBattleScene([mk(0), mk(1)]);
+        await r.flushAll();   // 多敌重建场景（异步），再取新句柄
+        const b3d = game.battleScene, st = b3d._b2dState;
+        const hit = vi.fn(), end = vi.fn();
+        game.playAttackAnimationToTarget(1, hit, end);
+        expect(b3d.isAttacking).toBe(true);
+        // 帧驱动：复用 s3Frame 的 clock / queue，T0 重置为当前 clock（多敌场景 flushAll 期间 clock 被场景循环读过几次，偏移无害）
+        const r2 = { f: 0, T0: r.clock.now, clock: r.clock, sandbox: r.sandbox, game, b3d, st };
+        let trailMax = 0, fxMax = 0;
+        s3Run(r2, 10, () => {
+            trailMax = Math.max(trailMax, st.effects.filter(e => e.trail === true).length);
+            fxMax = Math.max(fxMax, st.effects.filter(e => e.fx === true).length);
+        });
+        expect(hit).toHaveBeenCalledTimes(1);
+        expect(end).toHaveBeenCalledTimes(1);
+        expect(trailMax).toBeGreaterThanOrEqual(1);   // 冲程中段有拖尾
+        expect(fxMax).toBeGreaterThanOrEqual(1);      // 命中帧 fx-slash
+        expect(b3d.isAttacking).toBe(false);
+        expect(b3d.player.position.x).toBe(st.actors.get(b3d.player).homeX);
+    });
+
+
 
     it('playPetAttackAnimation：无灵宠 → 同步回调一次（伤害结算不能被吞）', async () => {
         const { game } = await setup();

@@ -612,7 +612,12 @@ EndlessCultivationGame.prototype._placeZoneMonsters = function(z, list, boundary
     const k = boundary / SIZES.MAP_HALF_WIDTH;
     const spawnClearEnd = this.getSpawnX(boundary) + SPAWN_CLEAR_X * k;
     const ax0 = z === 0 ? Math.max(zx0 + pad, spawnClearEnd) : Math.max(zx0 + pad, zx0 + ZONE_ENTRY_CLEAR_X * k);
-    const ax1 = zx1 - pad;
+    // 右段（zone 2）右端是地图间传送阵（qchapter.js::PORTAL_DIAMETER = 10，中心离边界 EXIT_SIGN_X = 6、半径 5
+    // → 法阵占 [B−11, B−1]，B=117 时 [106,116]）：法阵画在贴地层上，怪立绘右缘不能压进这条带。
+    // PORTAL_CLEAR_X = 11 是法阵左缘离边界的距离；改 qchapter.js 的直径 / 位置要同步这里。
+    const PORTAL_CLEAR_X = 11;
+    const portalLeft = boundary - PORTAL_CLEAR_X * k;
+    const ax1 = z === 2 ? Math.max(ax0, Math.min(zx1 - pad, portalLeft)) : zx1 - pad;
     const usable = ax1 - ax0;
 
     const sorted = [...list].sort((a, b) => rank[a] - rank[b]);   // normal → elite → boss（BOSS 在段的最右）
@@ -620,27 +625,54 @@ EndlessCultivationGame.prototype._placeZoneMonsters = function(z, list, boundary
     const BOSS_SLOTS = 1.2;
     const slots = sorted.map(t => (t === 'boss' ? BOSS_SLOTS : 1));
     const totalSlots = slots.reduce((a, b) => a + b, 0);
-    // 槽位宽 = 可用宽 / 槽位数，永远不撑爆段（越界比拥挤更糟）
-    const slotW = usable / totalSlots;
-    // 抖动幅度：槽位越窄抖动越小，保证抖动后相邻怪（异排，x 差 = slotW）仍 ≥ MIN_SPACING
-    const jitterAmp = Math.min(slotW * 0.2, Math.max(0, (slotW - MIN_SPACING) / 2));
-    // 每只怪的槽位起点（累计）→ x：槽位坐标 × 槽位宽 + 区间左端
-    let acc = 0;
-    const slotStart = sorted.map((t) => { const a = acc; acc += (t === 'boss' ? BOSS_SLOTS : 1); return a; });
-    const slotToX = s => ax0 + s * slotW;
-    // 两排（上远 / 下近）：x 按槽位等距，不做人字形半格偏移——卷轴地图 z 方向的屏幕压缩很大
-    // （x 1 单位 ≈ 24px，z 1 单位 ≈ 1.9px），相邻排的怪 x 若只差半格（≈60px < 立绘宽 150px）会前后叠成一团。
-    // 排间区分靠 z：两排中心差 0.26×234 ≈ 61 单位 ≈ 114px（≈ 一个立绘高），后排只被前排挡住脚。
-    // 同排相邻 x 差 2×slotW；异排相邻 x 差 slotW ≥ 立绘宽（slotW 由段内怪数决定，不足则减少该段怪数）。
     let seq = 0;
     const rowOf = sorted.map(t => (t === 'boss' ? -1 : (seq++ % 2)));
-    const xs = sorted.map((t, k) => {
-        const width = slots[k];
-        const center = slotToX(slotStart[k] + width / 2);
-        const x = center + (rnd() - 0.5) * 2 * jitterAmp;
-        // 钳位到可用区间内（抖动可能越出边界；左段不能进出生点缓冲带）
-        return Math.max(ax0, Math.min(ax1, x));
-    });
+    let xs;
+
+    if (z === 2) {
+        // 右段专用两组布点：法阵占 [B−11, B−1] 后，剩余宽度不能再按 8 只等槽位（槽宽会被压到 < MIN_SPACING）。
+        //   普通怪 / 精英：从 ax0 起按 MIN_SPACING（6.2 = 一个立绘宽）往右排，右段非 BOSS 间距稳定 ≥ 6.2；
+        //   BOSS：右侧区间 [bossStart, bossEnd] 均分，bossEnd = 法阵左缘 − BOSS_HALF（立绘右缘不越过 106），
+        //         bossStart = 最后一只普通怪右缘 + BOSS_HALF；单只 BOSS 直接贴法阵左侧站（单测覆盖 1~5 只）。
+        // 非标准小 boundary（测试桩）装不下两组 → 落回下面等槽位兜底（仍限制在 portalLeft 内）。
+        const NORMAL_HALF = 2.0;    // 普通怪立绘半宽上限（0.7 × 身高 × 宽高比，右段两排 z 处身高 ≈ 9.5）
+        const BOSS_HALF = 3.9;      // BOSS 立绘半宽上限（1.15× 体型，BOSS z 处身高 ≈ 11）
+        const nNormal = sorted.filter(t => t !== 'boss').length;
+        const nBoss = sorted.length - nNormal;
+        const normalGap = MIN_SPACING + 0.05;   // 6.25：留一点浮点余量，相邻差严格 ≥ 6.2
+        const normalEnd = ax0 + Math.max(0, nNormal - 1) * normalGap;
+        const normalXs = Array.from({ length: nNormal }, (_, i) => ax0 + i * normalGap);
+        const bossEnd = Math.max(ax0, portalLeft - BOSS_HALF);
+        const bossStart = normalEnd + (nNormal ? NORMAL_HALF + BOSS_HALF : 0);
+        if (nBoss === 0 || nNormal === 0 || bossStart <= bossEnd) {
+            const bossXs = nBoss === 1
+                ? [bossEnd]
+                : Array.from({ length: nBoss }, (_, j) => bossStart + (bossEnd - bossStart) * j / (nBoss - 1));
+            let ni = 0, bi = 0;
+            xs = sorted.map(t => (t === 'boss' ? bossXs[bi++] : normalXs[ni++]));
+        }
+    }
+    if (!xs) {
+        // 等槽位布点（左 / 中段 + 右段小边界兜底）：槽位宽 = 可用宽 / 槽位数，永远不撑爆段（越界比拥挤更糟）
+        const slotW = usable / totalSlots;
+        // 抖动幅度：槽位越窄抖动越小，保证抖动后相邻怪（异排，x 差 = slotW）仍 ≥ MIN_SPACING
+        const jitterAmp = Math.min(slotW * 0.2, Math.max(0, (slotW - MIN_SPACING) / 2));
+        // 每只怪的槽位起点（累计）→ x：槽位坐标 × 槽位宽 + 区间左端
+        let acc = 0;
+        const slotStart = sorted.map((t) => { const a = acc; acc += (t === 'boss' ? BOSS_SLOTS : 1); return a; });
+        const slotToX = s => ax0 + s * slotW;
+        // 两排（上远 / 下近）：x 按槽位等距，不做人字形半格偏移——卷轴地图 z 方向的屏幕压缩很大
+        // （x 1 单位 ≈ 24px，z 1 单位 ≈ 1.9px），相邻排的怪 x 若只差半格（≈60px < 立绘宽 150px）会前后叠成一团。
+        // 排间区分靠 z：两排中心差 0.26×234 ≈ 61 单位 ≈ 114px（≈ 一个立绘高），后排只被前排挡住脚。
+        // 同排相邻 x 差 2×slotW；异排相邻 x 差 slotW ≥ 立绘宽（slotW 由段内怪数决定，不足则减少该段怪数）。
+        xs = sorted.map((t, k) => {
+            const width = slots[k];
+            const center = slotToX(slotStart[k] + width / 2);
+            const x = center + (rnd() - 0.5) * 2 * jitterAmp;
+            // 钳位到可用区间内（抖动可能越出边界；左段不能进出生点缓冲带）
+            return Math.max(ax0, Math.min(ax1, x));
+        });
+    }
 
     sorted.forEach((type, k) => {
         const enemyX = xs[k];
@@ -1180,6 +1212,13 @@ EndlessCultivationGame.prototype.restoreMapScene = function() {
     // 重新初始化探险场景
     this.initMapScene();
 
+    // BGM（2026-12-22）：退出战斗回到大地图 → 按当前地图 + 章节切回章节曲（MapBgm；宗门 / 未配图静默）。
+    // 幂等：同图同章继续播不重头；战斗曲在 createBattleScene 时已被 playBattle 停掉，这里选不出新元素就 stop。
+    if (window.MapBgm) {
+        if (!window.mapBgm) window.mapBgm = new MapBgm();
+        window.mapBgm.playMap(this);
+    }
+
     // 恢复玩家位置：initMapScene 同步创建 player 壳，这里直接写入；
     // qmap 建场景时会读 player.position 立即定位摄像机，镜头不会先回出生点再滑过来
     if (this.mapState && this.mapState.playerPosition && this.mapScene && this.mapScene.player) {
@@ -1419,8 +1458,12 @@ EndlessCultivationGame.prototype.forceSpawnQuestBoss = function() {
     const playerPos = this.mapScene ? this.mapScene.player.position : null;
     const spawnAngle = Math.random() * Math.PI * 2;
     const spawnDist = 15 + Math.random() * 25;
-    const enemyX = playerPos ? playerPos.x + Math.cos(spawnAngle) * spawnDist : Math.cos(spawnAngle) * spawnDist;
+    let enemyX = playerPos ? playerPos.x + Math.cos(spawnAngle) * spawnDist : Math.cos(spawnAngle) * spawnDist;
     const enemyZ = playerPos ? playerPos.z + Math.sin(spawnAngle) * spawnDist : Math.sin(spawnAngle) * spawnDist;
+    // 不落在右边界贴地传送阵上（qchapter.js::PORTAL_DIAMETER = 10：法阵中心离边界 6、占 x [B−11, B−1] = [106,116]）：
+    // 玩家站在尽头召唤时随机落点很容易正好压在法阵上 → x 钳到 B − 20（中心 97，BOSS 立绘右缘 ≈ 101 < 106，留 5 单位余量）
+    const pb = this._mapBoundary(this.mapScene && this.mapScene.PLAYER_BOUNDARY);
+    enemyX = Math.max(-pb + 4, Math.min(pb - 20, enemyX));
 
     // 找一个空闲的小地图格子
     const usedCells = new Set(this.transientState.sceneMonsters.map(m => m.cellIndex));

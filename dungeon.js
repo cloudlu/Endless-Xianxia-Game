@@ -63,6 +63,11 @@ class DungeonSystem {
         // 停止所有其他音乐
         this.stopAllDungeonMusic();
 
+        // MapBgm（2026-12-22 合并）：MapBgm 已加载 → 副本战斗曲归 MapBgm（battle-forest / lava / mine / mystical，
+        // 由 createBattleScene 的开战接线播，音量走 settings.audio.bgmVolume）。这里只停旧 dungeon_*.wav、不播——
+        // 否则旧 wav 和新 ogg（同一批旋律）两首一起响。MapBgm 未加载（老缓存 / vm 单测）→ 走下面的旧行为。
+        if (typeof window !== 'undefined' && window.MapBgm) return;
+
         // 播放当前副本音乐
         const music = this.dungeonMusic[dungeonId];
         if (music) {

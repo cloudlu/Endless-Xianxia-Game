@@ -104,6 +104,7 @@
 - ✅ VIP 与充值系统 [vipSystem.js](vipSystem.js)
 - ✅ 灵玉商店 [jadeShop.js](jadeShop.js)
 - ✅ 程序化音效合成 [audio-synthesizer.js](audio-synthesizer.js)
+- ✅ 大地图章节 BGM（10 图 × 3 章各一首，切图/切章/进出战斗自动切换）+ 战斗 BGM（6 首随机池 + 4 副本专属曲）[src/audio/MapBgm.js](src/audio/MapBgm.js)
 
 ---
 
@@ -626,6 +627,7 @@ CMD ["node", "server.js"]
 - [PixiJS](https://pixijs.com/) - 高性能 2D 渲染引擎
 - [Tailwind CSS](https://tailwindcss.com/) - 实用的 CSS 框架
 - [Express.js](https://expressjs.com/) - 灵活的 Node.js 框架
+- [Eric Matyas (soundimage.org)](https://soundimage.org/) - 全部背景音乐（大地图章节曲 30 首 + 战斗曲 10 首，Royalty-Free 授权）
 - 所有贡献者和玩家
 
 ---

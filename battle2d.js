@@ -83,7 +83,15 @@
         if (this.moveTimer) { clearTimeout(this.moveTimer); this.moveTimer = null; }
         this.isMoving = false;
 
-        this.audioSystem.playSound('battle-music');
+        // BGM（2026-12-22）：副本战斗播专属曲（herb_garden→forest 等，MapBgm.DUNGEON_BATTLE），其余随机池挑一首（连场避开上一首）。
+        // 元素音量走 audio.js 的 bgmVolume 缩放；退出战斗由 restoreMapScene → mapBgm.playMap 切回地图章节曲。
+        if (window.MapBgm) {
+            if (!window.mapBgm) window.mapBgm = new MapBgm();
+            // 注意：这里不能引用下面的 const dungeonId（L110 才声明，TDZ）——内联同样的表达式
+            window.mapBgm.playBattle(((this.dungeon && this.dungeon.currentDungeon) || null));
+        } else {
+            this.audioSystem.playSound('battle-music');   // MapBgm 未加载（老缓存）→ 兜底旧行为
+        }
         const battleModal = document.getElementById('battle-modal');
         if (battleModal) battleModal.classList.remove('hidden');
         this.transientState.battle.inBattle = true;
@@ -685,7 +693,7 @@
         return shell.position.x;
     }
 
-    P.playAttackAnimation = function (hitCallback, endCallback) {
+    P.playAttackAnimation = function (hitCallback, endCallback, opts) {
         const b3d = this.battleScene;
         if (!b3d || !b3d.player || !b3d.enemy) return;   // 场景中途被销毁（_b2dDestroy 置 null）→ 不播
         if (b3d.isAttacking) return;   // 动画进行中忽略新操作（不执行任何回调，防止位置偏移）
@@ -694,12 +702,28 @@
         const originalX = player.position.x;
         const attackRange = (enemy.position.x - originalX) * 0.72;   // 冲到敌人身前，不穿过
         const startTime = Date.now(), animationDuration = 500;
-        let hitFired = false;
+        const o = opts || {};
+        let hitFired = false, trailT = 0;
         const step = () => {
             if (this.battleScene !== b3d) return;
             const progress = Math.min((Date.now() - startTime) / animationDuration, 1);
             rushTimeline(player, originalX, originalX + attackRange, progress, -Math.sin(progress * Math.PI) * 0.12);
-            if (!hitFired && progress >= 0.45) { hitFired = true; this._b2dFireHit(b3d, hitCallback); }
+            // S7：冲程 30%~70% 每 28ms 一次拖尾（和技能冲刺同一语汇）
+            if (progress > 0.3 && progress < 0.7 && Date.now() - trailT > 28) {
+                trailT = Date.now();
+                this._b2dTrail(b3d, player.position.x, B2D.ATTACK_TRAIL_COLOR, false);
+            }
+            // S7：命中帧 fx-slash（青白 tint）；暴击再叠 fx-ring（金）——普攻命中不再裸奔
+            if (!hitFired && progress >= 0.45) {
+                hitFired = true;
+                const ea = b3d._b2dState && b3d._b2dState.actors.get(enemy);
+                if (ea) {
+                    const tp = B2D.torso(ea);
+                    this.spawnFx(b3d, 'fx-slash', tp.x, tp.y, { tint: B2D.ATTACK_FX_TINT, scale: Math.max(0.7, (ea.width || 60) / 180), rot: (Math.random() - 0.5) * 1.2, dur: 260, grow: 1.35 });
+                    if (o.crit === true) this.spawnFx(b3d, 'fx-ring', tp.x, tp.y, { tint: 0xffd54f, scale: 0.9, dur: 320, grow: 1.8, alpha: 0.95 });
+                }
+                this._b2dFireHit(b3d, hitCallback);
+            }
             if (progress < 1) requestAnimationFrame(step);
             else { player.position.x = originalX; player.rotation.z = 0; b3d.isAttacking = false; if (endCallback) endCallback(); }
         };
@@ -1350,11 +1374,16 @@
         const attackRange = (player.position.x - originalX) * 0.72;
         const startTime = Date.now(), animationDuration = 600;
         const o = opts || {};
-        let hitFired = false;
+        let hitFired = false, trailT = 0;
         const step = () => {
             if (this.battleScene !== b3d) return;
             const progress = Math.min((Date.now() - startTime) / animationDuration, 1);
             rushTimeline(enemy, originalX, originalX + attackRange, progress, Math.sin(progress * Math.PI) * 0.12);
+            // S7：敌人冲程拖尾（暗红——受击红和 fx-burst 红的中间值，读得出「这是敌人的攻势」）
+            if (progress > 0.3 && progress < 0.7 && Date.now() - trailT > 28) {
+                trailT = Date.now();
+                this._b2dTrail(b3d, enemy.position.x, { r: 0.75, g: 0.25, b: 0.25 }, false);
+            }
             if (!hitFired && progress >= 0.45) {
                 hitFired = true;
                 if (o.hit !== false) this.hitFx(player, { kind: 'enemy', crit: o.crit === true, boss: o.boss === true });
@@ -1378,12 +1407,25 @@
         const originalX = player.position.x;
         const attackRange = (target.position.x - originalX) * 0.72;
         const startTime = Date.now(), animationDuration = 500;
-        let hitFired = false;
+        let hitFired = false, trailT = 0;
         const step = () => {
             if (this.battleScene !== b3d) return;
             const progress = Math.min((Date.now() - startTime) / animationDuration, 1);
             rushTimeline(player, originalX, originalX + attackRange, progress, -Math.sin(progress * Math.PI) * 0.12);
-            if (!hitFired && progress >= 0.45) { hitFired = true; this._b2dFireHit(b3d, onHit); }
+            // S7：拖尾 + 命中光效，和单敌普攻同一语汇
+            if (progress > 0.3 && progress < 0.7 && Date.now() - trailT > 28) {
+                trailT = Date.now();
+                this._b2dTrail(b3d, player.position.x, B2D.ATTACK_TRAIL_COLOR, false);
+            }
+            if (!hitFired && progress >= 0.45) {
+                hitFired = true;
+                const ta = b3d._b2dState && b3d._b2dState.actors.get(target);
+                if (ta) {
+                    const tp = B2D.torso(ta);
+                    this.spawnFx(b3d, 'fx-slash', tp.x, tp.y, { tint: B2D.ATTACK_FX_TINT, scale: Math.max(0.7, (ta.width || 60) / 180), rot: (Math.random() - 0.5) * 1.2, dur: 260, grow: 1.35 });
+                }
+                this._b2dFireHit(b3d, onHit);
+            }
             if (progress < 1) requestAnimationFrame(step);
             else { player.position.x = originalX; player.rotation.z = 0; b3d.isAttacking = false; if (onComplete) onComplete(); }
         };
@@ -1471,7 +1513,7 @@
         const targetX = (targetShell && targetShell.position.x) || originalX + 200;
         const rushRange = (targetX - originalX) * 0.6;
         const startTime = Date.now(), duration = 400;
-        let hitFired = false;
+        let hitFired = false, trailT = 0;
         const step = () => {
             if (this.battleScene !== b3d) return;
             const elapsed = Date.now() - startTime;
@@ -1484,6 +1526,11 @@
             }
             // 冲刺时跳跃
             pet.position.y = a.homeY + Math.sin(Math.min(progress / 0.4, 1) * Math.PI) * 40;
+            // S7：灵宠冲程拖尾（灵宠色；yRatio 0.3——灵宠矮，挂点低一点）
+            if (progress > 0.15 && progress < 0.45 && Date.now() - trailT > 28) {
+                trailT = Date.now();
+                this._b2dTrail(b3d, pet.position.x, B2D.rgbToInt(o.color, B2D.petColor(a.info)), false, 0.3);
+            }
             // 命中点 35%：单边阈值 + hitFired 去重（掉帧也不会漏）
             if (!hitFired && progress >= 0.35) { hitFired = true; fireHit(onHit); onHit = null; }
             if (progress < 1) requestAnimationFrame(step);
@@ -1784,14 +1831,20 @@
     };
 
     // 残影拖尾（技能冲刺）
-    P._b2dTrail = function (b3d, x, color, lucky) {
-        const st = b3d._b2dState, a = st.actors.get(b3d.player);
+    P._b2dTrail = function (b3d, x, color, lucky, yRatio) {
+        const st = b3d._b2dState;
+        if (!st) return;   // 最小战斗壳（enemyHitCallback 回归测试）没有 _b2dState——和 spawnFx 一样静默跳过，动画本体不受影响
+        const a = st.actors.get(b3d.player);
         if (!a) return;
         const g = new PIXI.Graphics();
-        const col = ((Math.round((color.r || 0) * 255) << 16) | (Math.round((color.g || 0) * 255) << 8) | Math.round((color.b || 0) * 255)) >>> 0;
-        g.circle(0, -(a.height || 100) * 0.45, (a.width || 60) * 0.35).fill({ color: lucky ? 0xffd54f : col, alpha: 0.35 });
+        const col = (typeof color === 'number') ? color : ((Math.round((color.r || 0) * 255) << 16) | (Math.round((color.g || 0) * 255) << 8) | Math.round((color.b || 0) * 255)) >>> 0;
+        g.circle(0, -(a.height || 100) * (yRatio === undefined ? 0.45 : yRatio), (a.width || 60) * 0.35).fill({ color: lucky ? 0xffd54f : col, alpha: 0.35 });
         g.x = x; g.y = a.baseY || 0;
         st.fxLayer.addChild(g);
-        st.effects.push({ g, t0: Date.now(), dur: 260, update: (p) => { g.alpha = (1 - p) * 0.6; g.scale.set(1 + p * 0.6); } });
+        st.effects.push({ g, t0: Date.now(), dur: 260, trail: true, update: (p) => { g.alpha = (1 - p) * 0.6; g.scale.set(1 + p * 0.6); } });
     };
+
+    // 普攻拖尾 / 命中光效色（青白「灵气」——技能用元素色，普攻中性色不抢戏；S7）
+    B2D.ATTACK_TRAIL_COLOR = { r: 0.7, g: 0.92, b: 0.95 };
+    B2D.ATTACK_FX_TINT = 0xb3ebf2;
 })();

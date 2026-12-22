@@ -349,6 +349,12 @@ class EndlessCultivationGame {
             if (typeof this.initMapScene === 'function') {
                 this.initMapScene();
             }
+
+            // BGM（2026-12-22）：登录落在野外图 → 直接播该图当前章的章节曲（宗门静默；MapBgm 未加载时跳过）
+            if (window.MapBgm) {
+                if (!window.mapBgm) window.mapBgm = new MapBgm();
+                window.mapBgm.playMap(this);
+            }
             
             // 更新 UI 和绑定事件
             this.updateMapBackground(); // 设置初始地图背景
@@ -964,6 +970,13 @@ class EndlessCultivationGame {
             if (this.dailyQuestSystem) {
                 this.dailyQuestSystem.trackDailyQuestProgress('map_visited', { mapType: targetMapType });
             }
+        }
+
+        // BGM（2026-12-22）：切图 → 换目标图的章节曲（MapBgm.playMap 幂等；
+        // 回宗门 targetMapType='sect' → _chapterMapId() 为 null → playMap 内部 stop 静默）
+        if (window.MapBgm) {
+            if (!window.mapBgm) window.mapBgm = new MapBgm();
+            window.mapBgm.playMap(this);
         }
 
         // ✅ 触发地图切换事件
@@ -5922,6 +5935,8 @@ class EndlessCultivationGame {
         if (key !== 'voiceMode' && typeof value !== 'number') return false;
         audio[key] = value;
         if (this.audioManager && typeof this.audioManager.syncVoiceSettings === 'function') this.audioManager.syncVoiceSettings();
+        // BGM（2026-12-22）：调 bgmVolume → 正在播的章节曲 / 战斗曲实时变声（AudioSystem 的缩放只在 play 时读一次）
+        if (window.mapBgm && typeof window.mapBgm.setVolumeSettings === 'function') window.mapBgm.setVolumeSettings(audio);
         if (typeof this.saveGameState === 'function') this.saveGameState();
         return true;
     }
@@ -8435,7 +8450,9 @@ class EndlessCultivationGame {
                         }
                     }
                 );
-            }
+            },
+            // S7：crit 透传给表现层——暴击时命中帧叠 fx-ring（金）；未暴击只走 fx-slash
+            { crit: playerResult.data.isCrit === true }
         );
     }
 

@@ -194,12 +194,43 @@ this.audioSystem.stopBattleMusic();
 |---------|------|------|------|
 | 战斗音乐 `battle-music` | `settings.audio.bgmVolume` | 0.25 | 技能语音播放期间压到 30%（`SkillVoicePlayer`），结束恢复 |
 | 其它音效 / 技能音效 | `volume × sfxVolume / 0.8`（`playSkillSound` 直接 = `sfxVolume`） | `sfxVolume` 0.8 | 0.8 是默认基准 → 不调设置时和以前完全一样（系数 1） |
+| 大地图章节 BGM / 战斗 BGM（MapBgm） | `settings.audio.bgmVolume` | 0.25 | 2026-12-22 起全部 BGM（`battle-music` / `battle-1..6` / 副本 4 键 / `map-bgm-*-ch1..3`）都走同一缩放路径（`audio.js::playSound` 特判 `MapBgm.isBgmId(id)`），loop 与否也按 id 判定 |
 | 技能名语音 | `settings.audio.voiceVolume` / `voiceRate` | 1.0 / 1.05 | `voiceMode: 'off' \| 'tts' \| 'clip' \| 'both'`，默认 `'tts'` |
 
 没有 `settings.audio`（老存档且服务端 `/api/metadata` 还是旧表时）→ 一律按老行为（BGM `playSound` 默认 0.25、SFX 原音量）。老存档正常情况下由 `game.js::_ensureAudioSettings()` 在 `loadGame` 里按 `metadata.player.defaultSettings.audio` 逐键补默认。
 
 ---
 
+## 大地图章节 BGM + 战斗 BGM（MapBgm，2026-12-22 落地）
+
+> **素材**：`assets/audio/map/` 30 首（10 张野外图 × 3 章）+ `assets/audio/battle/` 10 首（通用随机池 `battle-1..6` + 副本专属 4 首），全部 [Soundimage.org](https://soundimage.org/) 免费商用曲（Eric Matyas），**署名要求见 README.md「音乐」一节与两个目录的 README**。约 137MB、`preload="none"`（不进对应场景不拉流）。
+> **实现**：`src/audio/MapBgm.js`（经典脚本挂 `window.MapBgm`，`window.mapBgm` = 实例；`tests/audio/MapBgm.test.js` 锁契约）。
+
+### id 约定与 `<audio>` 元素
+
+- 章节曲：`map-bgm-<mapType>-ch<1..3>`（`mapType` = `metadata.mapChapters` 的 10 个键；宗门无 BGM、未配章节的图静默）。
+- 战斗：`battle-1..6`（野外随机池，连场避开上一首）、`battle-forest / battle-lava / battle-mine / battle-mystical`（副本专属，`MapBgm.DUNGEON_BATTLE` 映射）。`index.html` 里 40 个 `<audio preload="none" loop="true">`。
+
+### 接线（谁在什么时候调什么）
+
+| 时机 | 调用 | 行为 |
+|---|---|---|
+| 登录落在野外 / 切图 / 退战斗回地图（`restoreMapScene`） | `game.js` ×2 + `map.js::restoreMapScene` → `mapBgm.playMap(this)` | 按当前图 + 章节播章节曲；宗门 / 未配图 → stop 静默；幂等（同图同章不重头） |
+| 切章（`mapChapter.js::switchChapter`） | `mapBgm.playMap(this)` | 不同章 id 不同 → 平滑换曲 |
+| 开战（`battle2d.js::createBattleScene`） | `mapBgm.playBattle(dungeonId \|\| null)` | 副本 → 专属曲；野外 → 随机池挑一首（避开上一首）；先停地图曲 |
+| 退战斗 | `audio.js::stopBattleMusic` | 停 `battle-music` + 战斗池 + 副本 4 键；`window.mapBgm.stopAll()` 兜底 |
+| 音量设置变更（`game.js::_ensureAudioSettings` 附近） | `mapBgm.setVolumeSettings(audio)` | 正在播的元素实时改 volume；非法回落 0.25 |
+
+### 与旧副本音乐（dungeon.js）的关系
+
+- `dungeon.js::playDungeonMusic` 旧 wav（`dungeon_forest / lava / mine / mystical.wav`，和新 ogg 是**同一批旋律**）在 MapBgm 已加载时**只停不播**（守卫 `if (window.MapBgm) return`）——否则两首一起响。
+- MapBgm 未加载（老缓存）→ 旧行为原样：`dungeon.js` 照播旧 wav、`createBattleScene` 照播 `battle-music`。
+
+### 已知遗留
+
+- `dungeon_*.wav` 4 首（约几 MB）在 MapBgm 已加载时是死资产（仅作老缓存兜底）。删除需连带 `dungeon.js::initDungeonMusic` 与 dungeon.test.js 的 Audio 桩，本轮不动。
+
+---
 ## 技能释放音效与技能名语音（设计，2026-12-19；2026-12-20 已落地）
 
 > 状态：**S1 音效修复 + S2 语音 TTS 已落地**（`c204553` + 2026-12-20 提交）；**S5 每技能音效已落地**（2026-12-21，见 battle-presentation.md §十三）；**S6a 男女声 + 台词 + 喝声层接口已就位**（2026-12-21，§十四：`voiceKey` 按性别拼 clip 路径、念名只给 7 个大招、`GruntBank` 喝声层等真人录音）。回答「技能释放能不能播放技能释放的声音，比如读技能名称，或者特定技能声音，怎么设计」。

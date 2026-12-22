@@ -238,6 +238,8 @@ EndlessCultivationGame.prototype.switchChapter = function (dir) {
     this.addBattleLog(goingDeeper ? `深入 ${cfg.name}……` : `退回 ${cfg.name}。`);
     this.addBattleLog(`—— 第 ${next + 1} 章 · ${cfg.name} ——`);
     this.mapScene.chapterFx = { index: next, name: cfg.name, dir, config: cfg };
+    // BGM（2026-12-22）：切章 → 换新章的曲子（MapBgm.playMap 幂等；不同章 id 不同会平滑切换）
+    if (window.MapBgm && window.mapBgm) window.mapBgm.playMap(this);
     return true;
 };
 // 退回上一章时离右边界的距离（逻辑单位）：比 CHAPTER_EXIT_MARGIN 大，不会被 checkChapterEdge 立刻再触发

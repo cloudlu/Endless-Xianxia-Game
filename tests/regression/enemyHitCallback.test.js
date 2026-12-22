@@ -183,6 +183,27 @@ describe('敌方攻击命中回调（真实 attackEnemy 流程）', () => {
         expect(hitLogs[0]).toContain('暴击');
     });
 
+    test('S7 玩家普攻暴击：crit 透传表现层（playAttackAnimation 第三参），未暴击为 false', () => {
+        const orig = Game.prototype.playAttackAnimation;
+        const seen = [];
+        const spy = vi.spyOn(game, 'playAttackAnimation').mockImplementation(function (...args) {
+            seen.push(args[2]);
+            return orig.apply(this, args);
+        });
+
+        // 暴击一击：玩家 criticalRate 打开 + rng 0.49（< 0.5 → 暴击；accuracy=1 必命中）
+        game.persistentState.player.criticalRate = 0.5;
+        vi.spyOn(CombatEngine, 'rng').mockReturnValue(0.49);
+        runOneRound(game, flushRaf);
+        expect(spy).toHaveBeenCalledTimes(1);
+        expect(seen[0]).toEqual({ crit: true });
+
+        // 对照：rng 0.5 不暴击 → opts.crit = false（不是 undefined——表现层靠全等判断）
+        vi.spyOn(CombatEngine, 'rng').mockReturnValue(0.5);
+        runOneRound(game, flushRaf);
+        expect(seen[1]).toEqual({ crit: false });
+    });
+
     test('敌人攻击致死：必须调用 playerDefeated()（异常曾导致该判定被跳过）', () => {
         vi.spyOn(CombatEngine, 'rng').mockReturnValue(0.5);
         game.persistentState.player.hp = 1;

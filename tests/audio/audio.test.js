@@ -108,4 +108,12 @@ describe('AudioSystem.stopBattleMusic', () => {
         expect(m.currentTime).toBe(0);
         expect(() => sys.stopBattleMusic()).not.toThrow();
     });
+
+    it('2026-12-22 BGM 扩展：window.MapBgm 缺失时只停 battle-music、不炸（MapBgm 是独立 <script>，vm 未加载）', () => {
+        const { sys, els, mkEl } = load();
+        for (const id of ['battle-1', 'battle-4', 'battle-forest', 'battle-mystical']) els[id] = mkEl(id);
+        sys.stopBattleMusic();
+        expect(els['battle-1'].pause).not.toHaveBeenCalled();
+        expect(els['battle-forest'].pause).not.toHaveBeenCalled();
+    });
 });

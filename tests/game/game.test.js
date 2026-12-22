@@ -658,19 +658,30 @@ describe('世界地图解锁条件可见（真实 game.js 行为）', () => {
         const src = readFileSync(new URL('../../game.js', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
         expect(src).toMatch(/eventManager\.on\('battle:victory', \(e\) => \{\s*const enemy = e && e\.data && e\.data\.enemy;\s*if \(!enemy \|\| !enemy\.isBoss \|\| e\.data\.dungeonId\) return;\s*if \(typeof this\.onChapterBossKilled === 'function'\) this\.onChapterBossKilled\(enemy\);/);
         const q = readFileSync(new URL('../../qchapter.js', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
-        // 出口标：最后一章 + 有下一张图 → 传送阵（class q-chapter-portal，data-portal=end），境界不够 → q-chapter-portal-locked
-        expect(q).toMatch(/exit\.classList\.toggle\('q-chapter-portal', !!endPortal\)/);
-        expect(q).toMatch(/exit\.classList\.toggle\('q-chapter-portal-locked', !!endPortal && !portal\.enabled\)/);
-        expect(q).toMatch(/exit\.dataset\.portal = endPortal \? 'end' : ''/);
-        // 入口标：第 1 章 → 村口传送阵 data-portal=start；非第 1 章 → 「← 返回」
-        expect(q).toMatch(/entry\.dataset\.portal = 'start'/);
-        expect(q).toMatch(/n\.addEventListener\('click', \(\) => \{\s*const which = n\.dataset\.portal;\s*if \(!which\) return;\s*if \(typeof this\.useMapPortal === 'function'\) this\.useMapPortal\(which\);/);
+        // 地图间传送阵（2026-12-22 起是贴地法阵图 .q-map-portal，不再复用文字出口标）：
+        // 最后一章 + 有下一张图 → 显示 q-chapter-portal-end，境界不够 → q-map-portal-locked；非传送章出口标让位隐藏
+        expect(q).toMatch(/const endPortal = !!\(idx >= last && portal && portal\.kind === 'map'\)/);
+        expect(q).toMatch(/if \(placePortal\(portalEnd, B - EXIT_SIGN_X\)\) fillPortal\(portalEnd, portal\)/);
+        expect(q).toMatch(/node\.classList\.toggle\('q-map-portal-locked', !portal\.enabled\)/);
+        // 入口：第 1 章 → 村口传送阵 q-chapter-portal-start；非第 1 章 → 「← 返回」文字标
+        expect(q).toMatch(/const showStartPortal = !!\(idx === 0 && startPortal && startPortal\.kind !== 'none'\)/);
+        expect(q).toMatch(/if \(placePortal\(portalStart, -B \+ EXIT_SIGN_X\)\) fillPortal\(portalStart, startPortal\)/);
+        // 法阵图复用 fx-array 贴图；点击走 useMapPortal(which)
+        expect(q).toMatch(/QArt\.fxUrl\('fx-array'\)/);
+        expect(q).toMatch(/n\.addEventListener\('click', \(ev\) => \{\s*ev\.stopPropagation\(\);\s*if \(typeof this\.useMapPortal === 'function'\) this\.useMapPortal\(which\);/);
+        // 尺寸 10 逻辑单位（≈ 0.88 个角色高；原来 3.2 太小）；专用图 portal-array-cut.webp 待出，404 回退 fx-array
+        expect(q).toMatch(/const PORTAL_DIAMETER = 10;/);
+        expect(q).toContain('Images/qstyle/portal-array-cut.webp');
+        expect(q).toMatch(/onerror="this\.onerror=null;this\.src='\$\{fxArray\}'"/);
         // BOSS 没除 → 「深入 →」标挂「需先击败 BOSS」
         expect(q).toMatch(/gate && gate\.needBoss \? '深入 →（需先击败 BOSS）'/);
-        // CSS：传送阵可点（覆盖 .q-chapter-sign 的 pointer-events: none）
+        // CSS：法阵可点、贴地压扁（qPortalSpin）、锁定时灰掉 not-allowed
         const html = readFileSync(new URL('../../index.html', import.meta.url), 'utf8');
-        expect(html).toMatch(/\.q-chapter-sign\.q-chapter-portal \{[^}]*pointer-events: auto; cursor: pointer/);
-        expect(html).toMatch(/\.q-chapter-sign\.q-chapter-portal-locked \{[^}]*cursor: not-allowed/);
+        expect(html).toMatch(/\.q-map-portal \{[^}]*pointer-events: auto/);
+        expect(html).toMatch(/\.q-map-portal-array \{[^}]*object-fit: contain/);
+        expect(html).toMatch(/@keyframes qPortalSpin \{ from \{ transform: scaleY\(0\.62\) rotate\(0deg\); \} to \{ transform: scaleY\(0\.62\) rotate\(360deg\); \} \}/);
+        expect(html).toMatch(/\.q-map-portal-locked \{[^}]*cursor: not-allowed/);
+        expect(html).not.toMatch(/\.q-chapter-sign\.q-chapter-portal/);
     });
 
     test('源码契约：travelToMap / getAvailableMaps / showMapSelectionPanel 都走 getMapUnlockHint，不各拼各的', () => {

@@ -291,6 +291,22 @@ describe('卷轴地图 · generateMiniMap 布局', () => {
         }
     });
 
+    it('右段怪给右边界贴地传送阵让位（法阵占 [106,116]，见 qchapter.js::PORTAL_DIAMETER = 10）：怪立绘右缘 < 法阵左缘 106', () => {
+        const right = runLayout().filter(m => m.zone === 2);
+        expect(right.length).toBe(8);
+        // 普通怪半宽上限 2.0、BOSS 3.9（与 map.js::_placeZoneMonsters 同一组保守值）：BOSS 中心 ≤ 102.1，立绘右缘 ≤ 106
+        for (const m of right) {
+            const half = m.boss ? 3.9 : 2.0;
+            expect(m.x).toBeLessThanOrEqual(102.15);
+            expect(m.x + half).toBeLessThanOrEqual(106.05);
+        }
+        // BOSS 都在普通怪右边，最右一只贴法阵左侧，不压进法阵 x 带
+        const boss = right.filter(m => m.boss);
+        const normal = right.filter(m => !m.boss);
+        expect(boss.length).toBeGreaterThanOrEqual(1);
+        expect(Math.min(...boss.map(m => m.x))).toBeGreaterThan(Math.max(...normal.map(m => m.x)));
+    });
+
     it('总数 = 三段分布之和（没有怪在布局过程中丢失）', () => {
         const d = game.createEnemyDistribution();
         const expected = d.zones.flat().length;
@@ -372,6 +388,10 @@ describe('卷轴地图 · mapEnemyZones（真实 metadata）', () => {
                     const top = nb.filter(m => m.position.z < 0), bottom = nb.filter(m => m.position.z >= 0);
                     const avg = a => a.reduce((s, m) => s + m.position.z, 0) / a.length;
                     expect(avg(bottom) - avg(top), `${tag} z${z} 两排 z 差`).toBeGreaterThanOrEqual(55);
+                    // 右段怪立绘右缘不进右边界法阵带（法阵左缘 106；普通怪半宽 ≤ 2.0、BOSS ≤ 3.9）
+                    if (z === 2) for (const m of ms.filter(x => x.zone === 2)) {
+                        expect(m.position.x + (m.isBoss ? 3.9 : 2.0), `${tag} 法阵留空`).toBeLessThanOrEqual(106.05);
+                    }
                 }
             }
         }

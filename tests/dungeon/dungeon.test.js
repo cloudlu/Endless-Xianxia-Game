@@ -275,6 +275,41 @@ describe('DungeonSystem.getMaxAttempts', () => {
     });
 });
 
+// ==================== MapBgm 合并（2026-12-22）：副本旧 wav 不与新 BGM 叠加 ====================
+// MapBgm（src/audio/MapBgm.js）的副本战斗曲（battle-forest / lava / mine / mystical，MapBgm.DUNGEON_BATTLE）
+// 由 createBattleScene 的开战接线播放——和旧 dungeon_*.wav 是同一批旋律的 ogg 版，两首一起响就是事故。
+// 契约：MapBgm 已加载 → playDungeonMusic 只停旧 wav、不播；未加载（老缓存 / vm）→ 旧行为原样保留。
+describe('DungeonSystem.playDungeonMusic：MapBgm 在 → 只停不播旧 dungeon_*.wav', () => {
+    const { Game, DungeonSystem, sandbox } = loadDungeon();
+    sandbox.window = sandbox;
+    const rec = () => ({ play: vi.fn(() => Promise.resolve()), pause: vi.fn(), currentTime: 5, loop: true, volume: 0.5 });
+    const mkD = () => {
+        const d = new DungeonSystem(createGameInstance(Game));
+        d.dungeonMusic = { spirit_stone_mine: rec(), herb_garden: rec(), iron_mine: rec(), exp_dungeon: rec() };
+        return d;
+    };
+
+    it('MapBgm 已加载：playDungeonMusic 停掉全部旧 wav（pause + 归零）、一个都不播（副本曲归 MapBgm）', () => {
+        sandbox.MapBgm = class {};
+        const d = mkD();
+        d.playDungeonMusic('herb_garden');
+        for (const [id, m] of Object.entries(d.dungeonMusic)) {
+            expect(m.play, id + ' 不播').not.toHaveBeenCalled();
+            expect(m.pause, id + ' 要停').toHaveBeenCalledTimes(1);
+            expect(m.currentTime, id + ' 归零').toBe(0);
+        }
+        delete sandbox.MapBgm;
+    });
+
+    it('MapBgm 未加载：旧行为——停全部 + 播对应副本曲（老缓存兜底不变）', () => {
+        const d = mkD();
+        const all = Object.values(d.dungeonMusic);
+        d.playDungeonMusic('herb_garden');
+        expect(all[1].play).toHaveBeenCalledTimes(1);   // herb_garden
+        expect(all[0].play).not.toHaveBeenCalled();
+    });
+});
+
 // ==================== 来源：regression/dungeonQmapScene.test.js ====================
 describe('副本 · 战斗场景选择（mapScene / battleScene 分离）', () => {
     const { DungeonSystem, sandbox } = loadDungeon();

@@ -953,13 +953,27 @@
         .q-chapter-sign-exit  { color: #8A4B1A; border-color: #8A4B1A; background: #FFE2B8; }
         .q-chapter-sign-end   { color: #6B5B5B; border-color: #6B5B5B; background: #EDE6DC; animation: none; }
         .q-chapter-sign-entry { color: #2F5D8A; border-color: #2F5D8A; background: #DCEBFA; }
-        /* 地图间传送阵（qchapter.js / mapChapter.js::useMapPortal）：第 1 章村口 + 最后一章尽头的边界标变成可点的传送阵——
-           紫边 + 门图标 + 呼吸光；境界不够去下一张图 → 灰掉（点了给门槛提示 + 打开世界地图） */
-        .q-chapter-sign.q-chapter-portal { pointer-events: auto; cursor: pointer; color: #4C3FA0; border-color: #5B4BC4; background: #E8E4FF;
-                                           box-shadow: 0 3px 0 0 rgba(91, 75, 196, 0.35), 0 0 14px rgba(91, 75, 196, 0.45); }
-        .q-chapter-sign.q-chapter-portal::before { content: '\f52b'; font-family: 'Font Awesome 6 Free'; font-weight: 900; margin-right: 6px; }
-        .q-chapter-sign.q-chapter-portal:hover { filter: brightness(1.06); transform: translate(-50%, -100%) scale(1.06); }
-        .q-chapter-sign.q-chapter-portal-locked { color: #6B5B5B; border-color: #8C7B6B; background: #EDE6DC; box-shadow: none; animation: none; cursor: not-allowed; }
+        /* 地图间传送阵（qchapter.js / mapChapter.js::useMapPortal）2026-12-22 用户：「传送阵应该是一张贴地的图片，圆圈之类的，不应该是文字」
+           ——独立于文字边界标：能传送时显示贴地法阵图（复用战斗 fx-array 地面法阵）+ 上方一小块目的地名牌，点法阵 = 传送。
+           竖向压扁 = 贴地透视，缓慢自转（先转后压）；境界不够去下一张图 → 灰掉（点了给门槛提示 + 打开世界地图） */
+        .q-map-portal { position: absolute; z-index: 12; width: var(--portal-d, 170px); height: var(--portal-d, 170px);
+                        transform: translate(-50%, -50%); padding: 0; border: 0; background: none; cursor: pointer;
+                        pointer-events: auto; -webkit-tap-highlight-color: transparent; }
+        .q-map-portal[hidden] { display: none; }
+        .q-map-portal-array { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; pointer-events: none;
+                              filter: drop-shadow(0 0 10px rgba(255, 213, 79, 0.7));
+                              animation: qPortalSpin 24s linear infinite; }
+        .q-map-portal:hover .q-map-portal-array { filter: drop-shadow(0 0 16px rgba(255, 213, 79, 0.95)) brightness(1.08); }
+        .q-map-portal:focus-visible { outline: none; }
+        .q-map-portal:focus-visible .q-map-portal-array { filter: drop-shadow(0 0 18px rgba(255, 255, 255, 0.95)) brightness(1.12); }
+        .q-map-portal-label { position: absolute; left: 50%; top: calc(50% - var(--portal-d, 170px) * 0.4); transform: translate(-50%, -100%);
+                              padding: 2px 10px; font-size: 12px; font-weight: 800; color: #4C3FA0; white-space: nowrap; pointer-events: none;
+                              background: #F3EEFF; border: 2px solid #5B4BC4; border-radius: 999px; box-shadow: 0 2px 0 0 rgba(61, 43, 43, 0.3); }
+        .q-map-portal-label:empty { display: none; }
+        .q-map-portal-locked { cursor: not-allowed; }
+        .q-map-portal-locked .q-map-portal-array { filter: grayscale(1) brightness(0.85); opacity: 0.65; animation: none; }
+        .q-map-portal-locked .q-map-portal-label { color: #6B5B5B; border-color: #8C7B6B; background: #EDE6DC; box-shadow: none; }
+        @keyframes qPortalSpin { from { transform: scaleY(0.62) rotate(0deg); } to { transform: scaleY(0.62) rotate(360deg); } }
         @keyframes qChapterBob { 0%, 100% { margin-top: 0; } 50% { margin-top: -6px; } }
         /* 章节地标（qchapter.js）：小木牌，icon + 名字；站在可行走带上沿。到访后变淡打勾、停止浮动 */
         .q-landmark { position: absolute; top: 50%; z-index: 11; transform: translate(-50%, -100%); padding: 3px 10px 3px 8px;
@@ -1576,6 +1590,56 @@
     <audio id="craft-fail-sound" preload="auto" volume="1" loop="false">
         <source src="assets/audio/craft_fail.wav" type="audio/wav">
     </audio>
+
+    <!-- ========== BGM：大地图 30 首 + 战斗 10 首（2026-12-22）==========
+         来源 Soundimage.org（免费商用需署名 "Music by Eric Matyas (soundimage.org)"），
+         源网址 / 场景分配见 assets/audio/map/README.md 与 assets/audio/battle/README.md。
+         preload="none"：不进对应场景就不下载（40 首 ~139MB，不能开机全拉）。
+         id 约定：map-bgm-<mapType>-ch<1..3>（mapType = metadata.mapChapters 键）、
+         battle-1..6（通用随机池）、battle-<forest|lava|mine|mystical>（副本专属）。 -->
+    <!-- 大地图章节 BGM -->
+    <audio id="map-bgm-xianxia-mountain-ch1" preload="none" loop="true"><source src="assets/audio/map/map-mountain-ch1.ogg" type="audio/ogg"></audio>
+    <audio id="map-bgm-xianxia-mountain-ch2" preload="none" loop="true"><source src="assets/audio/map/map-mountain-ch2.ogg" type="audio/ogg"></audio>
+    <audio id="map-bgm-xianxia-mountain-ch3" preload="none" loop="true"><source src="assets/audio/map/map-mountain-ch3.ogg" type="audio/ogg"></audio>
+    <audio id="map-bgm-xianxia-beach-ch1" preload="none" loop="true"><source src="assets/audio/map/map-beach-ch1.ogg" type="audio/ogg"></audio>
+    <audio id="map-bgm-xianxia-beach-ch2" preload="none" loop="true"><source src="assets/audio/map/map-beach-ch2.ogg" type="audio/ogg"></audio>
+    <audio id="map-bgm-xianxia-beach-ch3" preload="none" loop="true"><source src="assets/audio/map/map-beach-ch3.ogg" type="audio/ogg"></audio>
+    <audio id="map-bgm-xianxia-plains-ch1" preload="none" loop="true"><source src="assets/audio/map/map-plains-ch1.ogg" type="audio/ogg"></audio>
+    <audio id="map-bgm-xianxia-plains-ch2" preload="none" loop="true"><source src="assets/audio/map/map-plains-ch2.ogg" type="audio/ogg"></audio>
+    <audio id="map-bgm-xianxia-plains-ch3" preload="none" loop="true"><source src="assets/audio/map/map-plains-ch3.ogg" type="audio/ogg"></audio>
+    <audio id="map-bgm-xianxia-canyon-ch1" preload="none" loop="true"><source src="assets/audio/map/map-canyon-ch1.ogg" type="audio/ogg"></audio>
+    <audio id="map-bgm-xianxia-canyon-ch2" preload="none" loop="true"><source src="assets/audio/map/map-canyon-ch2.ogg" type="audio/ogg"></audio>
+    <audio id="map-bgm-xianxia-canyon-ch3" preload="none" loop="true"><source src="assets/audio/map/map-canyon-ch3.ogg" type="audio/ogg"></audio>
+    <audio id="map-bgm-xianxia-desert-ch1" preload="none" loop="true"><source src="assets/audio/map/map-desert-ch1.ogg" type="audio/ogg"></audio>
+    <audio id="map-bgm-xianxia-desert-ch2" preload="none" loop="true"><source src="assets/audio/map/map-desert-ch2.ogg" type="audio/ogg"></audio>
+    <audio id="map-bgm-xianxia-desert-ch3" preload="none" loop="true"><source src="assets/audio/map/map-desert-ch3.ogg" type="audio/ogg"></audio>
+    <audio id="map-bgm-xianxia-lake-ch1" preload="none" loop="true"><source src="assets/audio/map/map-lake-ch1.ogg" type="audio/ogg"></audio>
+    <audio id="map-bgm-xianxia-lake-ch2" preload="none" loop="true"><source src="assets/audio/map/map-lake-ch2.ogg" type="audio/ogg"></audio>
+    <audio id="map-bgm-xianxia-lake-ch3" preload="none" loop="true"><source src="assets/audio/map/map-lake-ch3.ogg" type="audio/ogg"></audio>
+    <audio id="map-bgm-xianxia-forest-ch1" preload="none" loop="true"><source src="assets/audio/map/map-forest-ch1.ogg" type="audio/ogg"></audio>
+    <audio id="map-bgm-xianxia-forest-ch2" preload="none" loop="true"><source src="assets/audio/map/map-forest-ch2.ogg" type="audio/ogg"></audio>
+    <audio id="map-bgm-xianxia-forest-ch3" preload="none" loop="true"><source src="assets/audio/map/map-forest-ch3.ogg" type="audio/ogg"></audio>
+    <audio id="map-bgm-xianxia-cave-ch1" preload="none" loop="true"><source src="assets/audio/map/map-cave-ch1.ogg" type="audio/ogg"></audio>
+    <audio id="map-bgm-xianxia-cave-ch2" preload="none" loop="true"><source src="assets/audio/map/map-cave-ch2.ogg" type="audio/ogg"></audio>
+    <audio id="map-bgm-xianxia-cave-ch3" preload="none" loop="true"><source src="assets/audio/map/map-cave-ch3.ogg" type="audio/ogg"></audio>
+    <audio id="map-bgm-xianxia-volcano-ch1" preload="none" loop="true"><source src="assets/audio/map/map-volcano-ch1.ogg" type="audio/ogg"></audio>
+    <audio id="map-bgm-xianxia-volcano-ch2" preload="none" loop="true"><source src="assets/audio/map/map-volcano-ch2.ogg" type="audio/ogg"></audio>
+    <audio id="map-bgm-xianxia-volcano-ch3" preload="none" loop="true"><source src="assets/audio/map/map-volcano-ch3.ogg" type="audio/ogg"></audio>
+    <audio id="map-bgm-xianxia-heaven-ch1" preload="none" loop="true"><source src="assets/audio/map/map-heaven-ch1.ogg" type="audio/ogg"></audio>
+    <audio id="map-bgm-xianxia-heaven-ch2" preload="none" loop="true"><source src="assets/audio/map/map-heaven-ch2.ogg" type="audio/ogg"></audio>
+    <audio id="map-bgm-xianxia-heaven-ch3" preload="none" loop="true"><source src="assets/audio/map/map-heaven-ch3.ogg" type="audio/ogg"></audio>
+
+    <!-- 战斗 BGM：battle-music 保留兜底（旧 wav）；随机池 battle-1..6；副本专属 4 首 -->
+    <audio id="battle-1" preload="none" loop="true"><source src="assets/audio/battle/battle_ancients.ogg" type="audio/ogg"></audio>
+    <audio id="battle-2" preload="none" loop="true"><source src="assets/audio/battle/battle_crusades.ogg" type="audio/ogg"></audio>
+    <audio id="battle-3" preload="none" loop="true"><source src="assets/audio/battle/battle_forward_assault.ogg" type="audio/ogg"></audio>
+    <audio id="battle-4" preload="none" loop="true"><source src="assets/audio/battle/battle_comrades.ogg" type="audio/ogg"></audio>
+    <audio id="battle-5" preload="none" loop="true"><source src="assets/audio/battle/battle_begins.ogg" type="audio/ogg"></audio>
+    <audio id="battle-6" preload="none" loop="true"><source src="assets/audio/battle/battle_preparing.ogg" type="audio/ogg"></audio>
+    <audio id="battle-forest" preload="none" loop="true"><source src="assets/audio/battle/battle_forest.ogg" type="audio/ogg"></audio>
+    <audio id="battle-lava" preload="none" loop="true"><source src="assets/audio/battle/battle_lava.ogg" type="audio/ogg"></audio>
+    <audio id="battle-mine" preload="none" loop="true"><source src="assets/audio/battle/battle_mine.ogg" type="audio/ogg"></audio>
+    <audio id="battle-mystical" preload="none" loop="true"><source src="assets/audio/battle/battle_mystical.ogg" type="audio/ogg"></audio>
 
 
     <!-- 人物详情弹框（L3 Q 版重排：左列立绘 + 境界 + 资源 / 右列属性 + 装备栏 + 精炼） -->
@@ -2606,6 +2670,7 @@
     <script src="src/combat/EnemyScaling.js"></script>
     <!-- 技能表现配置表（运动模式 / 元素 / 音效 / 语音开关）：逻辑层查表后把 soundId 放进 battle:skill payload，AudioManager 不直接依赖它 -->
     <script src="src/combat/SkillFx.js"></script>
+    <script src="src/audio/MapBgm.js"></script>
     <!-- 启动配置自检 -->
     <script src="src/core/ConfigValidator.js"></script>
     <script src="src/core/Progression.js"></script>

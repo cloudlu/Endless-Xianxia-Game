@@ -24,7 +24,8 @@ SRC = "Images/qstyle"
 PREFIXES = ("male-", "female-", "enemy-", "pet-", "equip-", "potion-", "sect-", "shop-", "dock-", "res-", "skill-")
 # 光效贴图前缀：大面积半透明光晕，走 chroma_fx（alpha-only：实心保留原色、半透明转白，颜色交给运行时 tint）。
 # 不能走 chroma_green——它的 tol=60 会把淡光晕删掉、despill 会把半透明光晕压成土黄（2026-12-20 实测 13 张 fx-*）。
-FX_PREFIXES = ("fx-",)
+# portal- = 地图间传送阵贴地法阵（docs/art.md §4.10，2026-12-22）：同样是发光法阵 / 半透明光晕，走同一套 chroma_fx。
+FX_PREFIXES = ("fx-", "portal-")
 # 不透明图标前缀（自带底牌 / 填满圆钮）：不走绿幕，直接缩放 + 转 webp，输出同名 .webp（无 -cut）
 # 目前为空：skill- 原以为是不透明底牌，实际 2026-12-19 出图是绿幕，已回到 PREFIXES
 OPAQUE_PREFIXES = ()
