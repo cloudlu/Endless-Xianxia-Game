@@ -106,7 +106,8 @@
 
     // ==================== 技能名横幅（battle-presentation.md §五，S2） ====================
     // 释放瞬间画布上方中位弹出技能名（baseDisplayName），元素色描边：1.3× 缩到 1.0×（300ms）→ 停 600ms → 上浮 40px 淡出（600ms）。
-    // 单例：新横幅出现时旧的立刻移除。由 battle:skill 驱动，只手动释放显示（payload.manual !== false）；普攻不显示（payload.voice !== true）。
+    // 单例：新横幅出现时旧的立刻移除。由 battle:skill 驱动，只手动释放显示（payload.manual !== false）；
+    // S6a 起显示条件 = 有 voiceLine（普攻 voiceLine=null 不显示），和「念不念名」（payload.voice）解耦；文本去韵律标点。
 
     const CALLOUT_PHASE_IN = 300, CALLOUT_PHASE_HOLD = 600, CALLOUT_PHASE_OUT = 600;
 
@@ -169,10 +170,17 @@
     // 所以本文件加载时 window.eventManager 还不存在——模块级「若存在就绑」只是给沙箱 / 其它加载顺序兜底；
     // 真实入口是 game.js::initAfterLogin 调 _bindSkillCalloutListener(window.eventManager)（2026-12-20 实机：之前从未绑上，横幅不出现）。
     let _calloutBoundTo = null;
+    // 显示条件（S6a）：手动释放 + 有技能名（voiceLine）。「念不念名」（payload.voice）和横幅无关——
+    // S6a 起只有 6 个大招念名（voice=true），其余 18 个只喝声，但横幅照常显示。
+    // voiceLine 带 TTS 韵律标点（！……。），横幅去掉：只留汉字 / 字母 / 数字。
+    function calloutText(voiceLine) {
+        return String(voiceLine).replace(/[^ \w\u4e00-\u9fff]/g, '');
+    }
     function onSkillForCallout(event) {
         const d = (event && event.data) || {};
-        if (d.voice !== true || d.manual === false) return;
-        if (d.voiceLine) renderSkillCallout(d.voiceLine, d.skillElement);
+        if (d.manual === false) return;
+        const text = d.voiceLine ? calloutText(d.voiceLine) : '';
+        if (text) renderSkillCallout(text, d.skillElement);
     }
     P._bindSkillCalloutListener = function (em) {
         if (!em || typeof em.on !== 'function') return false;

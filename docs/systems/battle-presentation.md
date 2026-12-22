@@ -1,7 +1,7 @@
 # 战斗表现设计：技能语音 · 每技能音效 · 每技能特效
 
 **最后更新**: 2026-12-21
-**状态**: S1 音效修复 + S2 语音 TTS + S3 运动模式 + S4a 命中特效 已落地（2026-12-20，`c204553` / `c5da41d` / S3 `a44f066`（`combatlogic.js` 错位，S4a `a9fe7e5` 修）/ `a9fe7e5` + `8fd3e6c`）；**S4b 技能光效叠贴图已落地（2026-12-21，§十二）**——13 张图全部接入；S5 预录待做。回答玩家反馈「战斗场景太简单了，技能释放能不能播放技能的声音（读技能名 / 特定技能声音），能不能多做一些攻击特效，不要只是直来直去」。
+**状态**: S1 音效修复 + S2 语音 TTS + S3 运动模式 + S4a 命中特效 已落地（2026-12-20，`c204553` / `c5da41d` / S3 `a44f066`（`combatlogic.js` 错位，S4a `a9fe7e5` 修）/ `a9fe7e5` + `8fd3e6c`）；**S4b 技能光效叠贴图已落地（2026-12-21，§十二）**——13 张图全部接入；**S5 每技能音效已落地（§十三）**；**S6a 男女声 + 台词 + 喝声层已落地（2026-12-21，§十四）**——接口全通，喝声等真人录音（§十四.4 录音指南）。回答玩家反馈「战斗场景太简单了，技能释放能不能播放技能的声音（读技能名 / 特定技能声音），能不能多做一些攻击特效，不要只是直来直去」+ 后续「要声临其境、分男女」。
 **数字来源**: 本文所有计数均由 `node .oc-tmp/fx-design-facts.mjs` 产出（项目根目录运行）。数字以脚本输出为准，不手算。
 **相关文档**: [音效系统](./audio-system.md)（SFX 清单 / 语音通道设计稿）| [技能系统](./skill-system.md) | [美术资源](../art.md) | [战斗架构](../guides/combat-architecture.md) | [UI 设计](../ui/design.md) 战斗弹窗
 
@@ -208,7 +208,7 @@ t=1100   end 回调 → 敌人反击（现有流程）
 | BGM 压低 | `onstart` 把 `battle-music` 音量压到 30%，`onend` / `onerror` / 超时（`max(1200, 字数 × 260ms)`）恢复；`battle:skill` 没有语音可播时不压 |
 | 普攻 | **不朗读** |
 | 自动战斗 | 最小间隔 1.5s：距上次朗读 < 1.5s 的跳过（避免刷屏） |
-| 预录覆盖 | `SKILL_FX[imageId].voiceUrl`（S5 起 24 棵树全填 `assets/audio/voice/skills/skill-<imageId>.wav`；普攻不填）→ `voiceMode` 允许时用 `<audio>` 播 clip，不走 TTS；`SkillVoicePlayer.mimeFor(url)` 按扩展名给 `type`（wav → `audio/wav`，不是 mp3）。`voiceMode`：`clip` 只用 clip（**没有 clipUrl → 静默，不回落 TTS**）；`both` 有 clip 用 clip、没 clip 回落 TTS；`tts` 只走 TTS。clip 素材由 `scripts/audio/gen-skill-voice.mjs` + `gen-skill-voice.ps1`（Windows SAPI zh-CN `Microsoft Huihui Desktop`，rate +2，文案「技能名 + ！」）生成：22.05kHz / 16-bit / mono，时长 1.11~1.65s，单条 47.8~71.2KB、共 1422.3KB，24 条内容两两不同；素材随仓库提交，运行时不需要 SAPI |
+| 预录覆盖 | **S6a 起按性别**：`SKILL_FX[imageId].voiceKey`（24 棵树全填 `skill-<imageId>`；普攻 null）+ 玩家性别 → `SkillVoicePlayer.clipUrlFor(voiceKey, gender)` → `assets/audio/voice/skills/{m\|f}/<voiceKey>.mp3`（逻辑层只发 key，不知道性别；性别在 `AudioManager.playerGender()` 读 `game._user.gender`——和立绘 `qart.js::heroUrl` 同源，缺省男）。`voiceMode` 允许时用 `<audio>` 播 clip，不走 TTS。`voiceMode`：`clip` 只用 clip（**没有 clipUrl → 静默，不回落 TTS**）；`both` 有 clip 用 clip、没 clip 回落 TTS；`tts` 只走 TTS。**S6a 起只有 7 个大招念名**（`voice: true`：13 / 16 / 17 / 19 / 21 / 22 / 24，每系最高阶 + 攻击系多 2 个高阶），其余 17 个 `voice: false` 只喝声。clip 是 edge-tts 占位（`scripts/audio/gen-skill-voice.mjs`：男 Yunjian / Yunxi、女 Xiaoxiao / Xiaoyi，按系切音色 + rate / pitch；14 条 mp3 共 138.1KB，单条 6.5~13.9KB），**真人录音同名替换即生效**。S5 的 24 条 SAPI wav（1422.3KB）已删 |
 | 不可用降级 | 无 `speechSynthesis` / 无中文音色 / `voiceMode === 'off'` → 静默，SFX 不受影响 |
 
 ### 2. 设置项（`persistentState.settings.audio`，`defaultSettings` 新增）
@@ -251,7 +251,7 @@ stop()  destroy()  setSettings(s)  get isPlaying()  get hasZhVoice()
 
 ## 五、技能名横幅（Skill Callout）
 
-语音配一个视觉锚点：释放瞬间画布上方中位弹出技能名（`voiceLine`），技能色描边（`B2D.elementColorHex(element)`，`battle2d-fx.js` 导出），从 1.3× 缩到 1.0×（300ms）停 600ms 后上浮 40px 淡出（600ms）。实现放 `battle2d-ui.js`（和飘字同层，HTML 元素叠画布，`.q-skill-callout` 单例——新的顶掉旧的），由 `battle:skill` 事件驱动，**只 `voice === true && manual !== false` 显示**。普攻不显示。
+语音配一个视觉锚点：释放瞬间画布上方中位弹出技能名（`voiceLine`），技能色描边（`B2D.elementColorHex(element)`，`battle2d-fx.js` 导出），从 1.3× 缩到 1.0×（300ms）停 600ms 后上浮 40px 淡出（600ms）。实现放 `battle2d-ui.js`（和飘字同层，HTML 元素叠画布，`.q-skill-callout` 单例——新的顶掉旧的），由 `battle:skill` 事件驱动，**`manual !== false && voiceLine` 非空时显示**。普攻（`voiceLine: null`）不显示。**S6a 起显示条件和「念不念名」（`payload.voice`）解耦**：17 个只喝声的技能横幅照常；`voiceLine` 带 TTS 韵律标点（！……。），横幅用 `calloutText()` 去掉——只留汉字 / 字母 / 数字。
 
 **绑定时机**：`battle2d-ui.js` 是经典脚本，而 `index.html` 里 `event-manager-browser.js` 是 `<script type="module">`（延迟到所有经典脚本之后执行）——`battle2d-ui.js` 加载时 `window.eventManager` 还不存在。所以监听必须由 `game.js::initAfterLogin` 显式绑：`this._bindSkillCalloutListener(window.eventManager)`（幂等；换 `em` 时解绑旧的）。模块级「若全局 `eventManager` 已存在就绑」只是给沙箱 / 其它加载顺序兜底。
 
@@ -268,7 +268,8 @@ stop()  destroy()  setSettings(s)  get isPlaying()  get hasZhVoice()
 | **S3 运动模式（纯程序，无新资产）** ✅ 2026-12-20 已落地（§十） | `playSkillAnimationByMotion`：projectile（图标当飞行物）/ rush-multi / sword-rain；`useSkill` 改调它；非伤害技能结算后 `playCastAnimation`（cast-aura / cast-heal / cast-self）；`qfacing.peekTex` 同步读已到纹理；`createBattleScene` 预热已装备技能图标（并入 `Promise.all`，慢网也要等到） | `battle2d.js`、`combatlogic.js`、`qfacing.js`、`tests/utils/loadBattle2d.js`、`tests/utils/loadRealGame.js` | 24 个技能 = 3 projectile + 2 rush-multi + 1 sword-rain + 18 cast，6 种运动模式各不相同；回调时序（hit / end）不变；`battle2d.test.js` 42 → 61、`combatlogic.test.js` 31 → 36；逆向验证 58 组全红（§十.5）；实机抓到 1 个竞态（图标预热不等，§十.3）；新号 + 老号 Playwright 零 pageerror |
 | **S4a 命中特效（13 张图 + 灵宠 / 敌人命中链路）** ✅ 2026-12-20 已落地（§十一） | 13 张 `fx-*-cut.webp` + `chroma_fx.py`；`qart.js::FX_ART / fxUrl`；`battle2d.js::spawnFx`（贴图 → Sprite，没图 → Graphics 替身）+ `hitFx`（灵宠→敌人 `fx-slash` 灵宠色 + 受击，暴击叠 `fx-ring`；敌人→玩家 `fx-burst` 红 0.7× + 闪白，BOSS 1.4× + 抖屏，暴击叠 `fx-pillar`；闪避不放）；`playPetAttackAnimation / playEnemyAttackAnimation` 接 opts；预热 4 张命中贴图；`ELEMENT_COLORS.thunder` | `qart.js`、`battle2d.js`、`combatlogic.js`、`battle2d-fx.js`、`scripts/art/build_assets.py`、`scripts/art/chroma_fx.py`（新）、`Images/qstyle/fx-*-cut.webp`（13 新）、`docs/art.md` §4.9、`tests/regression/artSlots.test.js` | 玩家：「宠物和敌人攻击没有特效」→ 每次命中都有贴图光效 + 受击；`audit-images --missing` 0；贴图没到 / 场景没就绪自动退回 Graphics（链路不断）；`battle2d.test.js` 61 → 77、`combatlogic.test.js` 36 → 44、`battle2d-fx.test.js` 2 → 3；逆向验证 §十一.4；新号 + 老号 Playwright 零 pageerror（真实纹理 944×900 / 1326×709 等） |
 | **S4b 技能光效叠贴图** ✅ 2026-12-21 已落地（§十二） | **两层叠加、不替换**：① motion 默认层（A/B 层 7 张，tint = 元素色）——projectile 落点 `fx-burst` / rush-multi 每斩 `fx-slash` / sword-rain 落完每个敌人 `fx-ring` / cast-aura `fx-aura` / cast-heal `fx-sparkle` / cast-self `fx-array`；② `fxKey` 专属层（C 层 6 张 + `fx-pillar`，**不 tint**，只在命中 / 起手帧放一次，挂点表 `FX_ANCHORS`）——13 `thunder` / 21 `pillar` / 11、19 `lotus` 头顶 / 8 `wing` 背后 / 12 `clone` / 16 `fire-pillar` 脚下 / 20 `thunder` / 24 `taiji` 脚下。已装备技能的默认层 + 专属层跟图标一起预热（第一次释放就是真图）。**顺带修 S3 遗留**：`combatlogic` 的 `effectColor` fallback 蓝 → 贴图 / Graphics 按元素色（fire 橙红、thunder 金黄、metal 银白……） | `battle2d.js`（+83 / −6 行）、`battle2d-fx.js`（`elementRgb`）、`src/combat/SkillFx.js`（9 个 `fxKey`）、`tests/combat/battle2d.test.js`、`tests/combat/battle2d-fx.test.js`、`tests/combat/SkillFx.test.js` | 13 张图全部有归属（7 默认 + 6 专属；`fx-pillar` 两用）；`battle2d.test.js` 77 → 86、`battle2d-fx.test.js` 3 → 4、`SkillFx.test.js` 23（fxKey 契约从「全 null」改为 9 个技能的具体值）；贴图没到 → Graphics 替身、key 未登记 → 不放专属层（链路不断）；新号 + 老号 Playwright 零 pageerror，真放：重击 `fx-burst 0xff5722` 真 Sprite、紫焰掌 3 slash + 1 thunder、鸿蒙紫气 ring 1614px + pillar 720px |
-| **S5 预录语音 + 每技能音效** ✅ 2026-12-21 已落地（§十三） | 24 条预录语音（Windows SAPI zh-CN → wav，`gen-skill-voice.{mjs,ps1}`）+ 24 条程序合成每技能音效（`gen-skill-sfx.mjs`）；`SKILL_FX[imageId]` 增 `voiceUrl` + `soundId: 'skill-sfx-<imageId>'`；`index.html` 增 24 个 `<audio id="skill-sfx-N">`；`AudioManager.knownSkillSounds` 覆盖 24 个新 id + 旧 7 个共享 id | `assets/audio/voice/skills/`（24 wav）、`assets/audio/skills/`（24 wav）、`src/combat/SkillFx.js`、`index.html`、`src/audio/AudioManager.js`、`scripts/audio/`（3 脚本）+ 3 个测试文件 | 24 条 `voiceUrl` 文件存在（RIFF/WAVE、非静音、时长 1.11~1.65s、内容两两不同）；24 条 sfx 与 `index.html` / `AudioManager` 白名单 / 脚本合成结果逐字节一致；`voiceMode='both'` 播 `<audio><source type="audio/wav">` 不走 TTS；`voiceMode='clip'` 由 `SkillVoicePlayer` 既有测试锁住；`SkillFx.test.js` +8、`AudioManager.test.js` +3；RV 29 / 29 红；全量 1488 / 1488 |
+| **S5 预录语音 + 每技能音效** ✅ 2026-12-21 已落地（§十三）；预录 wav 部分已被 S6a 替代 | 24 条预录语音（Windows SAPI zh-CN → wav，`gen-skill-voice.{mjs,ps1}`）+ 24 条程序合成每技能音效（`gen-skill-sfx.mjs`）；`SKILL_FX[imageId]` 增 `voiceUrl` + `soundId: 'skill-sfx-<imageId>'`；`index.html` 增 24 个 `<audio id="skill-sfx-N">`；`AudioManager.knownSkillSounds` 覆盖 24 个新 id + 旧 7 个共享 id | `assets/audio/voice/skills/`（24 wav）、`assets/audio/skills/`（24 wav）、`src/combat/SkillFx.js`、`index.html`、`src/audio/AudioManager.js`、`scripts/audio/`（3 脚本）+ 3 个测试文件 | 24 条 `voiceUrl` 文件存在（RIFF/WAVE、非静音、时长 1.11~1.65s、内容两两不同）；24 条 sfx 与 `index.html` / `AudioManager` 白名单 / 脚本合成结果逐字节一致；`voiceMode='both'` 播 `<audio><source type="audio/wav">` 不走 TTS；`voiceMode='clip'` 由 `SkillVoicePlayer` 既有测试锁住；`SkillFx.test.js` +8、`AudioManager.test.js` +3；RV 29 / 29 红；全量 1488 / 1488 |
+| **S6a 男女声 + 台词 + 喝声层** ✅ 2026-12-21 已落地（§十四） | 三轮试音结论：**TTS 念得出「像」，念不出「喊」**（文本加「哈」/ 参数推极限 / 后期压缩过载混响都补不了气势）→ 分层：**喝声层**用真人录音（`src/audio/GruntBank.js`，素材位留空、没登记静默）+ **念白层**只给 7 个大招、按性别选音色。`SKILL_FX[imageId]` 的 `voiceUrl` → `voiceKey`（逻辑层不知道性别）+ 24 句 `voiceLine`（TTS 韵律标点）；`SkillVoicePlayer.clipUrlFor(key, gender)`；`AudioManager.playerGender()` 读 `game._user.gender`（和立绘同源）+ `playGrunt(type)`；横幅条件 `voice` → `voiceLine` + 去标点；`combatlogic.js` payload `voiceUrl` → `voiceKey` | `src/audio/GruntBank.js`（新）、`SkillVoicePlayer.js`、`AudioManager.js`、`src/combat/SkillFx.js`、`combatlogic.js`（1 字段）、`battle2d-ui.js`、`scripts/audio/gen-skill-voice.mjs`（改 edge-tts）、`assets/audio/voice/skills/{m,f}/`（14 mp3）+ 5 个测试文件 | `clipUrlFor` 男 / 女 / 缺省路径；payload 带 `voiceKey` 不带 `voiceUrl`；男女按 `_user.gender` 切 `m/` `f/`；7 个大招 `voice=true` 其余 17 个 false 且四系各至少 1 个；24 句 `voiceLine` ≤ 6 字只含中文 + 韵律标点、男女同文；14 条 mp3 真实存在；`GruntBank` 清单为 0 → 不建 `<audio>`、登记后随机播 `grunt/<g>/<type>-<n>.wav`（音量 = `sfxVolume × 0.9`，普攻 / 非手动也播）；横幅 `voice=false` 照常 + 去标点 + `voiceLine=null` 不显示；RV 见 §十四 |
 
 S1 和 S2 对应玩家诉求的前半句（声音），S3 + S4 对应后半句（特效）。**S3 是「不再直来直去」的最小闭环**——不等出图就能让 24 个技能动起来。
 
@@ -280,16 +281,16 @@ S1 和 S2 对应玩家诉求的前半句（声音），S3 + S4 对应后半句�
 |---|---|
 | `tests/combat/SkillFx.test.js`（新） | 24 棵树每个 `imageId` 都有 `SKILL_FX` 条目；`motion ∈ MOTIONS`；`soundId` 对应的 `<audio id>` 在 `index.html` 里存在；`fxKey` 若非 null 则 `fx-<key>` 在 `qart.js::FX_ART` 里登记（S4b 起为 9 个技能的具体值，见下）；`getSkillFx(未知)` 返回 `SKILL_FX[0]` |
 | `tests/audio/AudioManager.test.js`（扩） | `soundId` 优先于 type fallback、优先于 `soundUrl`；不认识的 `soundId` 回落；`recovery` → `skill-heal-sound`（含 `skillSoundMap.recovery` 键）；`battle:damage` crit → `critical-explosion`、red / white → `hit-impact`、green 不响、同帧去重（80ms）；`battle:dodge-success` / `shield-break` / `kill` 各播对应音；`battle:dodge`（姿态激活）**不**播；victory / defeat 前 `battle-end-sound` 先出 150ms，`destroy()` 取消延迟 |
-| `tests/audio/SkillVoicePlayer.test.js`（新，23 条） | 假 `speechSynthesis`：`speak` 调 `SpeechSynthesisUtterance(lang='zh-CN')`、`voice` 只取 zh（优先精确 `zh-CN`）；无 zh 音色不发声（返回 false）；新 speak 先 `cancel`；`onstart` 压 BGM 30%、`onend` 恢复，**恢复目标优先 `getBgmVolume()`**（实机竞态）；超时 `max(1200, 字数×260ms)` 恢复（fake timers）；1.5s 节流 + `{force}` 绕过；`stop()` / `destroy()` 清监听；`clipUrl` 走 `<audio>`（mime 按扩展名）不走 synth，`clip` 模式无地址回落 TTS；`voiceMode='off'` 不发声；`setSettings` 热更新 |
-| `tests/audio/AudioManager.test.js`（30 → 38 → **41**，S5 +3） | `init()` 构造 `voicePlayer`（settings 来自 `persistentState.settings.audio`，缺省 `off`）并注入 `getBgmVolume`（实时读 `bgmVolume`）；`battle:skill` 且 `voice===true && manual===true` → 120ms 后 `speak(voiceLine)`；`voice=false` / `manual` 缺省 / `manual:false` 各自隔离不读；`voiceMode='off'` 时 `speak` 返回 false 而 SFX 照常；`voiceLine` 缺省回落 `skillName`；无 `speechSynthesis` 不炸；`destroy()` 清定时器 + 销毁 voicePlayer；`syncVoiceSettings()`。**S5（+3）**：payload `soundId='skill-sfx-13'` → `playSound('skill-sfx-13', 0.8, 300)`（在白名单，不落回旧共享 fallback）；`knownSkillSounds` = 24 个 `skill-sfx-1..24` + 旧 7 个共享 id（`skill-sfx-0` / `skill-sfx-25` 不在）；`voiceMode='both'` + `voiceUrl` → 建 `<audio>` + `<source src=… type="audio/wav">`、`synth.speak` 不调、SFX 照常 |
+| `tests/audio/SkillVoicePlayer.test.js`（新，23 → **24**，S6a +1） | 假 `speechSynthesis`：`speak` 调 `SpeechSynthesisUtterance(lang='zh-CN')`、`voice` 只取 zh（优先精确 `zh-CN`）；无 zh 音色不发声（返回 false）；新 speak 先 `cancel`；`onstart` 压 BGM 30%、`onend` 恢复，**恢复目标优先 `getBgmVolume()`**（实机竞态）；超时 `max(1200, 字数×260ms)` 恢复（fake timers）；1.5s 节流 + `{force}` 绕过；`stop()` / `destroy()` 清监听；`clipUrl` 走 `<audio>`（mime 按扩展名）不走 synth，`clip` 模式无地址回落 TTS；`voiceMode='off'` 不发声；`setSettings` 热更新。**S6a**：`clipUrlFor(key, gender)` / `genderKeyOf` / `VOICE_CLIP_DIR`——男 / 缺省 / `''` → `m`、女 → `f`，路径 `assets/audio/voice/skills/<g>/<key>.mp3`；`null` / `''` / 非字符串 → null |
+| `tests/audio/AudioManager.test.js`（30 → 38 → 41 → **43**，S5 +3 / S6a 净 +2） | `init()` 构造 `voicePlayer`（settings 来自 `persistentState.settings.audio`，缺省 `off`）并注入 `getBgmVolume`（实时读 `bgmVolume`）；`battle:skill` 且 `voice===true && manual===true` → 120ms 后 `speak(voiceLine)`；`voice=false` / `manual` 缺省 / `manual:false` 各自隔离不读；`voiceMode='off'` 时 `speak` 返回 false 而 SFX 照常；`voiceLine` 缺省回落 `skillName`；无 `speechSynthesis` 不炸；`destroy()` 清定时器 + 销毁 voicePlayer；`syncVoiceSettings()`。S5：payload `soundId='skill-sfx-13'` → `playSound('skill-sfx-13', 0.8, 300)`；`knownSkillSounds` = 24 个 `skill-sfx-1..24` + 旧 7 个共享 id。**S6a（S5 的 clip 用例改写 + 喝声层 +2）**：payload 只带 `voiceKey` → 男 `_user.gender='男'` 建 `<audio>` src `…/m/skill-13.mp3`、女 `…/f/skill-13.mp3`、无性别缺省男（`<source type="audio/mpeg">`、`synth.speak` 不调、SFX 照常）；没 `voiceKey` → `speak(text, { clipUrl: null })` 且不建 `<audio>`；**喝声层**——`GRUNT_MANIFEST` 全 0 → `playGrunt` 返回 false、`battle:skill` 不建 `<audio>`、SFX 不受影响；登记 `m.attack=3` / `f.defense=2` + `_gruntRng` 固定 → `attack` 第 2 条 `grunt/m/attack-2.wav`（`<source type="audio/wav">`、音量 = `sfxVolume 0.5 × 0.9`）、女 `defense-2`、女 `attack` 没登记 → false；事件路径普攻（`voice=false`）+ `manual:false` 也播喝声 |
 | `tests/audio/audio.test.js`（新，7 条） | `getAudioSettings()`；`playSound('battle-music')` 用 `bgmVolume`；其它 SFX = `volume × sfxVolume / 0.8`；`playSkillSound` 音量 = `sfxVolume`；没有 `settings.audio` 时和以前完全一样（`sfxVolume` 默认 0.8 → 系数 1） |
-| `tests/combat/combatlogic.test.js`（扩） | `battle:skill` payload 新增 `imageId` / `soundId` / `motion`（`toMatchObject`，旧断言不破坏）；**S2：`voice` / `voiceLine` / `voiceUrl` / `manual`；`opts.manual` 缺省 true、`{manual:false}` 透传；`SKILL_FX.voiceLine / voiceUrl` 优先于 `baseDisplayName`；普攻 `voice=false`**；**S5 改写 1 条既有断言**：真实 `payload.voiceUrl` = `assets/audio/voice/skills/skill-1.wav`（S2 时是 null）、`payload.soundId` = `skill-sfx-1`，覆盖 `SKILL_FX.voiceUrl` 后 `finally` 还原原值（不再 `delete`，否则把预录配置弄丢）；沙箱默认加载 `SkillFx`（`loadRealGame`）；技能路径三处 `emitBattleFxEvent`（闪避 / 击杀 / 护盾破，真实 `triggerEnemyCounterattack`）；非伤害技能调 `playCastAnimation(motion, …)`（S3） |
-| `tests/combat/battle2d-ui.test.js`（10 → 16） | **S2 横幅**：文本 / class / 元素描边色（fire → `#e57373`、ice → `#64b5f6`、缺省墨色 `#3b2f2f`）、挂 `#battle-scene-container` 顶部中位；动画阶段（300ms 缩放 / 600ms 保持 / 600ms 上浮淡出，总时长后移除）；单例（新的顶掉旧的）；容器不在不炸；`_bindSkillCalloutListener(em)`：`voice=true && manual!==false` 才显示（**同时断言「元素没被换」**——单例会掩盖误显示）；幂等；换 em 解绑旧的；`loadBattle2d({ eventManager: true })` 注入最小 pub/sub |
+| `tests/combat/combatlogic.test.js`（扩） | `battle:skill` payload 新增 `imageId` / `soundId` / `motion`（`toMatchObject`，旧断言不破坏）；**S2：`voice` / `voiceLine` / `manual`；`opts.manual` 缺省 true、`{manual:false}` 透传；`SKILL_FX.voiceLine` 优先于 `baseDisplayName`；普攻 `voice=false`**；**S6a 改写 2 条既有断言**：重击（1）`payload.voice=false`（S6a 起只喝声）、`voiceLine='重击！'`、`voiceKey='skill-1'`、**`voiceUrl` 为 undefined**（字段已删——逻辑层不知道性别）、`soundId='skill-sfx-1'`；紫焰掌（13）`voice=true` + `voiceKey='skill-13'`；「表里有 voiceLine / voiceKey 时优先」用例临时覆盖 `voiceKey='heavy_strike'` 后 `finally` **还原原值**（不再 `delete`）；普攻 `voice=false` 且 `voiceKey=null`；沙箱默认加载 `SkillFx`（`loadRealGame`）；技能路径三处 `emitBattleFxEvent`（闪避 / 击杀 / 护盾破，真实 `triggerEnemyCounterattack`）；非伤害技能调 `playCastAnimation(motion, …)`（S3） |
+| `tests/combat/battle2d-ui.test.js`（10 → 16） | **S2 横幅**：文本 / class / 元素描边色（fire → `#e57373`、ice → `#64b5f6`、缺省墨色 `#3b2f2f`）、挂 `#battle-scene-container` 顶部中位；动画阶段（300ms 缩放 / 600ms 保持 / 600ms 上浮淡出，总时长后移除）；单例（新的顶掉旧的）；容器不在不炸；`_bindSkillCalloutListener(em)`：幂等；换 em 解绑旧的；`loadBattle2d({ eventManager: true })` 注入最小 pub/sub。**S6a 改写事件驱动用例**：显示条件 = `manual !== false && voiceLine` 非空——`voice=false` + `voiceLine='铁布衫。'` 照常显示且文本 **`'铁布衫'`**（去标点）、`'回春术……'` → `'回春术'`、`'寂灭一击！'` → `'寂灭一击'`；普攻 `voiceLine=null` 不显示（不能渲染成空横幅）、`manual:false` 不显示（**同时断言「元素没被换」**——单例会掩盖误显示） |
 | `tests/regression/enemyHitCallback.test.js`（扩） | 普攻路径（`game.js::attackEnemy` → 敌人回合碰撞回调）三处 `emitBattleFxEvent`：击杀 / 闪避 / 护盾破 |
 | `tests/combat/battle2d.test.js`（42 → 61 → 77 → **86**，S3 +19 / S4a +16 / S4b +9） | **S3**：① 分发——三种伤害 motion 各自的 `onHit` / `onComplete` 恰好一次且顺序 hit→end（`_b2dTick` 推帧 + `Date.now` 假时钟）；`fx` 参数按引用原样透传（`toBe(SkillFx.getSkillFx(id))`，不往表行里写字段）；`melee` / 未知 motion → 旧冲刺；场景未就绪 → 同步回调返回 `false`；② projectile——玩家全程不动、Sprite 从玩家躯干出发（首帧位置）、落点 = 敌人躯干、暴击 tint `0xffd54f`、拖尾圆点带 `trail` 标签、极端掉帧（一帧跳 2 秒）hit 仍恰好一次、图标贴图没到 → Graphics 剑形替身；③ rush-multi——冲到 `0.72×` 停住（不穿过敌人）、三道 `slash` 标签、每道抖屏 `0.08/160`、hit 在第 1 道、回程是动画不是瞬移（中途帧 x 介于两者之间）、`b3d.isAttacking` 复位；④ sword-rain——≥8 把 `sword` 标签、`e.tx` 落在对应敌人附近、**两敌人 48px 时 spread ≤ 间距×0.9**（不串到邻座）、闪白、单敌人不抛；⑤ cast-*——三种各不移动玩家、不置 `isAttacking`、600ms 后 effects 清空、`cast-heal` 的 drop 在 p=1 时 alpha 全 0（曾经 >1）、未知 motion → `cast-self`、`restore()` 后 sprite.tint 回 `tintNow || baseTint`、场景未就绪返回 false；⑥ 预热——`createBattleScene` 后 `peekTex(图标)` 可同步读、**慢网（`loadBattle2d({ holdUrls })`）：图标没到之前 `isSceneReady` 不置 true**（实机老号竞态）、没装备 / 没 metadata 返回 `[]`。**S4a（+16）**：① `QArt.FX_ART` 13 键逐条 = `Images/qstyle/{key}-cut.webp`、`fxUrl` 未知 / null → null；场景就绪后 4 张命中贴图 `peekTex` 有值、`fx-lotus` 不预热；② `spawnFx`——已到 → `PIXI.Sprite`（`anchor 0.5/0.5`、`texture.url` 对、x / y / tint / scale / rotation 生效、进 `fxLayer`）、带 `fx` 标签 + `key`、中途 alpha 下降、dur 后 `destroyed` 且 `effects` 清空；没到 / 未知 key → Graphics 替身（`g.texture` undefined）不抛不返回 null、已登记 key 顺手 `loadTex`、未知 key 不发请求；场景未就绪（`b3d` null 或 `_b2dState` 未建）→ null **且不发加载请求**（早期 guard 不是靠 `pushFx` 兜底——那样会白白建一个 Graphics 再丢掉；逆向验证 B2 抓到的盲点）；③ `hitFx`——灵宠→敌人：`fx-slash` 落 `torso(enemy)`（= `_b2dSlash` 同一公式）、tint = 灵宠色、`hitAnim.kind 'enemy'`、`isEnemyHitAnimating`、不碰玩家；暴击叠 `fx-ring`；不给 tint → 白；敌人→玩家：`fx-burst` tint `0xff5252` 落 `torso(player)`、scale < 0.8、`hitAnim.kind 'player'`、敌人不受击、不抖屏、无光柱；BOSS：scale > 1.2 + `cameraShake(0.12, 200)` 恰 1 次；暴击叠 `fx-pillar` 落玩家 x、普通暴击不抖屏；目标不在场景 / 场景未就绪 / 无 opts 不抛；④ `playPetAttackAnimation(onHit, { target, crit, tint })`——35% 那一帧（第 3 帧 / 150ms）出 `fx-slash` + 目标受击，之前 1 帧都没有；回调恰 1 次；12 帧后 effects 清空、灵宠回 `homeX`；不传 opts → tint = `B2D.petColor` + 目标 = `battleEnemies[0]`（多敌人场景重建后验证）；`{ color: {r,g,b} }`（逻辑层 `executePetAttack` 实际传的）→ tint = `rgbToInt(color)` **优先于**场景里灵宠 actor 的 `info` 色（逆向验证 B32 抓到的盲点——沙箱里两者恰好同色，用一个不同的色才能区分）；`target` = 第二只 → 落第二只、不误伤第一只；无灵宠 → 同步回调**且仍放** `fx-slash`；⑤ `playEnemyAttackAnimation(hit, end, { crit, boss, hit })`——45% 那一帧（第 6 帧 / 300ms）出 `fx-burst` + 玩家闪白，之前没有；不传 opts 也放；end 后敌人回 `ex0`、`isAttacking false`；BOSS 放大 + 抖屏 1 次；`hit: false`（闪避）→ hit 回调照常但**无** burst / pillar / 受击 / 抖屏。**S4b（+9）**：① `B2D.MOTION_FX` 6 种 motion 各一张默认层、`B2D.FX_ANCHORS` 挂点表（thunder / pillar / wing / clone = torso、lotus = head、fire-pillar / taiji = feet），默认层 + 专属层都是 `FX_ART` 登记的键；② 预热——装备紫焰掌 → `fx-thunder` + `fx-slash` 跟图标一起到（`peekTex` 有值）、`fx-lotus` 不预热；装备丹火焚天 → `fx-fire-pillar` + `fx-array`；`skillFxUrls` 去重 / 没 metadata → `[]` / 没装备 → `[]`；③ rush-multi + thunder——250ms 还没斩、300ms 第 1 斩 = 命中帧：`fx-slash` 落敌人躯干（技能色、右倾 π/4、真 Sprite）+ `fx-thunder`（`0xffffff`、躯干、真 Sprite）；三斩共 3 slash（dur 220 < 斩间隔——按出现过的不同 Sprite 数）+ thunder 仍 1；`fxKey` null → 只有 slash ×3（默认蓝）；④ projectile——750ms 飞行中无 fx、850ms 落地 `fx-burst` 落敌人躯干（技能色 / 暴击金）且只放一次；⑤ sword-rain——1000ms 剑还在落无 fx、落完每个敌人 `fx-ring`（thunder 黄）+ `fx-pillar`（白，躯干）；两敌人各 2 个、光柱落在自己敌人的 x 上；⑥ cast-*——`fx-aura` / `fx-sparkle` 躯干、`fx-array` 脚下（技能色）；`cast-heal` + lotus → `fx-lotus` 头顶不 tint（没预热 → Graphics 替身不抛）；`cast-self` + fire-pillar → 脚下；+ wing → 躯干且 `zIndex < 0`（背后）；⑦ **元素色**——`fx.element` fire + color = fallback 蓝 → 默认层 `0xff5722`；color null → 按 element；显式非 fallback 的 color → 尊重调用方；未知 element → 原 cast 默认绿；`elementRgb` round-trip `rgbToInt` 回原色、未知 → null；⑧ 未知 fxKey → 不放专属层（默认层照常）、`taiji` 的 scale 按身宽 > 0.5、场景没就绪不抛。旧 cast-aura 测试的「光点」过滤加 `!e.fx`（贴图默认层不动，不算光点） |
 | `tests/combat/combatlogic.test.js`（31 → 36 → **44**，S3 +13 / S4a +8） | 真实 `SkillFx` 表：`useSkill` 对 projectile / rush-multi / sword-rain 三种伤害技能调 `playSkillAnimationByMotion(motion, fx, isCrit, color, hitCb, endCb, imageId)`——`motion` 与表一致、`fx` 是表里的同一行、`imageId` 单独作第 7 参；伤害技能**不**调 `playCastAnimation`；非伤害技能按表调 `playCastAnimation(motion, fx, null)` 且**不**调伤害动画；有 `defenseBonus` 的技能同帧进防御（`playDefenseAnimation`）**且**施法动画仍出；`playCastAnimation` 不存在（旧表现层）不抛；普攻（`imageId 0` / `melee`）走旧冲刺；灵力不足 / 不在战斗中 → 两个动画都不调；回调契约——`hitCb` 写回 hp、`endCb` 触发反击（和 S1 之前一致）。**S4a（+8，真实 `triggerEnemyCounterattack` / `executeSingleEnemyAttack` / `executePetAttack`）**：敌人回合 `playEnemyAttackAnimation(hit, end, { crit, boss, hit })` 三项都来自 `calculateEnemyAttack` + `transientState.enemy`（`toEqual` 全等）；普通敌人 = `{ false, false, true }`；闪避 → `hit: false` 且回调里 `showDodge` + 不扣血；旧表现层只收 `(hit, end)` 不抛且回调里结算 80 hp；多敌人 `executeSingleEnemyAttack(i)`——`boss` 看 `enemies[i].isBoss` **不是** `transientState.enemy`、动画期间 `battleScene.enemy` 临时指向攻击者、`endCb` 后恢复、第二只闪避 → `hit: false`；灵宠 `playPetAttackAnimation(onHit, { target, crit, color })`——多敌人 `target` = `battleEnemies[目标下标]`（不是 `enemy`）、`crit` = `isCrit`、`color` 是 `pets[i].color` **同一个对象**；单敌人 `target` = `battleScene.enemy`、多敌人 `battleEnemies` 缺下标回落 `enemy`；`battleScene` 为 null → `target` undefined 不抛、同步回调里写回 hp |
 | `tests/combat/battle2d-fx.test.js`（2 → 3 → **4**，S4a +1 / S4b +1） | `createSpriteFx` 有纹理建 Sprite、无纹理回退 Graphics；每个进 `st.effects` 并在时长后销毁。**S4a**：真实 `SKILL_FX` × 真实 `ELEMENT_COLORS`——每个非 null `element` 都 `elementColorHex` 出非 fallback 色（≥6 种）、`thunder` = `lightning`、未知 → fallback / 自定义 fallback。**S4b**：`elementRgb`——每个元素 → `{r,g,b}` 0~1，round-trip `rgbToInt` 回的色 = `elementColorHex`（同一张表）；`thunder` = `lightning`；未知 / null / undefined → `null` |
-| `tests/combat/SkillFx.test.js`（23 → **31**，S4b 改 1 条 / S5 +8） | `fxKey` 契约从「全 null」改为具体表：9 个专属技能 `{ 13: thunder, 21: pillar, 11: lotus, 19: lotus, 8: wing, 12: clone, 16: fire-pillar, 20: thunder, 24: taiji }`（`toEqual` 全等——多填 / 少填 / 拼错都红），值不带 `fx-` 前缀，且 `fx-<key>` 必须在 `qart.js::FX_ART` 登记；普攻 `fxKey: null`。**S5（+8，并把旧 3 条共享 soundId 断言换成 2 条 S1 回归）**：`voiceUrl` ×24 = `assets/audio/voice/skills/skill-<id>.wav`，文件 RIFF/WAVE、> 5KB、非静音（chunk 解析取 PCM 峰值 > 1000）、`fmt` 22.05kHz / 16-bit / mono、时长 0.6~5s、24 条内容两两不同、普攻无 `voiceUrl`、24 棵树 `voice=true`、`assets/audio/voice/skills/` 只有这 24 个 wav；`soundId` ×24 两两不同 = `skill-sfx-<id>`（不含共享 id），`index.html` 每个 `<audio id="skill-sfx-N">` + `<source src="assets/audio/skills/skill-N.wav" type="audio/wav">` 且同样做 WAV 检查、目录只有这 24 个；`assets/audio/skills/*.wav` 与 `gen-skill-sfx.mjs::buildSkillSfx` 输出逐字节一致（素材与脚本不漂移）；`AudioManager.knownSkillSounds` 覆盖 `SKILL_FX` 全表（24 个 `skill-sfx-*` + `attack-sound`）且不含 `skill-sfx-25` / 未知；3 个生成脚本在仓库里；旧 7 个共享 `<audio id>`（`skill-0..3 / defense / heal / special`）仍在 `index.html` |
+| `tests/combat/SkillFx.test.js`（23 → 31 → **37**，S4b 改 1 条 / S5 +8 / S6a 净 +6） | `fxKey` 契约：9 个专属技能 `{ 13: thunder, 21: pillar, 11: lotus, 19: lotus, 8: wing, 12: clone, 16: fire-pillar, 20: thunder, 24: taiji }`（`toEqual` 全等），值不带 `fx-` 前缀，且 `fx-<key>` 必须在 `qart.js::FX_ART` 登记；普攻 `fxKey: null`。S5：24 棵树 `voiceKey` 齐全（普攻 null）；`soundId` ×24 两两不同 = `skill-sfx-<id>`，`index.html` 每个 `<audio id="skill-sfx-N">` + `<source … type="audio/wav">`、目录只有这 24 个；`assets/audio/skills/*.wav` 与 `gen-skill-sfx.mjs::buildSkillSfx` 逐字节一致；`AudioManager.knownSkillSounds` 覆盖全表；2 个生成脚本在仓库（S5 的 `.ps1` 已删）；旧 7 个共享 `<audio id>` 仍在。**S6a（净 +6 = 新 describe 9 条 − S5 块 4 条 `voiceUrl` 旧用例改写合并 + 1）**：① `voiceKey` ×24 = `skill-<id>` 且表里**没有** `voiceUrl`；② 24 句 `voiceLine`：非空、去标点后 1~6 字、只含中文 + 韵律标点（`！。……—`）、攻击系全以 `！` 收、恢复系至少 1 句 `……` 收；③ `voice=true` 恰好 `[13,16,17,19,21,22,24]`（`toEqual`）且四系各 ≥1、普攻 false；④ `clipUrlFor` 男 / 女 / 缺省 / 空 key；⑤ 大招 clip：`m/` `f/` 各恰好这 7 个 mp3（`toEqual`——多 / 少都红）、> 2KB、mp3 文件头、S5 的 `skill-1.wav` 已删；⑥ `GruntBank`：`GRUNT_TYPES`、`urlFor` 路径 + 超出登记数 / 不认识的 type / 性别隔离 → null；⑦ `pickUrl` rng 边界（0 → 第 1 条、0.999999 → 第 N 条）、`countFor`；⑧ `GRUNT_MANIFEST` 结构（男女 × 四系整数 ≥ 0）**且与目录一致**（说有 N 条 → 目录里恰好 `type-1..N.wav`；说 0 → 目录里没有该 type；目录里不许有未登记的 type） |
 | `tests/art/artSlots.test.js`（现有） | `audit-images --missing` 为 0（`FX_ART` 的 `图待出` 豁免生效） |
 
 ---
@@ -556,8 +557,130 @@ worktree 上先跑出 55 个红，`ReferenceError: playCast is not defined`—�
 
 ---
 
+## 十四、S6a 实施记录（2026-12-21）：男女声 + 台词 + 喝声层
+
+目标：玩家反馈 S5 的预录语音「偏平淡，没有真实游戏里的战斗感」，要「声临其境」且「分男女」。本节记录**三轮试音的结论**（为什么最终是分层方案）、实现、以及**真人素材怎么录**。
+
+### 1. 三轮试音：TTS 的上限在哪
+
+| 轮 | 变量 | 样本 | 结论 |
+|---|---|---|---|
+| 1 | 音色（Yunjian / Yunxi / Xiaoxiao / Xiaoyi）× 台词「技能名！」 | 8 条 | 神经音色比 SAPI 自然，但都是「朗读」 |
+| 2 | A 文本层（`寂灭一击——哈！` / 纯 `哈！` / 长拖）、B 参数层（rate +25% / pitch +8Hz / 慢 + 低）、C 女声、D 恢复系气声 | 14 条 | **B2（rate +25% + pitch +8Hz）比 A 组好**——「用力感」来自音高上扬 + 节奏紧；**A2 / A4 的「哈」没有气势**——TTS 是在「念一个写哈的字」 |
+| 3 | 后期链：压缩 → tanh 过载 → 低频增强 → 混响 → 前置气声 + 低频冲击；3 连发 | 10 条（44.1kHz wav） | **后期处理没有帮助**——「喊」的物理本质（气流冲击 / 声带收紧 / 音量爆发）不是 EQ 能伪造的 |
+
+**结论**：TTS 念得出「像」，念不出「喊」。真实动作游戏的战斗语音是两种素材混用——**喝声层**（「哈！」「嘿！」「呃啊！」无语义发力声，真人录音，每次攻击随机播）+ **台词层**（技能名念白，只给大招）。喝声层气势来自这里；TTS 只负责「念得像」的那部分。
+
+### 2. 实现（改动面）
+
+| 层 | 改动 | 文件 |
+|---|---|---|
+| 数据 | `SKILL_FX[id].voiceUrl`（绝对路径）→ **`voiceKey: 'skill-<id>'`**（24 棵树，普攻 null）；新增 **`voiceLine`** 24 句（TTS 韵律标点）；**`voice` 只有 7 个大招 true**（13 / 16 / 17 / 19 / 21 / 22 / 24：每系最高阶 + 攻击系多 2 个高阶），其余 17 个 false = 只喝声 | `src/combat/SkillFx.js` |
+| 逻辑 | payload `voiceUrl` → `voiceKey`（1 个字段；**逻辑层不知道性别**——它不读 `_user`） | `combatlogic.js` |
+| 念白 | `clipUrlFor(voiceKey, gender)` → `assets/audio/voice/skills/{m\|f}/<key>.mp3`；`genderKeyOf('女')='f'` 其它 `'m'` | `src/audio/SkillVoicePlayer.js` |
+| 喝声 | **新模块 `GruntBank`**：`GRUNT_TYPES` / `GRUNT_MANIFEST`（男女 × 四系各有几条）/ `urlFor` / `pickUrl(type, gender, rng)` / `countFor`——纯数据 + 纯函数，**清单为 0 时一切返回 null**（素材后补、游戏照常） | `src/audio/GruntBank.js`（新） |
+| 接线 | `playerGender()` 读 `game._user.gender`（和立绘 `qart.js::heroUrl` 同源）；`scheduleSkillVoice` 用 `voiceKey` 拼 clipUrl；**`playGrunt(skillTreeType)`** 每次 `battle:skill` 都调（普攻 / 非手动也播；和「念不念名」无关），动态建 `<audio>` 直出（不压 BGM——喝声是 SFX 层）、音量 = `sfxVolume × 0.9`、`_gruntRng` 可注入 | `src/audio/AudioManager.js` |
+| 横幅 | 显示条件 `voice===true` → **`voiceLine` 非空**（17 个只喝声的技能横幅照常）；`calloutText()` 去韵律标点 | `battle2d-ui.js` |
+| 素材 | `gen-skill-voice.mjs` 改调 **edge-tts**（微软 Edge 神经音色，pip 包；只在生成时联网）：男 Yunjian（攻击 / 特殊）/ Yunxi（防御 / 恢复）、女 Xiaoxiao（攻击 / 防御）/ Xiaoyi（恢复）；按系 rate / pitch（攻击 +25% / +8Hz = 试音 B2）；5 次重试 + 间隔（服务端限流 `ConnectionClosedBeforeAudio`）；**删 S5 的 `gen-skill-voice.ps1` + 24 条 SAPI wav** | `scripts/audio/gen-skill-voice.mjs`、`assets/audio/voice/skills/{m,f}/` |
+
+素材数字（`.oc-tmp/s6a-doc-facts.mjs`）：14 条 mp3（男女各 7）共 **138.1KB**（m 74.5 / f 63.6，单条 6.5~13.9KB）——S5 的 24 条 SAPI wav 是 1422.3KB。
+
+24 句台词（男女同文异演——横幅只有一个来源；标点是给 TTS 的韵律提示，横幅去掉）：
+
+| 系 | 演法 | 台词 |
+|---|---|---|
+| 攻击 | 短喝，尾音下压 | 重击！· 气刃斩！· 玄剑诀！· **紫焰掌！**· **寂灭一击！**· **鸿蒙紫气！** |
+| 防御 | 沉稳，气声 | 铁布衫。· 真气护盾。· 灵甲术。· 金光护体！· 五行神护！· **混沌神盾！** |
+| 恢复 | 轻缓，拖尾 | 耐力恢复……· 回春术……· 春风化雨。· 涅槃之光！· **彩羽凰涅槃！**· 天道神佑！ |
+| 特殊 | 念白式 | 武者直觉。· 追风步！· 分身术！· **丹火焚天！**· 神识感应。· **万象归一！** |
+
+（粗体 = `voice: true` 的大招，7 句。）
+
+### 3. 单测（TDD 红 → 绿）
+
+- 首轮 **8 红**（`GruntBank` 不存在、`voiceKey` / `voiceLine` 没填、`voice` 18 个没改、mp3 没生成）+ 28 绿 → 实现后 `SkillFx.test.js` 31 → **37**（净 +6：新 describe「S6a 男女预录语音」5 条 + 「S6a 喝声层」4 条，减去 S5 块 4 条 `voiceUrl` 旧用例被改写合并；数字由 `.oc-tmp/count-s6a.mjs` 产出）、`AudioManager.test.js` 41 → **43**（S5 clip 用例改写 + 喝声层 +2）、`SkillVoicePlayer.test.js` 23 → **24**（+1）、`combatlogic.test.js` 改写 3 条（条数不变 52）、`battle2d-ui.test.js` 改写 1 条（条数不变 16）。5 个文件合计 **163 → 172**（干净树）；全量 **1488 → 1497**（+9，干净 worktree，61 文件，12s）。明细见 §七。
+- 写测试时抓到的坑：① 横幅是单例——`voice=false` 的技能若误不显示，用例里「元素没被换」的断言会掩盖，所以每次都要比 `textContent`；② `SkillVoicePlayer` 1.5s 节流——连续 emit 前要推进时间，否则第二个 clip 不建；③ `urlFor('attack', 1)` 在清单为 0 时返回 null 是**正确**行为，测试要先登记再断言路径；④ 逆向验证抓到一个盲区——「payload 不带 `skillTreeType`（普攻路径的真实形态）→ 缺省 `attack`」这条接线，事件用例原来显式传了 `skillTreeType`，撤掉 `|| 'attack'` 不红；补了一条不带该字段的 emit 断言（同用例内，条数不变）。⑤ RV 脚本本身的两个 bug（撤销时写回了被 mutate 的 buffer；`addFile` 收到函数没调用）让第一轮 10 组假 MISS + FINAL 1 红——修脚本后**完整重跑**，不信局部补跑。
+- 逆向验证 **54 组：53 红 / 1 控制组**（`V11` 春风化雨 `。`→`……` 是演法细节、测试故意不锁）。覆盖：`voiceKey` 漏填 / 指错 / 普攻也填 / `voiceUrl` 残留、`voiceLine` 非法标点 / 超长 / 攻击系尾标点 / 恢复系拖尾、念名名单多 1 / 少 1、`GruntBank` 类型表 / `n` 上界 / 性别 / rng 取整 / type 校验 / 目录名 / 清单与目录漂移 / 孤儿素材 / 未登记 type、`clipUrlFor` 性别 / 扩展名 / 空 key / 目录、`AudioManager` 念白恒男 / 性别读错 / 喝声恒男 / 不用注入 rng / 不播 / 事件没接 / type 缺省 / 传错字段 / 音量不乘 / mime 写死 / 没登记也建 / 不 `play()` / 不传 `voiceKey`、payload 不带 `voiceKey` / 恒 null / `voice` 恒 true / `voiceLine` 不读表、横幅按 `voice` 门控 / 不去标点 / 空横幅 / 去掉汉字、mp3 删 2 / 孤儿 / S5 wav 残留 / 清空 / 假头、删 `GruntBank.js` / 生成脚本 / `.ps1` 复活。
+- 主树全量 **1575 / 1575**（62 文件，含同事 WIP）；干净 worktree **1497 / 1497**（61 文件，12s——`.oc-tmp/full-s6a.mjs`）。
+
+### 4. 真人素材录音指南（给开发者）
+
+两套素材，**同名替换即生效，不改代码**。
+
+#### 4.1 喝声（GruntBank）—— 每次释放都播，优先录
+
+**目录与命名**：`assets/audio/voice/grunt/<m|f>/<type>-<n>.wav`
+
+| `type` | 对应技能系 | 怎么发声 | 条数建议 |
+|---|---|---|---|
+| `attack` | 攻击（重击 / 气刃斩 / 玄剑诀 / 紫焰掌 / 寂灭一击 / 鸿蒙紫气）+ **普攻** | 短促爆发：「哈！」「喝！」「嘿！」——**0.2~0.4s**，起音要快、尾音要收干净，不要拖 | 6~10 条（最常播，多一些防重复疲劳） |
+| `defense` | 防御（铁布衫 / 真气护盾 / 灵甲术 / 金光护体 / 五行神护 / 混沌神盾） | 沉稳低喝：「嗯！」「呃——」带气压，**0.3~0.5s**，像绷紧身体 | 4~6 条 |
+| `recovery` | 恢复（耐力恢复 / 回春术 / 春风化雨 / 涅槃之光 / 彩羽凰涅槃 / 天道神佑） | 长呼气：「呼——」「哈啊——」放松的吐气声，**0.4~0.7s**，不是喊 | 4~6 条 |
+| `special` | 特殊（武者直觉 / 追风步 / 分身术 / 丹火焚天 / 神识感应 / 万象归一） | 短念白式喝声：「起！」「着！」或一声轻「喝」，**0.3~0.5s** | 4~6 条 |
+
+**男女差别只在「音色 + 演法」，文本 / 条数 / 文件名规则完全一样**：同一个 `attack-1.wav` 名字，`m/` 下是男声短喝、`f/` 下是女声短喝；女声不用刻意压低或模仿男声——**按各自最自然的发力声录**，游戏按 `_user.gender` 选目录。条数可以不一样（清单男女分开填）。
+
+**录完后要做的唯一一件事**：改 `src/audio/GruntBank.js` 的 `GRUNT_MANIFEST`——
+
+```js
+export const GRUNT_MANIFEST = {
+    m: { attack: 8, defense: 5, recovery: 4, special: 5 },   // ← 填实际条数
+    f: { attack: 6, defense: 4, recovery: 4, special: 4 },
+};
+```
+
+`tests/combat/SkillFx.test.js` 会校验清单与目录一致（说 8 条 → 目录里恰好 `attack-1.wav`…`attack-8.wav`），不一致测试红。没录的系填 0 就是静默。
+
+#### 4.2 大招念白（预录 clip）—— 7 句 × 男女
+
+**目录与命名**：`assets/audio/voice/skills/<m|f>/skill-<imageId>.mp3`（14 个文件名现在已被 edge-tts 占位——**同名覆盖**）
+
+| 文件 | 台词 | 演法 |
+|---|---|---|
+| `skill-13.mp3` | 紫焰掌！ | 短喝，掌风感 |
+| `skill-17.mp3` | 寂灭一击！ | 低沉爆发 |
+| `skill-21.mp3` | 鸿蒙紫气！ | 拉长「鸿蒙」再收「紫气」 |
+| `skill-22.mp3` | 混沌神盾！ | 沉稳，带气压 |
+| `skill-19.mp3` | 彩羽凰涅槃！ | 上扬，「涅槃」重读 |
+| `skill-16.mp3` | 丹火焚天！ | 怒喝 |
+| `skill-24.mp3` | 万象归一！ | 念白式，大气 |
+
+念白**不需要**改任何配置——`SKILL_FX.voiceKey` 已指向 `skill-<id>`，`clipUrlFor` 只认路径。以后想加普通技能的念白（让 18 个 `voice: false` 的也念），把对应 `voice` 改 true + 放 mp3 即可。
+
+#### 4.3 录音规格
+
+| 项 | 要求 | 为什么 |
+|---|---|---|
+| 格式 | **wav**（念白可以 mp3）或 mp3；`<source type>` 按扩展名自动给 | `SkillVoicePlayer.mimeFor` / `AudioManager.playGrunt` 按后缀判 mime |
+| 采样率 / 位深 / 声道 | 任意（建议 44.1kHz / 16-bit / mono） | 浏览器 `<audio>` 直接解 |
+| 响度 | **峰值 −1 dBFS 左右，条与条之间响度一致**（不要一条大一条小） | 喝声固定 × `sfxVolume × 0.9`，没有 AGC |
+| 静音 | 首尾各留 ≤ 50ms；不要超过 100ms | 喝声要在按下按钮的瞬间出声，前置静音 = 延迟感 |
+| 底噪 | 录的时候关风扇 / 空调；手机录用「语音备忘录」贴近嘴 15cm | 后期不降噪 |
+| 男女分开 | `m/` 放男声、`f/` 放女声 | 按 `game._user.gender` 选目录 |
+
+**试听办法**：设置 → 语音 → 切到「仅预录」或「预录优先」，放一个大招（13 紫焰掌等）就能听到念白；喝声不需要设置，每次释放都会播（录完 + 清单改了之后）。
+
+#### 4.4 验证清单（录完跑一遍）
+
+```
+node node_modules/vitest/vitest.mjs run tests/combat/SkillFx.test.js tests/audio/AudioManager.test.js
+```
+- `manifest 与目录一致` 绿 → 清单和文件对上了
+- `大招 clip 素材` 绿 → 14 个 mp3 都在且 > 2KB
+
+### 5. 遗留 / 说明
+
+- **喝声素材现在是空的**（`GRUNT_MANIFEST` 全 0）——这是本轮的交付状态：接口、路径、清单、接线、测试全部就位，等真人录音。录之前游戏和 S5 一样可玩（大招念 TTS、普通技能不念）。
+- `voiceMode` 默认仍是 `'tts'`：预录 mp3 要玩家切「仅预录 / 预录优先」才生效。喝声不受 `voiceMode` 影响（它是 SFX 层）。
+- edge-tts 是**占位**：音色是神经网络的「念」，真人录音替换后才是最终效果。
+- 没做 Playwright 实机探针（按团队决定）；真实 `<audio>` 自动播放策略（首次手势前 `play()` 被拒）由 `.catch(() => {})` 静默兜底，S5 之前就是这样。
+- `gen-skill-voice.mjs` 需要 `pip install edge-tts` + `PYTHON` 环境变量指向 python（默认 `python`）；素材已提交，日常不需要跑。
+
+---
+
 ## 更新历史
 
+- **v1.7（2026-12-21）** — S6a 落地（§十四）。三轮试音结论：TTS 念不出「喊」（文本加「哈」/ 参数推极限 / 后期压缩过载混响都没用）→ 分层：喝声层真人录音（`GruntBank`，素材位留空）+ 念白层只给 7 个大招、按性别选音色。实施修正：① `voiceUrl`（绝对路径）→ `voiceKey`（逻辑层不知道性别，`AudioManager` 读 `game._user.gender` 拼）；② 念名从 24 个收到 7 个（每系最高阶 + 攻击系多 2 个）——「每次放技能都念一遍」是平淡感的来源之一；③ 横幅条件从 `voice` 改成 `voiceLine`（只喝声的技能横幅照常）+ 去韵律标点；④ S5 的 SAPI wav / `.ps1` 删掉，换 edge-tts mp3（1422KB → 138KB）；⑤ `GruntBank` 用清单（`GRUNT_MANIFEST`）而不是扫目录——纯模块能在 node 里测，且「说有 N 条 → 目录恰好 N 条」有测试锁。§四 预录行 / §五 / §六 S6a 行 / §七 测试表已更新；§十四.4 是给开发者的录音指南。
 - **v1.6（2026-12-21）** — S5 落地。实施修正：① 每技能音效走 `soundId = skill-sfx-<imageId>` + `index.html` `<audio id>` + `AudioManager.knownSkillSounds` 白名单，不是原稿 §三.3 说的 `SKILL_FX[].soundUrl` / `audio.js::playSkillSound`（后者把 `<source type>` 写死 `audio/mpeg`，而 `soundId` 白名单优先级已排最前）；② 预录语音用 wav（`SkillVoicePlayer.mimeFor` 按扩展名给 `audio/wav`），不是原稿的 mp3；③ `voiceMode='clip'` 无 clipUrl **静默不回落 TTS**（S2 代码 + 既有测试如此），§四 文案按代码对齐（`both` 才有「没 clip 回落 TTS」）；④ 文案「技能名 + ！」、`voiceLine` 留空回退 `baseDisplayName`；⑤ `gen-skill-voice.ps1` 强制 ASCII（PS 5.1 ANSI 解析坑）。§三.3 注、§四.1 / §四.4、§六 S5 行、§七 测试表已按实际更新；新增 §十三 实施记录（RV 29 / 29 红、全量 1488 / 1488）。
 - **v1.5（2026-12-21）** — S4b 落地。实施修正：① 两层叠加不替换（设计稿「每个 motion 一张固定图」→ 默认层 + `fxKey` 专属层，13 张全部有归属）；② sword-rain 默认层 `fx-ring`（原稿 `fx-sparkle`）、`fx-lotus` 改为 11 / 19 的专属层（原稿 cast-heal 默认层）；③ 预热扩到已装备技能的默认层 + 专属层（S3 / S4a 同一个坑）；④ 顺带修 S3 遗留——`effectColor` fallback 蓝让 24 个技能全放蓝光，表现层按 `fx.element` 取色（`skillColor` + `elementRgb`），逻辑层不动。§一.2 节选 / 字段说明、§二.4 接入点表、§六 S4b 行、§七 测试表、§十一.6 已按实际更新；新增 §十二 实施记录（含逆向验证 82 / 82 红、全量 1477 / 1477）。
 - **v1.4（2026-12-20）** — S4a 落地。实施修正：① `createSpriteFx`（原放 `battle2d-fx.js`）改为 `battle2d.js::spawnFx` + `hitFx` 两个入口——Sprite 生命周期归表现层主文件，`hitFx` 把「什么链路放什么图」收在一张表里；② 灵宠 tint 走 `color: {r,g,b}` 对象（逻辑层不碰 PIXI 色值，和技能 `effectColor` 同约定），表现层 `rgbToInt`；③ 敌人命中加 `hit` 开关——逻辑层已算出闪避时**不放**命中特效（闪避文字已有），比表现层猜准；④ 无灵宠模型时**仍放** `fx-slash`（玩家反馈的就是「宠物攻击没特效」，没灵宠模型的局也不该空）；⑤ 命中贴图预热并入 `createBattleScene` 的 `Promise.all`（S3 图标预热同一个坑）；⑥ `ELEMENT_COLORS.thunder` 别名（S3 遗留）。§六 S4 行拆成 S4a / S4b，§二.4 接入点表、§七 测试表、§十.6 已按实际更新；新增 §十一 实施记录（含 S3 提交 `combatlogic.js` 行错位的根因与修法）。

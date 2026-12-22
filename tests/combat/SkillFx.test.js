@@ -25,6 +25,10 @@ function load() {
 const F = load();
 // S5：每技能专属 soundId 的白名单在 AudioManager —— 表和白名单不许漂移（ESM 纯模块，node 直接 import）
 const { AudioManager } = await import('../../src/audio/AudioManager.js');
+// S6a：男女预录 clip 路径（SkillVoicePlayer）+ 喝声层（GruntBank）
+const VP = await import('../../src/audio/SkillVoicePlayer.js');
+let GB = {};
+try { GB = await import('../../src/audio/GruntBank.js'); } catch { /* S6a 尚未实现：先红 */ }
 const wavInfo = (p) => {
     const b = readFileSync(p);
     let fmt = null, data = null;
@@ -124,8 +128,13 @@ describe('SkillFx - 技能表现配置表（battle-presentation.md §一）', ()
             expect(F.SKILL_FX[13].element).toBe('fire');
             expect(F.SKILL_FX[17].element).toBe('thunder');
         });
-        it('24 个技能全部 voice=true（普攻除外）', () => {
-            for (const t of meta.realmSkills) expect(F.SKILL_FX[t.baseImageId].voice, t.baseDisplayName).toBe(true);
+        it('24 个技能都有 voiceKey / voiceLine（普攻除外）；voice 只有 7 个大招 true（S6a）——明细见下方 S6a 用例', () => {
+            for (const t of meta.realmSkills) {
+                const fx = F.SKILL_FX[t.baseImageId];
+                expect(fx.voiceKey, t.baseDisplayName).toBe(`skill-${t.baseImageId}`);
+                expect(fx.voiceLine, t.baseDisplayName).toBeTypeOf('string');
+            }
+            expect(F.SKILL_FX[0].voiceKey).toBeNull();
         });
     });
 
@@ -155,38 +164,7 @@ describe('SkillFx - 技能表现配置表（battle-presentation.md §一）', ()
         });
     });
 
-    // ==================== S5 预录语音 + 每技能音效（battle-presentation.md §十三） ====================
-
-    describe('S5 预录语音（voiceUrl → assets/audio/voice/skills/skill-<id>.wav）', () => {
-        it('24 个技能都有 voiceUrl，文件真实存在（RIFF/WAVE，> 5KB，非静音），24 条内容两两不同', () => {
-            const urls = new Set(), bodies = new Set();
-            for (const t of meta.realmSkills) {
-                const id = t.baseImageId, fx = F.SKILL_FX[id];
-                expect(fx.voiceUrl, t.baseDisplayName).toBe(`assets/audio/voice/skills/skill-${id}.wav`);
-                const info = wavInfo(fx.voiceUrl);
-                expect(info.riff, fx.voiceUrl).toBe('RIFF');
-                expect(info.wave, fx.voiceUrl).toBe('WAVE');
-                expect(info.size, fx.voiceUrl).toBeGreaterThan(5000);
-                expect(info.peak, fx.voiceUrl + ' 非静音').toBeGreaterThan(1000);
-                expect(info.fmt, fx.voiceUrl).toMatchObject({ ch: 1, sr: 22050, bits: 16 });
-                expect(info.dur, fx.voiceUrl + ' 时长').toBeGreaterThan(0.6);
-                expect(info.dur, fx.voiceUrl + ' 时长').toBeLessThan(5);
-                bodies.add(readFileSync(fx.voiceUrl).toString('base64'));
-                urls.add(fx.voiceUrl);
-            }
-            expect(urls.size).toBe(24);
-            expect(bodies.size).toBe(24);
-        });
-        it('普攻 0 不朗读：voice=false 且没有 voiceUrl；24 个技能 voice=true', () => {
-            expect(F.SKILL_FX[0].voice).toBe(false);
-            expect(F.SKILL_FX[0].voiceUrl).toBeUndefined();
-            for (const t of meta.realmSkills) expect(F.SKILL_FX[t.baseImageId].voice, t.baseDisplayName).toBe(true);
-        });
-        it('assets/audio/voice/skills/ 只有这 24 个 wav（没有孤儿素材 / 没有漏登记）', () => {
-            const files = readdirSync('assets/audio/voice/skills').filter(f => !f.startsWith('.')).sort();
-            expect(files).toEqual(meta.realmSkills.map(t => `skill-${t.baseImageId}.wav`).sort());
-        });
-    });
+    // ==================== S5 每技能音效（battle-presentation.md §十三）；S5 的 24 条 SAPI 预录 wav 已被 S6a 男女 mp3 替代 ====================
 
     describe('S5 每技能音效（soundId = skill-sfx-<imageId> → assets/audio/skills/skill-<id>.wav）', () => {
         it('24 个技能 soundId 两两不同（skill-sfx-<imageId>），不再 6 个恢复 / 防御 / 特殊共用一条', () => {
@@ -239,10 +217,139 @@ describe('SkillFx - 技能表现配置表（battle-presentation.md §一）', ()
             expect(am.knownSkillSounds.has('skill-sfx-25')).toBe(false);
             expect(am.knownSkillSounds.has('not-a-real-sound')).toBe(false);
         });
-        it('生成脚本在仓库里：scripts/audio/gen-skill-voice.ps1 + gen-skill-voice.mjs（预录）+ scripts/audio/gen-skill-sfx.mjs（合成音）', () => {
-            expect(existsSync('scripts/audio/gen-skill-voice.ps1')).toBe(true);
+        it('生成脚本在仓库里：scripts/audio/gen-skill-voice.mjs（S6a：edge-tts 大招念白）+ scripts/audio/gen-skill-sfx.mjs（合成音）；S5 的 SAPI .ps1 已删', () => {
+            expect(existsSync('scripts/audio/gen-skill-voice.ps1')).toBe(false);
             expect(existsSync('scripts/audio/gen-skill-voice.mjs')).toBe(true);
             expect(existsSync('scripts/audio/gen-skill-sfx.mjs')).toBe(true);
+            expect(existsSync('src/audio/GruntBank.js')).toBe(true);
+        });
+    });
+
+    // ==================== S6a 男女预录语音 + 喝声层（battle-presentation.md §十四） ====================
+
+    describe('S6a 男女预录语音（voiceKey → assets/audio/voice/skills/{m|f}/<key>.mp3）', () => {
+        it('24 个技能都有 voiceKey = skill-<id>，表里不再有 voiceUrl（路径由 SkillVoicePlayer.clipUrlFor 按性别拼）', () => {
+            for (const t of meta.realmSkills) {
+                const id = t.baseImageId, fx = F.SKILL_FX[id];
+                expect(fx.voiceKey, t.baseDisplayName).toBe(`skill-${id}`);
+                expect(fx.voiceUrl, t.baseDisplayName).toBeUndefined();
+            }
+        });
+        it('24 句 voiceLine：非空、≤ 6 个字（不含标点）、只含 TTS 韵律标点（！。……——），男女同一句（横幅单一来源）', () => {
+            const allowed = /[！。……—]/g;
+            for (const t of meta.realmSkills) {
+                const line = F.SKILL_FX[t.baseImageId].voiceLine;
+                expect(line, t.baseDisplayName).toBeTypeOf('string');
+                const bare = line.replace(allowed, '');
+                expect(bare.length, t.baseDisplayName + ' 字数 ' + bare).toBeGreaterThan(0);
+                expect(bare.length, t.baseDisplayName + ' 字数 ' + bare).toBeLessThanOrEqual(6);
+                expect(line.replace(/[！。……—\u4e00-\u9fff]/g, ''), t.baseDisplayName + ' 只许中文 + 韵律标点').toBe('');
+            }
+            // 攻击系尾字「！」短喝、恢复系「……」拖尾——4 种演法至少各有 1 句带不同标点
+            const byType = { attack: [], defense: [], recovery: [], special: [] };
+            for (const t of meta.realmSkills) byType[t.type].push(F.SKILL_FX[t.baseImageId].voiceLine);
+            expect(byType.attack.every(l => /！$/.test(l))).toBe(true);
+            expect(byType.recovery.some(l => /……$/.test(l))).toBe(true);
+        });
+        it('只有 7 个大招念名：13 紫焰掌 / 17 寂灭一击 / 21 鸿蒙紫气 / 22 混沌神盾 / 19 彩羽凰涅槃 / 16 丹火焚天 / 24 万象归一 voice=true（每系最高阶 + 攻击系多 2 个高阶），其余 17 个 voice=false（横幅照常，但不念）', () => {
+            const speak = meta.realmSkills.filter(t => F.SKILL_FX[t.baseImageId].voice === true).map(t => t.baseImageId).sort((a, b) => a - b);
+            expect(speak).toEqual([13, 16, 17, 19, 21, 22, 24]);
+            // 四个系各至少 1 个大招
+            const types = new Set(meta.realmSkills.filter(t => F.SKILL_FX[t.baseImageId].voice === true).map(t => t.type));
+            expect([...types].sort()).toEqual(['attack', 'defense', 'recovery', 'special']);
+            expect(F.SKILL_FX[0].voice).toBe(false);
+        });
+        it('SkillVoicePlayer.clipUrlFor(key, gender)：男 → m/、女 → f/、其它 → m/（缺省男）；key 为空 → null；扩展名 .mp3', () => {
+            expect(VP.clipUrlFor('skill-13', '男')).toBe('assets/audio/voice/skills/m/skill-13.mp3');
+            expect(VP.clipUrlFor('skill-13', '女')).toBe('assets/audio/voice/skills/f/skill-13.mp3');
+            expect(VP.clipUrlFor('skill-13', undefined)).toBe('assets/audio/voice/skills/m/skill-13.mp3');
+            expect(VP.clipUrlFor('skill-13', 'xx')).toBe('assets/audio/voice/skills/m/skill-13.mp3');
+            expect(VP.clipUrlFor('', '女')).toBeNull();
+            expect(VP.clipUrlFor(null, '女')).toBeNull();
+        });
+        it('大招 clip 素材：男女各 7 条 mp3 真实存在（> 2KB、mp3 文件头），m/ 与 f/ 文件名集合一致；普通技能没有 clip（voice=false 不需要）；目录里没有 wav / 孤儿', () => {
+            const ULTIMATE = [13, 16, 17, 19, 21, 22, 24];
+            for (const g of ['m', 'f']) {
+                const dir = `assets/audio/voice/skills/${g}`;
+                const files = readdirSync(dir).filter(f => f.endsWith('.mp3')).sort((a, b) => parseInt(a.match(/\d+/)[0]) - parseInt(b.match(/\d+/)[0]));
+                expect(files, dir).toEqual(ULTIMATE.map(id => `skill-${id}.mp3`));
+                for (const f of files) {
+                    const b = readFileSync(`${dir}/${f}`);
+                    expect(b.length, `${dir}/${f}`).toBeGreaterThan(2000);
+                    const isMp3 = b.toString('ascii', 0, 3) === 'ID3' || (b[0] === 0xff && (b[1] & 0xe0) === 0xe0);
+                    expect(isMp3, `${dir}/${f} 不是 mp3`).toBe(true);
+                }
+            }
+            // S5 的 24 条 SAPI wav 已删（被男女 mp3 替代）
+            expect(existsSync('assets/audio/voice/skills/skill-1.wav')).toBe(false);
+        });
+    });
+
+    describe('S6a 喝声层（GruntBank：assets/audio/voice/grunt/{m|f}/{type}-{n}.wav，素材可缺）', () => {
+        it('GruntBank 是纯模块：GRUNT_TYPES = attack / defense / recovery / special；urlFor(type, n, gender) 路径约定；n 超出登记数 / type 不认识 → null', () => {
+            expect(GB.GRUNT_TYPES).toEqual(['attack', 'defense', 'recovery', 'special']);
+            const saved = { ...GB.GRUNT_MANIFEST.m };
+            try {
+                GB.GRUNT_MANIFEST.m.attack = 2;
+                expect(GB.urlFor('attack', 1, '男')).toBe('assets/audio/voice/grunt/m/attack-1.wav');
+                expect(GB.urlFor('attack', 2)).toBe('assets/audio/voice/grunt/m/attack-2.wav');
+                expect(GB.urlFor('attack', 3)).toBeNull();                 // 超出登记数
+                expect(GB.urlFor('defense', 1, '男')).toBeNull();          // 该系没登记
+            } finally {
+                Object.assign(GB.GRUNT_MANIFEST.m, saved);
+            }
+            const savedF = { ...GB.GRUNT_MANIFEST.f };
+            GB.GRUNT_MANIFEST.f.defense = 2;
+            try {
+                expect(GB.urlFor('defense', 2, '女')).toBe('assets/audio/voice/grunt/f/defense-2.wav');
+                expect(GB.urlFor('defense', 2, '男')).toBeNull();          // 性别隔离：女有男没有
+            } finally {
+                Object.assign(GB.GRUNT_MANIFEST.f, savedF);
+            }
+            expect(GB.urlFor('attack', 0)).toBeNull();
+            expect(GB.urlFor('attack', 1.5)).toBeNull();
+            expect(GB.urlFor('attack', -1)).toBeNull();
+            expect(GB.urlFor('nope', 1)).toBeNull();
+        });
+        it('pickUrl(type, gender, rng)：没登记 → null；登记 N 条 → rng∈[0,1) 映射到 1..N（rng=0.999 不越界）', () => {
+            expect(GB.pickUrl('attack', '男', () => 0)).toBeNull();
+            const savedM = { ...GB.GRUNT_MANIFEST.m };
+            GB.GRUNT_MANIFEST.m.attack = 3;
+            try {
+                expect(GB.pickUrl('attack', '男', () => 0)).toBe('assets/audio/voice/grunt/m/attack-1.wav');
+                expect(GB.pickUrl('attack', '男', () => 0.5)).toBe('assets/audio/voice/grunt/m/attack-2.wav');
+                expect(GB.pickUrl('attack', '男', () => 0.999999)).toBe('assets/audio/voice/grunt/m/attack-3.wav');
+                expect(GB.pickUrl('attack', '女', () => 0.5)).toBeNull();
+                expect(GB.pickUrl('nope', '男', () => 0.5)).toBeNull();
+                expect(GB.countFor('attack', '男')).toBe(3);
+                expect(GB.countFor('attack', '女')).toBe(0);
+            } finally {
+                Object.assign(GB.GRUNT_MANIFEST.m, savedM);
+            }
+        });
+        it('GRUNT_MANIFEST 登记了素材清单（男女各系 n=1..N），没素材时 count 为 0——运行时按清单随机播，清单外不播', () => {
+            expect(GB.GRUNT_MANIFEST).toBeTypeOf('object');
+            for (const g of ['m', 'f']) {
+                expect(GB.GRUNT_MANIFEST[g]).toBeTypeOf('object');
+                for (const ty of GB.GRUNT_TYPES) {
+                    const n = GB.GRUNT_MANIFEST[g][ty];
+                    expect(Number.isInteger(n) && n >= 0, `${g}/${ty}`).toBe(true);
+                }
+            }
+        });
+        it('manifest 与目录一致：manifest 说有 N 条 → 目录里就有 type-1..N.wav；说 0 → 目录里没有该 type 的文件', () => {
+            for (const g of ['m', 'f']) {
+                const dir = `assets/audio/voice/grunt/${g}`;
+                const have = existsSync(dir) ? readdirSync(dir).filter(f => f.endsWith('.wav')) : [];
+                for (const ty of GB.GRUNT_TYPES) {
+                    const n = GB.GRUNT_MANIFEST[g][ty];
+                    const expected = Array.from({ length: n }, (_, i) => `${ty}-${i + 1}.wav`);
+                    const actual = have.filter(f => f.startsWith(ty + '-')).sort((a, b) => parseInt(a.match(/\d+/)[0]) - parseInt(b.match(/\d+/)[0]));
+                    expect(actual, `${g}/${ty}`).toEqual(expected);
+                }
+                // 目录里不许有 manifest 没登记的 type
+                for (const f of have) { const ty = f.split('-')[0]; expect(GB.GRUNT_TYPES, `${g}/${f} 的 type`).toContain(ty); }
+            }
         });
     });
 

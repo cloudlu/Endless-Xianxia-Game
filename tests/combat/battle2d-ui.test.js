@@ -221,7 +221,7 @@ describe('battle2d-ui · 技能名横幅 showSkillCallout', () => {
         };
     }
 
-    it('事件驱动：_bindSkillCalloutListener(em) 绑定 battle:skill，voice=true 且 manual!==false 时显示 voiceLine；普攻（voice=false）/ 非手动不显示', async () => {
+    it('事件驱动：_bindSkillCalloutListener(em) 绑定 battle:skill，手动释放（manual!==false）且有 voiceLine 时显示；普攻（voiceLine=null）/ 非手动不显示；S6a：显示与「念不念名」（voice）解耦，文本去韵律标点', async () => {
         const { game, sandbox, els } = await setup({ eventManager: true });
         const box = withSize(els);
         const em = mkEm();                                            // 模块级自动绑定的是 sandbox.eventManager；这里测显式绑另一个
@@ -231,14 +231,24 @@ describe('battle2d-ui · 技能名横幅 showSkillCallout', () => {
         const n0 = box.children.length;
         em.emit('battle:skill', { skillType: 'attack', skillTreeType: 'attack', skillElement: 'fire', voice: true, voiceLine: '万剑归宗', manual: true });
         expect(box.children.length).toBe(n0 + 1);
-        const shown = box.children[n0];
-        expect(shown.textContent).toBe('万剑归宗');
-        em.emit('battle:skill', { skillType: 'attack', skillTreeType: 'attack', voice: false, skillName: '普攻', manual: true });
+        expect(box.children[n0].textContent).toBe('万剑归宗');
+        // S6a：voice=false（只喝声不念名）但 voiceLine 有 → 横幅照常（单例：新的顶掉旧的，总数不变），且去掉 TTS 韵律标点
+        em.emit('battle:skill', { skillType: 'defense', skillTreeType: 'defense', skillElement: 'metal', voice: false, voiceLine: '铁布衫。', manual: true });
+        expect(box.children.length).toBe(n0 + 1);
+        expect(box.children[n0].textContent).toBe('铁布衫');
+        em.emit('battle:skill', { skillType: 'recovery', skillTreeType: 'recovery', skillElement: 'wood', voice: false, voiceLine: '回春术……', manual: true });
+        expect(box.children.length).toBe(n0 + 1);
+        expect(box.children[n0].textContent).toBe('回春术');
+        em.emit('battle:skill', { skillType: 'attack', skillTreeType: 'attack', skillElement: 'thunder', voice: true, voiceLine: '寂灭一击！', manual: true });
+        expect(box.children[n0].textContent).toBe('寂灭一击');
+        const before = box.children[n0];
+        // 普攻：voiceLine=null → 不显示（不能把 null 渲染成空横幅）；非手动 → 不显示
+        em.emit('battle:skill', { skillType: 'attack', skillTreeType: 'attack', voice: false, voiceKey: null, voiceLine: null, skillName: '普攻', manual: true });
         em.emit('battle:skill', { skillType: 'attack', skillTreeType: 'attack', skillElement: 'ice', voice: true, voiceLine: '程序调用', manual: false });
         // 单例横幅：若误显示会用新元素顶掉旧的——所以同时断言「元素没被换」和文案没变
         expect(box.children.length).toBe(n0 + 1);
-        expect(box.children[n0]).toBe(shown);
-        expect(box.children[n0].textContent).toBe('万剑归宗');
+        expect(box.children[n0]).toBe(before);
+        expect(box.children[n0].textContent).toBe('寂灭一击');
         // 显式绑了新 em → 模块级自动绑的那个（sandbox.eventManager）被解绑（换 em 解旧）
         expect(sandbox.eventManager.__listeners.get('battle:skill')?.size).toBe(0);
     });

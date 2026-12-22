@@ -265,39 +265,133 @@ describe('AudioManager', () => {
     });
     afterEach(() => { vi.useRealTimers(); });
 
-    test('battle:skill 带 voiceLine / voice=true / manual=true → voicePlayer.speak(voiceLine, { clipUrl: voiceUrl })；SFX 照常播', () => {
-      eventManager.emit('battle:skill', { skillType: 'attack', skillTreeType: 'attack', soundId: 'skill-1-sound', voiceLine: '重击', voice: true, manual: true, voiceUrl: null });
+    test('battle:skill 带 voiceLine / voice=true / manual=true → voicePlayer.speak(voiceLine, { clipUrl })；没 voiceKey → clipUrl null；SFX 照常播', () => {
+      eventManager.emit('battle:skill', { skillType: 'attack', skillTreeType: 'attack', soundId: 'skill-1-sound', voiceLine: '重击', voice: true, manual: true, voiceKey: null });
       vi.advanceTimersByTime(120);
       expect(speakSpy).toHaveBeenCalledWith('重击', { clipUrl: null });
       expect(mockGame.audioSystem.playSound).toHaveBeenCalledWith('skill-1-sound', 0.8, 300);
     });
 
-    test('S5：预录 clip（voiceUrl 指向 .wav）——voiceMode=both 时播 <audio> + <source type=audio/wav>，不走 TTS；每技能音效照常播', () => {
-      const created = [];
-      const doc = {
-        createElement: (tag) => {
-          const el = { tagName: tag.toUpperCase(), children: [], appendChild(c) { this.children.push(c); }, play: vi.fn(() => Promise.resolve()), pause: vi.fn(), remove: vi.fn() };
-          if (el.tagName === 'AUDIO') created.push(el);
-          return el;
-        },
-        body: { appendChild: vi.fn() },
+    test('S6a：预录 clip——payload 只带 voiceKey，AudioManager 按玩家性别拼路径：男 → m/skill-13.mp3，女 → f/skill-13.mp3（<source type=audio/mpeg>），不走 TTS；每技能音效照常播', () => {
+      const mkDoc = () => {
+        const created = [];
+        const doc = {
+          createElement: (tag) => {
+            const el = { tagName: tag.toUpperCase(), children: [], appendChild(c) { this.children.push(c); }, play: vi.fn(() => Promise.resolve()), pause: vi.fn(), remove: vi.fn() };
+            if (el.tagName === 'AUDIO') created.push(el);
+            return el;
+          },
+          body: { appendChild: vi.fn() },
+        };
+        return { doc, created };
       };
       mockGame.persistentState.settings.audio.voiceMode = 'both';
-      audioManager.voicePlayer.doc = doc;
-      audioManager.syncVoiceSettings();
       const ttsSpeak = vi.spyOn(audioManager.voicePlayer.synth, 'speak');
-      eventManager.emit('battle:skill', {
-        skillType: 'attack', skillTreeType: 'attack', skillId: 'spiritStonesenCore', imageId: 13,
-        soundId: 'skill-sfx-13', voice: true, voiceLine: '紫焰掌',
-        voiceUrl: 'assets/audio/voice/skills/skill-13.wav', manual: true,
-      });
-      vi.advanceTimersByTime(120);
-      expect(created).toHaveLength(1);
-      expect(created[0].children).toHaveLength(1);
-      expect(created[0].children[0].src).toBe('assets/audio/voice/skills/skill-13.wav');
-      expect(created[0].children[0].type).toBe('audio/wav');
+      for (const [gender, g] of [['男', 'm'], ['女', 'f']]) {
+        const { doc, created } = mkDoc();
+        mockGame._user = { gender };
+        audioManager.voicePlayer.doc = doc;
+        audioManager.syncVoiceSettings();
+        vi.advanceTimersByTime(2000);                                // 越过 SkillVoicePlayer 1.5s 节流
+        eventManager.emit('battle:skill', {
+          skillType: 'attack', skillTreeType: 'attack', skillId: 'spiritStonesenCore', imageId: 13,
+          soundId: 'skill-sfx-13', voice: true, voiceLine: '紫焰掌！',
+          voiceKey: 'skill-13', manual: true,
+        });
+        vi.advanceTimersByTime(120);
+        // created[0] 是喝声 <audio>？——GruntBank 没登记素材 → 不建，所以只有念白 clip
+        expect(created).toHaveLength(1);
+        expect(created[0].children).toHaveLength(1);
+        expect(created[0].children[0].src).toBe(`assets/audio/voice/skills/${g}/skill-13.mp3`);
+        expect(created[0].children[0].type).toBe('audio/mpeg');
+        expect(mockGame.audioSystem.playSound).toHaveBeenCalledWith('skill-sfx-13', 0.8, 300);
+      }
       expect(ttsSpeak).not.toHaveBeenCalled();
-      expect(mockGame.audioSystem.playSound).toHaveBeenCalledWith('skill-sfx-13', 0.8, 300);
+      // 没有性别（老存档 / 未登录）→ 缺省男
+      const { doc, created } = mkDoc();
+      delete mockGame._user;
+      audioManager.voicePlayer.doc = doc;
+      vi.advanceTimersByTime(2000);
+      eventManager.emit('battle:skill', { skillType: 'attack', skillTreeType: 'attack', voice: true, voiceLine: '紫焰掌！', voiceKey: 'skill-13', manual: true });
+      vi.advanceTimersByTime(120);
+      expect(created[0].children[0].src).toBe('assets/audio/voice/skills/m/skill-13.mp3');
+      // voiceKey 缺省（没预录的技能）→ clipUrl null → 交给 SkillVoicePlayer 回落 TTS（both 模式；TTS 路径本身由 SkillVoicePlayer.test.js 锁）
+      vi.advanceTimersByTime(2000);
+      const speakCalls = speakSpy.mock.calls.length;
+      eventManager.emit('battle:skill', { skillType: 'attack', skillTreeType: 'attack', voice: true, voiceLine: '重击！', manual: true });
+      vi.advanceTimersByTime(120);
+      expect(speakSpy.mock.calls.length).toBe(speakCalls + 1);
+      expect(speakSpy.mock.calls[speakCalls][0]).toBe('重击！');
+      expect(speakSpy.mock.calls[speakCalls][1]).toEqual({ clipUrl: null });
+      expect(created).toHaveLength(1);                                // 没有新建 clip <audio>
+    });
+
+    describe('S6a 喝声层（GruntBank 接线）', async () => {
+      const GRUNT = await import('../../src/audio/GruntBank.js');
+      const mkDoc = () => {
+        const created = [];
+        const doc = {
+          createElement: (tag) => {
+            const el = { tagName: tag.toUpperCase(), children: [], appendChild(c) { this.children.push(c); }, play: vi.fn(() => Promise.resolve()), pause: vi.fn(), remove: vi.fn() };
+            if (el.tagName === 'AUDIO') created.push(el);
+            return el;
+          },
+          body: { appendChild: vi.fn() },
+        };
+        return { doc, created };
+      };
+
+      test('素材没登记（GRUNT_MANIFEST 全 0）→ battle:skill 不建喝声 <audio>、playGrunt 返回 false，游戏照常（念白 / 音效不受影响）', () => {
+        const { doc, created } = mkDoc();
+        audioManager.voicePlayer.doc = doc;
+        const saved = JSON.parse(JSON.stringify(GRUNT.GRUNT_MANIFEST));
+        for (const g of ['m', 'f']) for (const ty of GRUNT.GRUNT_TYPES) GRUNT.GRUNT_MANIFEST[g][ty] = 0;
+        try {
+          expect(audioManager.playGrunt('attack')).toBe(false);
+          eventManager.emit('battle:skill', { skillType: 'attack', skillTreeType: 'attack', soundId: 'skill-sfx-1', voice: false, voiceLine: '重击！', manual: true });
+          expect(created).toHaveLength(0);
+          expect(mockGame.audioSystem.playSound).toHaveBeenCalledWith('skill-sfx-1', 0.8, 300);
+        } finally {
+          Object.assign(GRUNT.GRUNT_MANIFEST.m, saved.m); Object.assign(GRUNT.GRUNT_MANIFEST.f, saved.f);
+        }
+      });
+
+      test('登记了素材 → 每次释放随机播一条 assets/audio/voice/grunt/<m|f>/<type>-<n>.wav（<source type=audio/wav>），音量 = sfxVolume × 0.9，和 voice 无关（普攻 / 非手动也播）', () => {
+        const { doc, created } = mkDoc();
+        audioManager.voicePlayer.doc = doc;
+        mockGame.persistentState.settings.audio.sfxVolume = 0.5;
+        const saved = JSON.parse(JSON.stringify(GRUNT.GRUNT_MANIFEST));
+        GRUNT.GRUNT_MANIFEST.m.attack = 3; GRUNT.GRUNT_MANIFEST.f.defense = 2;
+        try {
+          // 男：attack 3 条，rng 固定 → 第 2 条
+          audioManager._gruntRng = () => 0.5;
+          expect(audioManager.playGrunt('attack')).toBe(true);
+          expect(created[0].children[0].src).toBe('assets/audio/voice/grunt/m/attack-2.wav');
+          expect(created[0].children[0].type).toBe('audio/wav');
+          expect(created[0].volume).toBeCloseTo(0.45);
+          expect(created[0].play).toHaveBeenCalledTimes(1);
+          // 女：defense 2 条，rng 0.5 → 1 + floor(0.5×2) = 第 2 条
+          mockGame._user = { gender: '女' };
+          expect(audioManager.playGrunt('defense')).toBe(true);
+          expect(created[1].children[0].src).toBe('assets/audio/voice/grunt/f/defense-2.wav');
+          // 女没登记 attack → 静默
+          expect(audioManager.playGrunt('attack')).toBe(false);
+          expect(created).toHaveLength(2);
+          // 事件路径：普攻（voice=false）+ 非手动也播喝声
+          mockGame._user = { gender: '男' };
+          eventManager.emit('battle:skill', { skillType: 'attack', skillTreeType: 'attack', voice: false, manual: false });
+          expect(created).toHaveLength(3);
+          expect(created[2].children[0].src).toBe('assets/audio/voice/grunt/m/attack-2.wav');
+          // payload 不带 skillTreeType（普攻路径的真实形态）→ 缺省 attack，不是 undefined 传进 GruntBank 变静默
+          eventManager.emit('battle:skill', { skillType: 'attack', voice: false, manual: true });
+          expect(created).toHaveLength(4);
+          expect(created[3].children[0].src).toBe('assets/audio/voice/grunt/m/attack-2.wav');
+        } finally {
+          Object.assign(GRUNT.GRUNT_MANIFEST.m, saved.m); Object.assign(GRUNT.GRUNT_MANIFEST.f, saved.f);
+          delete mockGame._user;
+          mockGame.persistentState.settings.audio.sfxVolume = 0.8;
+        }
+      });
     });
 
     test('voice=false（普攻）或 manual 缺省 / false → 不 speak', () => {

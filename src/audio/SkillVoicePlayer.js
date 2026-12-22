@@ -3,7 +3,7 @@
  *
  * Voice 通道，和 SFX 通道（AudioManager → AudioSystem.playSound）并行：
  *   - TTS 先行：window.speechSynthesis，只认 lang 以 zh 开头的音色，没有就静默（不读拼音 / 英文）
- *   - 预录 clip：SKILL_FX[imageId].voiceUrl 存在文件 → <audio> 播 mp3，不走 TTS；voiceMode 控制来源
+ *   - 预录 clip：SKILL_FX[imageId].voiceKey + 玩家性别 → clipUrlFor() → <audio> 播 mp3，不走 TTS；voiceMode 控制来源
  *   - 单通道：新语音直接 cancel() 旧的，不排队
  *   - BGM 压低：onstart 把 bgmEl（#battle-music）音量压到 30%，onend / onerror / 超时恢复；没语音可播时不压
  *   - 节流：1.5s 内第二次跳过（自动战斗 / 连点刷屏）
@@ -17,6 +17,25 @@ export const VOICE_THROTTLE_MS = 1500;
 export const VOICE_MIN_TIMEOUT_MS = 1200;
 export const VOICE_MS_PER_CHAR = 260;
 export const BGM_DUCK_RATIO = 0.3;
+
+/** 预录念白 clip 目录：assets/audio/voice/skills/{m|f}/<voiceKey>.mp3（S6a；文件可由开发者录音同名替换） */
+export const VOICE_CLIP_DIR = 'assets/audio/voice/skills';
+
+/** '男' → 'm'，'女' → 'f'，其它（老存档 / 缺省）→ 'm'。和 GruntBank.genderKey 同一规则 */
+export function genderKeyOf(gender) {
+    return gender === '女' ? 'f' : 'm';
+}
+
+/**
+ * 按 voiceKey + 性别拼预录念白地址（S6a）。逻辑层只发 voiceKey，性别在表现层补——逻辑层不读 _user。
+ * @param {string|null} voiceKey  SKILL_FX[id].voiceKey（如 'skill-13'）
+ * @param {string} [gender]       game._user.gender（'男' / '女'）
+ * @returns {string|null}         key 为空 → null（调用方回落 TTS / 静默）
+ */
+export function clipUrlFor(voiceKey, gender) {
+    if (!voiceKey || typeof voiceKey !== 'string') return null;
+    return `${VOICE_CLIP_DIR}/${genderKeyOf(gender)}/${voiceKey}.mp3`;
+}
 
 export class SkillVoicePlayer {
     /**

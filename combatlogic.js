@@ -95,8 +95,8 @@ EndlessCultivationGame.prototype._useSkillImpl = function(skillType = 'attack', 
     const fx = (typeof SkillFx !== 'undefined' && SkillFx && typeof SkillFx.getSkillFx === 'function') ? SkillFx.getSkillFx(imageId) : null;
     if (typeof eventManager !== 'undefined' && eventManager) {
         // getSkillFx 契约：未知 / null → 普攻项，永不 undefined（所以 imageId 缺省时 soundId / motion 也有值）
-        // S2 技能名语音：voice = 这棵树要不要读（普攻 false）；voiceLine 缺省 baseDisplayName（「重击」），可配台词版；
-        // voiceUrl 预录 clip（S5），null = 走 TTS。AudioManager 只在 manual !== false 时读。
+        // S2 技能名语音：voice = 这棵树要不要念名（S6a 起只有 7 个大招 true；普攻 false）；voiceLine 缺省 baseDisplayName（「重击」），可配台词版；
+        // voiceKey 预录念白（S6a）→ 表现层按玩家性别拼 assets/audio/voice/skills/{m|f}/<key>.mp3，null = 走 TTS。AudioManager 只在 manual !== false 时读。
         const manual = opts.manual !== false;
         eventManager.emit('battle:skill', {
             skillType,
@@ -109,7 +109,7 @@ EndlessCultivationGame.prototype._useSkillImpl = function(skillType = 'attack', 
             motion: fx ? fx.motion : null,
             voice: fx ? fx.voice === true : false,
             voiceLine: (fx && fx.voiceLine) || skillTree.baseDisplayName || skillDisplayName || null,
-            voiceUrl: (fx && fx.voiceUrl) || null,
+            voiceKey: (fx && fx.voiceKey) || null,
             manual,
             skillTreeType: skillTree.type || 'attack',
             skillElement: this.getSkillElementType(skill),   // S1 不动：battle2d 仍按它着色；S3 改读 fx.element

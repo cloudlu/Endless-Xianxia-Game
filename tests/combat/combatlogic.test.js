@@ -197,17 +197,24 @@ describe('useSkill → battle:skill 事件（真实源码）', () => {
 
     // ========== S2 技能名语音（battle-presentation.md §四）：payload 的 voice 字段 ==========
 
-    it('S2→S5：payload 带 voice（SKILL_FX.voice）+ voiceLine（SKILL_FX.voiceLine ?? baseDisplayName）+ voiceUrl（SKILL_FX.voiceUrl，S5 预录 wav）+ manual', () => {
+    it('S2→S6a：payload 带 voice（SKILL_FX.voice，S6a 起只有大招 true）+ voiceLine（SKILL_FX.voiceLine ?? baseDisplayName）+ voiceKey（SKILL_FX.voiceKey，表现层按性别拼路径）+ manual；不带 voiceUrl（逻辑层不知道性别）', () => {
         const { SkillFx } = env.sandbox;
-        g.metadata.realmSkills[0].baseImageId = 1;          // 重击
+        g.metadata.realmSkills[0].baseImageId = 1;          // 重击：S6a 起只喝声不念名
         let payload = null; eventManager.on('battle:skill', (e) => { payload = e.data; });
         g.useSkill('attack');
-        expect(payload.voice).toBe(true);                     // 24 棵树 voice=true
-        expect(payload.voiceLine).toBe('蓄力击');              // 表里没写台词版 → 缺省 baseDisplayName
-        expect(payload.voiceUrl).toBe('assets/audio/voice/skills/skill-1.wav');   // S5：预录 clip 按 imageId 查表
+        expect(payload.voice).toBe(false);                    // 18 个普通技能 voice=false
+        expect(payload.voiceLine).toBe('重击！');              // S6a：表里 24 句台词版（TTS 韵律标点）
+        expect(payload.voiceKey).toBe('skill-1');             // S6a：预录键（普通技能也有，留着给「全念」模式 / 以后用）
+        expect(payload.voiceUrl).toBeUndefined();              // S5 的绝对路径字段已删
         expect(payload.soundId).toBe('skill-sfx-1');          // S5：每技能专属音效
         expect(payload.manual).toBe(true);                    // battle2d-ui 的技能按钮是手动入口
-        expect(SkillFx.getSkillFx(1).voice).toBe(true);
+        expect(SkillFx.getSkillFx(1).voice).toBe(false);
+        // 大招：13 紫焰掌 voice=true + voiceKey=skill-13
+        g.metadata.realmSkills[0].baseImageId = 13;
+        g.useSkill('attack');
+        expect(payload.voice).toBe(true);
+        expect(payload.voiceLine).toBe('紫焰掌！');
+        expect(payload.voiceKey).toBe('skill-13');
     });
 
     it('S2：manual 缺省 true——useSkill(type) 直接调（UI 按钮 / 测试）算手动；opts.manual=false 是程序调用（不朗读）', () => {
@@ -218,25 +225,25 @@ describe('useSkill → battle:skill 事件（真实源码）', () => {
         expect(payload.manual).toBe(false);
     });
 
-    it('S2：SKILL_FX 有 voiceLine / voiceUrl 时 payload 带它（台词版 / 预录 clip），不读 baseDisplayName', () => {
+    it('S2：SKILL_FX 有 voiceLine / voiceKey 时 payload 带它（台词版 / 预录键），不读 baseDisplayName；临时覆盖后还原（不 delete）', () => {
         const { SkillFx } = env.sandbox;
         g.metadata.realmSkills[0].baseImageId = 1;
-        const oldLine = SkillFx.SKILL_FX[1].voiceLine, oldUrl = SkillFx.SKILL_FX[1].voiceUrl;
+        const oldLine = SkillFx.SKILL_FX[1].voiceLine, oldKey = SkillFx.SKILL_FX[1].voiceKey;
         SkillFx.SKILL_FX[1].voiceLine = '重击——破！';
-        SkillFx.SKILL_FX[1].voiceUrl = 'assets/audio/voice/skills/heavy_strike.mp3';
+        SkillFx.SKILL_FX[1].voiceKey = 'heavy_strike';
         try {
             let payload = null; eventManager.on('battle:skill', (e) => { payload = e.data; });
             g.useSkill('attack');
             expect(payload.voiceLine).toBe('重击——破！');
-            expect(payload.voiceUrl).toBe('assets/audio/voice/skills/heavy_strike.mp3');
+            expect(payload.voiceKey).toBe('heavy_strike');
         } finally {
-            // 还原表里的真实值（S5 起 [1] 自带 voiceUrl；delete 会把预录配置弄丢）
-            if (oldLine === undefined) delete SkillFx.SKILL_FX[1].voiceLine; else SkillFx.SKILL_FX[1].voiceLine = oldLine;
-            if (oldUrl === undefined) delete SkillFx.SKILL_FX[1].voiceUrl; else SkillFx.SKILL_FX[1].voiceUrl = oldUrl;
+            // 还原表里的真实值（S6a 起 [1] 自带 voiceLine / voiceKey；delete 会把配置弄丢）
+            SkillFx.SKILL_FX[1].voiceLine = oldLine;
+            SkillFx.SKILL_FX[1].voiceKey = oldKey;
         }
     });
 
-    it('S2：普攻（imageId 缺省 → SKILL_FX[0]）voice=false——AudioManager 据此不朗读', () => {
+    it('S2：普攻（imageId 缺省 → SKILL_FX[0]）voice=false 且 voiceKey=null——AudioManager 据此不念名（喝声层仍播 attack）', () => {
         const { SkillFx } = env.sandbox;
         g.metadata.realmSkills[0].baseImageId = undefined;
         let payload = null; eventManager.on('battle:skill', (e) => { payload = e.data; });

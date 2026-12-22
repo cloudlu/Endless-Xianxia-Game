@@ -7,7 +7,8 @@
  * - 支持音效配置和扩展
  */
 
-import { SkillVoicePlayer } from './SkillVoicePlayer.js';
+import { SkillVoicePlayer, clipUrlFor } from './SkillVoicePlayer.js';
+import { pickUrl as pickGrunt } from './GruntBank.js';
 
 // AudioManager 核心类
 class AudioManager {
@@ -23,6 +24,10 @@ class AudioManager {
         this.voiceTimers = new Set();
         this.voicePlayer = null;
         this._voiceDeps = voiceDeps;
+
+        // 喝声层（S6a）：每次释放按系随机播一条真人录音；GruntBank 没登记素材 → 静默。rng 可注入（测试）
+        this.GRUNT_VOLUME = 0.9;
+        this._gruntRng = Math.random;
 
         // 音效配置映射
         this.soundConfig = {
@@ -111,8 +116,10 @@ class AudioManager {
         // 优先级：payload.soundId（combatlogic 按 SkillFx 表查出的每技能专属音效，须在白名单内）
         //        > soundUrl（预录 clip）> type / element fallback
         this.addListener('battle:skill', (event) => {
-            const { soundUrl, soundId, skillTreeType, skillElement, voice, voiceLine, voiceUrl, manual, skillName } = event.data;
-            this.scheduleSkillVoice({ voice, voiceLine, voiceUrl, manual, skillName });
+            const { soundUrl, soundId, skillTreeType, skillElement, voice, voiceLine, voiceKey, manual, skillName } = event.data;
+            this.scheduleSkillVoice({ voice, voiceLine, voiceKey, manual, skillName });
+            // 喝声层（S6a）：释放瞬间随机一条真人发力声，和释放音效叠放；和「念不念名」无关，普攻也可配（type 缺省 attack）
+            this.playGrunt(skillTreeType || 'attack');
 
             if (soundId && this.knownSkillSounds.has(soundId)) {
                 this.playSound(soundId, 0.8, 300);
@@ -216,18 +223,51 @@ class AudioManager {
 
     /**
      * 技能名语音：延迟 VOICE_DELAY_MS 让释放音先出声。只手动释放（manual !== false）且 payload.voice 为 true 的技能读；普攻不读。
+     * 预录 clip（S6a）：payload.voiceKey + 玩家性别 → clipUrlFor()；性别在表现层补（逻辑层不读 _user）。
      * 返回是否排了语音（测试用）。
      */
-    scheduleSkillVoice({ voice, voiceLine, voiceUrl, manual, skillName } = {}) {
+    scheduleSkillVoice({ voice, voiceLine, voiceKey, manual, skillName } = {}) {
         if (!this.voicePlayer || voice !== true || manual !== true) return false;
         const text = voiceLine || skillName || '';
         if (!text) return false;
+        const clipUrl = clipUrlFor(voiceKey, this.playerGender());
         const t = setTimeout(() => {
             this.voiceTimers.delete(t);
             if (!this.voicePlayer) return;
-            this.voicePlayer.speak(text, { clipUrl: voiceUrl || null });
+            this.voicePlayer.speak(text, { clipUrl });
         }, this.VOICE_DELAY_MS);
         this.voiceTimers.add(t);
+        return true;
+    }
+
+    /** 玩家性别（和立绘 qart.js::heroUrl 同一来源 game._user.gender）；没有 → undefined → clipUrlFor 缺省男 */
+    playerGender() {
+        const u = this.game && this.game._user;
+        return (u && typeof u.gender === 'string') ? u.gender : undefined;
+    }
+
+    /**
+     * 喝声层（S6a）：按技能系随机一条真人录音，动态建 <audio> 直出（不压 BGM——喝声是 SFX 层，不是念白）。
+     * GruntBank 没登记 / 该性别没素材 → null → 不播。返回是否播了（测试用）。
+     * 用 playSkillSound 不行：audio.js 把 <source type> 写死 audio/mpeg，喝声是 wav。
+     */
+    playGrunt(skillTreeType) {
+        const url = pickGrunt(skillTreeType, this.playerGender(), this._gruntRng);
+        if (!url) return false;
+        const doc = (this.voicePlayer && this.voicePlayer.doc) || (typeof document !== 'undefined' ? document : null);
+        if (!doc || typeof doc.createElement !== 'function') return false;
+        const settings = (this.game && this.game.persistentState && this.game.persistentState.settings && this.game.persistentState.settings.audio) || {};
+        const sfx = Number.isFinite(settings.sfxVolume) ? settings.sfxVolume : 1;
+        const audio = doc.createElement('audio');
+        audio.preload = 'auto';
+        audio.volume = Math.max(0, Math.min(1, sfx * this.GRUNT_VOLUME));
+        const source = doc.createElement('source');
+        source.src = url;
+        source.type = url.endsWith('.wav') ? 'audio/wav' : 'audio/mpeg';
+        audio.appendChild(source);
+        if (doc.body && typeof doc.body.appendChild === 'function') doc.body.appendChild(audio);
+        const p = audio.play && audio.play();
+        if (p && typeof p.catch === 'function') p.catch(() => { /* 素材缺失 / 未手势解锁：静默 */ });
         return true;
     }
 

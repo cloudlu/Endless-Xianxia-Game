@@ -203,6 +203,21 @@ describe('SkillVoicePlayer', () => {
     // ========== 预录 clip ==========
 
     describe('预录 clip（voiceMode）', () => {
+        test('S6a：clipUrlFor(voiceKey, gender) —— 男 / 缺省 → m/，女 → f/，路径 assets/audio/voice/skills/<g>/<key>.mp3；key 空 → null', async () => {
+            const { clipUrlFor, genderKeyOf, VOICE_CLIP_DIR } = await import('../../src/audio/SkillVoicePlayer.js');
+            expect(VOICE_CLIP_DIR).toBe('assets/audio/voice/skills');
+            expect(genderKeyOf('男')).toBe('m');
+            expect(genderKeyOf('女')).toBe('f');
+            expect(genderKeyOf(undefined)).toBe('m');
+            expect(genderKeyOf('')).toBe('m');
+            expect(clipUrlFor('skill-13', '男')).toBe('assets/audio/voice/skills/m/skill-13.mp3');
+            expect(clipUrlFor('skill-13', '女')).toBe('assets/audio/voice/skills/f/skill-13.mp3');
+            expect(clipUrlFor('skill-13')).toBe('assets/audio/voice/skills/m/skill-13.mp3');
+            expect(clipUrlFor(null, '女')).toBeNull();
+            expect(clipUrlFor('', '女')).toBeNull();
+            expect(clipUrlFor(13, '女')).toBeNull();
+        });
+
         test("voiceMode='clip' 且有 clipUrl → 不走 TTS，播 <audio>（新建元素，type 按扩展名），onended 恢复 BGM", () => {
             const doc = makeDoc();
             const v = mk({ settings: { voiceMode: 'clip' }, doc });
