@@ -22,7 +22,7 @@ class MapBgm {
     /** id 是否是 BGM（audio.js 的 bgmVolume 缩放 / loop 特判用；旧 battle-music 也算） */
     static isBgmId(id) {
         if (typeof id !== 'string') return false;
-        if (id === 'battle-music') return true;
+        if (id === 'battle-music' || id === 'map-bgm-sect') return true;
         if (MapBgm.BATTLE_POOL.includes(id)) return true;
         if (Object.values(MapBgm.DUNGEON_BATTLE).includes(id)) return true;
         return /^map-bgm-[a-z0-9-]+-ch[123]$/.test(id);
@@ -40,6 +40,18 @@ class MapBgm {
         this.currentId = null;      // 正在播的 <audio> id；null = 静默
         this.lastBattleId = null;   // 上一场战斗曲：连打两场避免同一首（无池可换时除外）
         this._volume = 0.25;        // 默认 = metadata.player.defaultSettings.audio.bgmVolume
+        this._mapEnabled = true;    // 地图章节曲开关（settings.audio.mapBgmEnabled）；false 时 playMap 静默，战斗曲不受影响
+    }
+
+    /** 地图曲开关联动（设置面板）：false = 停掉正在播的地图曲（宗门 / 章节曲）；true = 不主动播，下次 playMap 按设置恢复 */
+    setMapEnabled(enabled) {
+        this._mapEnabled = enabled !== false;
+        if (!this._mapEnabled && this.currentId && MapBgm.isMapBgmId(this.currentId)) this.stop();
+    }
+
+    /** 地图章节曲 / 宗门曲 id（battle-* / battle-music 不算——战斗曲不走地图开关） */
+    static isMapBgmId(id) {
+        return typeof id === 'string' && (id === 'map-bgm-sect' || /^map-bgm-[a-z0-9-]+-ch[123]$/.test(id));
     }
 
     /**
@@ -61,9 +73,10 @@ class MapBgm {
         return a && typeof a.bgmVolume === 'number' && a.bgmVolume >= 0 && a.bgmVolume <= 1 ? a.bgmVolume : 0.25;
     }
 
-    /** 设置面板联动：setAudioSetting / syncVoiceSettings 后调，正在播的曲子实时变声 */
+    /** 设置面板联动：setAudioSetting / syncVoiceSettings 后调，正在播的曲子实时变声；顺带同步地图曲开关 */
     setVolumeSettings(audioSettings) {
         this._settings = audioSettings && typeof audioSettings === 'object' ? audioSettings : null;
+        if (this._settings && 'mapBgmEnabled' in this._settings) this.setMapEnabled(this._settings.mapBgmEnabled);
         const v = this._readVolume();
         if (this.currentId) {
             const el = this._el(this.currentId);
@@ -86,10 +99,10 @@ class MapBgm {
         this.currentId = null;
     }
 
-    /** 40 个 BGM 元素 id：性能可以接受（40 次 getElementById 只在 stopAll / 兜底时跑） */
+    /** 41 个 BGM 元素 id：性能可以接受（41 次 getElementById 只在 stopAll / 兜底时跑） */
     _allIds() {
         if (this._idCache) return this._idCache;
-        const ids = [];
+        const ids = ['map-bgm-sect'];
         for (const mt of MapBgm.MAP_TYPES) for (let c = 1; c <= 3; c++) ids.push(`map-bgm-${mt}-ch${c}`);
         for (const b of MapBgm.BATTLE_POOL) ids.push(b);
         for (const b of Object.values(MapBgm.DUNGEON_BATTLE)) ids.push(b);
@@ -99,29 +112,69 @@ class MapBgm {
 
     /**
      * 播指定曲目（幂等：同一首继续，不重头）。旧曲停掉、音量按 bgmVolume。
-     * 元素不存在 → 静默（宗门 / 未配图），并停掉可能还在响的旧曲。
+     * 元素不存在 → 静默并停掉可能还在响的旧曲。
+     * 自动播放策略：页面加载时（无用户手势）play() 会被 NotAllowedError 拦 → 记住想播的曲，
+     * unlockOnGesture() 在首次 pointerdown/keydown/touchstart 补播。
      */
     play(id) {
         const el = id ? this._el(id) : null;
         if (!el) { this.stopAll(); this.currentId = null; return; }
-        if (this.currentId === id && !el.paused) return;   // 幂等
+        if (this.currentId === id && !el.paused) { this._pendingId = null; return; }   // 幂等
         for (const other of this._allIds()) {
             if (other === id) continue;
             const o = this._el(other);
             if (o && !o.paused) this._pauseEl(o);
         }
         this.currentId = id;
+        this._pendingId = null;   // 切了新曲：旧的待补播作废（新曲若也被拦会重新记自己）
         el.loop = true;
         el.volume = this._readVolume();
         const p = el.play();
         if (p && typeof p.catch === 'function') p.catch(err => {
-            // AbortError = 切曲竞态（用户快速切图），静默忽略；其余（如自动播放限制）只在控制台提示
-            if (err && err.name !== 'AbortError') console.log('BGM 播放失败:', err);
+            if (err && err.name === 'AbortError') return;   // 切曲竞态（用户快速切图），静默忽略
+            if (err && err.name === 'NotAllowedError') {
+                // 浏览器自动播放拦截（刷新进场景时没有用户手势）→ 记住曲子，等首次交互补播
+                this._pendingId = id;
+                this._bindUnlock();
+                return;
+            }
+            console.log('BGM 播放失败:', err);
         });
     }
 
-    /** 停当前曲（不改 lastBattleId） */
+    /**
+     * 首次用户手势（pointerdown/keydown/touchstart）→ 补播被自动播放策略拦下的曲子，然后解绑。
+     * 只绑一次；this._doc 可注入（单测），缺省全局 document。
+     */
+    _bindUnlock() {
+        const doc = typeof document !== 'undefined' ? document : null;
+        if (!doc || this._unlockBound) return;
+        this._unlockBound = true;
+        const unlock = () => {
+            for (const ev of ['pointerdown', 'keydown', 'touchstart']) {
+                doc.removeEventListener(ev, unlock, true);
+            }
+            this._unlockBound = false;
+            const id = this._pendingId;
+            this._pendingId = null;
+            // 手势后重试：还在当前曲上就补播；期间场景已切到别的曲（currentId 已变）→ 不补（新曲自己会播）
+            if (id && this.currentId === id) {
+                const el = this._el(id);
+                if (el && el.paused) {
+                    el.volume = this._readVolume();
+                    const p = el.play();
+                    if (p && typeof p.catch === 'function') p.catch(() => {});
+                }
+            }
+        };
+        for (const ev of ['pointerdown', 'keydown', 'touchstart']) {
+            doc.addEventListener(ev, unlock, { capture: true, once: false });
+        }
+    }
+
+    /** 停当前曲（不改 lastBattleId；同时清掉待补播的曲——停止就是停止） */
     stop() {
+        this._pendingId = null;
         if (!this.currentId) return;
         const el = this._el(this.currentId);
         this._pauseEl(el);
@@ -129,14 +182,21 @@ class MapBgm {
     }
 
     /**
-     * 大地图章节曲：按 mapType + 当前章播放。宗门 / 未配章节的地图静默（停掉旧曲）。
+     * 大地图章节曲：按 mapType + 当前章播放。宗门 → 专属 map-bgm-sect；
+     * 未配置的地图 / 元素缺失 → 静默（停掉旧曲）。
      * 幂等：同图同章重复调不重头。
      */
     playMap(game) {
-        const id = MapBgm.mapId(
-            game && game._chapterMapId ? game._chapterMapId() : null,
-            game && game.getCurrentChapterIndex ? game.getCurrentChapterIndex() : 0
-        );
+        // 地图音乐开关（设置面板）：关 → 静默（停掉正在响的地图曲）；战斗曲走 playBattle，不受此开关管
+        if (this._mapEnabled === false) { this.stop(); this.lastBattleId = null; return; }
+        const mapType = game && game._chapterMapId ? game._chapterMapId() : null;
+        if (typeof game?.isSectMap === 'function' ? game.isSectMap() : mapType === 'sect' || !mapType) {
+            // 宗门（或逻辑层没挂 isSectMap 时的 null/sect 回退）：播宗门曲
+            this.play('map-bgm-sect');
+            this.lastBattleId = null;
+            return;
+        }
+        const id = MapBgm.mapId(mapType, game && game.getCurrentChapterIndex ? game.getCurrentChapterIndex() : 0);
         if (!id) { this.stop(); return; }
         this.play(id);
         this.lastBattleId = null;

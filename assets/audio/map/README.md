@@ -80,6 +80,11 @@ ch1 = 入口（平缓）/ ch2 = 中段（变化）/ ch3 = 深处（宏大或阴�
 | ch2 | Some Dreamy Place（闪闪发光的幻想世界，仙殿） | https://soundimage.org/wp-content/uploads/2025/10/Some-Dreamy-Place_Looping.ogg |
 | ch3 | Fantascape（3:41 缥缈宏大，天门终局） | https://soundimage.org/wp-content/uploads/2025/10/Fantascape_Looping.ogg |
 
+### 宗门 sect（固定一首，无章节）— Fantasy 1
+| 章 | 曲目 | 网址 |
+|---|---|---|
+| — | Netherplace（作者标注适合 village life，宗门宅气） | https://soundimage.org/wp-content/uploads/2025/10/Netherplace_Looping.ogg |
+
 ## 来源页索引
 
 - Fantasy 12（雪山/平原/洞穴/森林等大部分）: https://soundimage.org/fantasy-12/

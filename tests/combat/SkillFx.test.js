@@ -356,8 +356,8 @@ describe('SkillFx - 技能表现配置表（battle-presentation.md §一）', ()
     // ==================== S2 设置面板（battle-presentation.md §四.2 / §六） ====================
 
     describe('defaultSettings.audio（game-metadata.js）', () => {
-        it('新号默认：voiceMode=tts、voiceVolume=1.0、voiceRate=1.05、bgmVolume=0.25、sfxVolume=0.8', () => {
-            expect(meta.player.defaultSettings.audio).toEqual({ bgmVolume: 0.25, sfxVolume: 0.8, voiceVolume: 1.0, voiceMode: 'tts', voiceRate: 1.05 });
+        it('新号默认：voiceMode=tts、voiceVolume=1.0、voiceRate=1.05、bgmVolume=0.25、mapBgmEnabled=true、sfxVolume=0.8', () => {
+            expect(meta.player.defaultSettings.audio).toEqual({ bgmVolume: 0.25, mapBgmEnabled: true, sfxVolume: 0.8, voiceVolume: 1.0, voiceMode: 'tts', voiceRate: 1.05 });
         });
     });
 
@@ -396,6 +396,10 @@ describe('SkillFx - 技能表现配置表（battle-presentation.md §一）', ()
                 expect(tag).toMatch(new RegExp(`data-audio-key="${k}"`));
                 expect(tag).toMatch(/type="range"/);
             }
+            // 地图音乐开关：勾选框（不是 range），带 data-audio-key="mapBgmEnabled"
+            const sw = new RegExp(`<input[^>]*id="audio-mapBgmEnabled"[^>]*>`).exec(html)?.[0] || '';
+            expect(sw).toMatch(/data-audio-key="mapBgmEnabled"/);
+            expect(sw).toMatch(/type="checkbox"/);
             expect(tag('voice-preview-btn')).toMatch(/q-btn/);
             expect(tag('voice-support-hint')).not.toBe('');
         });

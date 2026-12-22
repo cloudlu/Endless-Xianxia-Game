@@ -23,12 +23,20 @@ function load() {
         play: vi.fn(function () { this.paused = false; return Promise.resolve(); }),
         pause: vi.fn(function () { this.paused = true; }),
     });
-    const document = { getElementById: (id) => els[id] || null };
+    const listeners = {};   // document.addEventListener 记录器（手势解锁测试用）
+    const document = {
+        getElementById: (id) => els[id] || null,
+        addEventListener: vi.fn((ev, fn) => { (listeners[ev] = listeners[ev] || []).push(fn); }),
+        removeEventListener: vi.fn((ev, fn) => {
+            const arr = listeners[ev]; if (!arr) return;
+            const i = arr.indexOf(fn); if (i >= 0) arr.splice(i, 1);
+        }),
+    };
     const window = {};
     const ctx = { document, window, console, module: undefined };
     vm.createContext(ctx);
     vm.runInContext(SRC, ctx);
-    return { MapBgm: ctx.window.MapBgm, els, mkEl, document };
+    return { MapBgm: ctx.window.MapBgm, els, mkEl, document, listeners };
 }
 
 // 给一张图 + 池/副本元素都建好（20 行）
@@ -92,13 +100,25 @@ describe('MapBgm.play / playMap', () => {
         expect(d.els['map-bgm-xianxia-mountain-ch1'].play).toHaveBeenCalledTimes(1);
     });
 
-    it('playMap：按图+当前章播；宗门/未配图 → stop（静默）', async () => {
+    it('playMap：按图+当前章播；未配图 → stop（静默）', async () => {
         await mb.playMap(gameStub('xianxia-beach', 2));
         expect(mb.currentId).toBe('map-bgm-xianxia-beach-ch3');
-        mb.playMap(gameStub('sect', 0));
+        mb.playMap(gameStub('xianxia-unknown', 0));
         expect(mb.currentId).toBeNull();
         expect(d.els['map-bgm-xianxia-beach-ch3'].paused).toBe(true);
-        mb.playMap(gameStub('xianxia-unknown', 0));
+    });
+
+    it('2026-12-22 宗门：isSectMap()=true → 播 map-bgm-sect（不再静默）', async () => {
+        d.els['map-bgm-sect'] = d.mkEl('map-bgm-sect');
+        const g = { _chapterMapId: () => null, getCurrentChapterIndex: () => 0, isSectMap: () => true };
+        await mb.playMap(g);
+        expect(mb.currentId).toBe('map-bgm-sect');
+        expect(d.els['map-bgm-sect'].play).toHaveBeenCalledTimes(1);
+    });
+
+    it('2026-12-22 宗门回退：没有 isSectMap（老逻辑层）且 mapType=null → 静默不炸', () => {
+        const g = { _chapterMapId: () => null, getCurrentChapterIndex: () => 0 };
+        expect(() => mb.playMap(g)).not.toThrow();
         expect(mb.currentId).toBeNull();
     });
 
@@ -165,16 +185,144 @@ describe('MapBgm.setVolumeSettings', () => {
     });
 });
 
+describe('MapBgm 自动播放拦截重试（2026-12-22 刷新进场景无音乐 bug）', () => {
+    // load() 的 document 已带手势监听记录器（listeners），直接用
+    it('play 被 NotAllowedError 拦 → 记 pendingId + 绑手势；首次 pointerdown 补播并解绑', async () => {
+        const L = load();
+        const d = L, mb = new L.MapBgm(), listeners = L.listeners, document = L.document;
+        installAll(d.els, d.mkEl);
+        const el = d.els['map-bgm-xianxia-mountain-ch1'];
+        el.play = vi.fn(() => {
+            el._calls = (el._calls || 0) + 1;
+            if (el._calls === 1) {
+                const err = new Error('autoplay blocked'); err.name = 'NotAllowedError';
+                el.paused = true;
+                return Promise.reject(err);
+            }
+            el.paused = false;
+            return Promise.resolve();
+        });
+        mb.play('map-bgm-xianxia-mountain-ch1');
+        await Promise.resolve();
+        expect(mb._pendingId).toBe('map-bgm-xianxia-mountain-ch1');
+        expect(document.addEventListener).toHaveBeenCalledWith('pointerdown', expect.any(Function), expect.anything());
+        listeners['pointerdown'].forEach(fn => fn());   // 模拟用户点击
+        expect(el.play).toHaveBeenCalledTimes(2);
+        expect(mb._pendingId).toBeNull();
+        expect(document.removeEventListener).toHaveBeenCalledTimes(3);   // 三个手势事件全解绑
+    });
+
+    it('手势前切了场景（currentId 已变）→ 不再补播旧曲', async () => {
+        const L = load();
+        const d = L, mb = new L.MapBgm(), listeners = L.listeners;
+        installAll(d.els, d.mkEl);
+        const el = d.els['map-bgm-xianxia-mountain-ch1'];
+        el.play = vi.fn(() => {
+            const err = new Error('blocked'); err.name = 'NotAllowedError';
+            el.paused = true;
+            return Promise.reject(err);
+        });
+        mb.play('map-bgm-xianxia-mountain-ch1');
+        await Promise.resolve();
+        expect(mb._pendingId).toBe('map-bgm-xianxia-mountain-ch1');
+        // 期间切到海滩 ch2（playMap 正常路径）
+        await mb.playMap(gameStub('xianxia-beach', 1));
+        expect(mb._pendingId).toBeNull();
+        listeners['pointerdown'].forEach(fn => fn());
+        expect(mb.currentId).toBe('map-bgm-xianxia-beach-ch2');   // 没被旧曲覆盖
+    });
+
+    it('stop() 清 pendingId（停止就是停止，手势不再补播）', async () => {
+        const L = load();
+        const d = L, mb = new L.MapBgm();
+        installAll(d.els, d.mkEl);
+        const el = d.els['map-bgm-xianxia-mountain-ch1'];
+        el.play = vi.fn(() => {
+            const err = new Error('blocked'); err.name = 'NotAllowedError';
+            return Promise.reject(err);
+        });
+        mb.play('map-bgm-xianxia-mountain-ch1');
+        await Promise.resolve();
+        expect(mb._pendingId).toBe('map-bgm-xianxia-mountain-ch1');
+        mb.stop();
+        expect(mb._pendingId).toBeNull();
+    });
+});
+
 describe('MapBgm.isBgmId', () => {
     it('BGM id → true；SFX id → false', () => {
         const { MapBgm } = load();
-        for (const id of ['battle-music', 'battle-1', 'battle-6', 'battle-forest', 'battle-mystical',
+        for (const id of ['battle-music', 'battle-1', 'battle-6', 'battle-forest', 'battle-mystical', 'map-bgm-sect',
             'map-bgm-xianxia-mountain-ch1', 'map-bgm-xianxia-heaven-ch3']) {
             expect(MapBgm.isBgmId(id)).toBe(true);
         }
         for (const id of ['attack-sound', 'skill-sfx-13', 'victory-sound', null, undefined, 42]) {
             expect(MapBgm.isBgmId(id)).toBe(false);
         }
+    });
+});
+
+describe('MapBgm 地图音乐开关（settings.audio.mapBgmEnabled）', () => {
+    let d, mb;
+    beforeEach(() => {
+        d = load();
+        installAll(d.els, d.mkEl);
+        d.els['map-bgm-sect'] = d.mkEl('map-bgm-sect');
+        mb = new d.MapBgm();
+    });
+
+    it('默认开：playMap 正常播章节曲', async () => {
+        await mb.playMap(gameStub('xianxia-beach', 0));
+        expect(mb.currentId).toBe('map-bgm-xianxia-beach-ch1');
+    });
+
+    it('setMapEnabled(false)：停掉正在播的地图曲（章节曲和宗门曲都停）', async () => {
+        await mb.playMap(gameStub('xianxia-beach', 0));
+        mb.setMapEnabled(false);
+        expect(mb.currentId).toBeNull();
+        expect(d.els['map-bgm-xianxia-beach-ch1'].paused).toBe(true);
+        // 宗门曲同样被停
+        await mb.playMap(gameStub('xianxia-beach', 0));
+        mb._mapEnabled = true;
+        await mb.playMap({ _chapterMapId: () => null, getCurrentChapterIndex: () => 0, isSectMap: () => true });
+        expect(mb.currentId).toBe('map-bgm-sect');
+        mb.setMapEnabled(false);
+        expect(mb.currentId).toBeNull();
+        expect(d.els['map-bgm-sect'].paused).toBe(true);
+    });
+
+    it('关掉后 playMap 静默；重新打开不立即响（等下次 playMap 接线恢复）', async () => {
+        mb.setMapEnabled(false);
+        await mb.playMap(gameStub('xianxia-beach', 0));
+        expect(mb.currentId).toBeNull();
+        mb.setMapEnabled(true);
+        expect(mb.currentId).toBeNull();   // 开 ≠ 立刻播
+        await mb.playMap(gameStub('xianxia-beach', 0));
+        expect(mb.currentId).toBe('map-bgm-xianxia-beach-ch1');
+    });
+
+    it('开关只管地图曲：战斗曲在播时关掉开关，战斗曲继续', async () => {
+        await mb.playBattle('herb_garden');   // battle-forest
+        expect(mb.currentId).toBe('battle-forest');
+        mb.setMapEnabled(false);
+        expect(mb.currentId).toBe('battle-forest');
+        expect(d.els['battle-forest'].paused).toBe(false);
+    });
+
+    it('setVolumeSettings({ mapBgmEnabled: false }) → 顺带停地图曲（设置面板一条链路）', async () => {
+        await mb.playMap(gameStub('xianxia-beach', 0));
+        mb.setVolumeSettings({ bgmVolume: 0.5, mapBgmEnabled: false });
+        expect(mb._mapEnabled).toBe(false);
+        expect(mb.currentId).toBeNull();
+        // 再开
+        mb.setVolumeSettings({ bgmVolume: 0.5, mapBgmEnabled: true });
+        expect(mb._mapEnabled).toBe(true);
+    });
+
+    it('isMapBgmId：章节曲/宗门曲 true，战斗曲/SFX/非字符串 false', () => {
+        const M = d.MapBgm;
+        for (const id of ['map-bgm-sect', 'map-bgm-xianxia-beach-ch2']) expect(M.isMapBgmId(id)).toBe(true);
+        for (const id of ['battle-1', 'battle-forest', 'battle-music', 'attack-sound', null, 42]) expect(M.isMapBgmId(id)).toBe(false);
     });
 });
 

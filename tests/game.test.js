@@ -150,7 +150,7 @@ describe('calculateTotalLevel', () => {
 // ==================== S2 设置项：settings.audio（battle-presentation.md §四.2） ====================
 
 describe('_ensureAudioSettings（settings.audio 补默认，老存档幂等）', () => {
-    const DEFAULTS = { bgmVolume: 0.25, sfxVolume: 0.8, voiceVolume: 1.0, voiceMode: 'tts', voiceRate: 1.05 };
+    const DEFAULTS = { bgmVolume: 0.25, mapBgmEnabled: true, sfxVolume: 0.8, voiceVolume: 1.0, voiceMode: 'tts', voiceRate: 1.05 };
 
     it('老存档没有 settings.audio → 按 metadata.player.defaultSettings.audio 补；其它设置项不动', () => {
         const g = makeGame({ currentRealm: 0, currentStage: 1, currentLevel: 1 });
@@ -217,6 +217,30 @@ describe('_ensureAudioSettings（settings.audio 补默认，老存档幂等）',
         expect(g.setAudioSetting('nope', 1)).toBe(false);     // 未知键不写
         expect(g.setAudioSetting('voiceMode', 'loud')).toBe(false);   // 非法值不写
     });
+
+    it('setAudioSetting(mapBgmEnabled)：布尔写入 + 联动 mapBgm.setMapEnabled（经 setVolumeSettings），非布尔拒绝', () => {
+        const g = makeGame({ currentRealm: 0, currentStage: 1, currentLevel: 1 });
+        g.persistentState.settings = {};
+        g._ensureAudioSettings();
+        const mapBgmCalls = [];
+        g.audioManager = { syncVoiceSettings: vi.fn() };
+        g.saveGameState = vi.fn();
+        SANDBOX.window = SANDBOX.window || SANDBOX;
+        const orig = SANDBOX.mapBgm;
+        SANDBOX.mapBgm = {
+            setVolumeSettings: (a) => mapBgmCalls.push(a.mapBgmEnabled),
+            setMapEnabled: (v) => mapBgmCalls.push(v),
+        };
+        try {
+            expect(g.setAudioSetting('mapBgmEnabled', false)).toBe(true);
+            expect(g.persistentState.settings.audio.mapBgmEnabled).toBe(false);
+            expect(mapBgmCalls).toContain(false);   // 经 setVolumeSettings 传到 mapBgm
+            expect(g.setAudioSetting('mapBgmEnabled', 'off')).toBe(false);   // 非布尔 → 不写
+            expect(g.persistentState.settings.audio.mapBgmEnabled).toBe(false);
+        } finally {
+            if (orig === undefined) delete SANDBOX.mapBgm; else SANDBOX.mapBgm = orig;
+        }
+    });
 });
 
 describe('设置弹窗（openSettingsModal / closeSettingsModal / _renderAudioSettings / pickAudioVoiceMode / previewVoice）', () => {
@@ -249,6 +273,7 @@ describe('设置弹窗（openSettingsModal / closeSettingsModal / _renderAudioSe
     }
     const IDS = ['settings-modal', 'voice-mode-off', 'voice-mode-tts', 'voice-mode-clip', 'voice-mode-both',
         'audio-voiceVolume', 'audio-voiceRate', 'audio-bgmVolume', 'audio-sfxVolume', 'voice-volume-val', 'voice-rate-val', 'bgm-volume-val', 'sfx-volume-val',
+        'audio-mapBgmEnabled',
         'voice-preview-btn', 'voice-support-hint'];
 
     function mkGameWithDoc() {
@@ -275,6 +300,11 @@ describe('设置弹窗（openSettingsModal / closeSettingsModal / _renderAudioSe
         expect(doc.els['voice-volume-val'].textContent).toBe('70%');
         expect(doc.els['bgm-volume-val'].textContent).toBe('25%');
         expect(doc.els['voice-support-hint'].textContent).toContain('浏览器语音');
+        // 地图音乐开关：checked 跟随 mapBgmEnabled（缺省 = 开）
+        expect(doc.els['audio-mapBgmEnabled'].checked).toBe(true);
+        g.persistentState.settings.audio.mapBgmEnabled = false;
+        g._renderAudioSettings();
+        expect(doc.els['audio-mapBgmEnabled'].checked).toBe(false);
     });
 
     it('closeSettingsModal：加 hidden', () => {

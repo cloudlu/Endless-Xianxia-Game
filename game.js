@@ -2186,6 +2186,14 @@ class EndlessCultivationGame {
         });
         document.querySelectorAll('[data-audio-key]').forEach(input => {
             const key = input.getAttribute('data-audio-key');
+            // 地图音乐勾选框：读 checked（布尔），不走 range 的 parseFloat 路径
+            if (key === 'mapBgmEnabled' && input.type === 'checkbox') {
+                const applySwitch = () => {
+                    if (!this.setAudioSetting('mapBgmEnabled', !!input.checked)) return;
+                };
+                input.addEventListener('change', applySwitch);
+                return;
+            }
             const apply = () => {
                 if (!this.setAudioSetting(key, parseFloat(input.value))) return;
                 const labelId = { voiceVolume: 'voice-volume-val', voiceRate: 'voice-rate-val', bgmVolume: 'bgm-volume-val', sfxVolume: 'sfx-volume-val' }[key];
@@ -4609,8 +4617,12 @@ class EndlessCultivationGame {
         });
         const pct = (v) => `${Math.round((Number(v) || 0) * 100)}%`;
         const LABEL_ID = { voiceVolume: 'voice-volume-val', voiceRate: 'voice-rate-val', bgmVolume: 'bgm-volume-val', sfxVolume: 'sfx-volume-val' };
+        // 地图音乐开关：勾选框 checked 跟随 mapBgmEnabled（不走 range/百分比路径）
+        const mapSw = document.getElementById('audio-mapBgmEnabled');
+        if (mapSw) mapSw.checked = audio.mapBgmEnabled !== false;
         document.querySelectorAll('[data-audio-key]').forEach(input => {
             const key = input.getAttribute('data-audio-key');
+            if (key === 'mapBgmEnabled') return;   // 勾选框上面已处理
             if (!(key in audio)) return;
             const v = Number(audio[key]) || 0;
             input.value = String(v);
@@ -5924,18 +5936,20 @@ class EndlessCultivationGame {
     }
 
     /**
-     * 设置面板写一项 settings.audio（voiceMode / voiceVolume / voiceRate / bgmVolume / sfxVolume）。
-     * 未知键 / 非法 voiceMode 返回 false 不写；写入后 audioManager.syncVoiceSettings() + 存档。
+     * 设置面板写一项 settings.audio（voiceMode / voiceVolume / voiceRate / bgmVolume / mapBgmEnabled / sfxVolume）。
+     * 未知键 / 非法 voiceMode / 非布尔 mapBgmEnabled / 非数字音量键返回 false 不写；写入后 audioManager.syncVoiceSettings() + 存档。
      */
     setAudioSetting(key, value) {
         const defaults = this.metadata?.player?.defaultSettings?.audio;
         const audio = this.persistentState?.settings?.audio;
         if (!audio || !defaults || !(key in defaults)) return false;
         if (key === 'voiceMode' && !EndlessCultivationGame.AUDIO_VOICE_MODES.has(value)) return false;
-        if (key !== 'voiceMode' && typeof value !== 'number') return false;
+        if (key === 'mapBgmEnabled' && typeof value !== 'boolean') return false;
+        if (key !== 'voiceMode' && key !== 'mapBgmEnabled' && typeof value !== 'number') return false;
         audio[key] = value;
         if (this.audioManager && typeof this.audioManager.syncVoiceSettings === 'function') this.audioManager.syncVoiceSettings();
-        // BGM（2026-12-22）：调 bgmVolume → 正在播的章节曲 / 战斗曲实时变声（AudioSystem 的缩放只在 play 时读一次）
+        // BGM（2026-12-22）：调 bgmVolume → 正在播的章节曲 / 战斗曲实时变声（AudioSystem 的缩放只在 play 时读一次）；
+        // 调 mapBgmEnabled → 开关地图章节曲（setVolumeSettings 内部会调 setMapEnabled）
         if (window.mapBgm && typeof window.mapBgm.setVolumeSettings === 'function') window.mapBgm.setVolumeSettings(audio);
         if (typeof this.saveGameState === 'function') this.saveGameState();
         return true;
