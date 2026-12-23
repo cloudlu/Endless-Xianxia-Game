@@ -204,21 +204,22 @@ describe('mapChapter.js · 章节内分布（每章都有普通 / 精英 / BOSS�
         } finally { Math.random = origRandom; }
     });
 
-    it('固定区间 · 软上限只在误入高图时生效（玩家 < 章下限 → 怪 ≤ 玩家 + 5）；在本章推进的玩家不被压——段带保留', () => {
+    it('固定区间 · 等级压制软上限已删（2026-12-23 平衡 §8.2④）：误入高图不再压到玩家 + 5，段带等级照常——战力交给 normalizeByPower 自适应', () => {
         game.metadata.mapChapters.m1[1].level = [40, 61];
         const origRandom = Math.random;
         try {
             game.persistentState.mapChapter = { m1: 1 };
             Math.random = () => 0.5;
-            game.calculateTotalLevel = vi.fn(() => 45);    // 玩家 T=45 在本章推进：不压（段带 40-61 内）
+            game.calculateTotalLevel = vi.fn(() => 45);    // 玩家 T=45 在本章推进：段带 40-61 内
             P.generateChapterMonsters.call(game);
             const normal = game.transientState.sceneMonsters.filter(m => !m.isElite && !m.isBoss);
             expect(normal.filter(m => m.zone === 0).map(m => m.level)).toEqual(expect.arrayContaining([44]));
             expect(normal.filter(m => m.zone === 2).map(m => m.level)).toEqual(expect.arrayContaining([57]));
             expect(game.transientState.sceneMonsters.some(m => m.level > 50)).toBe(true);   // 右段没被压平
-            game.calculateTotalLevel = vi.fn(() => 30);    // 玩家 T=30 < 章下限 40（误入）→ 上限 35：所有怪 ≤ 35
+            game.calculateTotalLevel = vi.fn(() => 30);    // 玩家 T=30 < 章下限 40（误入）→ 怪照常按章区间刷（40-61）
             P.generateChapterMonsters.call(game);
-            for (const m of game.transientState.sceneMonsters) expect(m.level).toBeLessThanOrEqual(35);
+            // 软上限删除后：误入高图怪等级不再被压平，全图怪都在章区间内（打不打得动由 normalizeByPower 按战力自适应）
+            for (const m of game.transientState.sceneMonsters) expect(m.level).toBeGreaterThanOrEqual(40);
             expect(game.transientState.sceneMonsters.every(m => m.level >= 1)).toBe(true);
         } finally { Math.random = origRandom; }
     });

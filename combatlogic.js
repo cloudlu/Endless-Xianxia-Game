@@ -84,6 +84,22 @@ EndlessCultivationGame.prototype._useSkillImpl = function(skillType = 'attack', 
     // 获取技能显示名称（优先使用baseDisplayName，否则使用name）
     const skillDisplayName = skillTree.baseDisplayName || skill.name || '未知技能';
 
+    // 技能冷却（2026-12-23 领先型 VIP 平衡 §8.2③）：强攻型技能不能每回合无脑连发。
+    // 起因：灵力是每秒百分比回复（2% + 装备 energyRegen，彩装精炼下秒回满）→ 重击 14 耗蓝形同虚设，
+    // 每回合 1.3~1.4× 成为「VIP 碾压同级」的来源之一。冷却 2 回合 = 平均 1.15~1.2×，手动操作上限回归合理。
+    // 数据驱动：只拦 metadata 里配了 cooldown 的技能（当前只有重击 powerStrike 全档），防御 / 恢复 buff 不受影响。
+    // 冷却中：不扣蓝、不进回合（buff 不衰减），只提示。自动战斗不受影响（它只普攻）。
+    const skillCooldown = baseSkill.cooldown || 0;
+    if (skillCooldown > 0) {
+        const cds = this.transientState.battle.skillCooldowns
+            || (this.transientState.battle.skillCooldowns = {});
+        const cdLeft = cds[equippedSkillId] || 0;
+        if (cdLeft > 0) {
+            this.addBattleLog(`${skillDisplayName}调整气息中（还需 ${cdLeft} 回合）！`);
+            return;
+        }
+    }
+
     // 确保有足够的灵力
     if (this.persistentState.player.energy < skill.energyCost) {
         this.addBattleLog(`灵力不足！需要${skill.energyCost}灵力`);
@@ -92,6 +108,11 @@ EndlessCultivationGame.prototype._useSkillImpl = function(skillType = 'attack', 
 
     // 灵力足够：正式进入本回合（结算上一回合 buff 衰减 + 应用当前 buff）
     this._beginCombatTurn();
+
+    // 冷却登记放在 _beginCombatTurn 之后：递减发生在每个「新的」回合开始，本回合刚放的不能被自己消耗掉
+    if (skillCooldown > 0) {
+        this.transientState.battle.skillCooldowns[equippedSkillId] = skillCooldown;
+    }
 
     // ✅ 触发事件
     // 表现字段（battle-presentation.md §一.2）：按 imageId 查 SkillFx 表，把 soundId / motion 放进 payload，
@@ -955,6 +976,13 @@ EndlessCultivationGame.prototype._beginCombatTurn = function() {
         this.processBuffDecay();
     }
     this._combatTurnActive = true;
+    // 技能冷却递减（2026-12-23 平衡 §8.2③）：每个玩家行动回合消耗 1 层
+    const cds = this.transientState?.battle?.skillCooldowns;
+    if (cds) {
+        for (const id of Object.keys(cds)) {
+            if (cds[id] > 0) cds[id]--;
+        }
+    }
     this.processBuffsAtTurnStart();
 };
 
@@ -1003,6 +1031,11 @@ EndlessCultivationGame.prototype.clearBattleStates = function() {
 
     // 回合状态复位（下次战斗重新从干净的回合开始）
     this._combatTurnActive = false;
+
+    // 技能冷却清零（2026-12-23 平衡 §8.2③：冷却只跨回合，不跨战斗）
+    if (this.transientState.battle) {
+        this.transientState.battle.skillCooldowns = {};
+    }
 
     // ✅ 清理玩家战斗状态
     if (this.persistentState.player) {

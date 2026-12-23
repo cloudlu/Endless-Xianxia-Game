@@ -123,6 +123,8 @@ const gameMetadata = {
     ],
 
     // 装备槽位统一配置（新增装备只需在此添加一条）
+    // image：单图兜底。分境界变体图 imagesByRealm 在文件末尾从此字段派生（equip-{type}-cut.webp → equip-{type}-{境界序号}-cut.webp），
+    // 不在这里逐槽位手写 48 条路径。
     equipmentSlotConfig: {
         weapon:         { name: '武器', icon: 'fa-khanda',       image: 'Images/qstyle/equip-weapon-cut.webp',          fallbackIcon: 'fa-khanda',       order: 1 },
         helmet:         { name: '头盔', icon: 'fa-hat-wizard',   image: 'Images/qstyle/equip-helmet-cut.webp',          fallbackIcon: 'fa-hat-wizard',   order: 2 },
@@ -2032,6 +2034,7 @@ const gameMetadata = {
                     stageRequired: 1,
                     energyCost: 12,
                     damageMultiplier: 1.2,
+                    cooldown: 2,   // 2026-12-23 平衡 §8.2③：强攻技能冷却 2 回合（灵力%回复下耗蓝形同虚设，不能每回合无脑连发）
                     targeting: { side: 'enemy', count: 'single', selection: 'manual' }
                 },
                 {
@@ -2040,6 +2043,7 @@ const gameMetadata = {
                     stageRequired: 4,
                     energyCost: 14,
                     damageMultiplier: 1.3,
+                    cooldown: 2,
                     targeting: { side: 'enemy', count: 'single', selection: 'manual' }
                 },
                 {
@@ -2048,6 +2052,7 @@ const gameMetadata = {
                     stageRequired: 7,
                     energyCost: 16,
                     damageMultiplier: 1.4,
+                    cooldown: 2,
                     targeting: { side: 'enemy', count: 'all' },
                     aoe: { mode: 'splash', splashRatio: 0.3 }
                 },
@@ -2058,6 +2063,7 @@ const gameMetadata = {
                     energyCost: 20,
                     damageMultiplier: 1.5,
                     criticalBonus: 0.05,
+                    cooldown: 2,
                     targeting: { side: 'enemy', count: 'all' },
                     aoe: { mode: 'splash', splashRatio: 0.5 }
                 }
@@ -2173,6 +2179,7 @@ const gameMetadata = {
                     stageRequired: 1,
                     energyCost: 15,
                     damageMultiplier: 1.4,
+                    cooldown: 2,   // 2026-12-23 平衡 §8.2③：强攻技能冷却 2 回合
                     targeting: { side: 'enemy', count: 'single', selection: 'manual' }
                 },
                 {
@@ -2182,6 +2189,7 @@ const gameMetadata = {
                     energyCost: 18,
                     damageMultiplier: 1.5,
                     criticalBonus: 0.05,
+                    cooldown: 2,
                     targeting: { side: 'enemy', count: 'all' },
                     aoe: { mode: 'splash', splashRatio: 0.3 }
                 },
@@ -2192,6 +2200,7 @@ const gameMetadata = {
                     energyCost: 22,
                     damageMultiplier: 1.7,
                     extraDamagePercent: 0.05,
+                    cooldown: 2,
                     targeting: { side: 'enemy', count: 'all' },
                     aoe: { mode: 'splash', splashRatio: 0.5 }
                 },
@@ -2202,6 +2211,7 @@ const gameMetadata = {
                     energyCost: 28,
                     damageMultiplier: 1.9,
                     extraDamagePercent: 0.1,
+                    cooldown: 2,
                     targeting: { side: 'enemy', count: 'all' },
                     aoe: { mode: 'splash', splashRatio: 0.7 }
                 }
@@ -2349,6 +2359,7 @@ const gameMetadata = {
                     stageRequired: 1,
                     energyCost: 20,
                     damageMultiplier: 1.7,
+                    cooldown: 2,   // 2026-12-23 平衡 §8.2③：强攻技能冷却 2 回合
                     targeting: { side: 'enemy', count: 'all' },
                     aoe: { mode: 'splash', splashRatio: 0.3 }
                 },
@@ -2359,6 +2370,7 @@ const gameMetadata = {
                     energyCost: 25,
                     damageMultiplier: 1.8,
                     armorPenetration: 0.15,
+                    cooldown: 2,
                     targeting: { side: 'enemy', count: 'all' },
                     aoe: { mode: 'splash', splashRatio: 0.5 }
                 },
@@ -2369,6 +2381,7 @@ const gameMetadata = {
                     energyCost: 32,
                     damageMultiplier: 2.0,
                     armorPenetration: 0.25,
+                    cooldown: 2,
                     targeting: { side: 'enemy', count: 'all' },
                     aoe: { mode: 'splash', splashRatio: 0.7 }
                 },
@@ -2380,6 +2393,7 @@ const gameMetadata = {
                     damageMultiplier: 2.2,
                     armorPenetration: 0.3,
                     criticalBonus: 0.1,
+                    cooldown: 2,
                     targeting: { side: 'enemy', count: 'all' },
                     aoe: { mode: 'full' }
                 }
@@ -2547,6 +2561,7 @@ const gameMetadata = {
                     stageRequired: 1,
                     energyCost: 25,
                     damageMultiplier: 2.0,
+                    cooldown: 2,   // 2026-12-23 平衡 §8.2③：强攻技能冷却 2 回合
                     targeting: { side: 'enemy', count: 'all' },
                     aoe: { mode: 'splash', splashRatio: 0.5 }
                 },
@@ -2556,6 +2571,7 @@ const gameMetadata = {
                     stageRequired: 4,
                     energyCost: 32,
                     damageMultiplier: 2.2,
+                    cooldown: 2,   // 2026-12-23 平衡 §8.2③：强攻技能冷却 2 回合
                     stun: 1,
                     targeting: { side: 'enemy', count: 'all' },
                     aoe: { mode: 'splash', splashRatio: 0.7 }
@@ -2566,6 +2582,7 @@ const gameMetadata = {
                     stageRequired: 7,
                     energyCost: 40,
                     damageMultiplier: 2.3,
+                    cooldown: 2,   // 2026-12-23 平衡 §8.2③：强攻技能冷却 2 回合
                     stun: 1,
                     armorPenetration: 0.2,
                     targeting: { side: 'enemy', count: 'all' },
@@ -2577,6 +2594,7 @@ const gameMetadata = {
                     stageRequired: 10,
                     energyCost: 52,
                     damageMultiplier: 2.5,
+                    cooldown: 2,   // 2026-12-23 平衡 §8.2③：强攻技能冷却 2 回合
                     stun: 2,
                     armorPenetration: 0.3,
                     targeting: { side: 'enemy', count: 'all' },
@@ -2752,6 +2770,7 @@ const gameMetadata = {
                     stageRequired: 1,
                     energyCost: 35,
                     damageMultiplier: 2.3,
+                    cooldown: 2,   // 2026-12-23 平衡 §8.2③：强攻技能冷却 2 回合
                     targeting: { side: 'enemy', count: 'all' },
                     aoe: { mode: 'splash', splashRatio: 0.7 }
                 },
@@ -2761,6 +2780,7 @@ const gameMetadata = {
                     stageRequired: 4,
                     energyCost: 42,
                     damageMultiplier: 2.5,
+                    cooldown: 2,   // 2026-12-23 平衡 §8.2③：强攻技能冷却 2 回合
                     extraDamagePercent: 0.1,
                     targeting: { side: 'enemy', count: 'all' },
                     aoe: { mode: 'full' }
@@ -2771,6 +2791,7 @@ const gameMetadata = {
                     stageRequired: 7,
                     energyCost: 50,
                     damageMultiplier: 2.6,
+                    cooldown: 2,   // 2026-12-23 平衡 §8.2③：强攻技能冷却 2 回合
                     executeMultiplier: 2.0,
                     executeThreshold: 0.25,
                     targeting: { side: 'enemy', count: 'all' },
@@ -2782,6 +2803,7 @@ const gameMetadata = {
                     stageRequired: 10,
                     energyCost: 65,
                     damageMultiplier: 2.8,
+                    cooldown: 2,   // 2026-12-23 平衡 §8.2③：强攻技能冷却 2 回合
                     executeThreshold: 0.35,
                     targeting: { side: 'enemy', count: 'all' },
                     aoe: { mode: 'full' }
@@ -2969,6 +2991,7 @@ const gameMetadata = {
                     stageRequired: 1,
                     energyCost: 45,
                     damageMultiplier: 2.5,
+                    cooldown: 2,   // 2026-12-23 平衡 §8.2③：强攻技能冷却 2 回合
                     targeting: { side: 'enemy', count: 'all' },
                     aoe: { mode: 'full' }
                 },
@@ -2978,6 +3001,7 @@ const gameMetadata = {
                     stageRequired: 4,
                     energyCost: 55,
                     damageMultiplier: 2.7,
+                    cooldown: 2,   // 2026-12-23 平衡 §8.2③：强攻技能冷却 2 回合
                     armorPenetration: 0.4,
                     targeting: { side: 'enemy', count: 'all' },
                     aoe: { mode: 'full' }
@@ -2988,6 +3012,7 @@ const gameMetadata = {
                     stageRequired: 7,
                     energyCost: 65,
                     damageMultiplier: 3.0,
+                    cooldown: 2,   // 2026-12-23 平衡 §8.2③：强攻技能冷却 2 回合
                     executeMultiplier: 3.0,
                     executeThreshold: 0.2,
                     targeting: { side: 'enemy', count: 'all' },
@@ -2999,6 +3024,7 @@ const gameMetadata = {
                     stageRequired: 10,
                     energyCost: 80,
                     damageMultiplier: 3.2,
+                    cooldown: 2,   // 2026-12-23 平衡 §8.2③：强攻技能冷却 2 回合
                     guaranteedCrit: true,
                     armorPenetration: 0.5,
                     targeting: { side: 'enemy', count: 'all' },
@@ -4608,5 +4634,26 @@ const gameMetadata = {
         scenes: {}
     }
 };
+
+// 装备分境界变体图（方案 B，2026-12-23）：8 槽位 × 6 境界 = 48 张。
+// 用户：「装备图片只有一套，不同境界之间没有任何进阶感」——角色按境界换立绘（male-1..5）、灵宠按阶段换图（pet-{id}-{1..3}），
+// 装备却从武者白剑到化神彩剑全用同一张，进阶感断裂。境界维度的进阶感走真实美术、品质维度继续用程序化描边/底光（§2.6 的分工不变）。
+// 路径从 equipmentSlotConfig[type].image 派生（equip-{type}-cut.webp → equip-{type}-{境界序号}-cut.webp），
+// 境界序号 1 起：武者=1 … 化神=6（和灵宠形态序号同款约定），零手抄零笔误。
+// 渐进可用：图可以分批出，没出全时 404 → 调用方 onerror 回退 config.image 单图（equipment.js::getSlotImage 的解析顺序）。
+// 出图提示词见 docs/art.md §4.12；出一张跑 python scripts/art/build_assets.py equip-<type>-<n>（build_assets.py 需先把
+// equip- 前缀的正则放开两位数字后缀，见 §2.9）。
+(function deriveEquipRealmImages() {
+    const slots = gameMetadata.equipmentSlotConfig || {};
+    for (const type of Object.keys(slots)) {
+        const base = slots[type].image || '';
+        const m = base.match(/^(.*\/equip-[\w-]+)-cut\.webp$/);
+        if (!m) continue;   // 单图不符合约定 → 不派生，getSlotImage 自动只用单图
+        const stem = m[1];
+        // 武者境（序号 1）复用现有单图 equip-{type}-cut.webp（它本来就是按入门装规格画的）——不派生 -1- 文件，少出 8 张；
+        // 炼气~化神（2..6）派生 equip-{type}-{n}-cut.webp，出一张接一张（404 时 getSlotImage 回退单图）
+        slots[type].imagesByRealm = [base, `${stem}-2-cut.webp`, `${stem}-3-cut.webp`, `${stem}-4-cut.webp`, `${stem}-5-cut.webp`, `${stem}-6-cut.webp`];
+    }
+})();
 
 export default gameMetadata;

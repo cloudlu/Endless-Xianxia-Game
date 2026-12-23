@@ -270,6 +270,35 @@ describe('useSkill → battle:skill 事件（真实源码）', () => {
         expect(g.logs).toContain('灵力不足！需要20灵力');
     });
 
+    it('技能冷却（2026-12-23 平衡 §8.2③）：配了 cooldown 的技能释放后进冷却，冷却中不发事件、不进回合、不扣蓝；递减由 _beginCombatTurn 负责', () => {
+        g.metadata.realmSkills[0].levels[1].cooldown = 2;    // 蓄力击 Lv2 配冷却（真实 metadata 的 powerStrike 全档都配了 2）
+        const cb = vi.fn(); eventManager.on('battle:skill', cb);
+        g.persistentState.player.energy = 50;
+        g.useSkill('attack');                                 // 第 1 次：正常释放，进冷却
+        expect(cb).toHaveBeenCalledTimes(1);
+        expect(g.transientState.battle.skillCooldowns.power_strike).toBe(2);
+        // 扣蓝发生在引擎回调（buildCombatContext 为 null 的桩下不触发），这里只断言冷却登记
+        g.logs = [];
+        g.useSkill('attack');                                 // 冷却中：不发事件、不进回合、不扣蓝
+        expect(cb).toHaveBeenCalledTimes(1);
+        expect(g._beginCombatTurn).toHaveBeenCalledTimes(1);
+        expect(g.logs).toContain('蓄力击调整气息中（还需 2 回合）！');
+        // 每过一回合递减 1（真实 _beginCombatTurn；上面桩没跑递减，这里手动走真实逻辑）
+        const realTurn = env.Game.prototype._beginCombatTurn;
+        realTurn.call(g);                                     // 回合 +1 → 2→1
+        g.useSkill('attack');
+        expect(cb).toHaveBeenCalledTimes(1);
+        expect(g.logs).toContain('蓄力击调整气息中（还需 1 回合）！');
+        realTurn.call(g);                                     // 回合 +2 → 1→0，冷却结束
+        g.useSkill('attack');
+        expect(cb).toHaveBeenCalledTimes(2);
+    });
+
+    it('没配 cooldown 的技能不受冷却影响（防御 / 恢复 buff 每回合续是正常玩法）', () => {
+        g.useSkill('defense');
+        expect(g.transientState.battle.skillCooldowns?.iron_body).toBeUndefined();
+    });
+
     it('eventManager 不存在时不抛（typeof 守卫），技能照常结算', () => {
         delete env.sandbox.eventManager;
         expect(() => g.useSkill('attack')).not.toThrow();

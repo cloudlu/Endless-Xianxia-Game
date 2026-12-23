@@ -232,6 +232,85 @@ describe('EnemyScaling - 怪物 = 同级标准玩家 × 系数 × tier（平衡�
             }
         });
     });
+
+    // ==================== 输出优势归一化（2026-12-23 领先型 VIP 平衡 §8.2①）====================
+    describe('normalizeByPower - 玩家输出优势部分归一化（裸装不变，装备/VIP/宠物吸收 60%）', () => {
+        const midRace = { name: 'mid', baseSpeed: 8, tier: 'mid' };
+        // 注入真实 CombatEngine 的 damage（vm 加载，CombatEngine 也在独立上下文；这里用同一公式的本地实现，公式变化时两边测试都会挂）
+        const damage = (atk, def) => Math.max(1, Math.floor(atk * atk / (atk + 2 * def)));
+        const deps = { damage, effectiveCriticalRate: r => (r <= 0.5 ? r : 0.5 + (r - 0.5) * 0.5) };
+        const stdAt = T => E.standardPlayerStats(T, meta.realmConfig);
+
+        it('裸装玩家（D≈1）→ f=1：归一化不改变 scaleEnemy 的结果', () => {
+            for (const T of [1, 5, 30, 86, 146, 300, 800, 2010]) {
+                const P = stdAt(T);
+                const player = { attack: P.attack, critRate: 0.05, critDamage: 0 };   // = 标准玩家参照
+                for (const kind of ['normal', 'elite', 'boss']) {
+                    const scaled = E.scaleEnemy(midRace, T, kind, [midRace], meta.realmConfig);
+                    const out = E.normalizeByPower(scaled, T, player, deps, meta.realmConfig);
+                    expect(out.hp, `T${T} ${kind} hp`).toBe(scaled.hp);
+                    expect(out.attack, `T${T} ${kind} atk`).toBe(scaled.attack);
+                    expect(out.defense).toBe(scaled.defense);
+                    expect(out.f).toBe(1);
+                }
+            }
+        });
+
+        it('VIP 目标带（balance-redesign §8.3）：面板暴击 57%/72% + 神品宠 → 2/4~5/8 刀（目标 2~3 / 4~6 / 8~10）', () => {
+            // 两个真实存档的面板（panel 来自 getActualStats；技能不进 D——技能是操作收益）
+            const cases = [
+                { name: '亮亮', T: 86, atk: 469, crit: 0.5705, critDmg: 34, skillMult: 1.3, pet: { attack: 211, crit: 0.92, mult: 1.5 } },
+                { name: '萌萌', T: 146, atk: 581, crit: 0.723, critDmg: 0, skillMult: 1.4, pet: { attack: 226, crit: 0.5, mult: 1.5 } },
+            ];
+            for (const c of cases) {
+                const player = { attack: c.atk, critRate: c.crit, critDamage: c.critDmg,
+                    petAttack: c.pet.attack, petCritRate: c.pet.crit, petCritMult: c.pet.mult };
+                const sim = (kind) => {
+                    const e = E.normalizeByPower(E.scaleEnemy(midRace, c.T, kind, [midRace], meta.realmConfig), c.T, player, deps, meta.realmConfig);
+                    const critF = 1 - deps.effectiveCriticalRate(c.crit) + deps.effectiveCriticalRate(c.crit) * (1.5 + c.critDmg / 100);
+                    // 冷却 2 回合后强攻技能 3 回合放 1 次：均值倍率 = 1 + (mult−1)/3（§8.2③）
+                    const skillAvg = 1 + ((c.skillMult || 1.3) - 1) / 3;
+                    let pd = damage(c.atk * skillAvg, e.defense) * critF;
+                    if (c.pet) pd += damage(c.pet.attack, e.defense * 0.5) * (1 - c.pet.crit * 0.625 + c.pet.crit * 0.625 * c.pet.mult);
+                    const turns = Math.ceil(e.hp / pd);
+                    return turns;
+                };
+                const n = sim('normal'), el = sim('elite'), b = sim('boss');
+                expect(n, `${c.name} 普通刀数`).toBeGreaterThanOrEqual(2);
+                expect(n, `${c.name} 普通刀数`).toBeLessThanOrEqual(3);
+                expect(el, `${c.name} 精英刀数`).toBeGreaterThanOrEqual(4);
+                expect(el, `${c.name} 精英刀数`).toBeLessThanOrEqual(6);
+                expect(b, `${c.name} BOSS 刀数`).toBeGreaterThanOrEqual(8);
+                expect(b, `${c.name} BOSS 刀数`).toBeLessThanOrEqual(11);
+            }
+        });
+
+        it('优势上限：whale 档（彩装+10/VIP12/神品宠）f 被 4.5 封顶；D 下探时 f 被 0.25 托底', () => {
+            const T = 86;
+            const P = stdAt(T);
+            // D≈8 的 whale 画像（粗略：atk 3×标准、暴击 57% 平滑后 53.5%、宠物 0.6×玩家攻）
+            const whale = { attack: P.attack * 3, critRate: 0.57, critDamage: 34, petAttack: P.attack * 1.8, petCritRate: 0.5, petCritMult: 1.5 };
+            const scaled = E.scaleEnemy(midRace, T, 'boss', [midRace], meta.realmConfig);
+            const out = E.normalizeByPower(scaled, T, whale, deps, meta.realmConfig);
+            expect(out.f).toBeLessThanOrEqual(E.NORMALIZE.F_CAP);
+            expect(out.hp).toBe(Math.floor(scaled.hp * out.f));
+            // 弱玩家打高图：D < 1 → f 介于 F_FLOOR 与 1 之间
+            const weak = { attack: P.attack * 0.3, critRate: 0.05, critDamage: 0 };
+            const out2 = E.normalizeByPower(scaled, T, weak, deps, meta.realmConfig);
+            expect(out2.f).toBeGreaterThanOrEqual(E.NORMALIZE.F_FLOOR);
+            expect(out2.f).toBeLessThan(1);
+        });
+
+        it('入参不被改写；deps 缺失时原样返回（防御式）', () => {
+            const scaled = E.scaleEnemy(midRace, 50, 'normal', [midRace], meta.realmConfig);
+            const copy = { ...scaled };
+            const player = { attack: 99999, critRate: 0.75, critDamage: 150, petAttack: 5000, petCritRate: 0.9, petCritMult: 1.5 };
+            E.normalizeByPower(scaled, 50, player, deps, meta.realmConfig);
+            expect(scaled).toEqual(copy);
+            expect(E.normalizeByPower(null, 50, player, deps, meta.realmConfig)).toBe(null);
+            expect(E.normalizeByPower(scaled, 50, player, {}, meta.realmConfig)).toBe(scaled);
+        });
+    });
 });
 
 // ==================== 与真实 game.js 交叉验证 ====================

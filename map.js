@@ -1010,11 +1010,18 @@ EndlessCultivationGame.prototype.createEnemy = function(enemyDistribution, enemy
     const scaled = window.EnemyScaling.scaleEnemy(
         selectedEnemyType, enemyLevel, kind, mapPool, this.metadata.realmConfig
     );
-    const finalHp = scaled.hp;
-    const finalAttack = scaled.attack;
-    const finalDefense = scaled.defense;
-    const finalSpeed = scaled.speed;
-    const finalLuck = scaled.luck;
+    // 输出优势归一化（2026-12-23 平衡 §8.2①）：按玩家相对标准玩家的普攻期望输出抬怪——
+    // 裸装玩家 D≈1 战斗不变；装备 / VIP / 宠物的优势怪吸收 60%，留 40% 当领先感。越级怪同样自适应（软上限已删）。
+    // 沙箱 / 提前调用缺 CombatEngine 或玩家画像 → 原样返回（怪不变，归一化是增强不是依赖）。
+    const normalized = window.EnemyScaling.normalizeByPowerDefault(scaled, enemyLevel,
+        typeof this.getPlayerPowerProfile === 'function' ? this.getPlayerPowerProfile() : null,
+        this.metadata.realmConfig
+    );
+    const finalHp = normalized.hp;
+    const finalAttack = normalized.attack;
+    const finalDefense = normalized.defense;
+    const finalSpeed = normalized.speed;
+    const finalLuck = normalized.luck;
 
     // 飞行怪：数据驱动（enemyTypes[].flying）。飞行怪有悬浮高度、不挡路（玩家飞起来才能撞到）、2D 战斗里悬浮。
     const isFlyingEnemy = selectedEnemyType.flying === true;
@@ -1446,11 +1453,16 @@ EndlessCultivationGame.prototype.forceSpawnQuestBoss = function() {
         window.EnemyScaling.poolFor(selectedEnemyType, this.metadata.mapEnemyMapping, this.metadata.enemyTypes),
         this.metadata.realmConfig
     );
-    const finalHp = scaled.hp;
-    const finalAttack = scaled.attack;
-    const finalDefense = scaled.defense;
-    const finalSpeed = scaled.speed;
-    const finalLuck = scaled.luck;
+    // 输出优势归一化（2026-12-23 平衡 §8.2①）：与 createEnemy 同一标尺，任务 BOSS 也吃玩家输出优势
+    const normalized = window.EnemyScaling.normalizeByPowerDefault(scaled, enemyLevel,
+        typeof this.getPlayerPowerProfile === 'function' ? this.getPlayerPowerProfile() : null,
+        this.metadata.realmConfig
+    );
+    const finalHp = normalized.hp;
+    const finalAttack = normalized.attack;
+    const finalDefense = normalized.defense;
+    const finalSpeed = normalized.speed;
+    const finalLuck = normalized.luck;
 
     // 飞行怪：数据驱动（enemyTypes[].flying），BOSS 也不特殊对待（按种族）
     const isFlyingEnemy = selectedEnemyType.flying === true;

@@ -74,6 +74,23 @@ class CombatEngine {
         return Math.max(1, Math.floor(a * a / (a + CombatEngine.DEFENSE_COEFFICIENT * d)));
     }
 
+    // ==================== 暴击平滑（2026-12-23 领先型 VIP 平衡，balance-redesign §8.2②）====================
+    /**
+     * 有效暴击率：面板 > 50% 的部分打五折（结算侧平滑，面板显示不变）。
+     *
+     * 彩装精炼把面板暴击推到 57%~75%（封顶）：每刀期望伤害 ×1.3+，是「VIP 碾压同级」的三大来源之一
+     * （另两个：装备数值本身、宠物每回合出手——分别在 EnemyScaling.normalizeByPower / 冷却里处理）。
+     * 溢出部分边际收益减半而不是砍掉：暴击仍是正收益，玩家感知不到异常，只是溢出投资不再超值。
+     * 面板 / 存档 / STAT_CAPS 不动——「面板 75%」和「每 100 刀实际暴 62.5 次」并存。
+     *
+     * @param {number} rate 面板暴击率（0~1）
+     * @returns {number} 有效暴击率（≤ 0.625）
+     */
+    static effectiveCriticalRate(rate) {
+        const r = Math.max(0, Math.min(1, Number(rate) || 0));
+        return r <= 0.5 ? r : 0.5 + (r - 0.5) * 0.5;
+    }
+
     /**
      * 计算玩家攻击
      * 纯函数：输入上下文 → 输出结果
@@ -88,8 +105,8 @@ class CombatEngine {
         const hitChance = Math.min(95, Math.max(5, player.accuracy * 100 - enemy.dodgeRate * 100));
         const isHit = CombatEngine.rand() * 100 < hitChance;
 
-        // 2. 暴击判定（命中后才判定暴击）
-        const isCrit = isHit && CombatEngine.rand() * 100 < player.criticalRate * 100;
+        // 2. 暴击判定（命中后才判定暴击；走有效暴击率——面板 >50% 部分折半，2026-12-23 平衡 §8.2②）
+        const isCrit = isHit && CombatEngine.rand() * 100 < CombatEngine.effectiveCriticalRate(player.criticalRate) * 100;
 
         // 3. 伤害计算
         let damage = 0;
@@ -158,8 +175,8 @@ class CombatEngine {
 
         const isHit = CombatEngine.rand() * 100 < hitChance;
 
-        // 2. 暴击判定
-        const isCrit = isHit && CombatEngine.rand() * 100 < enemy.criticalRate * 100;
+        // 2. 暴击判定（怪侧同样走有效暴击率，两侧口径一致）
+        const isCrit = isHit && CombatEngine.rand() * 100 < CombatEngine.effectiveCriticalRate(enemy.criticalRate) * 100;
 
         // 3. 基础伤害计算（2026-12-20 起与玩家侧同一个公式；旧的「max(atk×0.2, atk − def)」怪侧 20% 保底已删——
         //    那个保底让玩家堆防御永远不能超过 80% 减伤，而玩家侧没有对应保底，公式本身偏向怪物）
@@ -510,8 +527,8 @@ class CombatEngine {
                         baseSkillDamage += Math.floor(enemy.maxHp * skillData.extraDamagePercent);
                     }
 
-                    // 暴击判定
-                    playerCrit = CombatEngine.rand() * 100 < player.criticalRate * 100;
+                    // 暴击判定（有效暴击率，2026-12-23 平衡 §8.2②）
+                    playerCrit = CombatEngine.rand() * 100 < CombatEngine.effectiveCriticalRate(player.criticalRate) * 100;
 
                     if (playerCrit) {
                         playerCritResult = this.rollCritDamage(player.critDamage);
@@ -1598,7 +1615,8 @@ class CombatEngine {
 
         // 宠物攻击公式（简化版）：与玩家同一伤害公式，防御按一半计（宠物不破防，但也不被免疫）
         const baseDamage = this.damage(pet.attack, enemy.defense * 0.5);
-        const isCrit = CombatEngine.rand() * 100 < (pet.criticalRate || 5);
+        // 神品宠暴击面板可达 90%+（calibratePetProfile 折算），同样走有效暴击率平滑（2026-12-23 平衡 §8.2②）
+        const isCrit = CombatEngine.rand() * 100 < CombatEngine.effectiveCriticalRate((pet.criticalRate || 5) / 100) * 100;
         const damage = isCrit
             ? Math.floor(baseDamage * (pet.critDamage || 1.5))
             : Math.floor(baseDamage);

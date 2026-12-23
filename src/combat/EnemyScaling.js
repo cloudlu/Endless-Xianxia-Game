@@ -211,6 +211,115 @@ class EnemyScaling {
             tier
         };
     }
+
+    // ==================== 输出优势归一化（2026-12-23 领先型 VIP 平衡，balance-redesign §8）====================
+
+    /**
+     * 归一化参数（由 .oc-tmp/real-duel-sim.mjs 全矩阵标定；想再收紧只动这三个数）：
+     * - ALPHA 0.6：玩家输出优势吸收 60% 进怪，留 40% 给玩家当领先感（0.35 更宽松 / 1.0 全吸收，矩阵都跑过）
+     * - ATK_EXP 0.4：怪攻按 f^0.4 温和抬升——保「玩家先手」体感，损血不至于爆表
+     * - F_CAP 4.5：whale 上限档（D≈8）也不把怪推到打不动的程度；F_FLOOR 0.25：打不过的怪「软」下来而不是免疫
+     */
+    static NORMALIZE = { ALPHA: 0.6, ATK_EXP: 0.4, F_CAP: 4.5, F_FLOOR: 0.25 };
+
+    /**
+     * 标准玩家的暴击参照（见 effectiveCriticalRate 之前的原始口径：5% 基础，无装备 / VIP / 幸运加成）。
+     * 参照系刻意不含技能：技能是玩家操作收益，世界不补偿（否则放不放技能刀数一样）。
+     */
+    static REFERENCE_CRIT = 0.05;
+
+    /**
+     * 玩家输出画像（归一化的输入）：普攻期望输出所需的最小集合。
+     * critRate 用面板值（normalizeByPower 内部走 effectiveCriticalRate 平滑，和战斗结算一致）；
+     * critDamage 用「额外暴伤 %」（CombatEngine.rollCritDamage 同口径：1.5 + critDamage/100）；
+     * petAttack / petCritRate / petCritMult：出战宠物每回合额外出手（打半防）。没有宠物传 null。
+     * @typedef {{ attack: number, defense: number, critRate?: number, critDamage?: number,
+     *             petAttack?: number|null, petCritRate?: number, petCritMult?: number }} PlayerPowerProfile
+     */
+
+    /**
+     * 玩家普攻期望输出（不含技能，与模拟器同一口径）：
+     * 伤害公式 × 暴击期望 + 宠物每回合输出（打半防，CombatEngine.calculatePetAttack 的防御口径）。
+     * 暴击率走 effectiveCriticalRate 平滑（>50% 部分折半）——分子分母必须同一套结算规则。
+     * @param {PlayerPowerProfile} player
+     * @param {{ defense: number }} enemy  参照怪（用未缩放的 scaled 怪：D 是「对同一只怪的输出比」）
+     * @param {Function} damageFn  CombatEngine.damage（注入，避免加载顺序依赖）
+     * @param {Function} effCritFn CombatEngine.effectiveCriticalRate（注入）
+     * @returns {number}
+     */
+    static playerBasicOutput(player, enemy, damageFn, effCritFn) {
+        const crit = Math.max(0, Math.min(1, Number(player.critRate) || 0));
+        const mult = 1.5 + (Number(player.critDamage) || 0) / 100;
+        let out = damageFn(player.attack, enemy.defense) * (1 - effCritFn(crit) + effCritFn(crit) * mult);
+        if (Number(player.petAttack) > 0) {
+            const pc = Math.max(0, Math.min(1, Number(player.petCritRate) || 0));
+            const pm = Number(player.petCritMult) || 1.5;
+            out += damageFn(player.petAttack, enemy.defense * 0.5) * (1 - effCritFn(pc) + effCritFn(pc) * pm);
+        }
+        return out;
+    }
+
+    /**
+     * 输出优势归一化：怪 = scaleEnemy 结果 × f。
+     *   D = 玩家普攻期望输出 ÷ 同级标准玩家普攻期望输出（同一只未缩放怪做参照）
+     *   f = clamp(1 + α×(D−1), F_FLOOR, F_CAP)；hp × f，atk × f^ATK_EXP，def 不动。
+     *
+     * 2026-12-23 领先型 VIP 平衡（balance-redesign §8.2①）：裸装玩家 D≈1 → f=1 → 战斗与旧版完全一致；
+     * 装备 / VIP / 宠物把玩家变强多少，怪吸收 60%，剩下 40% 是玩家的领先感。
+     * 防御不乘 f：伤害公式对 def 非线性，再乘会把高 f 段伤害压到 1 点（标定矩阵里验证过）。
+     *
+     * @param {Object} scaled           scaleEnemy(...) 的结果（会被浅拷贝，不改入参）
+     * @param {number} level            怪等级（标准玩家参照的等级）
+     * @param {PlayerPowerProfile} player  玩家输出画像（attack/defense 不参与 D 计算，防御侧在损血通道自平衡）
+     * @param {Object} deps             { damage(atk, def), effectiveCriticalRate(rate) }（CombatEngine 注入）
+     * @param {Array} [realmConfig]     metadata.realmConfig（标准玩家参照）
+     * @returns {Object} 新的怪属性对象（含 f / D 诊断字段）
+     */
+    static normalizeByPower(scaled, level, player, deps, realmConfig) {
+        if (!scaled || !deps || typeof deps.damage !== 'function') return scaled;
+        // 玩家画像缺失（测试桩 / 提前调用）→ 当裸装玩家：D=1，怪不变。归一化是增强，不是依赖。
+        if (!player || !(Number(player.attack) > 0)) return scaled;
+        const effCrit = typeof deps.effectiveCriticalRate === 'function'
+            ? deps.effectiveCriticalRate
+            : (r => r);
+        const N = EnemyScaling.NORMALIZE;
+        const std = EnemyScaling.standardPlayerStats(level, realmConfig);
+        const refEnemy = { defense: scaled.defense };          // 未缩放参照 = 同一只怪（def 相同 → 比的是「对同一只怪的输出」）
+        const stdOut = EnemyScaling.playerBasicOutput(
+            { attack: std.attack, critRate: EnemyScaling.REFERENCE_CRIT, critDamage: 0 },
+            refEnemy, deps.damage, effCrit
+        );
+        const playerOut = EnemyScaling.playerBasicOutput(player, refEnemy, deps.damage, effCrit);
+        const D = stdOut > 0 ? playerOut / stdOut : 1;
+        const f = Math.max(N.F_FLOOR, Math.min(N.F_CAP, 1 + N.ALPHA * (D - 1)));
+        return {
+            ...scaled,
+            hp: Math.max(1, Math.floor(scaled.hp * f)),
+            attack: Math.max(1, Math.floor(scaled.attack * Math.pow(f, N.ATK_EXP))),
+            defense: scaled.defense,
+            f: Math.round(f * 100) / 100,
+            D: Math.round(D * 100) / 100
+        };
+    }
+
+    /**
+     * 浏览器便捷入口：deps 从 window.CombatEngine 取（index.html 加载顺序保证战斗可用时它已存在；
+     * 测试沙箱 / 提前调用没有 CombatEngine → 原样返回 scaled，怪不变——归一化是增强，不是依赖）。
+     * player 传 null / 缺 attack 同样按裸装玩家处理（见 normalizeByPower）。
+     * @param {Object} scaled        scaleEnemy(...) 的结果
+     * @param {number} level         怪等级
+     * @param {PlayerPowerProfile|null} player  玩家输出画像（game.getPlayerPowerProfile()）
+     * @param {Array} [realmConfig]
+     * @returns {Object} 归一化后的怪属性（或原 scaled）
+     */
+    static normalizeByPowerDefault(scaled, level, player, realmConfig) {
+        const CE = (typeof window !== 'undefined') ? window.CombatEngine : null;
+        if (!CE || typeof CE.damage !== 'function') return scaled;
+        return EnemyScaling.normalizeByPower(scaled, level, player, {
+            damage: CE.damage.bind(CE),
+            effectiveCriticalRate: CE.effectiveCriticalRate
+        }, realmConfig);
+    }
 }
 
 if (typeof window !== 'undefined') window.EnemyScaling = EnemyScaling;

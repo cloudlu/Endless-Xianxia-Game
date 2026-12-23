@@ -396,13 +396,25 @@ class DungeonSystem {
         const finalSpeed = scaled.speed;
         const finalLuck = scaled.luck;
 
+        // 输出优势归一化（2026-12-23 平衡 §8.2①）：与探险场景同一标尺。难度倍率先乘、归一化后盖 hp/atk——
+        // 归一化看的是「玩家 vs 原始同 kind 怪」的输出比（参照 def 用未缩放值），难度差异保留在 hp/atk 上。
+        const normalized = window.EnemyScaling.normalizeByPowerDefault(
+            { ...scaled, hp: finalHp, attack: finalAttack, defense: finalDefense },
+            enemyLevel,
+            typeof this.game.getPlayerPowerProfile === 'function' ? this.game.getPlayerPowerProfile() : null,
+            this.game.metadata.realmConfig
+        );
+        const boostedHp = normalized.hp;
+        const boostedAttack = normalized.attack;
+        const boostedDefense = normalized.defense;
+
         // 构造完整的敌人数据（与探险场景一致）
         const enemyData = {
             level: enemyLevel,
-            hp: finalHp,
-            maxHp: finalHp,
-            attack: finalAttack,
-            defense: finalDefense,
+            hp: boostedHp,
+            maxHp: boostedHp,
+            attack: boostedAttack,
+            defense: boostedDefense,
             speed: finalSpeed,
             luck: finalLuck,
             energy: enemyType.type === 'boss' ? 100 : 0,

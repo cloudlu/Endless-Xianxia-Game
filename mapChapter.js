@@ -86,22 +86,22 @@ EndlessCultivationGame.prototype.getZoneLevelBand = function (zone) {
 
 // 怪等级。opts：{ zone: 0/1/2（等级带，默认按玩家当前所在段）, kind: 'normal' | 'elite' | 'boss' }
 //   固定区间：段带内随机整数；精英 +2、BOSS = 本段带上限 + 3（同段里明显更强，和「右段才有 BOSS」叠加 = 右段顶点）。
-//     软上限「玩家 + 5」只在玩家总等级低于【章区间下限】（= 误入高图）时生效；在本章推进的玩家不被压——
-//     否则新号 T1 进山峰 1-30，中 / 右段全被压成 6 级，段带形同虚设（用户反馈「每次刷出来的怪等级都一样」）。
+//   旧「误入高图压到玩家 + 5」软上限已删（2026-12-23 平衡 §8.2④）：等级压制改为战力压制——
+//   怪按 EnemyScaling.normalizeByPower 按玩家实际输出优势归一化，打得过怪就吸收优势回契约、打不过怪软下来但不会免疫。
+//   压等级反而制造了「越级碾压」：T146 玩家进 171-210 章被压到 151 → 彩装面板打 151 怪 1~2 刀。
 //   旧行为：玩家 ± 1（先封顶 玩家 + 3）再 + levelOffset，和 2026-12-19 章节化原式一致；精英 / BOSS 再 +1 / +2。
 EndlessCultivationGame.prototype.rollEnemyLevel = function (opts) {
     const o = opts && typeof opts === 'object' ? opts : {};
     const kind = o.kind === 'boss' ? 'boss' : o.kind === 'elite' ? 'elite' : 'normal';
     const r = this.getEnemyLevelRange();
-    const playerLevel = this.calculateTotalLevel(this.persistentState.player);
     if (r.fixed) {
         const band = this.getZoneLevelBand(Number.isInteger(o.zone) ? o.zone : this._lastMapZone) || r;
         let lv = band.lo + Math.floor(Math.random() * (band.hi - band.lo + 1));
         if (kind === 'elite') lv += 2;
         else if (kind === 'boss') lv = band.hi + 3;
-        if (playerLevel < r.lo) lv = Math.min(lv, playerLevel + 5);   // 误入高图：整章压到玩家 + 5 以内
         return Math.max(1, lv);
     }
+    const playerLevel = this.calculateTotalLevel(this.persistentState.player);
     const base = Math.min(playerLevel + 3, playerLevel + Math.floor(Math.random() * 3) - 1);
     return Math.max(1, base + (r.hi - playerLevel - 1) + (kind === 'boss' ? 2 : kind === 'elite' ? 1 : 0));
 };

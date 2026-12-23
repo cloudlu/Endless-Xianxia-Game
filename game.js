@@ -659,11 +659,16 @@ class EndlessCultivationGame {
         const defaultCharacter = new Image();
         defaultCharacter.src = 'Images/default-character.png';
         
-        // 预加载装备图片（从统一配置获取）
+        // 预加载装备图片：身上 8 件套按玩家当前境界的变体图（图没出的 404 静默，非阻塞）。
+        // 分境界变体方案（方案 B）的运行时配套——境界提升后 updateCharacterEquipmentDisplay 会换新变体，浏览器按需拉取。
         const slotConfig = this.metadata.equipmentSlotConfig || {};
+        const realm = this.persistentState.player.realm?.currentRealm || 0;
         for (const slot in slotConfig) {
+            const url = (Array.isArray(slotConfig[slot].imagesByRealm) && slotConfig[slot].imagesByRealm[realm])
+                || slotConfig[slot].image;
+            if (!url) continue;
             const img = new Image();
-            img.src = slotConfig[slot].image;
+            img.src = url;
         }
 
         this.addBattleLog('图片预加载中...');
@@ -3135,6 +3140,36 @@ class EndlessCultivationGame {
         if (tempDef) baseStats.defense = Math.floor(baseStats.defense * (1 + tempDef));
 
         return EndlessCultivationGame.applyStatCaps(baseStats);
+    }
+
+    /**
+     * 玩家输出画像（2026-12-23 领先型 VIP 平衡 §8.2①，EnemyScaling.normalizeByPower 的输入）：
+     * 普攻期望输出所需的最小集合——普攻攻、暴击（面板小数）、暴伤（额外 %）、出战宠物每回合出手。
+     * 宠物取当前上阵宠物（activatePetForBattle 填的 transientState.pets），与战斗里每回合出手的是同一只。
+     * 不含技能：技能是玩家操作收益，世界不补偿（balance-redesign §8.2①）。
+     * @returns {{ attack: number, defense: number, critRate: number, critDamage: number,
+     *             petAttack: number|null, petCritRate: number, petCritMult: number }}
+     */
+    getPlayerPowerProfile() {
+        // getActualStats 依赖 equipmentEffects getter / vipSystem（测试桩可能没有）——缺就按裸装基准算
+        let s = null;
+        try { s = this.getActualStats(); } catch { s = null; }
+        if (!s || !(Number(s.attack) > 0)) {
+            const std = (typeof window !== 'undefined' && window.EnemyScaling && this.metadata?.realmConfig)
+                ? window.EnemyScaling.standardPlayerStats(this.calculateTotalLevel?.() || 1, this.metadata.realmConfig)
+                : { attack: 10, defense: 5 };
+            s = { attack: std.attack, defense: std.defense ?? 5, criticalRate: 0.05, critDamage: 0 };
+        }
+        const pet = this.transientState?.pets?.[0] || null;
+        return {
+            attack: s.attack,
+            defense: s.defense ?? 5,
+            critRate: s.criticalRate ?? 0.05,
+            critDamage: s.critDamage ?? 0,
+            petAttack: pet ? pet.attack : null,
+            petCritRate: pet ? (pet.criticalRate || 0) : 0,
+            petCritMult: pet ? (pet.critDamage || 1.5) : 1.5,
+        };
     }
 
     /**
