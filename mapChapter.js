@@ -245,9 +245,10 @@ EndlessCultivationGame.prototype.switchChapter = function (dir) {
 // 退回上一章时离右边界的距离（逻辑单位）：比 CHAPTER_EXIT_MARGIN 大，不会被 checkChapterEdge 立刻再触发
 const CHAPTER_RETURN_X = 7;
 
-// ==================== 地图间传送阵（2026-12-20，用户建议：图和图之间要有传送阵，不用点右上角世界地图）====================
+// ==================== 地图间传送门（2026-12-20 用户建议：图和图之间要有传送门）====================
 // 位置：第 1 章左边界（村口）= 回宗门 / 去上一张图；最后一章右边界（尽头）= 去下一张图。章节内部不传送。
-// 相邻 + 境界门槛照旧走 travelToMap；不达标 → 日志说明 + 打开世界地图让玩家看全貌。
+// 2026-12-23 起点击门**不再直接传送**：统一弹世界地图面板（和宗门光门一致），面板里看全图 / 门槛 / 灵力再选目标；
+// 野外不限相邻（任意已解锁地图 10 灵力直达），境界门槛照旧。getMapPortal 只剩「门显示什么」的职责（label / 锁定态）。
 // 存档落点：travelToMap 带 entry: 'start' | 'end'，进图后 initMapScene 把玩家放在第 1 章村口 / 最后一章尽头。
 
 // 当前图在推进顺序（mapChapters 按首章 level 下限排序 = 地理一线）里的上一张 / 下一张图 type；没有 → null
@@ -292,24 +293,15 @@ EndlessCultivationGame.prototype._mapName = function (mapType) {
     return bg ? bg.name : mapType;
 };
 
-// 用地图间传送阵（qchapter.js 节点 onclick 调）。start → 上一张图 / 宗门；end → 下一张图。
-// 不达标（境界不够 / 走不到尽头）→ 日志 + false；成功 → travelToMap（带 entry，落点由进图逻辑定）。返回是否传送了
+// 用地图间传送门（qmap.js::_qchapterPickPortal 命中后调）。2026-12-23 起**不再直接传送**：
+// 统一弹世界地图面板（和宗门右边界光门一致），玩家在面板里看全图 / 门槛 / 灵力再选目标
+// （野外任意已解锁地图、10 灵力；宗门出发 0 灵力；境界门槛照旧）。返回 false = 没有直接传送（面板接管）。
 EndlessCultivationGame.prototype.useMapPortal = function (which) {
     const p = this.getMapPortal(which);
     if (!p || p.kind === 'none') return false;
     if (this.transientState.battle && this.transientState.battle.inBattle) return false;
-    if (!p.enabled) {
-        this.addBattleLog(`传送阵黯淡无光：${p.hint}。`);
-        if (typeof this.showMapSelectionPanel === 'function') this.showMapSelectionPanel();
-        return false;
-    }
-    // 进入目标图后落点：从「尽头传送阵」过去 → 对方村口（start）；从「村口传送阵」回上一张 → 对方尽头（end，从哪来回哪去）
-    const entry = which === 'end' ? 'start' : 'end';
-    const ok = this.travelToMap(p.target, { bypassAdjacentCheck: true, teleportType: 'waypoint', fromSect: p.target === 'sect', entry });
-    if (ok && p.target !== 'sect') {
-        this.addBattleLog(`穿过传送阵，来到 ${this._mapName(p.target)}${entry === 'end' ? '的尽头' : '的村口'}。`);
-    }
-    return ok;
+    if (typeof this.showMapSelectionPanel === 'function') this.showMapSelectionPanel();
+    return false;
 };
 
 // ==================== 自动战斗 · 地图寻怪（2026-12-20）====================

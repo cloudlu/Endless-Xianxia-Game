@@ -1,5 +1,5 @@
 // qchapter.js — 地图章节表现层（PixiJS + DOM）
-// 逻辑在 mapChapter.js（切章 / 首通 / 分布 / 地标 / 迷雾 / 章节门槛 / 地图间传送阵），这里只画五样东西，全部挂在本文件自己的原型方法上：
+// 逻辑在 mapChapter.js（切章 / 首通 / 分布 / 地标 / 迷雾 / 章节门槛 / 地图间传送门），这里只画五样东西，全部挂在本文件自己的原型方法上：
 //   1. 章节色调叠层：当前章 config.tint / tintAlpha → 一张盖满卷轴的乘法矩形（场景整体变冷 / 变暗，角色也不例外 = 氛围）
 //   2. 章节标题卡：切章 / 进图时 DOM 卡片「第 N 章 · 名字」淡入停 2.2s 淡出（#q-chapter-title）
 //   3. 边界出口标：右边界「深入 →」（本章 BOSS 没除 → 挂「需先击败 BOSS」）；最后一章右边界 = 地图间传送门（底座光圈 + 站立蓝色光门 + 目的地名牌；境界不够 → 灰 + 冻结）；
@@ -44,7 +44,7 @@
     // 名牌样式（makeNameTag 同款参数 + 蓝系配色：蓝白字 + 深蓝描边，蓝门图上可读）
     const PORTAL_TAG_FONT = '"Resource Han Rounded CN", "Microsoft YaHei", sans-serif';
 
-    // 法阵名牌只写目的地：getMapPortal().label 统一是「传送阵 · xxx」，法阵图本身已经说明是传送阵
+    // 门名牌只写目的地：getMapPortal().label 统一是「传送阵 · xxx」，门图本身已经说明是传送门
     function portalCaption(label) {
         return String(label || '').replace(/^传送阵\s*·\s*/, '');
     }
@@ -361,7 +361,8 @@
     };
 
     // 点击判定（qmap.js::_qmapBindInput pointerdown 调）：client 坐标 → canvas px → mapLayer 本地 → 判定盒。
-    // 命中返回 'start' / 'end'（qmap.js 接着调 useMapPortal 并吃掉点击不行走）；锁定门也命中（useMapPortal 自己会提示 + 开世界地图）。
+    // 命中返回 'start' / 'end'（qmap.js 接着调 useMapPortal → 弹世界地图面板，并吃掉点击不行走）。
+    // 2026-12-23 起点门不再直接传送：面板接管（和宗门光门一致），面板按 isSectMap 自带 fromSect。
     P._qchapterPickPortal = function (clientX, clientY) {
         const layer = this.mapScene && this.mapScene.layer;
         const canvas = el('map-canvas');

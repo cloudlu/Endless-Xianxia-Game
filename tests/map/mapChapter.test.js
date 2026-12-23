@@ -837,6 +837,7 @@ describe('mapChapter.js · 地图间传送阵（村口 / 尽头）', () => {
         game.getMapUnlockHint = vi.fn(() => ({ ok: true, text: '', gateOk: true }));
         game.mapScene.PLAYER_BOUNDARY = 117;
         game.travelToMap = vi.fn(function (t, o) { this.persistentState.currentBackgroundIndex = this.metadata.mapBackgrounds.findIndex(b => b.type === t); return true; });
+        game.showMapSelectionPanel = vi.fn();
     });
 
     it('getNeighborMaps：按首章 level 下限排推进顺序（不靠对象键顺序）→ 上一张 / 下一张；第一张 prev = null、最后一张 next = null', () => {
@@ -869,36 +870,38 @@ describe('mapChapter.js · 地图间传送阵（村口 / 尽头）', () => {
         expect(P.getMapPortal.call(game, 'end')).toMatchObject({ kind: 'none' });
     });
 
-    it('useMapPortal(end)：境界够 → travelToMap(下一张, bypassAdjacent, waypoint, entry: start) + 日志', () => {
+    it('useMapPortal(end)：2026-12-23 起不再直接传送 → 弹世界地图面板（和宗门光门一致），travelToMap 不被调用', () => {
         game.persistentState.mapChapter = { b: 2 };
-        expect(P.useMapPortal.call(game, 'end')).toBe(true);
-        expect(game.travelToMap).toHaveBeenCalledWith('c', { bypassAdjacentCheck: true, teleportType: 'waypoint', fromSect: false, entry: 'start' });
-        expect(game.addBattleLog).toHaveBeenCalledWith('穿过传送阵，来到 丙地的村口。');
-    });
-
-    it('useMapPortal(start)：回上一张图 → entry: end（落在上一张图的尽头，从哪来回哪去）；第一张图回宗门 → fromSect', () => {
-        expect(P.useMapPortal.call(game, 'start')).toBe(true);
-        expect(game.travelToMap).toHaveBeenCalledWith('a', { bypassAdjacentCheck: true, teleportType: 'waypoint', fromSect: false, entry: 'end' });
-        game.persistentState.currentBackgroundIndex = 1;
-        expect(P.useMapPortal.call(game, 'start')).toBe(true);
-        expect(game.travelToMap).toHaveBeenCalledWith('sect', { bypassAdjacentCheck: true, teleportType: 'waypoint', fromSect: true, entry: 'end' });
-    });
-
-    it('useMapPortal：境界不够 → 日志 + 打开世界地图，不传送；不在对应章 / kind none / 战斗中 → false', () => {
-        game.persistentState.mapChapter = { b: 2 };
-        game.getMapUnlockHint = vi.fn(() => ({ ok: false, text: '需炼气前期', gateOk: false }));
-        game.showMapSelectionPanel = vi.fn();
         expect(P.useMapPortal.call(game, 'end')).toBe(false);
-        expect(game.travelToMap).not.toHaveBeenCalled();
-        expect(game.addBattleLog).toHaveBeenCalledWith('传送阵黯淡无光：需炼气前期才能进入。');
         expect(game.showMapSelectionPanel).toHaveBeenCalledTimes(1);
-        expect(P.useMapPortal.call(game, 'start')).toBe(false);     // 不在第 1 章
-        game.persistentState.mapChapter = { b: 0 };
-        game.transientState.battle.inBattle = true;
+        expect(game.travelToMap).not.toHaveBeenCalled();
+        expect(game.addBattleLog).not.toHaveBeenCalled();
+    });
+
+    it('useMapPortal(start)：同样只弹面板不传送（村口门 / 第 1 章回宗门门都交给世界地图）', () => {
         expect(P.useMapPortal.call(game, 'start')).toBe(false);
-        game.transientState.battle.inBattle = false;
+        expect(game.showMapSelectionPanel).toHaveBeenCalledTimes(1);
+        game.persistentState.currentBackgroundIndex = 1;
+        expect(P.useMapPortal.call(game, 'start')).toBe(false);
+        expect(game.showMapSelectionPanel).toHaveBeenCalledTimes(2);
+        expect(game.travelToMap).not.toHaveBeenCalled();
+    });
+
+    it('useMapPortal：不在对应章 / kind none / 战斗中 → false 且不弹面板；面板按 isSectMap 自动带 fromSect', () => {
+        game.persistentState.mapChapter = { b: 1 };
+        expect(P.useMapPortal.call(game, 'end')).toBe(false);       // 不在最后一章 → end 门不存在
+        expect(game.showMapSelectionPanel).not.toHaveBeenCalled();
         game.persistentState.currentBackgroundIndex = 3;             // 最后一张图的尽头：kind none
         expect(P.useMapPortal.call(game, 'end')).toBe(false);
+        expect(game.showMapSelectionPanel).not.toHaveBeenCalled();
+        game.persistentState.currentBackgroundIndex = 2;             // 回到 b（a=1 / b=2 / c=3）
+        game.persistentState.mapChapter = { b: 2 };
+        game.transientState.battle.inBattle = true;
+        expect(P.useMapPortal.call(game, 'end')).toBe(false);
+        expect(game.showMapSelectionPanel).not.toHaveBeenCalled();
+        game.transientState.battle.inBattle = false;
+        expect(P.useMapPortal.call(game, 'end')).toBe(false);        // 弹面板（showMapSelectionPanel 是 spy，fromSect 逻辑在真实 showMapSelectionPanel 里）
+        expect(game.showMapSelectionPanel).toHaveBeenCalledTimes(1);
         expect(game.travelToMap).not.toHaveBeenCalled();
     });
 });

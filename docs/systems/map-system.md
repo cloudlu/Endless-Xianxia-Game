@@ -12,7 +12,7 @@
 ## 🎯 设计目标
 
 1. **线性递进**：玩家按固定路线推进，地图按境界解锁（境界是下限，高境界可回低图刷材料）
-2. **相邻限制**：只能走到相邻地图，传送点可绕过
+2. **相邻限制已删（2026-12-23）**：任意已解锁地图可直达，统一 10 灵力；境界门槛承担 gating（传送点可绕过灵力，不绕过境界）
 3. **横版卷轴**：每张地图是一条 3 段的横向长卷，出生点在最左（村口），越往右越强，BOSS 在最右段
 4. **宗门是家**（2026-12-19）：`mapBackgrounds[0]` 是无怪的宗门「青云宗」，新号出生在这里；进出 0 灵力、不限相邻、不看境界，它是任何玩家的保底出口。详见 [宗门枢纽](#-宗门枢纽mapbackgrounds0--sect)
 
@@ -26,7 +26,7 @@
 |---|---|
 | 数据 | `{ type: 'sect', name: '青云宗' }`；`metadata.sect = { type, nearRange: 8, features: [10 条] }`，每条 `{ id, kind: 'panel' \| 'npc', action / npc, x, label, icon, image }`——`kind: 'panel'` 带 `action`（功能名，2026-12-19 起替代 dock 按钮 id `panel`，`game.js::_sectOpen` 按表直接调系统方法）；10 个建筑 x 等距 18（掌门居中 0，左翼 5 个 −90…−18、右翼 4 个 18…72；2026-12-22 传送阵退役后右翼左移补位），`nearRange` 8（≥ 建筑半宽 + 玩家半身 ≈ 127px，< 间距一半，任何时刻最多亮一个）；建筑标高度 = 角色屏幕高 × 1.1（`qmap.js::_qmapSyncSectLayer` 每帧写 `--sect-node-h`，2026-12-19 晚从 CSS 写死 56px 改过来），10 张图全出；玩家走到建筑同一列（x 盒重叠 + 头顶在建筑脚线之上）该建筑半透明（`.q-sect-node-behind`，层在 canvas 之上不透明会盖掉角色） |
 | 不参与 | 不在 `mapRealmRequirements` / `mapEnemyMapping` / `mapEnemyZones` / `mapConnections` 里（`mapRewardMultipliers` 2026-12-20 已删——从未有代码读它）；`getAvailableMaps()` 过滤它（世界地图只有 10 张野外图）；`dailyQuest visit_map` 不选它；`onMapVisit` 首访奖励不给它（出生地没有「首访」） |
-| 进出 | `travelToMap('sect')` 永远 `true`（0 灵力、不看境界、不看相邻）；`travelToMap(type, { fromSect: true })` 从宗门出发：跳相邻 + 0 灵力，**境界门槛照旧**；野外 → 野外老规则不变 |
+| 进出 | `travelToMap('sect')` 永远 `true`（0 灵力、不看境界）；`travelToMap(type, { fromSect: true })` 从宗门出发：0 灵力，**境界门槛照旧**；野外 → 不限相邻（2026-12-23 起，任意已解锁地图 10 灵力直达） |
 | 刷怪 | `createEnemyDistribution()` 在宗门短路返回 `{ boss: 0, elite: 0, zones: [[], [], []] }`——`generateMiniMap` / `refreshZoneIfEmpty` 都从这个分布拿怪，自然什么都不放；`forceSpawnQuestBoss` 在宗门提示「请先前往野外地图」 |
 | 出生点 | `getSpawnX()` 在宗门返回 **−4**（掌门 x = 0 前 4 单位）；野外仍是 `SPAWN_X = −108` |
 | 传送点 | `waypoints` 永远含 `'sect'`（`SaveMigration.normalizePlayerInventory` 和 `game._normalizePlayerInventory` 幂等补齐，排最前）；`teleportToWaypoint('sect')` 永远成功 |
@@ -91,7 +91,7 @@
 
 - `getConnections()`：线性连接（见上图）；**宗门不在链上**——它和任何野外图都不相邻，进出都绕过相邻检查
 - `buildAdjacencyMap()` → `isAdjacentMap(current, target)`
-- `travelToMap(target, { bypassAdjacentCheck, teleportType, fromSect })`：不相邻则提示「只能移动到相邻的地图！当前可到达: …」
+- `travelToMap(target, { bypassAdjacentCheck(兼容保留，已无相邻检查), teleportType, fromSect, entry })`：2026-12-23 起**不限相邻**——任意已解锁野外地图直达，统一 10 灵力（传送点 / 进出宗门 0 灵力）；境界门槛照旧
 
 ### 移动成本
 
@@ -238,7 +238,7 @@ map.js（逻辑层，不含 PIXI）                 qmap.js（渲染层，IIFE�
 
 ## 🎮 UI
 
-- 世界地图面板：显示连接线、可到达地图、门槛、传送点解锁状态；**不含宗门**（宗门有自己的 🏠 入口）；从宗门打开时图例写「传送门出发：不耗灵力、不限相邻」（入口 = 右边界蓝色光门，旧传送阵建筑标已退役）。**锁定节点写明条件**：🔒名字 + 圆下方金色小字「需武者中期」（`.map-node-abs.locked .req`，2026-12-19），境界够了小字消失、节点变蓝可点
+- 世界地图面板：显示连接线、可到达地图、门槛、传送点解锁状态；**不含宗门**（宗门有自己的 🏠 入口）；从宗门打开时图例写「传送门出发：不耗灵力」（野外打开写「消耗 10 灵力 · 任意已解锁地图」，2026-12-23 不限相邻后统一入口 = 传送门点击弹面板）。**锁定节点写明条件**：🔒名字 + 圆下方金色小字「需武者中期」（`.map-node-abs.locked .req`，2026-12-19），境界够了小字消失、节点变蓝可点
 - 探索区域：PixiJS 画布 + 底部卷轴长条小地图（三段主题色 + 视野框 + 地标菱形 + 白点玩家 / 红点怪 + **右侧迷雾**：未走过的区域暗褐遮住、雾里怪点不画，走近揭开）；**小地图弹窗顶部章节点条** ①②③ + 章名（当前金底、已通绿字 `.q-chapter-dot`）
 - **章节化 HUD**（`qchapter.js`，2026-12-19）：左上角地图名旁「仙侠山峰 · 第 2 章 冰封瀑布」；切章 / 进图时居中标题卡（纸片风，2.2s 淡出）；右边界「深入 →」出口标（最后一章灰字「尽头」）、非第 1 章左边界「← 返回」；后续章整张卷轴乘法色调叠层（`mapChapters[].tint / tintAlpha`）
 - **地标木牌**（`qchapter.js`，2026-12-20）：本章每个地标一块 `.q-landmark`（FA icon + 名字，纸黄小牌，站在可行走带中线之上），随摄像机滚动；走近到访后变淡打勾。到访时战斗日志「猎户木屋：屋檐挂着风干的兽肉，主人不知去向。」

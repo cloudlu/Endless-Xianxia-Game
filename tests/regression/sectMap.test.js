@@ -7,7 +7,7 @@
  * 契约：
  *   - game-metadata.js：mapBackgrounds[0].type === 'sect'，metadata.sect.features 配置合法
  *   - game.js：isSectMap()；travelToMap 进出宗门的规则（永远解锁 / 0 灵力 / 不触发 onMapVisit 首次奖励）；
- *     从宗门出发 bypassAdjacentCheck；getAvailableMaps 不含宗门（但世界地图单独画一个宗门节点，2026-12-19：
+ *     野外 2026-12-23 起不限相邻（任意已解锁地图直达、统一 10 灵力）；getAvailableMaps 不含宗门（但世界地图单独画一个宗门节点，2026-12-19：
  *     山峰左下、永远可点 = 回家）；新号出生在宗门；_normalizePlayerInventory 补宗门传送点
  *   - map.js：宗门不刷怪（createPreGeneratedEnemies / createEnemyDistribution 短路）
  *   - dailyQuest.js：visit_map 不选宗门
@@ -228,16 +228,16 @@ describe('宗门 · game.js 规则（真实方法）', () => {
         expect(g.addBattleLog).toHaveBeenCalledWith(expect.stringContaining('境界不足'));
     });
 
-    it('野外图之间直接走（无 fromSect）：仍然限相邻、扣 10 灵力（老规则不变）', () => {
+    it('野外图之间直接走（无 fromSect）：2026-12-23 起不限相邻，统一扣 10 灵力（山峰 → 仙境直达）', () => {
         const g = mkGame(env);
         g.persistentState.currentBackgroundIndex = 1;                  // 山峰
         g.persistentState.player.realm = { currentRealm: 5, currentStage: 1, currentLevel: 1 };   // 化神：境界全通
         g.persistentState.player.energy = 50;
-        expect(g.travelToMap('xianxia-heaven')).toBe(false);          // 山峰 ↔ 仙境 不相邻（线性链：山峰只连海滩）
-        expect(g.addBattleLog).toHaveBeenCalledWith(expect.stringContaining('相邻'));
-        const r = g.travelToMap('xianxia-beach');                     // 相邻（mountain ↔ beach）
+        expect(g.travelToMap('xianxia-heaven')).toBe(true);           // 不再限相邻：直达
+        expect(g.persistentState.player.energy).toBe(40);             // 10 灵力
+        const r = g.travelToMap('xianxia-beach');
         expect(r, JSON.stringify(g.addBattleLog.mock.calls.slice(-3))).toBe(true);
-        expect(g.persistentState.player.energy).toBe(40);
+        expect(g.persistentState.player.energy).toBe(30);
     });
 
     it('travelToMap 的选项：fromSect 等价于 bypassAdjacentCheck + waypoint 的灵力规则，但 teleportType 不伪装成 waypoint（日志文案区分）', () => {

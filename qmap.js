@@ -487,7 +487,7 @@
                 return;
             }
             // 地图间传送门（qchapter.js PIXI 场景层物件）：点门 = 传送，吃掉点击不行走。优先级：怪 > 门 > 空白行走
-            // （锁定门也命中：useMapPortal 自己会提示门槛 + 打开世界地图）
+            // （2026-12-23 起 useMapPortal 只弹世界地图面板，不再直接传送；门命中 → 面板接管）
             const pw = typeof game._qchapterPickPortal === 'function' ? game._qchapterPickPortal(e.clientX, e.clientY) : null;
             if (pw) {
                 if (typeof game.useMapPortal === 'function') game.useMapPortal(pw);

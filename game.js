@@ -853,10 +853,10 @@ class EndlessCultivationGame {
     travelToMap(targetMapType, options = {}) {
         // 解构选项参数
         const {
-            bypassAdjacentCheck = false,  // 允许传送绕过
+            bypassAdjacentCheck = false,  // 兼容保留（2026-12-23 起相邻限制已删，没有检查可绕过，仅签名兼容）
             teleportType = null,          // 'waypoint', 'item', 'admin', null
-            fromSect = false,             // 从宗门出发（传送阵）：不限相邻 + 0 灵力；境界门槛照旧
-            entry = 'start'               // 进图落点：'start' = 第 1 章村口（默认）；'end' = 最后一章右边界尽头（从下一张图的村口传送阵回来）
+            fromSect = false,             // 从宗门出发：0 灵力；境界门槛照旧（不限相邻已是全局规则）
+            entry = 'start'               // 进图落点：'start' = 第 1 章村口（默认）；'end' = 最后一章右边界尽头（从下一张图的村口传送门回来）
         } = options;
 
         const currentMapType = this.metadata.mapBackgrounds[
@@ -883,26 +883,10 @@ class EndlessCultivationGame {
             }
         }
 
-        // 检查2：相邻地图限制（可被传送绕过；宗门是枢纽——进出宗门都不限相邻）
-        if (!bypassAdjacentCheck && !toSect && !leaveSect && currentMapType !== targetMapType) {
-            if (!this.isAdjacentMap(currentMapType, targetMapType)) {
-                // 获取相邻地图列表用于友好提示
-                if (!this.adjacencyMap) {
-                    this.adjacencyMap = this.buildAdjacencyMap(this.getConnections());
-                }
-                const adjacentMaps = this.adjacencyMap[currentMapType] || [];
-                const adjacentNames = adjacentMaps.map(mapType => {
-                    const map = this.metadata.mapBackgrounds.find(bg => bg.type === mapType);
-                    return map ? map.name : mapType;
-                }).join('、');
+        // 检查2（2026-12-23 已删）：相邻地图限制——统一为「任意已解锁地图可直达」，境界门槛承担 gating；
+        // 地理推进感由「走到边界自动深入下一章」和章节解锁链保留。bypassAdjacentCheck 仅签名兼容。
 
-                this.addBattleLog(`只能移动到相邻的地图！当前可到达: ${adjacentNames}`);
-                this.addBattleLog(`提示: 使用传送道具可以到达更远的地图`);
-                return false;
-            }
-        }
-
-        // 检查3：能量消耗（传送点免费，进出宗门免费，正常移动消耗10点）
+        // 检查3：能量消耗（传送点免费，进出宗门免费，野外移动统一 10 点——不限相邻后不再按距离计费）
         const energyCost = (teleportType === 'waypoint' || toSect || leaveSect) ? 0 : 10;
 
         if (this.persistentState.player.energy < energyCost) {
@@ -1503,7 +1487,7 @@ class EndlessCultivationGame {
                 <span class="w-px h-4 bg-primary/30"></span>
                 <span class="flex items-center gap-1.5">
                     <i class="fa fa-bolt text-spirit text-xs"></i>
-                    <span>${inSect ? '传送门出发：不耗灵力、不限相邻' : '消耗 10 灵力 · 仅相邻地图'}</span>
+                    <span>${inSect ? '传送门出发：不耗灵力' : '消耗 10 灵力 · 任意已解锁地图'}</span>
                 </span>
                 <span class="w-px h-4 bg-primary/30"></span>
                 <span class="flex items-center gap-1.5">
@@ -1521,7 +1505,7 @@ class EndlessCultivationGame {
                     <span>已探明 ${discoveredCount} / ${maps.length}</span>
                 </span>
             </p>
-            <p class="text-xs text-light/40 mt-2">迷雾深处尚有未知之地——去相邻的地方走走、提升境界，会打听到它们的位置。</p>
+            <p class="text-xs text-light/40 mt-2">迷雾深处尚有未知之地——提升境界、去未知的地方走走，会打听到它们的位置。</p>
         </div>`;
 
         // 显示在模态框中
