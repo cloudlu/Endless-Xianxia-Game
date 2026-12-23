@@ -24,3 +24,6 @@ Images/qstyle/*.jpg
 assets/characters/*.png
 __pycache__/
 .vitest/
+
+# 本地临时工作产物（分析脚本 / 补丁手术 / 会话缓存）
+.oc-tmp/
