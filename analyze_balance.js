@@ -78,11 +78,11 @@ const playerPanel = (T, P) => {
         skillAvg: 1 + (profDef.skillMult - 1) / 3,   // 冷却 2 → 3 回合放 1 次
     };
 };
-/** 玩家输出画像（normalizeByPower 输入，与 playerPanel 同源） */
+/** 玩家输出画像（normalizeByPower 输入，与 playerPanel 同源；§9 起需 level=玩家总等级） */
 const powerProfile = (T, P) => {
     if (!profDef) return null;   // bare：不归一化（D≈1，等价）
     const p = playerPanel(T, P);
-    return { attack: p.attack, defense: p.defense, critRate: p.crit, critDamage: p.critDmg,
+    return { attack: p.attack, defense: p.defense, level: T, critRate: p.crit, critDamage: p.critDmg,
         petAttack: p.pet.atk, petCritRate: p.pet.c, petCritMult: 1.5 };
 };
 const duel = (P, e) => {

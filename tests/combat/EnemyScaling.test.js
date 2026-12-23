@@ -256,6 +256,62 @@ describe('EnemyScaling - 怪物 = 同级标准玩家 × 系数 × tier（平衡�
             }
         });
 
+        it('§9 参照系恒等：怪等级=玩家等级时 g=1、ratio=1，hp/atk 恰为 scaleEnemy × f / f^ATK_EXP（同级契约不回退）', () => {
+            const LL = { attack: 469, defense: 345, level: 86, critRate: 0.5705, critDamage: 34, petAttack: 211, petCritRate: 0.92, petCritMult: 1.5 };
+            for (const kind of ['normal', 'elite', 'boss']) {
+                const scaled = E.scaleEnemy(midRace, 86, kind, [midRace], meta.realmConfig);
+                const out = E.normalizeByPower(scaled, 86, LL, deps, meta.realmConfig);
+                expect(out.f, `${kind} f`).toBeGreaterThan(1);   // VIP 同级优势被吸收
+                expect(out.g).toBe(1);                       // 同级深度税恒为 1
+                expect(out.ratio).toBe(1);
+                // f 诊断字段是两位小数舍入值，floor 复合允许 ≤1% 舍入差
+                expect(Math.abs(out.hp - scaled.hp * out.f)).toBeLessThanOrEqual(scaled.hp * 0.01);   // g=1 → hp 只乘 f
+                // 与 §9 新攻指数对齐：atk = scaleEnemy × f^ATK_EXP
+                expect(out.attack).toBe(Math.floor(scaled.attack * Math.pow(out.f, E.NORMALIZE.ATK_EXP)));
+            }
+        });
+
+        it('§9 深度税：怪比玩家深 → hp 额外乘 g（ratio 制），攻不吃税；低于玩家等级不退税', () => {
+            const LL = { attack: 469, defense: 345, level: 86, critRate: 0.5705, critDamage: 34, petAttack: 211, petCritRate: 0.92, petCritMult: 1.5 };
+            const std86 = stdAt(86).attack, std190 = stdAt(190).attack;
+            const ratio = std190 / std86;
+            const gExpect = Math.min(E.NORMALIZE.TAX_CAP, 1 + E.NORMALIZE.DEPTH_TAX * (ratio - 1));
+            const scaled = E.scaleEnemy(midRace, 190, 'normal', [midRace], meta.realmConfig);
+            const out = E.normalizeByPower(scaled, 190, LL, deps, meta.realmConfig);
+            expect(out.g).toBeCloseTo(gExpect, 2);
+            expect(out.g).toBeGreaterThan(1);
+            // f/g 诊断字段是两位小数舍入值，复合式允许 ≤1% 舍入差
+            expect(Math.abs(out.hp - scaled.hp * out.f * out.g)).toBeLessThanOrEqual(scaled.hp * 0.01);
+            expect(out.attack).toBe(Math.floor(scaled.attack * Math.pow(out.f, E.NORMALIZE.ATK_EXP)));   // 攻只乘 f
+            // 低于玩家等级：不退税（回低级图轻松是应得的）
+            const low = E.normalizeByPower(E.scaleEnemy(midRace, 50, 'normal', [midRace], meta.realmConfig), 50, LL, deps, meta.realmConfig);
+            expect(low.g).toBe(1);
+            // TAX_CAP 封顶：把怪推到 2000 级，g 不得超过 2.5
+            const far = E.normalizeByPower(E.scaleEnemy(midRace, 2000, 'normal', [midRace], meta.realmConfig), 2000, LL, deps, meta.realmConfig);
+            expect(far.g).toBeLessThanOrEqual(E.NORMALIZE.TAX_CAP);
+        });
+
+        it('§9 墙位阶梯：越级损血随深度上涨；同一深度下投入越多损血越低（墙随投入后移）', () => {
+            const std86 = stdAt(86);
+            const mk = p => ({ attack: p.atk, defense: std86.defense, level: 86, critRate: p.crit, critDamage: p.cd,
+                petAttack: p.petAtk, petCritRate: p.petCrit, petCritMult: 1.5, maxHp: std86.maxHp });
+            const bare = mk({ atk: std86.attack, crit: 0.05, cd: 0, petAtk: null, petCrit: 0 });
+            const LL = mk({ atk: 469, crit: 0.5705, cd: 34, petAtk: 211, petCrit: 0.92 });
+            const lossOf = (p, lv) => {
+                const e = E.normalizeByPower(E.scaleEnemy(midRace, lv, 'normal', [midRace], meta.realmConfig), lv, p, deps, meta.realmConfig);
+                const cf = 1 - deps.effectiveCriticalRate(p.critRate) + deps.effectiveCriticalRate(p.critRate) * (1.5 + p.critDamage / 100);
+                const pd = damage(p.attack, e.defense) * cf + (p.petAttack ? damage(p.petAttack, e.defense * 0.5) : 0);
+                const t = Math.ceil(e.hp / pd);
+                return Math.min(1, damage(e.attack, p.defense) * (t - 1) / p.maxHp);
+            };
+            // 越级越痛（裸装）：86 同级低损 → 120 显著上涨 → 190 接近墙
+            expect(lossOf(bare, 86)).toBeLessThan(0.2);
+            expect(lossOf(bare, 120)).toBeGreaterThan(lossOf(bare, 86));
+            expect(lossOf(bare, 190)).toBeGreaterThan(0.9);
+            // 同一深度（120，墙前区间），投入越多损血越低 → VIP 的墙更远
+            expect(lossOf(LL, 120)).toBeLessThan(lossOf(bare, 120));
+        });
+
         it('VIP 目标带（balance-redesign §8.3）：面板暴击 57%/72% + 神品宠 → 2/4~5/8 刀（目标 2~3 / 4~6 / 8~10）', () => {
             // 两个真实存档的面板（panel 来自 getActualStats；技能不进 D——技能是操作收益）
             const cases = [

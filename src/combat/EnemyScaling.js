@@ -215,12 +215,16 @@ class EnemyScaling {
     // ==================== 输出优势归一化（2026-12-23 领先型 VIP 平衡，balance-redesign §8）====================
 
     /**
-     * 归一化参数（由 .oc-tmp/real-duel-sim.mjs 全矩阵标定；想再收紧只动这三个数）：
+     * 归一化参数（由 .oc-tmp/final-calib.mjs 全矩阵标定；想再收紧只动这几个数）：
      * - ALPHA 0.6：玩家输出优势吸收 60% 进怪，留 40% 给玩家当领先感（0.35 更宽松 / 1.0 全吸收，矩阵都跑过）
-     * - ATK_EXP 0.4：怪攻按 f^0.4 温和抬升——保「玩家先手」体感，损血不至于爆表
+     * - ATK_EXP 0.15：怪攻按 f^0.15 温和抬升（§9 二轮从 0.4 降）——损血通道放缓后，墙位才能由「玩家的投入」
+     *   决定（0.4 时攻抬升把所有人压在同一批墙，VIP 多投入体现不到「走得更远」上，矩阵验证过）
      * - F_CAP 4.5：whale 上限档（D≈8）也不把怪推到打不动的程度；F_FLOOR 0.25：打不过的怪「软」下来而不是免疫
+     * - DEPTH_TAX 0.15 / TAX_CAP 2.5（§9.1）：越级深度税——ratio = 怪级标准面板 ÷ 玩家级标准面板
+     *   （用属性比例不用等级差：本作前期线性 +100 级=×2.2、化神 +100 级只=×1.06，固定级差在海滩是真墙、
+     *   在天境不存在）。g = 1 + DEPTH_TAX×max(0, ratio−1)，只乘 hp；同级 ratio=1 → g=1 恒等。
      */
-    static NORMALIZE = { ALPHA: 0.6, ATK_EXP: 0.4, F_CAP: 4.5, F_FLOOR: 0.25 };
+    static NORMALIZE = { ALPHA: 0.6, ATK_EXP: 0.15, F_CAP: 4.5, F_FLOOR: 0.25, DEPTH_TAX: 0.15, TAX_CAP: 2.5 };
 
     /**
      * 标准玩家的暴击参照（见 effectiveCriticalRate 之前的原始口径：5% 基础，无装备 / VIP / 幸运加成）。
@@ -233,7 +237,8 @@ class EnemyScaling {
      * critRate 用面板值（normalizeByPower 内部走 effectiveCriticalRate 平滑，和战斗结算一致）；
      * critDamage 用「额外暴伤 %」（CombatEngine.rollCritDamage 同口径：1.5 + critDamage/100）；
      * petAttack / petCritRate / petCritMult：出战宠物每回合额外出手（打半防）。没有宠物传 null。
-     * @typedef {{ attack: number, defense: number, critRate?: number, critDamage?: number,
+     * level：玩家总等级（§9 起必需——参照系和深度税都锚它；缺省按怪等级=玩家等级处理）。
+     * @typedef {{ attack: number, defense: number, level?: number, critRate?: number, critDamage?: number,
      *             petAttack?: number|null, petCritRate?: number, petCritMult?: number }} PlayerPowerProfile
      */
 
@@ -260,45 +265,58 @@ class EnemyScaling {
     }
 
     /**
-     * 输出优势归一化：怪 = scaleEnemy 结果 × f。
-     *   D = 玩家普攻期望输出 ÷ 同级标准玩家普攻期望输出（同一只未缩放怪做参照）
-     *   f = clamp(1 + α×(D−1), F_FLOOR, F_CAP)；hp × f，atk × f^ATK_EXP，def 不动。
+     * 输出优势归一化 + 越级深度税（§9 二轮定案）：
+     *   D = 玩家普攻期望输出 ÷ 【玩家等级】标准玩家普攻期望输出（同一只未缩放怪做参照；同级时与旧「怪等级」参照恒等）
+     *   f = clamp(1 + α×(D−1), F_FLOOR, F_CAP)
+     *   ratio = 怪等级标准面板 ÷ 玩家等级标准面板；g = 1 + DEPTH_TAX×max(0, ratio−1)，封顶 TAX_CAP
+     *   怪 hp × f × g；atk × f^ATK_EXP；def 不动。
      *
-     * 2026-12-23 领先型 VIP 平衡（balance-redesign §8.2①）：裸装玩家 D≈1 → f=1 → 战斗与旧版完全一致；
-     * 装备 / VIP / 宠物把玩家变强多少，怪吸收 60%，剩下 40% 是玩家的领先感。
-     * 防御不乘 f：伤害公式对 def 非线性，再乘会把高 f 段伤害压到 1 点（标定矩阵里验证过）。
+     * 设计原则（用户定案）：VIP = 打得更快 + 走得更远，但钱买不到等级——
+     *   优势（f）只吸收「你 vs 你同级标准玩家」的差距；越级深度（g）按属性比例收税，人人要扛，
+     *   投入越多墙越往后挪（裸装 +0.5 章 / VIP12 +1.5~2 章，§9.2 实测表），不固定卡死。
+     * 裸装同级玩家 D≈1、ratio=1 → f=g=1 → 战斗与旧版完全一致。
+     * 防御不乘：伤害公式对 def 非线性，再乘会把高 f 段伤害压到 1 点（标定矩阵里验证过）。
      *
      * @param {Object} scaled           scaleEnemy(...) 的结果（会被浅拷贝，不改入参）
-     * @param {number} level            怪等级（标准玩家参照的等级）
-     * @param {PlayerPowerProfile} player  玩家输出画像（attack/defense 不参与 D 计算，防御侧在损血通道自平衡）
+     * @param {number} level            怪等级
+     * @param {PlayerPowerProfile} player  玩家输出画像（§9 起需带 level=玩家总等级；缺失时按怪等级=玩家等级处理）
      * @param {Object} deps             { damage(atk, def), effectiveCriticalRate(rate) }（CombatEngine 注入）
      * @param {Array} [realmConfig]     metadata.realmConfig（标准玩家参照）
-     * @returns {Object} 新的怪属性对象（含 f / D 诊断字段）
+     * @returns {Object} 新的怪属性对象（含 f / g / D / ratio 诊断字段）
      */
     static normalizeByPower(scaled, level, player, deps, realmConfig) {
         if (!scaled || !deps || typeof deps.damage !== 'function') return scaled;
-        // 玩家画像缺失（测试桩 / 提前调用）→ 当裸装玩家：D=1，怪不变。归一化是增强，不是依赖。
+        // 玩家画像缺失（测试桩 / 提前调用）→ 当裸装同级玩家：D=1、ratio=1，怪不变。归一化是增强，不是依赖。
         if (!player || !(Number(player.attack) > 0)) return scaled;
         const effCrit = typeof deps.effectiveCriticalRate === 'function'
             ? deps.effectiveCriticalRate
             : (r => r);
         const N = EnemyScaling.NORMALIZE;
-        const std = EnemyScaling.standardPlayerStats(level, realmConfig);
+        const playerLevel = Math.max(1, Number(player.level) > 0 ? Number(player.level) : level);
+        const stdAtPlayer = EnemyScaling.standardPlayerStats(playerLevel, realmConfig);
         const refEnemy = { defense: scaled.defense };          // 未缩放参照 = 同一只怪（def 相同 → 比的是「对同一只怪的输出」）
         const stdOut = EnemyScaling.playerBasicOutput(
-            { attack: std.attack, critRate: EnemyScaling.REFERENCE_CRIT, critDamage: 0 },
+            { attack: stdAtPlayer.attack, critRate: EnemyScaling.REFERENCE_CRIT, critDamage: 0 },
             refEnemy, deps.damage, effCrit
         );
         const playerOut = EnemyScaling.playerBasicOutput(player, refEnemy, deps.damage, effCrit);
         const D = stdOut > 0 ? playerOut / stdOut : 1;
         const f = Math.max(N.F_FLOOR, Math.min(N.F_CAP, 1 + N.ALPHA * (D - 1)));
+        // 深度税：怪比玩家深多少（按属性比例），只压血——刀数随深度上涨，损血由 f^ATK_EXP 温和承担
+        const stdAtEnemy = (level === playerLevel) ? stdAtPlayer : EnemyScaling.standardPlayerStats(level, realmConfig);
+        const ratio = stdAtPlayer.attack > 0 ? stdAtEnemy.attack / stdAtPlayer.attack : 1;
+        const g = level > playerLevel
+            ? Math.min(N.TAX_CAP, 1 + N.DEPTH_TAX * Math.max(0, ratio - 1))
+            : 1;                                            // 打低于自己等级的怪不退税（回低级图轻松是应得的）
         return {
             ...scaled,
-            hp: Math.max(1, Math.floor(scaled.hp * f)),
+            hp: Math.max(1, Math.floor(scaled.hp * f * g)),
             attack: Math.max(1, Math.floor(scaled.attack * Math.pow(f, N.ATK_EXP))),
             defense: scaled.defense,
             f: Math.round(f * 100) / 100,
-            D: Math.round(D * 100) / 100
+            g: Math.round(g * 100) / 100,
+            D: Math.round(D * 100) / 100,
+            ratio: Math.round(ratio * 100) / 100
         };
     }
 

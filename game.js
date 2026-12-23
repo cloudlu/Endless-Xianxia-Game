@@ -3143,20 +3143,21 @@ class EndlessCultivationGame {
     }
 
     /**
-     * 玩家输出画像（2026-12-23 领先型 VIP 平衡 §8.2①，EnemyScaling.normalizeByPower 的输入）：
-     * 普攻期望输出所需的最小集合——普攻攻、暴击（面板小数）、暴伤（额外 %）、出战宠物每回合出手。
+     * 玩家输出画像（2026-12-23 领先型 VIP 平衡 §8.2①；§9 起补 level）：
+     * 普攻期望输出所需的最小集合——普攻攻、暴击（面板小数）、暴伤（额外 %）、出战宠物每回合出手、玩家总等级。
      * 宠物取当前上阵宠物（activatePetForBattle 填的 transientState.pets），与战斗里每回合出手的是同一只。
      * 不含技能：技能是玩家操作收益，世界不补偿（balance-redesign §8.2①）。
-     * @returns {{ attack: number, defense: number, critRate: number, critDamage: number,
+     * @returns {{ attack: number, defense: number, level: number, critRate: number, critDamage: number,
      *             petAttack: number|null, petCritRate: number, petCritMult: number }}
      */
     getPlayerPowerProfile() {
         // getActualStats 依赖 equipmentEffects getter / vipSystem（测试桩可能没有）——缺就按裸装基准算
         let s = null;
         try { s = this.getActualStats(); } catch { s = null; }
+        const totalLevel = Math.max(1, Math.round(this.calculateTotalLevel?.() || 1));
         if (!s || !(Number(s.attack) > 0)) {
             const std = (typeof window !== 'undefined' && window.EnemyScaling && this.metadata?.realmConfig)
-                ? window.EnemyScaling.standardPlayerStats(this.calculateTotalLevel?.() || 1, this.metadata.realmConfig)
+                ? window.EnemyScaling.standardPlayerStats(totalLevel, this.metadata.realmConfig)
                 : { attack: 10, defense: 5 };
             s = { attack: std.attack, defense: std.defense ?? 5, criticalRate: 0.05, critDamage: 0 };
         }
@@ -3164,6 +3165,7 @@ class EndlessCultivationGame {
         return {
             attack: s.attack,
             defense: s.defense ?? 5,
+            level: totalLevel,
             critRate: s.criticalRate ?? 0.05,
             critDamage: s.critDamage ?? 0,
             petAttack: pet ? pet.attack : null,
