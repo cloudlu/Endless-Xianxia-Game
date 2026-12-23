@@ -152,7 +152,7 @@ describe('useSkill → battle:skill 事件（真实源码）', () => {
         expect(cb).toHaveBeenCalledTimes(1);
         const ev = cb.mock.calls[0][0];
         expect(ev.name).toBe('battle:skill');
-        expect(ev.data).toMatchObject({ skillType: 'attack', skillId: 'power_strike', skillName: '蓄力击', energyCost: 20, soundUrl: 'sfx/power.mp3', skillTreeType: 'attack', skillElement: 'metal' });
+        expect(ev.data).toMatchObject({ skillType: 'attack', skillId: 'power_strike', skillName: '蓄力击', energyCost: 20, soundUrl: 'sfx/power.mp3', skillTreeType: 'attack', skillElement: 'metal' });   // 夹具没有 baseImageId → fx=null → 走旧链路 getSkillElementType（桩 'metal'）
         expect(ev.data.timestamp).toBeGreaterThan(0);
     });
 
@@ -197,19 +197,19 @@ describe('useSkill → battle:skill 事件（真实源码）', () => {
 
     // ========== S2 技能名语音（battle-presentation.md §四）：payload 的 voice 字段 ==========
 
-    it('S2→S6a：payload 带 voice（SKILL_FX.voice，S6a 起只有大招 true）+ voiceLine（SKILL_FX.voiceLine ?? baseDisplayName）+ voiceKey（SKILL_FX.voiceKey，表现层按性别拼路径）+ manual；不带 voiceUrl（逻辑层不知道性别）', () => {
+    it('S2→S6a→全念（2026-12-23）：payload 带 voice（SKILL_FX.voice，24 个技能全 true，普攻除外）+ voiceLine（SKILL_FX.voiceLine ?? baseDisplayName）+ voiceKey（SKILL_FX.voiceKey，表现层按性别拼路径）+ manual；不带 voiceUrl（逻辑层不知道性别）', () => {
         const { SkillFx } = env.sandbox;
-        g.metadata.realmSkills[0].baseImageId = 1;          // 重击：S6a 起只喝声不念名
+        g.metadata.realmSkills[0].baseImageId = 1;          // 重击：2026-12-23 起也念名
         let payload = null; eventManager.on('battle:skill', (e) => { payload = e.data; });
         g.useSkill('attack');
-        expect(payload.voice).toBe(false);                    // 18 个普通技能 voice=false
-        expect(payload.voiceLine).toBe('重击！');              // S6a：表里 24 句台词版（TTS 韵律标点）
-        expect(payload.voiceKey).toBe('skill-1');             // S6a：预录键（普通技能也有，留着给「全念」模式 / 以后用）
+        expect(payload.voice).toBe(true);                     // 24 个技能 voice=true（全念）
+        expect(payload.voiceLine).toBe('重击！');              // 表里 24 句台词版（TTS 韵律标点）
+        expect(payload.voiceKey).toBe('skill-1');             // 预录键（每技能一条 clip）
         expect(payload.voiceUrl).toBeUndefined();              // S5 的绝对路径字段已删
         expect(payload.soundId).toBe('skill-sfx-1');          // S5：每技能专属音效
         expect(payload.manual).toBe(true);                    // battle2d-ui 的技能按钮是手动入口
-        expect(SkillFx.getSkillFx(1).voice).toBe(false);
-        // 大招：13 紫焰掌 voice=true + voiceKey=skill-13
+        expect(SkillFx.getSkillFx(1).voice).toBe(true);
+        // 大招：13 紫焰掌 voice=true + voiceKey=skill-13（语义不变）
         g.metadata.realmSkills[0].baseImageId = 13;
         g.useSkill('attack');
         expect(payload.voice).toBe(true);
@@ -484,7 +484,7 @@ describe('S3 · useSkill 按 motion 分发动画（真实 SkillFx 表）', () =>
         expect(fx).toBe(SkillFx.getSkillFx(imageId));            // 同一张表的对象（不拷贝，S4 填 fxKey 后表现层直接读到）
         expect(iconId).toBe(imageId);                               // 第 7 参：飞行物拿技能图标（fx 行里没有 imageId，不往表里写）
         expect(isLucky).toBe(false);
-        expect(color).toEqual({ r: 0, g: 0.5, b: 1 });             // skill.effectColor 缺省色照旧传
+        expect(color).toEqual(SkillFx.elementColorOf(fx));         // P0 修：color = fx.element 的元素色（不再恒 fallback 蓝）
         expect(hit).toBeTypeOf('function');
         expect(end).toBeTypeOf('function');
         // 回调契约不变：hit 扣血、end 反击
@@ -503,6 +503,36 @@ describe('S3 · useSkill 按 motion 分发动画（真实 SkillFx 表）', () =>
         g.useSkill('attack');
         expect(g.playSkillAnimationByMotion.mock.calls[0][0]).toBeNull();
         expect(g.playSkillAnimationByMotion.mock.calls[0][1]).toBeNull();
+    });
+
+    // ---- P0 修（2026-12-23）：元素单一来源 = fx.element。之前 skill.effectColor 在数值表里不存在 →
+    //      蓄力/闪光恒 fallback 蓝、skillElement 恒 'wind'（爆点恒绿）、color 恒蓝。 ----
+    it('P0：真实表下爆点元素 = fx.element（重击 fire，不再恒 wind）+ color = 元素色', () => {
+        const env = loadRealGame({ files: ['combatlogic.js'] });
+        env.sandbox.eventManager = eventManager;                      // useSkill 发事件进共享 eventManager
+        const { SkillFx } = env.sandbox;
+        const { g, enemy } = mkMotionGame(env, 1);                    // 重击（imageId 1）= fire
+        let payload = null; eventManager.on('battle:skill', (e) => { payload = e.data; });
+        g.useSkill('attack');
+        // 事件 payload（AudioManager 元素分支 / 横幅描边读它）：= fx.element，不再恒 'wind'
+        expect(payload.skillElement).toBe(SkillFx.getSkillFx(1).element);
+        g._hitCb();                                                                   // 爆点在命中回调里（动画桩不自动触发，手动打一帧）
+        expect(g.createSkillBurstEffect).toHaveBeenCalledWith(expect.anything(), SkillFx.getSkillFx(1).element);
+        // color = 元素色（不再恒 fallback 蓝）：重击 fire = ELEMENT_RGB.fire
+        const color = g.playSkillAnimationByMotion.mock.calls[0][3];
+        expect(color).toEqual(SkillFx.ELEMENT_RGB.fire);
+        // 蓄力特效收同一个元素色（之前恒 fallback 蓝）
+        expect(g.createSkillChargeEffect).toHaveBeenCalledWith(expect.anything(), color, 400);
+        // 释放闪光也用元素色
+        expect(g.lightFlash).toHaveBeenCalledWith(2.5, 150, color);
+        expect(enemy.hp).toBe(70);                                                    // 伤害结算照常
+    });
+
+    it('P0：SkillFx 未加载 → 旧链路不变（skillElement 走 getSkillElementType 桩、color 恒 fallback 蓝）', () => {
+        const env = loadRealGame({ files: ['combatlogic.js'], without: ['src/combat/SkillFx.js'] });
+        const { g } = mkMotionGame(env, 1);
+        g.useSkill('attack');
+        expect(g.playSkillAnimationByMotion.mock.calls[0][3]).toEqual({ r: 0, g: 0.5, b: 1 });
     });
 
     it('skillTree 没有 baseImageId → getSkillFx(null) = 普攻项 melee', () => {

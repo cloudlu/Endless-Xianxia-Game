@@ -119,9 +119,14 @@ EndlessCultivationGame.prototype._useSkillImpl = function(skillType = 'attack', 
     // AudioManager / battle2d 按 payload 分发，不再靠 type + effectColor 反推猜。SkillFx 未加载 → 全 null（消费方自行 fallback）。
     const imageId = skill.imageId !== undefined ? skill.imageId : (skillTree.baseImageId ?? null);
     const fx = (typeof SkillFx !== 'undefined' && SkillFx && typeof SkillFx.getSkillFx === 'function') ? SkillFx.getSkillFx(imageId) : null;
+    // P0 修（2026-12-23）：元素单一来源 = fx.element。之前读 skill.effectColor——数值表（realmSkills[].levels[]）里没有这个字段，
+    // skillElement / 蓄力色 / 闪光色恒 fallback 蓝、getSkillElementType 恒 'wind'（命中爆点恒绿，横幅描边恒绿）。
+    // fx 没有 element（SkillFx 未加载 → fx=null；树没配 baseImageId → 回落普攻项 element=null）→ 走旧链路 getSkillElementType(skill)，行为不变。
+    const skillElement = (fx && fx.element) ? fx.element : this.getSkillElementType(skill);
+    const skillEffectColor = (fx && fx.element) ? SkillFx.elementColorOf(fx) : (skill.effectColor || { r: 0, g: 0.5, b: 1 });
     if (typeof eventManager !== 'undefined' && eventManager) {
         // getSkillFx 契约：未知 / null → 普攻项，永不 undefined（所以 imageId 缺省时 soundId / motion 也有值）
-        // S2 技能名语音：voice = 这棵树要不要念名（S6a 起只有 7 个大招 true；普攻 false）；voiceLine 缺省 baseDisplayName（「重击」），可配台词版；
+        // S2 技能名语音：voice = 这棵树要不要念名（2026-12-23 全念模式起 24 个技能全 true，普攻 false）；voiceLine 缺省 baseDisplayName（「重击」），可配台词版；
         // voiceKey 预录念白（S6a）→ 表现层按玩家性别拼 assets/audio/voice/skills/{m|f}/<key>.mp3，null = 走 TTS。AudioManager 只在 manual !== false 时读。
         const manual = opts.manual !== false;
         eventManager.emit('battle:skill', {
@@ -138,7 +143,7 @@ EndlessCultivationGame.prototype._useSkillImpl = function(skillType = 'attack', 
             voiceKey: (fx && fx.voiceKey) || null,
             manual,
             skillTreeType: skillTree.type || 'attack',
-            skillElement: this.getSkillElementType(skill),   // S1 不动：battle2d 仍按它着色；S3 改读 fx.element
+            skillElement,                                     // P0 修：= fx.element（非伤害技能路径也用；fx null 时走旧链路 getSkillElementType）
             timestamp: Date.now()
         });
     }
@@ -158,8 +163,6 @@ EndlessCultivationGame.prototype._useSkillImpl = function(skillType = 'attack', 
 
         // 提取计算结果
         const { hit, damage: playerDamage, isCrit: playerCrit, isLuckyStrike, critResult: playerCritResult } = result.data;
-
-        const skillEffectColor = skill.effectColor || { r: 0, g: 0.5, b: 1 };
 
         // ✅ 技能释放前摇能量聚集特效
         if (this.battleScene && this.battleScene.player) {
@@ -193,7 +196,7 @@ EndlessCultivationGame.prototype._useSkillImpl = function(skillType = 'attack', 
 
                         this.createSkillBurstEffect(
                             burstPosition,
-                            this.getSkillElementType(skill)
+                            skillElement                       // P0 修：= fx.element（之前 getSkillElementType(skill) 恒 'wind' → 爆点恒绿）
                         );
                     }
 

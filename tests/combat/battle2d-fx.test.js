@@ -100,4 +100,26 @@ describe('battle2d-fx · ELEMENT_COLORS 覆盖 SKILL_FX 用到的全部元素', 
         expect(B2D.elementRgb(null)).toBeNull();
         expect(B2D.elementRgb(undefined)).toBeNull();
     });
+
+    // P0 修（2026-12-23）：逻辑层（combatlogic.js）的蓄力 / 闪光 / 爆点色改读 SkillFx.ELEMENT_RGB（fx.element），
+    // 它必须和表现层的 ELEMENT_COLORS 是同一套色，否则「命中爆点 Graphics 一色、贴图 tint 另一色」两个颜色打架。
+    it('P0 两表不漂移：SkillFx.ELEMENT_RGB 每个元素 round-trip 后 = B2D.elementColorHex 同名元素', () => {
+        const env = load({ files: ['src/combat/SkillFx.js'] });
+        const { B2D, SkillFx } = env.sandbox;
+        for (const [el, rgb] of Object.entries(SkillFx.ELEMENT_RGB)) {
+            const hex = B2D.rgbToInt(rgb);
+            expect('#' + hex.toString(16).padStart(6, '0'), el).toBe(B2D.elementColorHex(el));
+        }
+        // SKILL_FX 用到的每个元素都能查到色（缺一即绿 fallback）
+        for (const row of Object.values(SkillFx.SKILL_FX)) {
+            if (!row.element) continue;
+            expect(SkillFx.ELEMENT_RGB[row.element], row.element).toBeTruthy();
+            expect(B2D.elementColorHex(row.element), row.element).not.toBe('#3b2f2f');
+        }
+        // elementColorOf：fx 行 → 元素色；未知 / 无元素 → fallback；可自定义 fallback
+        expect(SkillFx.elementColorOf({ element: 'fire' })).toEqual(SkillFx.ELEMENT_RGB.fire);
+        expect(SkillFx.elementColorOf(null)).toEqual({ r: 0, g: 0.5, b: 1 });
+        expect(SkillFx.elementColorOf({ element: 'nope' })).toEqual({ r: 0, g: 0.5, b: 1 });
+        expect(SkillFx.elementColorOf({ element: 'nope' }, { r: 1, g: 1, b: 1 })).toEqual({ r: 1, g: 1, b: 1 });
+    });
 });

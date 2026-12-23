@@ -392,6 +392,25 @@ describe('AudioManager', () => {
           mockGame.persistentState.settings.audio.sfxVolume = 0.8;
         }
       });
+
+      test('2026-12-23 喝声收敛：只有普攻（skillType=attack 且 voice=false）播喝声；技能（voice=true，念名代替喝声）不播——不然念名+发力声两道人声叠一起', () => {
+        const { doc, created } = mkDoc();
+        audioManager.voicePlayer.doc = doc;
+        const saved = JSON.parse(JSON.stringify(GRUNT.GRUNT_MANIFEST));
+        GRUNT.GRUNT_MANIFEST.m.attack = 3;
+        audioManager._gruntRng = () => 0.5;
+        try {
+          // 技能：voice=true → 念名，不播喝声
+          eventManager.emit('battle:skill', { skillType: 'attack', skillTreeType: 'attack', voice: true, voiceLine: '重击！', manual: true });
+          expect(created).toHaveLength(0);
+          // 普攻：voice=false → 播喝声
+          eventManager.emit('battle:skill', { skillType: 'attack', skillTreeType: 'attack', voice: false, manual: true });
+          expect(created).toHaveLength(1);
+          expect(created[0].children[0].src).toBe('assets/audio/voice/grunt/m/attack-2.wav');
+        } finally {
+          Object.assign(GRUNT.GRUNT_MANIFEST.m, saved.m); Object.assign(GRUNT.GRUNT_MANIFEST.f, saved.f);
+        }
+      });
     });
 
     test('voice=false（普攻）或 manual 缺省 / false → 不 speak', () => {

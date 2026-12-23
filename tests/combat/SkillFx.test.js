@@ -128,7 +128,12 @@ describe('SkillFx - 技能表现配置表（battle-presentation.md §一）', ()
             expect(F.SKILL_FX[13].element).toBe('fire');
             expect(F.SKILL_FX[17].element).toBe('thunder');
         });
-        it('24 个技能都有 voiceKey / voiceLine（普攻除外）；voice 只有 7 个大招 true（S6a）——明细见下方 S6a 用例', () => {
+        it('P1 剑气：真实 SkillFx 表（imageId 1/5/9）都带 projectileShape=sword；其他技能缺省（= 图标投射物）', () => {
+        for (const id of [1, 5, 9]) expect(F.SKILL_FX[id].projectileShape, 'imageId ' + id).toBe('sword');
+        expect(F.SKILL_FX[13].projectileShape).toBeUndefined();
+    });
+
+    it('24 个技能都有 voiceKey / voiceLine（普攻除外）；voice 全 true（2026-12-23 用户：「每个技能都读名字」）——明细见下方用例', () => {
             for (const t of meta.realmSkills) {
                 const fx = F.SKILL_FX[t.baseImageId];
                 expect(fx.voiceKey, t.baseDisplayName).toBe(`skill-${t.baseImageId}`);
@@ -251,12 +256,9 @@ describe('SkillFx - 技能表现配置表（battle-presentation.md §一）', ()
             expect(byType.attack.every(l => /！$/.test(l))).toBe(true);
             expect(byType.recovery.some(l => /……$/.test(l))).toBe(true);
         });
-        it('只有 7 个大招念名：13 紫焰掌 / 17 寂灭一击 / 21 鸿蒙紫气 / 22 混沌神盾 / 19 彩羽凰涅槃 / 16 丹火焚天 / 24 万象归一 voice=true（每系最高阶 + 攻击系多 2 个高阶），其余 17 个 voice=false（横幅照常，但不念）', () => {
+        it('24 个技能全部念名（2026-12-23 用户：「每个技能都读名字，只有普通攻击不读」）——普攻 0 仍 false；四系各 6 个', () => {
             const speak = meta.realmSkills.filter(t => F.SKILL_FX[t.baseImageId].voice === true).map(t => t.baseImageId).sort((a, b) => a - b);
-            expect(speak).toEqual([13, 16, 17, 19, 21, 22, 24]);
-            // 四个系各至少 1 个大招
-            const types = new Set(meta.realmSkills.filter(t => F.SKILL_FX[t.baseImageId].voice === true).map(t => t.type));
-            expect([...types].sort()).toEqual(['attack', 'defense', 'recovery', 'special']);
+            expect(speak).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24]);
             expect(F.SKILL_FX[0].voice).toBe(false);
         });
         it('SkillVoicePlayer.clipUrlFor(key, gender)：男 → m/、女 → f/、其它 → m/（缺省男）；key 为空 → null；扩展名 .mp3', () => {
@@ -267,12 +269,12 @@ describe('SkillFx - 技能表现配置表（battle-presentation.md §一）', ()
             expect(VP.clipUrlFor('', '女')).toBeNull();
             expect(VP.clipUrlFor(null, '女')).toBeNull();
         });
-        it('大招 clip 素材：男女各 7 条 mp3 真实存在（> 2KB、mp3 文件头），m/ 与 f/ 文件名集合一致；普通技能没有 clip（voice=false 不需要）；目录里没有 wav / 孤儿', () => {
-            const ULTIMATE = [13, 16, 17, 19, 21, 22, 24];
+        it('clip 素材：男女各 24 条 mp3 真实存在（> 2KB、mp3 文件头）；目录里没有 wav / 孤儿（2026-12-23 起全部技能念名）', () => {
+            const ALL = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24];
             for (const g of ['m', 'f']) {
                 const dir = `assets/audio/voice/skills/${g}`;
                 const files = readdirSync(dir).filter(f => f.endsWith('.mp3')).sort((a, b) => parseInt(a.match(/\d+/)[0]) - parseInt(b.match(/\d+/)[0]));
-                expect(files, dir).toEqual(ULTIMATE.map(id => `skill-${id}.mp3`));
+                expect(files, dir).toEqual(ALL.map(id => `skill-${id}.mp3`));
                 for (const f of files) {
                     const b = readFileSync(`${dir}/${f}`);
                     expect(b.length, `${dir}/${f}`).toBeGreaterThan(2000);

@@ -760,17 +760,18 @@ describe('battle2d · S3 运动模式 · playSkillAnimationByMotion 分发与兜
         expect(b3d.player.position.x).toBe(st.actors.get(b3d.player).homeX);
     });
 
-    it('动画进行中再次调用 → 忽略（isAttacking 守卫对所有模式一致，不执行回调）', async () => {
+    it('动画进行中再次调用 → 不播动画（返回 false）但同步结算（P1 修：冷却已登记、回合已推进、音效已播，回调吞了伤害就凭空消失）', async () => {
         const r = await s3Setup();
         const { game, b3d } = r;
         const h1 = vi.fn(), e1 = vi.fn(), h2 = vi.fn(), e2 = vi.fn();
         expect(game.playSkillAnimationByMotion('projectile', null, false, null, h1, e1, 1)).toBe(true);
         expect(game.playSkillAnimationByMotion('projectile', null, false, null, h2, e2, 1)).toBe(false);
         expect(b3d.isAttacking).toBe(true);
-        expect(h2).not.toHaveBeenCalled();
+        expect(h2).toHaveBeenCalledTimes(1);                          // 结算兜底：同步回调（和场景未就绪分支同一哲学）
+        expect(e2).toHaveBeenCalledTimes(1);
         s3Run(r, 40);
         expect(h1).toHaveBeenCalledTimes(1); expect(e1).toHaveBeenCalledTimes(1);
-        expect(h2).not.toHaveBeenCalled(); expect(e2).not.toHaveBeenCalled();
+        expect(h2).toHaveBeenCalledTimes(1); expect(e2).toHaveBeenCalledTimes(1);   // 不重复
     });
 
     it('场景未就绪 / 中途销毁 → 伤害路径同步回调（结算不能被吞）；施法路径静默返回 false', async () => {
@@ -884,6 +885,39 @@ describe('battle2d · S3 projectile（重击 / 气刃斩 / 玄剑诀）：玩家
         s3Run(r, 10);
         expect(end).toHaveBeenCalledTimes(1);
         expect(st.effects.length).toBe(0);
+    });
+
+    // ---- P1 修（2026-12-23）：projectileShape:'sword' → 剑形剑气（Graphics），直线飞行 + 摆动、不旋转；重击 / 气刃斩 / 玄剑诀 ----
+    it('P1 剑气：projectileShape=sword → 飞行物是 Graphics（无贴图），直线飞行、rotation 恒 π/2（剑尖朝敌），拖尾更密，落点/回调契约不变', async () => {
+        const r = await setupProjectile({});
+        const { game, b3d, st } = r;
+        const hit = vi.fn(), end = vi.fn();
+        const pA = st.actors.get(b3d.player), eA = st.actors.get(b3d.enemy);
+        const fromX = b3d.player.position.x, toX = b3d.enemy.position.x;
+        game.playSkillAnimationByMotion('projectile', { imageId: 1, element: 'fire', projectileShape: 'sword' }, false, { r: 1, g: 0.4, b: 0.2 }, hit, end);
+        expect(b3d.isAttacking).toBe(true);
+        expect(sprites(st).length).toBe(0);                           // 无图标：剑气是 Graphics，不是 Sprite
+        expect(st.fxLayer.children.length).toBe(1);
+        const proj = st.fxLayer.children[0];
+        expect(proj.texture).toBeUndefined();
+        // 蓄力 8 帧：玩家不动、hit 未触发
+        s3Run(r, 8, () => expect(b3d.player.position.x).toBe(fromX));
+        expect(hit).not.toHaveBeenCalled();
+        // 飞行 8 帧：x 单调逼近、rotation 恒 π/2（不旋转）、拖尾存在
+        const xs = [], rots = [];
+        let trails = 0;
+        s3Run(r, 8, () => { xs.push(proj.x); rots.push(proj.rotation); trails = Math.max(trails, st.effects.filter(e => e.trail === true).length); });
+        for (let i = 1; i < xs.length - 1; i++) expect(xs[i]).toBeGreaterThan(xs[i - 1]);
+        for (const q of rots.slice(0, -1)) expect(q).toBeCloseTo(Math.PI / 2, 5);
+        expect(trails).toBeGreaterThanOrEqual(4);
+        expect(xs[xs.length - 1]).toBeCloseTo(toX, 0);
+        expect(hit).toHaveBeenCalledTimes(1);
+        // 收尾 → end；玩家位置 / isAttacking 契约不变
+        s3Run(r, 10);
+        expect(end).toHaveBeenCalledTimes(1);
+        expect(b3d.isAttacking).toBe(false);
+        expect(b3d.player.position.x).toBe(pA.homeX);
+        expect(b3d.enemy.position.x).toBe(eA.homeX);
     });
 
     it('isLuckyStrike（暴击）：飞行物金色 tint；普攻色 → 白（图标原色）', async () => {
@@ -1736,14 +1770,14 @@ describe('battle2d · S4b 技能光效贴图 · motion 默认层 + fxKey 专属�
         game.playCastAnimation('cast-aura', { fxKey: null, element: 'nope' }, null);
         expect(fxAt(st, 'fx-aura')[0].g.tint).toBe(0x81c784);
         s3Run(r, 14);
-        // 伤害技能：thunder 元素 + fallback 蓝 → 0xffee58
+        // 伤害技能：thunder 元素 + fallback 蓝 → 紫雷 0xee82ff（P2 修：鸿蒙紫气紫雷，原金黄 0xffee58）
         const end = vi.fn();
         game.playSkillAnimationByMotion('rush-multi', { fxKey: null, element: 'thunder' }, false, { r: 0, g: 0.5, b: 1 }, vi.fn(), end, 17);
         const seen = runCollect(r, 40, () => end.mock.calls.length > 0);
-        expect(seen.get('fx-slash').g.tint).toBe(0xffee58);
+        expect(seen.get('fx-slash').g.tint).toBe(0xee82ff);
         // B2D.elementRgb：{r,g,b} 0~1 格式，round-trip 回 rgbToInt 得原色；未知 → null
         const B = r.sandbox.B2D;
-        for (const [el, hex] of [['fire', 0xff5722], ['thunder', 0xffee58], ['dark', 0x7e57c2]]) expect(B.rgbToInt(B.elementRgb(el)), el).toBe(hex);
+        for (const [el, hex] of [['fire', 0xff5722], ['thunder', 0xee82ff], ['dark', 0x7e57c2]]) expect(B.rgbToInt(B.elementRgb(el)), el).toBe(hex);
         expect(B.elementRgb('nope')).toBeNull(); expect(B.elementRgb(null)).toBeNull();
     });
 

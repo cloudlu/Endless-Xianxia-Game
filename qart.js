@@ -257,34 +257,35 @@
     }
 
     // 战斗技能栏图标（A1）：Q 版绿幕抠图 skill-{imageId}-cut.webp ×25（2026-12-19）。
-    // imageId = realmSkills[].baseImageId（1..24，四系：攻红 1/5/9/…、防蓝 4/8/…、回绿 3/7/…、特紫 2/6/…），0 = 普攻。
+    // imageId = realmSkills[].baseImageId（1..24，按树 type：攻 1/5/9/13/17/21、防 2/6/10/14/18/22、恢复 3/7/11/15/19/23、特殊 4/8/12/16/20/24），0 = 普攻。
+    // （P2 修 2026-12-23：下面逐条注释按 game-metadata.js 的树 type 重标——旧注释按 id 排列猜类型，大面积标错。）
     // 没登记的回退旧 Images/skill-N.jpg（黑底水印，全部登记后可删）
     const SKILL_ART = {
         0: 'Images/qstyle/skill-0-cut.webp',      // 普攻（白色圆牌 + 横剑）
-        1: 'Images/qstyle/skill-1-cut.webp',      // 攻击 · 青铜飞剑剑气
-        2: 'Images/qstyle/skill-2-cut.webp',      // 特殊 · 火符火球
-        3: 'Images/qstyle/skill-3-cut.webp',      // 恢复 · 葫芦清泉
-        4: 'Images/qstyle/skill-4-cut.webp',      // 防御 · 龟甲护盾
-        5: 'Images/qstyle/skill-5-cut.webp',      // 攻击 · 燃烧大刀
-        6: 'Images/qstyle/skill-6-cut.webp',      // 特殊 · 闪电符
-        7: 'Images/qstyle/skill-7-cut.webp',      // 恢复 · 灵泉
-        8: 'Images/qstyle/skill-8-cut.webp',      // 防御 · 金钟罩
-        9: 'Images/qstyle/skill-9-cut.webp',      // 攻击 · 三柄飞剑
-        10: 'Images/qstyle/skill-10-cut.webp',    // 特殊 · 冰符
-        11: 'Images/qstyle/skill-11-cut.webp',    // 恢复 · 金丹
-        12: 'Images/qstyle/skill-12-cut.webp',    // 防御 · 镜面光壁
-        13: 'Images/qstyle/skill-13-cut.webp',    // 攻击 · 破甲长枪
-        14: 'Images/qstyle/skill-14-cut.webp',    // 特殊 · 毒符
-        15: 'Images/qstyle/skill-15-cut.webp',    // 恢复 · 清心莲
-        16: 'Images/qstyle/skill-16-cut.webp',    // 防御 · 八卦阵盘
-        17: 'Images/qstyle/skill-17-cut.webp',    // 攻击 · 雷剑
-        18: 'Images/qstyle/skill-18-cut.webp',    // 特殊 · 血符
-        19: 'Images/qstyle/skill-19-cut.webp',    // 恢复 · 九转金丹
-        20: 'Images/qstyle/skill-20-cut.webp',    // 防御 · 龙鳞甲
-        21: 'Images/qstyle/skill-21-cut.webp',    // 攻击 · 万剑归宗
-        22: 'Images/qstyle/skill-22-cut.webp',    // 特殊 · 噬魂幡
-        23: 'Images/qstyle/skill-23-cut.webp',    // 恢复 · 不坏金身
-        24: 'Images/qstyle/skill-24-cut.webp'     // 防御 · 太极图
+        1: 'Images/qstyle/skill-1-cut.webp',      // 攻击 · 重击（青铜飞剑剑气）
+        2: 'Images/qstyle/skill-2-cut.webp',      // 防御 · 铁布衫
+        3: 'Images/qstyle/skill-3-cut.webp',      // 恢复 · 耐力恢复（葫芦清泉）
+        4: 'Images/qstyle/skill-4-cut.webp',      // 特殊 · 武者直觉
+        5: 'Images/qstyle/skill-5-cut.webp',      // 攻击 · 气刃斩（燃烧大刀）
+        6: 'Images/qstyle/skill-6-cut.webp',      // 防御 · 真气护盾
+        7: 'Images/qstyle/skill-7-cut.webp',      // 恢复 · 回春术（灵泉）
+        8: 'Images/qstyle/skill-8-cut.webp',      // 特殊 · 追风步
+        9: 'Images/qstyle/skill-9-cut.webp',      // 攻击 · 玄剑诀（三柄飞剑）
+        10: 'Images/qstyle/skill-10-cut.webp',    // 防御 · 灵甲术
+        11: 'Images/qstyle/skill-11-cut.webp',    // 恢复 · 春风化雨（金丹）
+        12: 'Images/qstyle/skill-12-cut.webp',    // 特殊 · 分身术（镜面光壁）
+        13: 'Images/qstyle/skill-13-cut.webp',    // 攻击 · 紫焰掌（破甲长枪）
+        14: 'Images/qstyle/skill-14-cut.webp',    // 防御 · 金光护体
+        15: 'Images/qstyle/skill-15-cut.webp',    // 恢复 · 涅槃之光（清心莲）
+        16: 'Images/qstyle/skill-16-cut.webp',    // 特殊 · 丹火焚天（八卦阵盘）
+        17: 'Images/qstyle/skill-17-cut.webp',    // 攻击 · 寂灭一击（雷剑）
+        18: 'Images/qstyle/skill-18-cut.webp',    // 防御 · 五行神护
+        19: 'Images/qstyle/skill-19-cut.webp',    // 恢复 · 彩羽凰涅槃（九转金丹）
+        20: 'Images/qstyle/skill-20-cut.webp',    // 特殊 · 神识感应（龙鳞甲）
+        21: 'Images/qstyle/skill-21-cut.webp',    // 攻击 · 鸿蒙紫气（万剑归宗）
+        22: 'Images/qstyle/skill-22-cut.webp',    // 防御 · 混沌神盾
+        23: 'Images/qstyle/skill-23-cut.webp',    // 恢复 · 天道神佑（不坏金身）
+        24: 'Images/qstyle/skill-24-cut.webp'     // 特殊 · 万象归一（太极图）
     };
     function skillUrl(imageId) {
         return (imageId != null && SKILL_ART[imageId]) || `Images/skill-${imageId == null ? 1 : imageId}.jpg`;

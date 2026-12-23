@@ -952,7 +952,14 @@
             if (typeof onComplete === 'function') onComplete();
             return false;
         }
-        if (b3d.isAttacking) return false;
+        if (b3d.isAttacking) {
+            // P1 修（2026-12-23）：动画进行中再来一发 → 播放保持被忽略（防止两个动画打架），但**结算不能被吞**。
+            // 旧版直接 return false：此时冷却已登记、回合已推进、battle:skill 已发（音效已播），回调一吞伤害就凭空消失。
+            // 与上面场景未就绪分支同一哲学：同步回调（结算兜底），返回 false = 没播动画。
+            if (typeof onHit === 'function') this._b2dFireHit(b3d, onHit);
+            if (typeof onComplete === 'function') onComplete();
+            return false;
+        }
         const iconId = imageId !== undefined && imageId !== null ? imageId : (fx && fx.imageId !== undefined ? fx.imageId : null);
         switch (motion) {
             case 'projectile':  return this._b2dMotionProjectile(b3d, fx, isCrit, color, onHit, onComplete, iconId);
@@ -994,7 +1001,11 @@
         return out;
     };
 
-    // ---- projectile：蓄力 400ms（玩家不动）→ 飞行物 400ms easeIn 飞向敌人躯干，旋转 2 圈 + 拖尾 → hit → 300ms 收尾 → end ----
+    // ---- projectile：蓄力 400ms（玩家不动）→ 飞行物 400ms 飞向敌人躯干 → hit → 300ms 收尾 → end ----
+    // P1 修（2026-12-23）：飞行物形状按 fx.projectileShape 分流——
+    //   'sword' = 剑形剑气（Graphics，B2D.swordShape）：直线飞行 + 微幅正弦摆动，不旋转、拖尾更密。重击 / 气刃斩 / 玄剑诀——
+    //           三者的 voiceLine 都是「剑气 / 刀气 / 飞剑」，旧版拿方形技能图标在空中转 2 圈，读不出「剑气」（玩家：「扔技能过去」观感的来源）。
+    //   缺省   = 技能图标贴图（旧行为）：easeIn 飞行、旋转 2 圈、每 40ms 拖尾。测试（S3 projectile describe 块）锁这个契约。
     P._b2dMotionProjectile = function (b3d, fx, isCrit, color, onHit, onComplete, imageId) {
         const st = b3d._b2dState, game = this;
         b3d.isAttacking = true;
@@ -1005,15 +1016,25 @@
         const fromX = b3d.player.position.x, toX = b3d.enemy.position.x;
         const torso = (a) => (a.baseY || 0) - (a.height || 100) * 0.55;
         const fromY = torso(pA), toY = torso(eA);
-        let proj = this._b2dIconSprite(imageId);
-        if (proj) {
-            // 图标贴图 900×900：缩到敌人身宽的一半左右
-            const k = ((eA.width || 60) * 0.9) / Math.max(1, proj.width || 900);
-            proj.scale.set(k, k);
-            proj.tint = lucky ? 0xffd54f : 0xffffff;
-        } else {
+        const isSword = !!(fx && fx.projectileShape === 'sword');
+        let proj = null;
+        if (isSword) {
+            // 剑形剑气：Graphics（色画进剑体；暴击金）。长 ≈ 敌人身宽 1.4，和旧图标的尺寸感一致
+            const w = (eA.width || 60) * 0.9;
             proj = new PIXI.Graphics();
-            B2D.swordShape(proj, 64, 18, lucky ? 0xffd54f : col);
+            B2D.swordShape(proj, Math.max(64, w * 1.4), Math.max(14, w * 0.36), lucky ? 0xffd54f : col);
+            proj.rotation = Math.PI / 2;                       // 剑尖朝右（朝敌人）
+        } else {
+            proj = this._b2dIconSprite(imageId);
+            if (proj) {
+                // 图标贴图 900×900：缩到敌人身宽的一半左右
+                const k = ((eA.width || 60) * 0.9) / Math.max(1, proj.width || 900);
+                proj.scale.set(k, k);
+                proj.tint = lucky ? 0xffd54f : 0xffffff;
+            } else {
+                proj = new PIXI.Graphics();
+                B2D.swordShape(proj, 64, 18, lucky ? 0xffd54f : col);
+            }
         }
         proj.position.set(fromX, fromY);
         proj.visible = false;
@@ -1034,18 +1055,31 @@
                 if (proj.scale && proj.baseScale === undefined) proj.baseScale = proj.scale.x;
                 if (proj.scale) proj.scale.set((proj.baseScale || 1) * k, (proj.baseScale || 1) * k);
             } else if (elapsed < CHARGE + FLY) {
-                // 飞行：easeIn 加速，旋转 2 圈，拖尾
+                // 飞行：easeIn 加速逼近
                 const p = (elapsed - CHARGE) / FLY;
                 const e = p * p;
-                proj.position.set(fromX + (toX - fromX) * e, fromY + (toY - fromY) * e + Math.sin(p * Math.PI) * -30);
-                proj.rotation = p * Math.PI * 4;
-                if (proj.scale) proj.scale.set((proj.baseScale || 1) * (1 + p * 0.2), (proj.baseScale || 1) * (1 + p * 0.2));
-                if (elapsed - trailT > 40) {
-                    trailT = elapsed;
-                    const tg = new PIXI.Graphics();
-                    tg.circle(0, 0, 10).fill({ color: lucky ? 0xffd54f : col, alpha: 0.5 });
-                    tg.position.set(proj.position.x, proj.position.y);
-                    B2D.pushFx(b3d, tg, 260, (q) => { tg.alpha = (1 - q) * 0.6; tg.scale.set(1 + q * 0.8); }, 'trail');
+                if (isSword) {
+                    // 剑气：直线 + 微幅正弦摆动，不旋转（剑尖始终朝敌人）；每 24ms 一个拖尾（更密，读出「斩击」而非「投掷」）
+                    proj.position.set(fromX + (toX - fromX) * e, fromY + (toY - fromY) * e + Math.sin(p * Math.PI) * -18);
+                    if (elapsed - trailT > 24) {
+                        trailT = elapsed;
+                        const tg = new PIXI.Graphics();
+                        tg.circle(0, 0, 9).fill({ color: lucky ? 0xffd54f : col, alpha: 0.45 });
+                        tg.position.set(proj.position.x, proj.position.y);
+                        B2D.pushFx(b3d, tg, 220, (q) => { tg.alpha = (1 - q) * 0.55; tg.scale.set(1 + q * 0.7); }, 'trail');
+                    }
+                } else {
+                    // 图标：旋转 2 圈 + 抛物线感 + 拖尾（旧行为，测试锁定）
+                    proj.position.set(fromX + (toX - fromX) * e, fromY + (toY - fromY) * e + Math.sin(p * Math.PI) * -30);
+                    proj.rotation = p * Math.PI * 4;
+                    if (proj.scale) proj.scale.set((proj.baseScale || 1) * (1 + p * 0.2), (proj.baseScale || 1) * (1 + p * 0.2));
+                    if (elapsed - trailT > 40) {
+                        trailT = elapsed;
+                        const tg = new PIXI.Graphics();
+                        tg.circle(0, 0, 10).fill({ color: lucky ? 0xffd54f : col, alpha: 0.5 });
+                        tg.position.set(proj.position.x, proj.position.y);
+                        B2D.pushFx(b3d, tg, 260, (q) => { tg.alpha = (1 - q) * 0.6; tg.scale.set(1 + q * 0.8); }, 'trail');
+                    }
                 }
                 if (p >= 1) { landProjectile(); }
             } else {

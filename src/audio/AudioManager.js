@@ -118,8 +118,10 @@ class AudioManager {
         this.addListener('battle:skill', (event) => {
             const { soundUrl, soundId, skillTreeType, skillElement, voice, voiceLine, voiceKey, manual, skillName } = event.data;
             this.scheduleSkillVoice({ voice, voiceLine, voiceKey, manual, skillName });
-            // 喝声层（S6a）：释放瞬间随机一条真人发力声，和释放音效叠放；和「念不念名」无关，普攻也可配（type 缺省 attack）
-            this.playGrunt(skillTreeType || 'attack');
+            // 喝声层（S6a）：释放瞬间随机一条真人发力声，和释放音效叠放。
+            // 2026-12-23 收敛：只给**普攻**（voice=false——技能念名代替喝声，两道人声不叠加）；
+            // 载荷缺 skillTreeType（普攻路径真实形态）→ 缺省 attack。
+            if (voice !== true) this.playGrunt(skillTreeType || 'attack');
 
             if (soundId && this.knownSkillSounds.has(soundId)) {
                 this.playSound(soundId, 0.8, 300);
