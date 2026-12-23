@@ -527,10 +527,13 @@ EndlessCultivationGame.prototype._mapBoundary = function(boundary) {
 
 // 当前地图的出生点 x（单位）。所有"回到出生点"的地方都从这里取，不要在别处硬编码坐标。
 // 可选 boundary：地图边界不是标准值时等比缩放（SPAWN_X / ZONE_ENTRY_X / SPAWN_CLEAR_X 都按 SIZES.MAP_HALF_WIDTH 定）。
-// 可选 zone（persistentState.mapZone，0/1/2）：重新登录时落在"上次所在段的开头"——
+// 可选 zone（persistentState.mapZone，0/1/2）：重新登录 / 刷新后落在"上次所在段的开头"——
 //   左段 = 村口；中 / 右段 = 段左边界 + ZONE_ENTRY_X（按边界等比缩放）。不传 / 非法 → 村口。
 // 可选 atEnd（persistentState.mapAtEnd，2026-12-20 地图间传送阵）：true = 落在最后一章右边界尽头内侧
 //   （从下一张图的村口传送阵回来 = 从哪来回哪去）；travelToMap 设 / 清这个字段，其它路径一律村口。
+// 2026-12-22（用户澄清需求①）：「传送门进入的时候在传送门的地方，退出刷新后回到当前层」——
+//   传送门进入 = travelToMap 写 mapZone = 0（村口 = 传送门所在）或 mapAtEnd（尽头），落点天然就是传送门；
+//   刷新恢复 = 章节走 persistentState.mapChapter（存档）、段走 mapZone 记忆，都保留。本函数不再有 portal 专用分支。
 EndlessCultivationGame.prototype.getSpawnX = function(boundary, zone, atEnd) {
     const B = this._mapBoundary(boundary);
     const k = B / SIZES.MAP_HALF_WIDTH;

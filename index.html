@@ -874,7 +874,6 @@
         .q-sect-node-icon { width: 44px; height: 44px; border-radius: 50%; background: #FDF1DC; border: 2px solid #3D2B2B; display: flex; align-items: center; justify-content: center;
                             font-size: 18px; color: #15736E; box-shadow: 0 4px 0 0 rgba(61, 43, 43, 0.35), inset 0 -3px 0 0 rgba(61, 43, 43, 0.12); }
         .q-sect-node-label { font-size: 12px; font-weight: 700; color: #3D2B2B; background: #FFF8EC; border: 2px solid #3D2B2B; border-radius: 999px; padding: 1px 8px; white-space: nowrap; box-shadow: 0 2px 0 0 rgba(61, 43, 43, 0.25); }
-        .q-sect-node-teleport .q-sect-node-icon { color: #5B4BC4; }
         .q-sect-node-npc .q-sect-node-icon { color: #8A5A0B; background: #FFF3D6; }
         .q-sect-node-near { transform: translate(-50%, -100%) scale(1.18); }
         .q-sect-node-near .q-sect-node-icon { box-shadow: 0 4px 0 0 rgba(61, 43, 43, 0.35), inset 0 -3px 0 0 rgba(61, 43, 43, 0.12), 0 0 0 4px rgba(21, 115, 110, 0.35); }
@@ -953,49 +952,8 @@
         .q-chapter-sign-exit  { color: #8A4B1A; border-color: #8A4B1A; background: #FFE2B8; }
         .q-chapter-sign-end   { color: #6B5B5B; border-color: #6B5B5B; background: #EDE6DC; animation: none; }
         .q-chapter-sign-entry { color: #2F5D8A; border-color: #2F5D8A; background: #DCEBFA; }
-        /* 地图间传送门（qchapter.js / mapChapter.js::useMapPortal）2026-12-22 用户：「传送阵应该是一张贴地的图片，圆圈之类的，不应该是文字」
-           → 同日升级「传送门蓝色光」：贴地光圈底座（portal-array，scaleY 压扁自转）+ 站立式蓝色光门（portal-gate，立在底座上）
-           + 上方一小块目的地名牌，点门 = 传送。光门图没出 / 404 → onerror 隐藏门体，只剩底座（= 贴地法阵兜底）。
-           境界不够去下一张图 → 灰掉（点了给门槛提示 + 打开世界地图） */
-        .q-map-portal { position: absolute; z-index: 12; width: var(--portal-d, 170px); height: var(--portal-h, 320px);
-                        margin-top: calc(var(--portal-d, 170px) * -0.31);   /* 锚点上移半底座：top 对齐底座中心（0.62 压扁系数） */
-                        transform: translate(-50%, -100%); padding: 0; border: 0; background: none; cursor: pointer;
-                        pointer-events: auto; -webkit-tap-highlight-color: transparent; }
-        .q-map-portal[hidden] { display: none; }
-        /* 底座：贴地光圈，压扁 + 自转 */
-        .q-map-portal-base { position: absolute; left: 0; bottom: 0; width: var(--portal-d, 170px); height: var(--portal-d, 170px);
-                             object-fit: contain; pointer-events: none;
-                             filter: drop-shadow(0 0 10px rgba(120, 190, 255, 0.75));
-                             animation: qPortalSpin 24s linear infinite; }
-        /* 光门：竖版图，底边中点贴底座中心；两组动画 = 光晕呼吸（filter）+ 涡流吞吐（transform，从脚底起缩放） */
-        .q-map-portal-door { position: absolute; left: 50%; bottom: 0; width: var(--portal-d, 170px); height: calc(100% - var(--portal-d, 170px) * 0.31);
-                             transform: translateX(-50%); transform-origin: 50% 100%; object-fit: contain; object-position: bottom; pointer-events: none;
-                             filter: drop-shadow(0 0 14px rgba(100, 170, 255, 0.8));
-                             animation: qPortalPulse 2.8s ease-in-out infinite, qPortalBreath 3.6s ease-in-out infinite; }
-        /* 上升光点：两颗灵光从底座沿门体慢慢飘上去（button 的伪元素；img 不能挂伪元素） */
-        .q-map-portal::before, .q-map-portal::after { content: ''; position: absolute; left: 50%; bottom: calc(var(--portal-d, 170px) * 0.31);
-                                                      width: 6px; height: 6px; border-radius: 50%; pointer-events: none;
-                                                      background: rgba(200, 235, 255, 0.95); box-shadow: 0 0 8px 2px rgba(130, 195, 255, 0.85);
-                                                      animation: qPortalMote 3.2s linear infinite; }
-        .q-map-portal::before { margin-left: calc(var(--portal-d, 170px) * -0.18); }
-        .q-map-portal::after  { margin-left: calc(var(--portal-d, 170px) * 0.12); animation-delay: 1.6s; animation-duration: 4.3s; width: 5px; height: 5px; }
-        .q-map-portal:hover .q-map-portal-door { filter: drop-shadow(0 0 20px rgba(130, 195, 255, 0.95)) brightness(1.1); }
-        .q-map-portal:focus-visible { outline: none; }
-        .q-map-portal:focus-visible .q-map-portal-door { filter: drop-shadow(0 0 22px rgba(160, 210, 255, 0.95)) brightness(1.14); }
-        .q-map-portal-label { position: absolute; left: 50%; top: 4px; transform: translate(-50%, 0);
-                              padding: 2px 10px; font-size: 12px; font-weight: 800; color: #1E5FA8; white-space: nowrap; pointer-events: none;
-                              background: #EAF4FF; border: 2px solid #2E7BC4; border-radius: 999px; box-shadow: 0 2px 0 0 rgba(30, 60, 110, 0.3); }
-        .q-map-portal-label:empty { display: none; }
-        .q-map-portal-locked { cursor: not-allowed; }
-        .q-map-portal-locked .q-map-portal-door { filter: grayscale(1) brightness(0.85); opacity: 0.65; animation: none; }
-        .q-map-portal-locked .q-map-portal-base { animation: none; }
-        .q-map-portal-locked::before, .q-map-portal-locked::after { animation: none; opacity: 0; }
-        .q-map-portal-locked .q-map-portal-label { color: #6B5B5B; border-color: #8C7B6B; background: #EDE6DC; box-shadow: none; }
-        @keyframes qPortalSpin { from { transform: scaleY(0.62) rotate(0deg); } to { transform: scaleY(0.62) rotate(360deg); } }
-        @keyframes qPortalPulse { 0%, 100% { filter: drop-shadow(0 0 10px rgba(100, 170, 255, 0.65)); } 50% { filter: drop-shadow(0 0 18px rgba(130, 195, 255, 0.9)) brightness(1.08); } }
-        @keyframes qPortalBreath { 0%, 100% { transform: translateX(-50%) scale(1, 1); } 50% { transform: translateX(-50%) scale(1.045, 0.965); } }
-        @keyframes qPortalMote { 0% { transform: translateY(0) scale(1); opacity: 0; } 12% { opacity: 1; } 75% { opacity: 0.85; }
-                                 100% { transform: translateY(calc(var(--portal-h, 320px) * -0.78)) scale(0.35); opacity: 0; } }
+        /* 地图间传送门（2026-12-22 迁入 PIXI 场景层，qchapter.js::_qchapterPortalSync）：不再是 DOM 按钮悬浮层，
+           底座 / 门体 / 名牌 / 光点全是 mapLayer 里的 PIXI 物件参与 y 排序——人物走近画在门前不再被挡头。旧门 CSS 已删 */
         @keyframes qChapterBob { 0%, 100% { margin-top: 0; } 50% { margin-top: -6px; } }
         /* 章节地标（qchapter.js）：小木牌，icon + 名字；站在可行走带上沿。到访后变淡打勾、停止浮动 */
         .q-landmark { position: absolute; top: 50%; z-index: 11; transform: translate(-50%, -100%); padding: 3px 10px 3px 8px;

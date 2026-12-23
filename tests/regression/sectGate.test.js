@@ -69,8 +69,8 @@ describe('宗门功能归属 · game-metadata.js', () => {
         expect(actions).toContain('skills');
         expect(actions).toContain('pets');
         expect(actions).toContain('sectHall');
-        // 11 个建筑：9 旧 + 仙玉阁 + 宗门大殿
-        expect(features).toHaveLength(11);
+        // 10 个建筑（2026-12-22 传送阵退役：9 旧 + 仙玉阁 + 宗门大殿 − 传送阵）
+        expect(features).toHaveLength(10);
     });
 
     it('仙玉阁 jade-pavilion：在坊市外侧、x 等距、icon fa-gem、image 已登记（2026-12-19 出图，-cut.webp 在磁盘上）', () => {
@@ -84,10 +84,10 @@ describe('宗门功能归属 · game-metadata.js', () => {
         expect(shop.x - jade.x).toBeGreaterThanOrEqual(12);
     });
 
-    it('宗门大殿 sect-hall：最右 x=90（11 个以掌门为中心对称、间距 18）、action sectHall = 宗门建设入口（未做，提示建设中）', () => {
+    it('宗门大殿 sect-hall：最右 x=72（传送阵退役后右翼左移补位：18/36/54/72）、action sectHall = 宗门建设入口（未做，提示建设中）', () => {
         const hall = features.find(f => f.action === 'sectHall');
         expect(hall.id).toBe('sect-hall');
-        expect(hall.x).toBe(90);
+        expect(hall.x).toBe(72);
         expect(hall.image).toBe('Images/qstyle/sect-sect-hall-cut.webp');
         const opener = sliceMethod(norm(read('game.js')), '_sectOpen(');
         expect(opener).toMatch(/sectHall:[\s\S]*建设中/);
@@ -95,10 +95,11 @@ describe('宗门功能归属 · game-metadata.js', () => {
 
     // 2026-12-19 玩家 report「宗门图片太小、和人物 size 不匹配」：建筑从 CSS 写死 56px（FA 图标尺寸）放大到角色 1.1 倍
     // （≈ 210px），间距 12（≈ 190px）会叠 → 拉到 18（≈ 285px）。两端 x = ±90 仍在地图半宽 117 内。
-    it('x 等距 18、以掌门左右对称、间距 > 建筑宽、nearRange < 间距一半', () => {
+    it('x 等距 18（传送阵退役后右翼左移补位，5+4 无空档）、间距 > 建筑宽、nearRange < 间距一半', () => {
         const xs = features.map(f => f.x).sort((a, b) => a - b);
         for (let i = 1; i < xs.length; i++) expect(xs[i] - xs[i - 1]).toBe(18);
-        expect(xs[0]).toBe(-xs[xs.length - 1]);
+        expect(Math.min(...xs)).toBe(-90);                        // 左翼 5 个 −90..−18
+        expect(Math.max(...xs)).toBe(72);                         // 右翼 4 个 18..72（10 项 + 掌门居中无法满对称，无空档即可）
         expect(gameMetadata.sect.nearRange).toBeLessThan(18 / 2);
         expect(Math.max(...xs.map(Math.abs))).toBeLessThanOrEqual(117);
         // 间距 18 单位换像素（pxPerUnit = 3 段 × 2048 / 234）要 > 建筑宽（角色 1.1 倍：segH 1152 × heroH 0.24 × 1.1，camScale 两边同乘消掉）
@@ -179,7 +180,7 @@ describe('开场剧情对得上出生地（2026-12-19：出生在宗门，原「
         const last = s.pages[s.pages.length - 1];
         expect(s.pages[s.pages.length - 2].choices).toBeDefined();        // 引导页紧跟选择页（分支 → _lastLinearIndex + 1）
         expect(last.text).toMatch(/仙侠山峰/);
-        expect(last.text).toMatch(/传送阵/);
+        expect(last.text).toMatch(/传送门/);
         expect(last.next).toBeUndefined();
         for (const k of ['brave_charge', 'cautious_observe', 'fearful_follow']) {
             expect(s._pageMap[k]).toBeDefined();

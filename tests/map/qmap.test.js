@@ -496,3 +496,78 @@ describe('qmap.js · _qmapSpawnEnemy / _qmapSetFocusEnemy：头顶名字牌 + �
         expect(g._qmapSetFocusEnemy(null)).toBe(false);
     });
 });
+
+// ==================== 宗门传送门（2026-12-22：DOM 传送阵节点退役 → 场景层 PIXI 光门，点门开世界地图）====================
+describe('qmap.js · _qmapSectGateSync / _qmapSectGatePick：宗门右边界蓝色光门', () => {
+    /** 宗门图 env（mkGame 覆盖 metadata：type = sect） */
+    const buildSect = async () => {
+        const env = loadQmap();
+        const g = mkGame(env.Game, {
+            metadata: { mapBackgrounds: [{ type: 'sect' }], realmSkills: [], sect: { nearRange: 5, features: [] } },
+        });
+        g.initMapScene();
+        await flush(); await flush();
+        return { ...env, g };
+    };
+    const findGate = (layer) => layer.children.find(c => c.children && c.children.some(k => k.text === '世界地图'));
+
+    it('宗门图每帧驱动建出门：底座 wrap 压扁 0.62（贴地自旋）+ 门体 + 名牌「世界地图」+ 2 光点；x = 右边界 B−6（和野外门同一套 x 几何）', async () => {
+        const { g, pixi, SIZES } = await buildSect();
+        g.animateMapScene({ deltaMS: 16, lastTime: 1000 });
+        const layer = pixi.apps[0].stage.children.at(-1);
+        const gate = findGate(layer);
+        expect(gate, '宗门场景应有光门容器').toBeTruthy();
+        const B = SIZES.MAP_HALF_WIDTH;
+        const ppu = g.mapScene.pxPerUnitX;
+        const baseWrap = gate.children[0];
+        expect(baseWrap.position.x).toBeCloseTo((B - 6 + B) * ppu, 6);   // 世界 x = B−6 → 层内 (x+B)×ppu
+        expect(baseWrap.scale.y).toBeCloseTo(0.62, 6);                   // 先转后压 = 贴地（qchapter.js 同款）
+        expect(gate.children.filter(k => k.ops && k.ops.length > 0).length).toBe(2);   // 2 颗光点已绘制（其余 ops 为空）
+        const door = gate.children.find(k => k.texture);
+        expect(door.visible).toBe(false);                                // 纹理未到：门体隐藏（只剩名牌）
+        expect(gate.zIndex).toBeCloseTo(baseWrap.position.y - 1, 6);     // 参与人物 / 怪的 y 排序
+    });
+
+    it('底座 / 门体贴图到达（QFacing.loadTex）→ 显示并按逻辑单位定尺寸（防 EMPTY 占位天文数字 scale）；门底边踩光圈前弧', async () => {
+        const { g, pixi } = await buildSect();
+        g.animateMapScene({ deltaMS: 16, lastTime: 1000 });              // 首帧：发起 loadTex
+        await flush(); await flush();                                    // 假 Assets.load resolve → texReady
+        g.animateMapScene({ deltaMS: 16, lastTime: 1016 });              // 次帧：设定尺寸 + 显示
+        const layer = pixi.apps[0].stage.children.at(-1);
+        const gate = findGate(layer);
+        const ppu = g.mapScene.pxPerUnitX;
+        const door = gate.children.find(k => k.texture);
+        expect(door.visible).toBe(true);
+        expect(door.height).toBeCloseTo(19 * ppu, 6);                    // PORTAL_HEIGHT = 19
+        expect(door.width).toBeCloseTo(19 * ppu * 546 / 900, 6);         // 门体贴图 546×900 等比
+        const base = gate.children[0].children[0];
+        expect(base.visible).toBe(true);
+        expect(base.width).toBeCloseTo(10 * ppu, 6);                     // PORTAL_DIAMETER = 10
+        expect(door.position.y - gate.children[0].position.y).toBeCloseTo(10 * ppu * 0.16, 6);   // 门底踩光圈前弧
+    });
+
+    it('点击判定：门中心命中 → true、远处 miss；野外图不建门；pointerdown 接线（门 → showMapSelectionPanel）', async () => {
+        const { g, pixi, mapCanvas } = await buildSect();
+        g.animateMapScene({ deltaMS: 16, lastTime: 1000 });
+        const layer = pixi.apps[0].stage.children.at(-1);
+        const gate = findGate(layer);
+        const baseWrap = gate.children[0];
+        mapCanvas.width = 1280; mapCanvas.height = 800;
+        mapCanvas.getBoundingClientRect = () => ({ left: 0, top: 0, width: 1280, height: 800 });
+        // pick 换算：lx = (clientX − layer.position.x) / layer.scale.x → 门中心 client = lx×scale + pos
+        const cx = baseWrap.position.x * layer.scale.x + layer.position.x;
+        const cy = baseWrap.position.y * layer.scale.y + layer.position.y;
+        expect(g._qmapSectGatePick(cx, cy)).toBe(true);
+        expect(g._qmapSectGatePick(cx + 2000, cy)).toBe(false);
+        // 野外（mkGame 默认 xianxia-mountain）：animate 后没有「世界地图」名牌
+        const wild = await buildScene();
+        wild.g.animateMapScene({ deltaMS: 16, lastTime: 1000 });
+        const wlayer = wild.pixi.apps[0].stage.children.at(-1);
+        expect(findGate(wlayer)).toBeUndefined();
+        // 接线源码契约：宗门门命中 → 打开世界地图面板，点击不吃行走
+        const src = readFileSync(new URL('../../qmap.js', import.meta.url), 'utf8');
+        expect(src).toMatch(/game\._qmapSectGatePick\(e\.clientX, e\.clientY\)/);
+        expect(src).toMatch(/_qmapSectGatePick[\s\S]{0,200}showMapSelectionPanel/);
+        expect(src).toMatch(/_qmapSyncSectLayer\(\);[\s\S]{0,200}_qmapSectGateSync/);   // 每帧驱动
+    });
+});

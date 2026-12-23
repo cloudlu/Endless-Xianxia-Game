@@ -19,8 +19,8 @@ window.StoryData = {
                         { text: '心中恐惧，但看到同门都在行动，咬牙跟了上去', next: 'fearful_follow', affinity: {}, flags: { 'humble_first': true } }
                     ]
                 },
-                // 引导页：宗门里没有怪，新手第一个任务要去山峰打——明说从哪走（传送阵在掌门右手边）
-                { text: '妖兽自山下涌来，宗门广场上一只也没有。掌门指向东侧的传送阵："去仙侠山峰迎击，弟子，宗门就看你的了！"', speaker: '旁白', speakerImage: 'assets/characters/character_01_narrator.jpg' }
+                // 引导页：宗门里没有怪，新手第一个任务要去山峰打——明说从哪走（传送门在宗门右边界）
+                { text: '妖兽自山下涌来，宗门广场上一只也没有。掌门指向宗门右侧的蓝色传送门："去仙侠山峰迎击，弟子，宗门就看你的了！"', speaker: '旁白', speakerImage: 'assets/characters/character_01_narrator.jpg' }
             ],
             _pageMap: {
                 'brave_charge': { text: '你毫不犹豫地从架子上拿起武器，大步向山门跑去。雪地上留下一串深深的脚印。身后的同门投来敬畏的目光——这个平日里沉默寡言的少年，此刻眼中有着他们从未见过的光芒。', speaker: '旁白', speakerImage: 'assets/characters/character_01_narrator.jpg', mood: 'intense' },

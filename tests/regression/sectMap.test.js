@@ -85,7 +85,7 @@ describe('宗门 · game-metadata.js 配置', () => {
             expect(f.id, `feature.id 重复或缺失：${JSON.stringify(f)}`).toBeTruthy();
             expect(ids.has(f.id)).toBe(false);
             ids.add(f.id);
-            expect(['panel', 'teleport', 'npc']).toContain(f.kind);
+            expect(['panel', 'npc']).toContain(f.kind);
             expect(typeof f.x).toBe('number');
             expect(Math.abs(f.x)).toBeLessThanOrEqual(117);              // MAP_HALF_WIDTH
             expect(typeof f.label).toBe('string');
@@ -96,15 +96,17 @@ describe('宗门 · game-metadata.js 配置', () => {
             }
             if (f.kind === 'npc') expect(typeof f.npc).toBe('string');
         }
-        // 恰好一个传送阵、恰好一个 NPC（掌门 = 剧情入口）
-        expect(features.filter(f => f.kind === 'teleport').length).toBe(1);
+        // 传送阵 DOM 节点退役（2026-12-22：宗门传送门改为场景层 PIXI 光门，立右边界，qmap.js::_qmapSectGateSync），
+        // features 里不再有 teleport 项；NPC 恰好一个（掌门 = 剧情入口）
+        expect(features.filter(f => f.kind === 'teleport').length).toBe(0);
         expect(features.filter(f => f.kind === 'npc').length).toBe(1);
     });
 
-    it('features 的 x 等距（≥ 12 单位）、以掌门（x=0）左右对称、走近高亮半径 < 间距一半（任何时刻最多亮一个）', () => {
+    it('features 的 x 等距（≥ 12 单位）、走近高亮半径 < 间距一半（任何时刻最多亮一个）；传送阵退役后右翼左移补位（5+4 无空档）', () => {
         const xs = gameMetadata.sect.features.map(f => f.x).sort((a, b) => a - b);
         for (let i = 1; i < xs.length; i++) expect(xs[i] - xs[i - 1]).toBeGreaterThanOrEqual(12);
-        expect(xs[0]).toBe(-xs[xs.length - 1]);                       // 一屏居中时左右留白一致
+        expect(Math.min(...xs)).toBe(-90);
+        expect(Math.max(...xs)).toBe(72);
         const minGap = Math.min(...xs.slice(1).map((x, i) => x - xs[i]));
         expect(gameMetadata.sect.nearRange).toBeLessThan(minGap / 2);
         // 走近半径 ≥ 建筑在屏幕上的半宽 + 玩家半身（换算成逻辑单位）：玩家头已经被建筑盖到就算「走近」，

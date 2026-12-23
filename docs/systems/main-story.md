@@ -35,7 +35,7 @@
 
 - 场景某一页可带 `choices: [{ text, next, affinity: {角色: +n}, flags: {名: true} }]`；选后跳到 `_pageMap[next]` 页
 - `affinity` 累加到 `persistentState.mainStory.affinity[角色]`（初始化表 9 个角色：村长 / 师尊 / 师兄 / 弟子 / 长老 / 故友 / 天道之音 / 神秘旅者 / 小霜）。**2026-12-19 起武者卷开篇 `0_chapter_start` 的好感度 key 是「掌门」**（出生地在宗门，喊话的从村长改成掌门）。注意初始化表里**没有**掌门——`StoryEngine.handleChoice` 原来是 `if (affinity[char] !== undefined)` 守卫，表外角色直接丢；现改成走 `affinitySystem.addAffinity(char, n)`（单一入口：会存档、表外角色自动建 key；mock 没有 `affinitySystem` 时按同样语义手写）。剧情里写新角色不用再改三处初始化表
-- **武者卷开篇 `0_chapter_start`（2026-12-19 改写）**：出生地是宗门（v2.21），所以是「青云宗外门弟子 + 妖兽袭山门 + 掌门喊话」，不再有山村 / 村长；**第 5 页是引导页**——宗门里没有怪，新号第一个任务（模板 `visit_map → xianxia-mountain`）要出门，明说「去仙侠山峰迎击，传送阵在掌门东侧」。分支页（`_pageMap`）不再带 `next`，走完线性回到引导页（`_lastLinearIndex + 1`）。武者卷 5 段「村庄 → 上山拜师」旧剧情（`awaken_complete` 等）已删——零触发点且和新开场矛盾
+- **武者卷开篇 `0_chapter_start`（2026-12-19 改写）**：出生地是宗门（v2.21），所以是「青云宗外门弟子 + 妖兽袭山门 + 掌门喊话」，不再有山村 / 村长；**第 5 页是引导页**——宗门里没有怪，新号第一个任务（模板 `visit_map → xianxia-mountain`）要出门，明说「去仙侠山峰迎击」（2026-12-23 文案更新：宗门传送阵退役，现在是「掌门指向宗门右侧的蓝色传送门」）。分支页（`_pageMap`）不再带 `next`，走完线性回到引导页（`_lastLinearIndex + 1`）。武者卷 5 段「村庄 → 上山拜师」旧剧情（`awaken_complete` 等）已删——零触发点且和新开场矛盾
 - `flags` 写入 `mainStory.flags`，供后续条件判断
 - `sceneAffinityMap`：场景播放完自动加好感度（与选项叠加）
 - 支线故事（`StoryData` 中带 `unlock` 的场景）按境界 + 好感度门槛解锁（`_isSideStoryUnlocked`），完成后可解锁 `loreEntries`（世界观条目，6 条：永恒寒冬真相 / 苍玄子的选择 / 六位化神 / 师尊往事 / 神秘旅者 / 师兄商会）

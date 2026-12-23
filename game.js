@@ -1503,7 +1503,7 @@ class EndlessCultivationGame {
                 <span class="w-px h-4 bg-primary/30"></span>
                 <span class="flex items-center gap-1.5">
                     <i class="fa fa-bolt text-spirit text-xs"></i>
-                    <span>${inSect ? '传送阵出发：不耗灵力、不限相邻' : '消耗 10 灵力 · 仅相邻地图'}</span>
+                    <span>${inSect ? '传送门出发：不耗灵力、不限相邻' : '消耗 10 灵力 · 仅相邻地图'}</span>
                 </span>
                 <span class="w-px h-4 bg-primary/30"></span>
                 <span class="flex items-center gap-1.5">

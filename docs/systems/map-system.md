@@ -24,13 +24,13 @@
 
 | 项 | 规则 |
 |---|---|
-| 数据 | `{ type: 'sect', name: '青云宗' }`；`metadata.sect = { type, nearRange: 8, features: [11 条] }`，每条 `{ id, kind: 'panel' \| 'teleport' \| 'npc', action / npc, x, label, icon, image }`——`kind: 'panel'` 带 `action`（功能名，2026-12-19 起替代 dock 按钮 id `panel`，`game.js::_sectOpen` 按表直接调系统方法）；11 个建筑 x 等距 18、以掌门（0）左右对称（±90），`nearRange` 8（≥ 建筑半宽 + 玩家半身 ≈ 127px，< 间距一半，任何时刻最多亮一个）；建筑标高度 = 角色屏幕高 × 1.1（`qmap.js::_qmapSyncSectLayer` 每帧写 `--sect-node-h`，2026-12-19 晚从 CSS 写死 56px 改过来），11 张图全出；玩家走到建筑同一列（x 盒重叠 + 头顶在建筑脚线之上）该建筑半透明（`.q-sect-node-behind`，层在 canvas 之上不透明会盖掉角色） |
+| 数据 | `{ type: 'sect', name: '青云宗' }`；`metadata.sect = { type, nearRange: 8, features: [10 条] }`，每条 `{ id, kind: 'panel' \| 'npc', action / npc, x, label, icon, image }`——`kind: 'panel'` 带 `action`（功能名，2026-12-19 起替代 dock 按钮 id `panel`，`game.js::_sectOpen` 按表直接调系统方法）；10 个建筑 x 等距 18（掌门居中 0，左翼 5 个 −90…−18、右翼 4 个 18…72；2026-12-22 传送阵退役后右翼左移补位），`nearRange` 8（≥ 建筑半宽 + 玩家半身 ≈ 127px，< 间距一半，任何时刻最多亮一个）；建筑标高度 = 角色屏幕高 × 1.1（`qmap.js::_qmapSyncSectLayer` 每帧写 `--sect-node-h`，2026-12-19 晚从 CSS 写死 56px 改过来），10 张图全出；玩家走到建筑同一列（x 盒重叠 + 头顶在建筑脚线之上）该建筑半透明（`.q-sect-node-behind`，层在 canvas 之上不透明会盖掉角色） |
 | 不参与 | 不在 `mapRealmRequirements` / `mapEnemyMapping` / `mapEnemyZones` / `mapConnections` 里（`mapRewardMultipliers` 2026-12-20 已删——从未有代码读它）；`getAvailableMaps()` 过滤它（世界地图只有 10 张野外图）；`dailyQuest visit_map` 不选它；`onMapVisit` 首访奖励不给它（出生地没有「首访」） |
 | 进出 | `travelToMap('sect')` 永远 `true`（0 灵力、不看境界、不看相邻）；`travelToMap(type, { fromSect: true })` 从宗门出发：跳相邻 + 0 灵力，**境界门槛照旧**；野外 → 野外老规则不变 |
 | 刷怪 | `createEnemyDistribution()` 在宗门短路返回 `{ boss: 0, elite: 0, zones: [[], [], []] }`——`generateMiniMap` / `refreshZoneIfEmpty` 都从这个分布拿怪，自然什么都不放；`forceSpawnQuestBoss` 在宗门提示「请先前往野外地图」 |
 | 出生点 | `getSpawnX()` 在宗门返回 **−4**（掌门 x = 0 前 4 单位）；野外仍是 `SPAWN_X = −108` |
 | 传送点 | `waypoints` 永远含 `'sect'`（`SaveMigration.normalizePlayerInventory` 和 `game._normalizePlayerInventory` 幂等补齐，排最前）；`teleportToWaypoint('sect')` 永远成功 |
-| 入口 | 野外右上角 🏠 `#return-sect-btn`（`bindEvent`）；宗门里的传送阵 feature → `showMapSelectionPanel()`（节点 onclick 自带 `fromSect`） |
+| 入口 | 野外右上角 🏠 `#return-sect-btn`（`bindEvent`）；宗门内点右边界蓝色光门（`qmap.js::_qmapSectGateSync`，x = B−6，旧传送阵 DOM 节点已退役）→ `showMapSelectionPanel()`（面板按 `isSectMap()` 自带 `fromSect`） |
 
 判断一处：`game.isSectMap(type?)`——不传参看当前图，传 type 按类型判断。`map.js` / `dailyQuest.js` 调它时用 `typeof this.isSectMap === 'function'` 守卫（单测的 mock game 可能没挂这个方法）。
 
@@ -238,7 +238,7 @@ map.js（逻辑层，不含 PIXI）                 qmap.js（渲染层，IIFE�
 
 ## 🎮 UI
 
-- 世界地图面板：显示连接线、可到达地图、门槛、传送点解锁状态；**不含宗门**（宗门有自己的 🏠 入口）；从宗门打开时图例写「传送阵出发：不耗灵力、不限相邻」。**锁定节点写明条件**：🔒名字 + 圆下方金色小字「需武者中期」（`.map-node-abs.locked .req`，2026-12-19），境界够了小字消失、节点变蓝可点
+- 世界地图面板：显示连接线、可到达地图、门槛、传送点解锁状态；**不含宗门**（宗门有自己的 🏠 入口）；从宗门打开时图例写「传送门出发：不耗灵力、不限相邻」（入口 = 右边界蓝色光门，旧传送阵建筑标已退役）。**锁定节点写明条件**：🔒名字 + 圆下方金色小字「需武者中期」（`.map-node-abs.locked .req`，2026-12-19），境界够了小字消失、节点变蓝可点
 - 探索区域：PixiJS 画布 + 底部卷轴长条小地图（三段主题色 + 视野框 + 地标菱形 + 白点玩家 / 红点怪 + **右侧迷雾**：未走过的区域暗褐遮住、雾里怪点不画，走近揭开）；**小地图弹窗顶部章节点条** ①②③ + 章名（当前金底、已通绿字 `.q-chapter-dot`）
 - **章节化 HUD**（`qchapter.js`，2026-12-19）：左上角地图名旁「仙侠山峰 · 第 2 章 冰封瀑布」；切章 / 进图时居中标题卡（纸片风，2.2s 淡出）；右边界「深入 →」出口标（最后一章灰字「尽头」）、非第 1 章左边界「← 返回」；后续章整张卷轴乘法色调叠层（`mapChapters[].tint / tintAlpha`）
 - **地标木牌**（`qchapter.js`，2026-12-20）：本章每个地标一块 `.q-landmark`（FA icon + 名字，纸黄小牌，站在可行走带中线之上），随摄像机滚动；走近到访后变淡打勾。到访时战斗日志「猎户木屋：屋檐挂着风干的兽肉，主人不知去向。」
@@ -257,7 +257,7 @@ map.js（逻辑层，不含 PIXI）                 qmap.js（渲染层，IIFE�
 - `tests/core/ConfigValidator.test.js`：`mapChapters` 形状校验（含 `landmarks`：数组 / `x ∈ [0,1]` / `name` `desc` 非空 / `icon` fa- 前缀）+ 真实配置 0 错误
 - `tests/core/SaveMigration.test.js`：`mapChapter` / `clearedChapters` / `explored` / `visitedLandmarks` 幂等兜底；**地图下标 v2 迁移**（老档 +1 / 越界钳最后一张 / +1 前越界回 0 / 只做一次 / 已打标记不动）；`tests/game/game.test.js` 锁新号 `initializeNewPlayer` 带标记
 - `tests/regression/fontAwesomeIcons.test.js`：扫全部源码里的 `fa-*` 名字（含 metadata 地标 `icon`）对照本地 `all.min.css`——Pro 图标静默空白，这里抓
-- 浏览器渲染（PixiJS / 立绘加载 / 摄像机）靠 `npm run test:smoke`；宗门实机流程靠 Playwright 脚本 `sect-check.mjs`（出生 → 悬浮标 → 传送阵 → 世界地图 → 山峰 → 回宗门 → 刷新）；地标 / 迷雾实机 `lm-check.mjs`（木牌 → 走近日志 + 到访态 → 探索单调 → 小地图雾区像素 → 切章重建 → 重载保持 → 宗门无）
+- 浏览器渲染（PixiJS / 立绘加载 / 摄像机）靠 `npm run test:smoke`；宗门实机流程靠 Playwright 脚本 `sect-check.mjs`（出生 → 悬浮标 → 点右边界光门 → 世界地图 → 山峰 → 回宗门 → 刷新）
 - **接缝**：单测只能锁「段 sprite 无 mask / 无雾层」契约——淡化在纹理 alpha 里，单测看不见。实机两招：① 玩家站在接缝处（世界 x = (segW − 120) / pxPerUnit − B）截图；② 把 `bg.children[0].tint = 0x4040ff`、`[1].tint = 0xff4040`——两段之间必须是**渐变**（硬切 = mask 又回来了 / 资产没跑 `seam_fix.py`）。资产侧 `python scripts/art/seam_probe.py <主题>` 看边缘列亮度 / 接缝叠加区 vs 两侧
 - 手动：山峰 → 海滩应成功、山峰 → 沙漠应失败；首访新图得 100 exp + 50 灵石；传送到未解锁地图应失败；**野外任意位置点 🏠 应回宗门且灵力不变**
 

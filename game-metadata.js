@@ -2006,11 +2006,10 @@ const gameMetadata = {
             { id: 'task-board',     kind: 'panel',    action: 'mainQuest',   x: -36, label: '任务榜',  icon: 'fa-book-open',     image: 'Images/qstyle/sect-task-board-cut.webp' },
             { id: 'forge',          kind: 'panel',    action: 'skills',      x: -18, label: '修炼室',  icon: 'fa-star',          image: 'Images/qstyle/sect-forge-cut.webp' },
             { id: 'master',         kind: 'npc',      npc: 'sect-master',    x:   0, label: '掌门',    icon: 'fa-user-tie',      image: 'Images/qstyle/sect-master-cut.webp' },
-            { id: 'teleporter',     kind: 'teleport',                        x:  18, label: '传送阵', icon: 'fa-door-open',     image: 'Images/qstyle/sect-teleporter-cut.webp' },
-            { id: 'dungeon-gate',   kind: 'panel',    action: 'dungeon',     x:  36, label: '秘境',    icon: 'fa-dungeon',       image: 'Images/qstyle/sect-dungeon-gate-cut.webp' },
-            { id: 'pets',           kind: 'panel',    action: 'pets',        x:  54, label: '灵兽园',  icon: 'fa-paw',           image: 'Images/qstyle/sect-pets-cut.webp' },
-            { id: 'codex',          kind: 'panel',    action: 'collection',  x:  72, label: '图鉴阁',  icon: 'fa-book',          image: 'Images/qstyle/sect-codex-cut.webp' },
-            { id: 'sect-hall',      kind: 'panel',    action: 'sectHall',    x:  90, label: '宗门大殿', icon: 'fa-torii-gate',   image: 'Images/qstyle/sect-sect-hall-cut.webp' }
+            { id: 'dungeon-gate',   kind: 'panel',    action: 'dungeon',     x:  18, label: '秘境',    icon: 'fa-dungeon',       image: 'Images/qstyle/sect-dungeon-gate-cut.webp' },
+            { id: 'pets',           kind: 'panel',    action: 'pets',        x:  36, label: '灵兽园',  icon: 'fa-paw',           image: 'Images/qstyle/sect-pets-cut.webp' },
+            { id: 'codex',          kind: 'panel',    action: 'collection',  x:  54, label: '图鉴阁',  icon: 'fa-book',          image: 'Images/qstyle/sect-codex-cut.webp' },
+            { id: 'sect-hall',      kind: 'panel',    action: 'sectHall',    x:  72, label: '宗门大殿', icon: 'fa-torii-gate',   image: 'Images/qstyle/sect-sect-hall-cut.webp' }
         ]
     },
     

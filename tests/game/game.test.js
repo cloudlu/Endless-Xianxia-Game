@@ -654,34 +654,60 @@ describe('世界地图解锁条件可见（真实 game.js 行为）', () => {
         expect(src).toMatch(/ensureMapState\([\s\S]{0,400}ensureMapProgress\(this\.persistentState, this\.metadata\)/);
     });
 
-    test('章节门槛接线：battle:victory{isBoss, enemy} → onChapterBossKilled(enemy)（副本 dungeonId 不算）；qchapter.js 出口标 / 入口标传送阵可点 → useMapPortal', () => {
+    test('章节门槛接线：battle:victory{isBoss, enemy} → onChapterBossKilled(enemy)（副本 dungeonId 不算）；qchapter.js 传送门是 PIXI 场景层物件 → useMapPortal', () => {
         const src = readFileSync(new URL('../../game.js', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
         expect(src).toMatch(/eventManager\.on\('battle:victory', \(e\) => \{\s*const enemy = e && e\.data && e\.data\.enemy;\s*if \(!enemy \|\| !enemy\.isBoss \|\| e\.data\.dungeonId\) return;\s*if \(typeof this\.onChapterBossKilled === 'function'\) this\.onChapterBossKilled\(enemy\);/);
         const q = readFileSync(new URL('../../qchapter.js', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
-        // 地图间传送阵（2026-12-22 起是贴地法阵图 .q-map-portal，不再复用文字出口标）：
-        // 最后一章 + 有下一张图 → 显示 q-chapter-portal-end，境界不够 → q-map-portal-locked；非传送章出口标让位隐藏
+        // 地图间传送门（2026-12-22 迁入 PIXI 场景层：DOM 门永远画在 canvas 上 → 门体盖底座 / 人物走近被挡头，无解）：
+        // 最后一章 + 有下一张图 → 显示 end 门（境界不够 → tint 灰 + 冻结 + 名牌「 · 未解锁」）；非传送章出口标让位隐藏
         expect(q).toMatch(/const endPortal = !!\(idx >= last && portal && portal\.kind === 'map'\)/);
-        expect(q).toMatch(/if \(placePortal\(portalEnd, B - EXIT_SIGN_X\)\) fillPortal\(portalEnd, portal\)/);
-        expect(q).toMatch(/node\.classList\.toggle\('q-map-portal-locked', !portal\.enabled\)/);
-        // 入口：第 1 章 → 村口传送阵 q-chapter-portal-start；非第 1 章 → 「← 返回」文字标
         expect(q).toMatch(/const showStartPortal = !!\(idx === 0 && startPortal && startPortal\.kind !== 'none'\)/);
-        expect(q).toMatch(/if \(placePortal\(portalStart, -B \+ EXIT_SIGN_X\)\) fillPortal\(portalStart, startPortal\)/);
-        // 法阵图复用 fx-array 贴图；点击走 useMapPortal(which)
-        expect(q).toMatch(/QArt\.fxUrl\('fx-array'\)/);
-        expect(q).toMatch(/n\.addEventListener\('click', \(ev\) => \{\s*ev\.stopPropagation\(\);\s*if \(typeof this\.useMapPortal === 'function'\) this\.useMapPortal\(which\);/);
-        // 尺寸 10 逻辑单位（≈ 0.88 个角色高；原来 3.2 太小）；专用图 portal-array-cut.webp 待出，404 回退 fx-array
-        expect(q).toMatch(/const PORTAL_DIAMETER = 10;/);
-        expect(q).toContain('Images/qstyle/portal-array-cut.webp');
-        expect(q).toMatch(/onerror="this\.onerror=null;this\.src='\$\{fxArray\}'"/);
-        // BOSS 没除 → 「深入 →」标挂「需先击败 BOSS」
+        // BOSS 没除 → 「深入 →」标挂「需先击败 BOSS」（非传送章出口标，行为不变）
         expect(q).toMatch(/gate && gate\.needBoss \? '深入 →（需先击败 BOSS）'/);
-        // CSS：法阵可点、贴地压扁（qPortalSpin）、锁定时灰掉 not-allowed
+        // PIXI 门构建：底座 Sprite（anchor 中心 / 压扁 0.62）+ 光门 Sprite（anchor 脚底 / 546:900 等比）+ 名牌 PIXI.Text（蓝系）+ 2 光点
+        expect(q).toMatch(/const PORTAL_DIAMETER = 10;/);
+        expect(q).toMatch(/const PORTAL_HEIGHT = 19;/);
+        expect(q).toContain('Images/qstyle/portal-gate-cut.webp');
+        expect(q).toContain('Images/qstyle/portal-array-cut.webp');
+        expect(q).toMatch(/new PIXI\.Sprite\(PIXI\.Texture\.EMPTY\)/);
+        expect(q).toMatch(/base\.anchor\.set\(0\.5, 0\.5\)/);
+        expect(q).toMatch(/door\.anchor\.set\(0\.5, 1\)/);
+        // 底座两层结构（wrap 挂静态压扁 scale.y = 0.62 → 先转后压 = 贴地自旋；Sprite 只转）/ 门体 546:900 等比——尺寸设定都在「贴图到达」分支
+        expect(q).toMatch(/p\.baseWrap\.scale\.y = 0\.62;/);
+        expect(q).toMatch(/p\.base\.width = p\.dpx; p\.base\.height = p\.dpx;/);
+        expect(q).toMatch(/p\.door\.width = p\.doorH \* PORTAL_DOOR_RATIO;/);
+        expect(q).toMatch(/const PORTAL_DOOR_RATIO = 546 \/ 900;/);
+        expect(q).toMatch(/new PIXI\.Text\(/);
+        expect(q).toMatch(/fill: 0xEAF4FF/);
+        expect(q).toMatch(/stroke: \{ color: 0x1E5FA8, width: 4/);
+        // 深度：container.zIndex = 底座中心 y − 1（mapLayer 本地）→ 参与人物 / 怪的 y 排序，人物站中线也不被门压，走近画在门前不再挡头
+        expect(q).toMatch(/p\.container\.zIndex = at\.y - 1;/);
+        // 点击判定：client → canvas px → mapLayer 本地；命中返回 which，锁定门也命中
+        expect(q).toMatch(/P\._qchapterPickPortal = function/);
+        expect(q).toMatch(/canvas\.width \/ rect\.width/);
+        expect(q).toMatch(/- layer\.position\.x\) \/ layer\.scale\.x/);
+        expect(q).toMatch(/!portal\.enabled/);
+        // 锁定表现：tint 灰 + alpha 0.65 + 相位冻结 + 名牌「 · 未解锁」
+        expect(q).toMatch(/locked \? 0x8A8A8A : 0xFFFFFF/);
+        expect(q).toMatch(/locked \? 0\.65 : 1/);
+        expect(q).toMatch(/if \(!locked\) p\.phase \+= dt;/);
+        expect(q).toMatch(/locked \? ' · 未解锁' : ''/);
+        // 光门图没到 / 404 → 门体永久隐藏只剩底座光圈（原 onerror 兜底语义；peekTex 到了才显示）
+        expect(q).toMatch(/door\.visible = false/);
+        expect(q).toMatch(/QFacing\.peekTex\(PORTAL_ART\)/);
+        expect(q).not.toMatch(/onerror=/);
+        // 章节色调叠层必须盖顶：mapLayer 开了 zIndex 排序后 multiply 层给 zIndex 1e6（否则被排到最底下、色调失效）
+        expect(q).toMatch(/g\.zIndex = 1e6/);
+        // qmap.js 接线：怪 > 门 > 行走；壳方法给 PIXI 门定位（world → mapLayer 本地）
+        const qm = readFileSync(new URL('../../qmap.js', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
+        expect(qm).toMatch(/_qmapPickEnemy[\s\S]{0,900}_qchapterPickPortal\(e\.clientX, e\.clientY\)[\s\S]{0,300}useMapPortal\(pw\)/);
+        expect(qm).toMatch(/P\._qmapWorldToLocalPx = function/);
+        // 旧 DOM 门已删：qchapter.js 不再建 button / qmap-portal 节点
+        expect(q).not.toMatch(/q-chapter-portal-start|q-chapter-portal-end|createElement\('button'\)/);
+        // CSS：.q-map-portal* 段与 qPortal* keyframes 已删（qChapterBob 保留——地标木牌还在用）
         const html = readFileSync(new URL('../../index.html', import.meta.url), 'utf8');
-        expect(html).toMatch(/\.q-map-portal \{[^}]*pointer-events: auto/);
-        expect(html).toMatch(/\.q-map-portal-array \{[^}]*object-fit: contain/);
-        expect(html).toMatch(/@keyframes qPortalSpin \{ from \{ transform: scaleY\(0\.62\) rotate\(0deg\); \} to \{ transform: scaleY\(0\.62\) rotate\(360deg\); \} \}/);
-        expect(html).toMatch(/\.q-map-portal-locked \{[^}]*cursor: not-allowed/);
-        expect(html).not.toMatch(/\.q-chapter-sign\.q-chapter-portal/);
+        expect(html).not.toMatch(/q-map-portal|qPortalSpin|qPortalPulse|qPortalBreath|qPortalMote/);
+        expect(html).toMatch(/@keyframes qChapterBob/);
     });
 
     test('源码契约：travelToMap / getAvailableMaps / showMapSelectionPanel 都走 getMapUnlockHint，不各拼各的', () => {

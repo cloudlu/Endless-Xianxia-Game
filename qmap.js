@@ -486,6 +486,18 @@
                 game.selectEnemy(hit);
                 return;
             }
+            // 地图间传送门（qchapter.js PIXI 场景层物件）：点门 = 传送，吃掉点击不行走。优先级：怪 > 门 > 空白行走
+            // （锁定门也命中：useMapPortal 自己会提示门槛 + 打开世界地图）
+            const pw = typeof game._qchapterPickPortal === 'function' ? game._qchapterPickPortal(e.clientX, e.clientY) : null;
+            if (pw) {
+                if (typeof game.useMapPortal === 'function') game.useMapPortal(pw);
+                return;
+            }
+            // 宗门传送门（qmap.js 场景层门）：点门 = 打开世界地图面板（旧 DOM 传送阵节点已退役），同样吃掉点击不行走
+            if (typeof game._qmapSectGatePick === 'function' && game._qmapSectGatePick(e.clientX, e.clientY)) {
+                if (typeof game.showMapSelectionPanel === 'function') game.showMapSelectionPanel();
+                return;
+            }
             // 点空白：取消选中 + 正常移动
             game.deselectEnemy();
             game.mapScene.scene.pointerX = e.clientX;
@@ -598,6 +610,13 @@
     }
     // 同一换算暴露给其它表现层（qchapter.js 章节出口标）：世界 x/z → 屏幕像素；没有场景 → null
     P._qmapWorldToLayer = function (x, z) { return hasMapScene(this) ? sectWorldToLayer(x, z) : null; };
+
+    // 世界坐标（逻辑单位）→ mapLayer 本地像素坐标（不含相机变换；相机 / 缩放由 mapLayer 变换统一携带）。
+    // 给 PIXI 场景内物件定位用（qchapter.js 传送门）：和 _qmapWorldToLayer（client 屏幕坐标，DOM 层用）互为版本差；没有场景 → null
+    P._qmapWorldToLocalPx = function (x, z) {
+        return (hasMapScene(this) && state.mapper) ? state.mapper.toPx(x, z) : null;
+    };
+
     // 卷轴总宽（卷轴像素）：章节色调叠层要盖满整张图
     P._qmapScrollWidth = function () { return (hasMapScene(this) && state.mapper) ? state.mapper.totalW : 0; };
 
@@ -615,7 +634,7 @@
         // 顶部说明纸贴（纯提示，不挡点击）
         const banner = document.createElement('div');
         banner.className = 'q-sect-banner';
-        banner.textContent = '青云宗 · 点击建筑打开面板，传送阵可前往已解锁的野外地图';
+        banner.textContent = '青云宗 · 点击建筑打开面板，右侧传送门可前往已解锁的野外地图';
         layer.appendChild(banner);
         for (const f of features) {
             const btn = document.createElement('button');
@@ -678,6 +697,123 @@
             }
             btn.classList.toggle('q-sect-node-behind', behind);
         }
+    };
+
+    // ==================== 宗门传送门（2026-12-22）====================
+    // 宗门右边界立一扇统一的蓝色光门（点它 = 打开世界地图面板）。旧 DOM 节点（.q-sect-node-teleporter）退役：
+    // DOM 节点画在 canvas 之上，样式 / 尺寸和野外场景层门不统一。结构和动画与 qchapter.js 野外门同款
+    // （底座 wrap 压扁 + Sprite 自转 / 门体 / 名牌「世界地图」/ 上升光点），点击判定挂 _qmapBindInput pointerdown。
+    let sectGateFx = null;      // 门物件引用；建场景 / 场景销毁时置 null
+    let sectGateLastNow = 0;
+    const SECT_GATE_ART = 'Images/qstyle/portal-gate-cut.webp';        // 门体贴图（和野外门同一张）
+    const SECT_GATE_BASE_ART = 'Images/qstyle/portal-array-cut.webp';  // 底座光圈（和野外门同一张）
+    const SECT_GATE_DIAMETER = 10;                                     // 底座直径（逻辑单位）= 野外 PORTAL_DIAMETER
+    const SECT_GATE_HEIGHT = 19;                                       // 门体高（逻辑单位）= 野外 PORTAL_HEIGHT
+
+    // 每帧（animateMapScene 宗门分支调）：幂等建门 + 动画驱动 + 显隐。几何建门时算一次。
+    P._qmapSectGateSync = function () {
+        const layer = this.mapScene && this.mapScene.layer;
+        if (!layer) { sectGateFx = null; return; }
+        const isSect = typeof this.isSectMap === 'function' && this.isSectMap();
+        if (!isSect) {
+            if (sectGateFx) sectGateFx.container.visible = false;
+            return;
+        }
+        if (!sectGateFx) {
+            const B = this._mapBoundary(this.mapScene.PLAYER_BOUNDARY);
+            const ppu = this.mapScene.pxPerUnitX;
+            if (!ppu) return;
+            const wx = B - 6;   // 和野外门同一套 x 几何（EXIT_SIGN_X = 6）
+            const at = state.mapper.toPx(wx, 0);
+            const dpx = SECT_GATE_DIAMETER * ppu;
+            const doorH = SECT_GATE_HEIGHT * ppu;
+            const baseR = dpx / 2;
+            const base = new PIXI.Sprite(PIXI.Texture.EMPTY);
+            base.anchor.set(0.5, 0.5);
+            base.visible = false;
+            const baseWrap = new PIXI.Container();
+            baseWrap.addChild(base);
+            baseWrap.position.set(at.x, at.y);
+            baseWrap.scale.y = 0.62;   // 先转后压 = 贴地自旋（qchapter.js 同款两层结构）
+            const door = new PIXI.Sprite(PIXI.Texture.EMPTY);
+            door.anchor.set(0.5, 1);
+            door.visible = false;
+            door.position.set(at.x, at.y + dpx * 0.16);   // 门底边压到光圈前弧（qchapter.js 同款「连接紧密」参数）
+            const label = new PIXI.Text('世界地图', new PIXI.TextStyle({
+                fontFamily: '"Resource Han Rounded CN", "Microsoft YaHei", sans-serif', fontSize: 15, fontWeight: '700',
+                fill: 0xEAF4FF, stroke: { color: 0x1E5FA8, width: 4, join: 'round' }, letterSpacing: 0
+            }));
+            label.anchor.set(0.5, 1);
+            label.resolution = Math.min(2, (window.devicePixelRatio || 1));
+            label.position.set(at.x, at.y + dpx * 0.16 - doorH - 8);
+            const motes = [0, 1].map(() => {
+                const g = new PIXI.Graphics();
+                g.visible = false;
+                return g;
+            });
+            const container = new PIXI.Container();
+            container.addChild(baseWrap);
+            for (const m of motes) container.addChild(m);
+            container.addChild(door);
+            container.addChild(label);
+            container.zIndex = at.y - 1;
+            layer.addChild(container);
+            sectGateFx = { container, baseWrap, base, door, label, motes, doorH, dpx, phase: 0,
+                box: { cx: at.x, cy: at.y, r: baseR + 8, halfW: dpx * 0.75, top: at.y - doorH - 24, bottom: at.y + dpx * 0.31 } };
+        }
+        // ---- 每帧：纹理到达 + 尺寸设定（EMPTY 占位上设尺寸会折算出天文数字 scale，必须等真纹理）----
+        const baseTex = QFacing.peekTex(SECT_GATE_BASE_ART);
+        if (baseTex && sectGateFx.base.texture !== baseTex) {
+            sectGateFx.base.texture = baseTex; sectGateFx.base.visible = true;
+            sectGateFx.base.width = sectGateFx.dpx; sectGateFx.base.height = sectGateFx.dpx;
+        } else if (!baseTex) QFacing.loadTex(SECT_GATE_BASE_ART);
+        const doorTex = QFacing.peekTex(SECT_GATE_ART);
+        if (doorTex && sectGateFx.door.texture !== doorTex) {
+            sectGateFx.door.texture = doorTex; sectGateFx.door.visible = true;
+            sectGateFx.door.height = sectGateFx.doorH;
+            sectGateFx.door.width = sectGateFx.doorH * 546 / 900;
+            sectGateFx.doorS = { x: sectGateFx.door.scale.x, y: sectGateFx.door.scale.y };
+        } else if (!doorTex) QFacing.loadTex(SECT_GATE_ART);
+        // ---- 动画（Date.now 差分 dt；宗门门永远解锁，相位照常推进）----
+        const now = Date.now();
+        let dt = (now - sectGateLastNow) / 1000;
+        if (!(dt >= 0) || dt > 0.5) dt = 1 / 60;
+        sectGateLastNow = now;
+        const t = (sectGateFx.phase = (sectGateFx.phase || 0) + dt);
+        sectGateFx.base.rotation = t * (Math.PI * 2 / 24);
+        const br = Math.sin(t * (Math.PI * 2 / 3.6));
+        if (sectGateFx.doorS) sectGateFx.door.scale.set(sectGateFx.doorS.x * (1 + 0.045 * br), sectGateFx.doorS.y * (1 - 0.035 * br));
+        if (sectGateFx.doorS) sectGateFx.door.alpha = 0.78 + 0.22 * (0.5 + 0.5 * Math.sin(t * (Math.PI * 2 / 2.8)));
+        // 上升光点 ×2（错拍）
+        for (let i = 0; i < sectGateFx.motes.length; i++) {
+            const g = sectGateFx.motes[i];
+            const period = i === 0 ? 3.2 : 4.3;
+            const k = ((t / period) + i * 0.5) % 1;
+            const fade = Math.sin(k * Math.PI);
+            const r = Math.max(2, sectGateFx.doorH * 0.011 * (0.35 + 0.65 * fade));
+            g.clear();
+            g.circle(0, 0, r).fill({ color: 0xFFFFFF, alpha: 0.95 * fade });
+            g.circle(0, 0, r * 1.7).fill({ color: 0x82C3FF, alpha: 0.35 * fade });
+            g.visible = fade > 0.02;
+            g.position.set(sectGateFx.baseWrap.x + (i === 0 ? -1 : 1) * (sectGateFx.dpx * 0.09) * (i === 0 ? -1 : 1), sectGateFx.baseWrap.y - sectGateFx.doorH * k);
+            g.alpha = 1;
+        }
+    };
+
+    // 点击判定（_qmapBindInput pointerdown 宗门分支调）：client → canvas px → mapLayer local → 底座圆盘 ∪ 门体矩形
+    P._qmapSectGatePick = function (clientX, clientY) {
+        const layer = this.mapScene && this.mapScene.layer;
+        const canvas = document.getElementById('map-canvas');
+        if (!layer || !canvas || !sectGateFx || !sectGateFx.container.visible || !sectGateFx.box) return false;
+        const rect = canvas.getBoundingClientRect ? canvas.getBoundingClientRect() : null;
+        if (!rect || !rect.width) return false;
+        const sx = canvas.width / rect.width, sy = canvas.height / rect.height;
+        const lx = ((clientX - rect.left) * sx - layer.position.x) / layer.scale.x;
+        const ly = ((clientY - rect.top) * sy - layer.position.y) / layer.scale.y;
+        const b = sectGateFx.box;
+        const inBox = Math.abs(lx - b.cx) <= b.halfW && ly >= b.top && ly <= b.bottom;
+        const inDisc = (lx - b.cx) * (lx - b.cx) + (ly - b.cy) * (ly - b.cy) <= b.r * b.r;
+        return !!(inBox || inDisc);
     };
 
     // ==================== 每帧更新 ====================
@@ -857,6 +993,8 @@
         if (typeof this._positionEnemyAttackButton === 'function') this._positionEnemyAttackButton();
         // 宗门悬浮标跟地图滚动 + 走近高亮
         this._qmapSyncSectLayer();
+        // 宗门传送门（场景层 PIXI 物件）：幂等建门 + 动画驱动（非宗门图里面自己隐藏 + 跳过）
+        if (typeof this._qmapSectGateSync === 'function') this._qmapSectGateSync();
     };
 
     // ==================== 敌人 ====================

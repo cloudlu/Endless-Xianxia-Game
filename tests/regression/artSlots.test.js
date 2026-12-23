@@ -231,8 +231,8 @@ describe('B2 · 宗门建筑标用建筑图（qmap.js::_qmapBuildSectLayer ← m
         expect(later.map(n => n.dataset.feature)).toEqual(gameMetadata.sect.features.map(f => f.id));
     });
 
-    test('资源表：11 个 feature 都登记了 image，11 张绿幕版全在磁盘上（仙玉阁 / 宗门大殿 2026-12-19 出图后不再是「图待出」）', () => {
-        expect(gameMetadata.sect.features).toHaveLength(11);
+    test('资源表：每个 feature 都登记了 image，绿幕版全在磁盘上（传送阵 2026-12-22 退役后 10 个 feature）', () => {
+        expect(gameMetadata.sect.features).toHaveLength(10);
         for (const f of gameMetadata.sect.features) {
             expect(f.image, f.id).toBe(`Images/qstyle/sect-${f.id}-cut.webp`);
             expect(existsSync(new URL(f.image, ROOT)), f.image).toBe(true);
