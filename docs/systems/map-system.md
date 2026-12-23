@@ -12,9 +12,9 @@
 ## 🎯 设计目标
 
 1. **线性递进**：玩家按固定路线推进，地图按境界解锁（境界是下限，高境界可回低图刷材料）
-2. **相邻限制已删（2026-12-23）**：任意已解锁地图可直达，统一 10 灵力；境界门槛承担 gating（传送点可绕过灵力，不绕过境界）
+2. **相邻限制已删（2026-12-23）**：任意已解锁地图可直达，传送按距离收灵石（`10 + 10×最短站数`，宗门出发免费）；境界门槛承担 gating（传送点免费但不绕过境界）
 3. **横版卷轴**：每张地图是一条 3 段的横向长卷，出生点在最左（村口），越往右越强，BOSS 在最右段
-4. **宗门是家**（2026-12-19）：`mapBackgrounds[0]` 是无怪的宗门「青云宗」，新号出生在这里；进出 0 灵力、不限相邻、不看境界，它是任何玩家的保底出口。详见 [宗门枢纽](#-宗门枢纽mapbackgrounds0--sect)
+4. **宗门是家**（2026-12-19）：`mapBackgrounds[0]` 是无怪的宗门「青云宗」，新号出生在这里；进出免费、不限相邻、不看境界，它是任何玩家的保底出口。详见 [宗门枢纽](#-宗门枢纽mapbackgrounds0--sect)
 
 ---
 
@@ -26,7 +26,7 @@
 |---|---|
 | 数据 | `{ type: 'sect', name: '青云宗' }`；`metadata.sect = { type, nearRange: 8, features: [10 条] }`，每条 `{ id, kind: 'panel' \| 'npc', action / npc, x, label, icon, image }`——`kind: 'panel'` 带 `action`（功能名，2026-12-19 起替代 dock 按钮 id `panel`，`game.js::_sectOpen` 按表直接调系统方法）；10 个建筑 x 等距 18（掌门居中 0，左翼 5 个 −90…−18、右翼 4 个 18…72；2026-12-22 传送阵退役后右翼左移补位），`nearRange` 8（≥ 建筑半宽 + 玩家半身 ≈ 127px，< 间距一半，任何时刻最多亮一个）；建筑标高度 = 角色屏幕高 × 1.1（`qmap.js::_qmapSyncSectLayer` 每帧写 `--sect-node-h`，2026-12-19 晚从 CSS 写死 56px 改过来），10 张图全出；玩家走到建筑同一列（x 盒重叠 + 头顶在建筑脚线之上）该建筑半透明（`.q-sect-node-behind`，层在 canvas 之上不透明会盖掉角色） |
 | 不参与 | 不在 `mapRealmRequirements` / `mapEnemyMapping` / `mapEnemyZones` / `mapConnections` 里（`mapRewardMultipliers` 2026-12-20 已删——从未有代码读它）；`getAvailableMaps()` 过滤它（世界地图只有 10 张野外图）；`dailyQuest visit_map` 不选它；`onMapVisit` 首访奖励不给它（出生地没有「首访」） |
-| 进出 | `travelToMap('sect')` 永远 `true`（0 灵力、不看境界）；`travelToMap(type, { fromSect: true })` 从宗门出发：0 灵力，**境界门槛照旧**；野外 → 不限相邻（2026-12-23 起，任意已解锁地图 10 灵力直达） |
+| 进出 | `travelToMap('sect')` 永远 `true`（免费、不看境界）；`travelToMap(type, { fromSect: true })` 从宗门出发：免费，**境界门槛照旧**；野外 → 不限相邻（2026-12-23 起，任意已解锁地图直达，传送按距离收灵石） |
 | 刷怪 | `createEnemyDistribution()` 在宗门短路返回 `{ boss: 0, elite: 0, zones: [[], [], []] }`——`generateMiniMap` / `refreshZoneIfEmpty` 都从这个分布拿怪，自然什么都不放；`forceSpawnQuestBoss` 在宗门提示「请先前往野外地图」 |
 | 出生点 | `getSpawnX()` 在宗门返回 **−4**（掌门 x = 0 前 4 单位）；野外仍是 `SPAWN_X = −108` |
 | 传送点 | `waypoints` 永远含 `'sect'`（`SaveMigration.normalizePlayerInventory` 和 `game._normalizePlayerInventory` 幂等补齐，排最前）；`teleportToWaypoint('sect')` 永远成功 |
@@ -91,16 +91,18 @@
 
 - `getConnections()`：线性连接（见上图）；**宗门不在链上**——它和任何野外图都不相邻，进出都绕过相邻检查
 - `buildAdjacencyMap()` → `isAdjacentMap(current, target)`
-- `travelToMap(target, { bypassAdjacentCheck(兼容保留，已无相邻检查), teleportType, fromSect, entry })`：2026-12-23 起**不限相邻**——任意已解锁野外地图直达，统一 10 灵力（传送点 / 进出宗门 0 灵力）；境界门槛照旧
+- `travelToMap(target, { bypassAdjacentCheck(兼容保留，已无相邻检查), teleportType, fromSect, entry })`：2026-12-23 起**不限相邻**——任意已解锁野外地图直达；传送收费见下表；境界门槛照旧
 
-### 移动成本
+### 移动成本（2026-12-23 灵力 → 灵石按距离计价）
 
-| 方式 | 灵力 | 说明 |
+价格 = `game.getTeleportCost(target, { free, fromSect })`：`mapConnections` 邻接表 BFS 最短站数 × 10 + 10（宗门出发减半向上取整；邻接表找不到路径兜底 60）。世界地图面板每个已解锁 pin 实时标价（金色「N 灵石」/ 免费）。
+
+| 方式 | 灵石 | 说明 |
 |------|------|------|
-| 正常移动 | 10 | 受相邻限制 |
-| 回宗门 `travelToMap('sect')` | 0 | 永远可进（不看境界 / 不看相邻） |
-| 从宗门出发 `{ fromSect: true }` | 0 | 跳相邻限制；**境界门槛照旧**（世界地图上锁住的节点照旧点不了）。宗门里打开世界地图时节点的 onclick 自动带这个参数 |
-| 传送点 `teleportType: 'waypoint'` | 0 | 需已解锁；绕过相邻限制 |
+| 正常传送 | 10 + 10×站数 | 相邻 20、跨 1 图 30……最远 6 站 70；**灵力完全不再用于传送**（留给战斗技能 / 逃跑） |
+| 回宗门 `travelToMap('sect')` | 0 | 永远可进（不看境界）；宗门是家 |
+| 从宗门出发 `{ fromSect: true }` | 0 | 宗门出发全免费；**境界门槛照旧**（世界地图上锁住的节点照旧点不了）。宗门里打开世界地图时节点的 onclick 自动带这个参数 |
+| 传送点 `teleportType: 'waypoint'` | 0 | 需已解锁；花功夫解锁的永久设施，传送性价比最高的方式 |
 | 道具 `teleportType: 'item'` | 0 | 传送符（**未实现**，入口预留） |
 | 管理员 `teleportType: 'admin'` | 0 | 测试用 |
 

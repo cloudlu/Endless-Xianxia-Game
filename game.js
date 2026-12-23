@@ -850,12 +850,48 @@ class EndlessCultivationGame {
         });
     }
 
+    /**
+     * 传送灵石价格（2026-12-23：用户「传送是不是应该从灵力要求改成灵石要求，然后距离越远要求灵石越多」）。
+     * 距离 = mapConnections 邻接表的最短路径步数（BFS，无权图）；价格 = 10 + 10×步数，宗门出发减半向上取整。
+     *   传送点（waypoint）/ 回宗门 / 从宗门出发 = 0（传送点是花功夫解锁的永久设施，宗门是家）；
+     *   同图 = 0（没有同图守卫时至少不多收钱）；邻接表没配（找不到路径）= 兜底 60（最远的图也就 5 步，60 = 打消滥用）。
+     * 返回价格数字；纯查询不发日志不改状态。
+     */
+    getTeleportCost(targetMapType, options = {}) {
+        const { free = false, fromSect = false } = options;
+        if (free) return 0;
+        const currentMapType = this.metadata.mapBackgrounds[
+            this.persistentState.currentBackgroundIndex
+        ]?.type;
+        // 回宗门 / 从宗门看野外 = 免费（宗门是家；面板调用不传 free 也能拿到对的价格）
+        if (targetMapType === 'sect' || currentMapType === 'sect') return 0;
+        if (targetMapType === currentMapType) return 0;
+
+        const conn = this.metadata.mapConnections || {};
+        // BFS：从当前图走到目标图的最少步数
+        const dist = new Map([[currentMapType, 0]]);
+        const queue = [currentMapType];
+        while (queue.length) {
+            const cur = queue.shift();
+            if (cur === targetMapType) break;
+            for (const next of conn[cur] || []) {
+                if (!dist.has(next)) {
+                    dist.set(next, dist.get(cur) + 1);
+                    queue.push(next);
+                }
+            }
+        }
+        const steps = dist.get(targetMapType);
+        const base = Number.isFinite(steps) ? 10 + 10 * steps : 60;
+        return fromSect ? Math.ceil(base / 2) : base;
+    }
+
     travelToMap(targetMapType, options = {}) {
         // 解构选项参数
         const {
             bypassAdjacentCheck = false,  // 兼容保留（2026-12-23 起相邻限制已删，没有检查可绕过，仅签名兼容）
             teleportType = null,          // 'waypoint', 'item', 'admin', null
-            fromSect = false,             // 从宗门出发：0 灵力；境界门槛照旧（不限相邻已是全局规则）
+            fromSect = false,             // 从宗门出发：0 灵石；境界门槛照旧（不限相邻已是全局规则）
             entry = 'start'               // 进图落点：'start' = 第 1 章村口（默认）；'end' = 最后一章右边界尽头（从下一张图的村口传送门回来）
         } = options;
 
@@ -886,11 +922,15 @@ class EndlessCultivationGame {
         // 检查2（2026-12-23 已删）：相邻地图限制——统一为「任意已解锁地图可直达」，境界门槛承担 gating；
         // 地理推进感由「走到边界自动深入下一章」和章节解锁链保留。bypassAdjacentCheck 仅签名兼容。
 
-        // 检查3：能量消耗（传送点免费，进出宗门免费，野外移动统一 10 点——不限相邻后不再按距离计费）
-        const energyCost = (teleportType === 'waypoint' || toSect || leaveSect) ? 0 : 10;
-
-        if (this.persistentState.player.energy < energyCost) {
-            this.addBattleLog(`灵力不足！需要 ${energyCost} 点灵力才能移动。`);
+        // 检查3：传送费用（2026-12-23 灵力 → 灵石按距离计价，用户「距离越远要求灵石越多」）：
+        //   传送点 / 进出宗门免费；野外按最短路距离 10 + 10×步（宗门出发减半向上取整）
+        const teleportCost = this.getTeleportCost(targetMapType, {
+            free: teleportType === 'waypoint' || toSect || leaveSect,
+            fromSect,
+        });
+        const stones = this.persistentState.resources.spiritStones || 0;
+        if (stones < teleportCost) {
+            this.addBattleLog(`灵石不足！传送需要 ${teleportCost} 灵石（当前 ${stones}）。`);
             return false;
         }
 
@@ -905,7 +945,7 @@ class EndlessCultivationGame {
         }
 
         // 执行移动
-        this.persistentState.player.energy -= energyCost;
+        this.persistentState.resources.spiritStones = stones - teleportCost;
         this.persistentState.currentBackgroundIndex = targetIndex;
         // 新地图从村口（左段入口）开始：不带着旧地图的"上次所在段"。
         // entry = 'end'（从下一张图的村口传送阵回来）：落在最后一章右边界尽头内侧，从哪来回哪去
@@ -939,7 +979,7 @@ class EndlessCultivationGame {
         } else if (teleportType === 'item') {
             this.addBattleLog(`使用传送符，传送到了 ${mapInfo.name}！`);
         } else {
-            this.addBattleLog(`消耗 ${energyCost} 灵力，移动到了 ${mapInfo.name}！`);
+            this.addBattleLog(`消耗 ${teleportCost} 灵石，移动到了 ${mapInfo.name}！`);
         }
 
         // 首次访问处理（宗门没有"首次探索"——它是出生地，不走 onMapVisit 的 100 exp / 50 灵石）
@@ -969,7 +1009,7 @@ class EndlessCultivationGame {
                 mapIndex: targetIndex,
                 mapType: targetMapType,
                 mapName: mapInfo.name,
-                energyCost: energyCost,
+                spiritStonesCost: teleportCost,
                 timestamp: Date.now()
             });
         }
@@ -1171,7 +1211,7 @@ class EndlessCultivationGame {
         const maps = this.getAvailableMaps();
         const landmarks = this.metadata.worldMapLandmarks || {};
         const inSect = this.isSectMap();
-        // 从宗门打开（传送阵）：不限相邻 + 0 灵力；野外打开：老规则（相邻 + 10 灵力）
+        // 从宗门打开（光门）：不限相邻 + 免费；野外打开：任意已解锁地图、按距离收灵石
         const travelOpts = inSect ? ", { fromSect: true }" : '';
         // SVG mask / filter 的 id 按弹窗实例唯一化（旧弹窗没关再开一个 → 两个同 id 的 <mask> 会串）
         const maskId = `fog-mask-${Date.now().toString(36)}`, softId = `fog-soft-${Date.now().toString(36)}`;
@@ -1417,6 +1457,17 @@ class EndlessCultivationGame {
                 0%, 100% { opacity: 0.25; transform: scale(0.8); }
                 50%      { opacity: 0.8;  transform: scale(1.1); }
             }
+            /* 传送灵石价（2026-12-23 按距离计价）：金色小标签贴 pin 名下；免费 = 淡青 */
+            .map-pin .pin-cost {
+                color: #ffd98e;
+                background: rgba(10, 14, 30, 0.78);
+                border-color: rgba(255, 196, 107, 0.45);
+            }
+            .map-pin .pin-cost-free {
+                color: #a9e6df;
+                background: rgba(10, 14, 30, 0.78);
+                border-color: rgba(110, 231, 183, 0.4);
+            }
         </style>
         <div class="world-map-container">
             <!-- 背景图：A2 Q 版世界地图（Images/qstyle/world-map.webp 2048×1152）——迷雾版让它全亮，地基本身就是地图 -->
@@ -1430,11 +1481,13 @@ class EndlessCultivationGame {
         // 宗门节点：不在 maps 里，单独画。当前在宗门 → current（📍），否则 sect-home（🏠）；都能点。
         // 已在宗门时点它 = 只关弹窗（travelToMap 没有同图守卫，会白白重建场景）
         const sectLm = landmarks.sect || { x: 20, y: 60, name: '宗门', icon: 'home', label: 'down' };
+        const sectTag = inSect ? '' : `<span class="pin-req pin-cost-free">免费</span>`;
         html += `<div class="map-pin ${inSect ? 'current' : 'sect-home'} label-${sectLm.label}"
             style="left: ${sectLm.x}%; top: ${sectLm.y}%;"
             onclick="${inSect ? "document.getElementById('temp-map-modal')?.remove()" : "game.travelToMap('sect')"}">
             <span class="pin-icon"><i class="fa fa-${sectLm.icon}"></i></span>
             <span class="pin-name">${inSect ? '📍 ' : ''}${sectLm.name}</span>
+            ${sectTag}
         </div>`;
 
         // 野外地标：按 metadata.worldMapLandmarks 的顺序画（没有配置的图不画——坐标不明不该乱放）
@@ -1456,12 +1509,17 @@ class EndlessCultivationGame {
                     <span class="pin-name">📍 ${lm.name}</span>
                 </div>`;
             } else if (map.isUnlocked) {
-                // 去过但境界没到门槛（重排后老玩家的传送点）：可点，但名字旁挂「险」
+                // 去过但境界没到门槛（重排后老玩家的传送点）：可点，但名字旁挂「险」；pin 上标传送灵石价
                 const danger = map.dangerText ? ` danger ${labelCls}` : ` ${labelCls}`;
+                const cost = this.getTeleportCost(mapType, { fromSect: inSect });
+                const costTag = cost > 0
+                    ? `<span class="pin-req pin-cost">${cost} 灵石</span>`
+                    : `<span class="pin-req pin-cost-free">免费</span>`;
                 html += `<div class="map-pin unlocked${danger}" style="left: ${lm.x}%; top: ${lm.y}%;"
                     onclick="game.travelToMap('${mapType}'${travelOpts})">
                     <span class="pin-icon"><i class="fa fa-${lm.icon}"></i></span>
                     <span class="pin-name">${lm.name}</span>
+                    ${costTag}
                     ${map.dangerText ? `<span class="pin-req pin-danger">${map.dangerText}</span>` : ''}
                 </div>`;
             } else {
@@ -1487,7 +1545,7 @@ class EndlessCultivationGame {
                 <span class="w-px h-4 bg-primary/30"></span>
                 <span class="flex items-center gap-1.5">
                     <i class="fa fa-bolt text-spirit text-xs"></i>
-                    <span>${inSect ? '传送门出发：不耗灵力' : '消耗 10 灵力 · 任意已解锁地图'}</span>
+                    <span>${inSect ? '传送门出发：全部免费' : '传送按距离收费 · 10 灵石 + 10×站数'}</span>
                 </span>
                 <span class="w-px h-4 bg-primary/30"></span>
                 <span class="flex items-center gap-1.5">
@@ -1497,7 +1555,7 @@ class EndlessCultivationGame {
                 <span class="w-px h-4 bg-primary/30"></span>
                 <span class="flex items-center gap-1.5">
                     <span class="text-teal-300 text-xs">🏠</span>
-                    <span>宗门 = 回家（不耗灵力）</span>
+                    <span>宗门 = 回家（免费）</span>
                 </span>
                 <span class="w-px h-4 bg-primary/30"></span>
                 <span class="flex items-center gap-1.5">

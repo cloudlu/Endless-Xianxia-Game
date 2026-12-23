@@ -42,7 +42,9 @@ EndlessCultivationGame.prototype.getChapterConfig = function (index) {
     const i = Math.max(0, Math.min(n - 1, Number.isFinite(index) ? Math.floor(index) : 0));
     if (list && list.length) return list[i];
     const bg = this.metadata.mapBackgrounds[this.persistentState.currentBackgroundIndex];
-    return { name: (bg && bg.name) || '', zones: this.metadata.mapEnemyZones[id] };
+    // mapEnemyZones 没配（单章图 / 测试骨架 metadata）→ undefined，下游全有 `|| []` 兜底
+    const zones = (this.metadata.mapEnemyZones && this.metadata.mapEnemyZones[id]) || [];
+    return { name: (bg && bg.name) || '', zones };
 };
 
 // 当前所在章下标（0 起）。存档：persistentState.mapChapter[mapType]（每张图各自记住走到第几章；缺 / 非法 → 0）

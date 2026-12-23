@@ -156,7 +156,7 @@ describe('宗门 · game.js 规则（真实方法）', () => {
         // 宗门 pin：两种状态
         expect(body).toMatch(/\$\{inSect \? 'current' : 'sect-home'\}/);
         expect(body).toMatch(/onclick="\$\{inSect \? "[^"]*temp-map-modal[^"]*" : "game\.travelToMap\('sect'\)"\}"/);
-        expect(body).toContain('宗门 = 回家（不耗灵力）');
+        expect(body).toContain('宗门 = 回家（免费）');
         expect(GAME_SRC).toMatch(/game\.travelToMap\('\$\{mapType\}'\$\{travelOpts\}\)/);
         // metadata：宗门 + 10 张野外图都有坐标，百分比在图内，都有图标 / 挖洞半径
         const lm = gameMetadata.worldMapLandmarks;
@@ -212,32 +212,61 @@ describe('宗门 · game.js 规则（真实方法）', () => {
         expect(g.addBattleLog).toHaveBeenCalledWith('回到 青云宗。');
     });
 
-    it('travelToMap(山峰, {fromSect:true})：从宗门出发不限相邻、0 灵力；但境界门槛仍然生效', () => {
+    it('travelToMap(山峰, {fromSect:true})：从宗门出发不限相邻、免费（2026-12-23 传送改灵石计价，宗门出发不扣钱）；境界门槛仍然生效', () => {
         const g = mkGame(env);
         // 武者 0 → 山峰 realm 0：可进
-        g.persistentState.player.energy = 0;
+        g.persistentState.resources.spiritStones = 100;
         expect(g.travelToMap('xianxia-mountain', { fromSect: true })).toBe(true);
-        expect(g.persistentState.player.energy).toBe(0);
+        expect(g.persistentState.resources.spiritStones).toBe(100);    // 宗门出发免费
         expect(g.persistentState.currentBackgroundIndex).toBe(1);
         expect(g.onMapVisit).toHaveBeenCalledWith('xianxia-mountain');  // 野外图正常触发首次访问
         // 武者 0 → 森林 realm 4：不可进（境界门槛不被 fromSect 绕过）
         g.persistentState.currentBackgroundIndex = 0;
-        g.persistentState.player.energy = 50;
         expect(g.travelToMap('xianxia-forest', { fromSect: true })).toBe(false);
         expect(g.persistentState.currentBackgroundIndex).toBe(0);
         expect(g.addBattleLog).toHaveBeenCalledWith(expect.stringContaining('境界不足'));
     });
 
-    it('野外图之间直接走（无 fromSect）：2026-12-23 起不限相邻，统一扣 10 灵力（山峰 → 仙境直达）', () => {
+    it('getTeleportCost：按 mapConnections 最短路计价（相邻 20 / 跨 1 图 30 / 宗门与传送点与同图 0 / 宗门出发减半 / 无路径兜底 60）', () => {
+        const g = mkGame(env);
+        g.persistentState.currentBackgroundIndex = 1;                  // 山峰
+        // 山峰 → 海滩相邻 = 1 步 = 20
+        expect(g.getTeleportCost('xianxia-beach')).toBe(20);
+        // 山峰 → 平原 = 2 步 = 30
+        expect(g.getTeleportCost('xianxia-plains')).toBe(30);
+        // 回宗门 = 0；同图 = 0
+        expect(g.getTeleportCost('sect')).toBe(0);
+        expect(g.getTeleportCost('xianxia-mountain')).toBe(0);
+        // 宗门出发减半（向上取整）：山峰→仙境 6 步 70 → 35
+        expect(g.getTeleportCost('xianxia-heaven', { fromSect: true })).toBe(35);
+        // 传送点免费（travelToMap 的 free 分支）
+        expect(g.getTeleportCost('xianxia-heaven', { free: true })).toBe(0);
+        // 邻接表没连的图兜底 60（临时断开连接表）
+        const saved = g.metadata.mapConnections;
+        g.metadata.mapConnections = {};
+        expect(g.getTeleportCost('xianxia-beach')).toBe(60);
+        g.metadata.mapConnections = saved;
+        // 灵石不足 → false + 提示，不切图
+        g.persistentState.currentBackgroundIndex = 1;
+        g.persistentState.player.realm = { currentRealm: 5, currentStage: 1, currentLevel: 1 };
+        g.persistentState.resources.spiritStones = 5;
+        expect(g.travelToMap('xianxia-heaven')).toBe(false);
+        expect(g.persistentState.currentBackgroundIndex).toBe(1);
+        expect(g.addBattleLog).toHaveBeenCalledWith(expect.stringContaining('灵石不足'));
+    });
+
+    it('野外图之间直接走（无 fromSect）：2026-12-23 起不限相邻；传送改灵石按距离计价（山峰 → 仙境 6 站 70 灵石）', () => {
         const g = mkGame(env);
         g.persistentState.currentBackgroundIndex = 1;                  // 山峰
         g.persistentState.player.realm = { currentRealm: 5, currentStage: 1, currentLevel: 1 };   // 化神：境界全通
-        g.persistentState.player.energy = 50;
+        g.persistentState.resources.spiritStones = 200;
         expect(g.travelToMap('xianxia-heaven')).toBe(true);           // 不再限相邻：直达
-        expect(g.persistentState.player.energy).toBe(40);             // 10 灵力
+        // 山峰→仙境最短路：mountain→beach→plains→canyon→desert→cave→heaven = 6 步 = 10 + 10×6 = 70
+        expect(g.persistentState.resources.spiritStones).toBe(130);
+        // 仙境 → 海滩（heaven→cave→desert→canyon→plains→beach = 5 步 = 60）
         const r = g.travelToMap('xianxia-beach');
         expect(r, JSON.stringify(g.addBattleLog.mock.calls.slice(-3))).toBe(true);
-        expect(g.persistentState.player.energy).toBe(30);
+        expect(g.persistentState.resources.spiritStones).toBe(70);
     });
 
     it('travelToMap 的选项：fromSect 等价于 bypassAdjacentCheck + waypoint 的灵力规则，但 teleportType 不伪装成 waypoint（日志文案区分）', () => {

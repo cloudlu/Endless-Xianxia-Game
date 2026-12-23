@@ -109,11 +109,20 @@ function makeFakePixi() {
 
 function loadQmap() {
     const fp = makeFakePixi();
-    const { Game, sandbox } = loadRealGame({ files: ['map.js', 'qmap.js'] });
+    // mapChapter.js / qchapter.js（2026-12-23 层间边界光效）：qmap 帧循环调 _qchapterTick → _qchapterSync →
+    // _qchapterEdgeGlow 建光带；逻辑层 checkChapterEdge / updateExploration / checkLandmarkProximity 也随之真实接线
+    const { Game, sandbox } = loadRealGame({ files: ['map.js', 'mapChapter.js', 'qmap.js', 'qchapter.js'] });
     // loadRealGame 的 PIXI 是空桩：qmap.js 守卫已过（typeof PIXI !== 'undefined'），运行时读 sandbox.PIXI——换成完整的
     Object.assign(sandbox.PIXI, fp.PIXI);
     const mapCanvas = makeFakeCanvas();
-    sandbox.document = { getElementById: (id) => (id === 'map-canvas' ? mapCanvas : null), createElement: () => makeFakeCanvas() };
+    //    const mapCanvas = makeFakeCanvas();
+    // qchapter.js::_qchapterBuild 用 canvas.parentElement 做宿主（querySelectorAll 清 .q-landmark 等）+ 建 DOM 标牌
+    // （q-chapter-title 需要 setAttribute / innerHTML / classList / appendChild / querySelector）。给假宿主 / 假元素补上
+    const fakeHost = { querySelectorAll: () => [], querySelector: () => null, appendChild: () => {} };
+    mapCanvas.parentElement = fakeHost;
+    const mkEl = () => ({ style: {}, classList: { add() {}, remove() {}, toggle() {}, contains: () => false }, dataset: {},
+        setAttribute() {}, remove() {}, appendChild(c) { return c; }, querySelector: () => null, textContent: '', innerHTML: '' });
+    sandbox.document = { getElementById: (id) => (id === 'map-canvas' ? mapCanvas : null), createElement: mkEl };
     sandbox.window = sandbox;
     // sizes.js 的顶层 const 不是 context 属性（词法声明留在 vm 的全局词法环境里），脚本内可见、宿主不可见——从这里取
     const SIZES = vm.runInContext('SIZES', sandbox);
@@ -569,5 +578,116 @@ describe('qmap.js · _qmapSectGateSync / _qmapSectGatePick：宗门右边界蓝�
         expect(src).toMatch(/game\._qmapSectGatePick\(e\.clientX, e\.clientY\)/);
         expect(src).toMatch(/_qmapSectGatePick[\s\S]{0,200}showMapSelectionPanel/);
         expect(src).toMatch(/_qmapSyncSectLayer\(\);[\s\S]{0,200}_qmapSectGateSync/);   // 每帧驱动
+    });
+});
+
+// ==================== 层间边界光效（2026-12-23：非首章左 / 非末章右贴光带 + 上升光点——「路在延伸」的视觉暗示）====================
+describe('qchapter.js · _qchapterEdgeGlow：层间边界光效', () => {
+    /** 多章野外图 env：给 xianxia-mountain 配 3 章（zones 给最小骨架，_qchapterSync 只读 name / tint） */
+    const buildChapters = async (over = {}) => {
+        const env = loadQmap();
+        const g = mkGame(env.Game, {
+            metadata: {
+                mapBackgrounds: [{ type: 'xianxia-mountain', name: '寒雪山脉' }],
+                realmSkills: [],
+                mapChapters: {
+                    'xianxia-mountain': [
+                        { name: '山脚', zones: [[], [], []] },
+                        { name: '山腰', zones: [[], [], []] },
+                        { name: '山顶', zones: [[], [], []] },
+                    ],
+                },
+            },
+        });
+        Object.assign(g, over);
+        g.initMapScene();
+        await flush(); await flush();
+        return { ...env, g };
+    };
+    /** 找光带 wrap：mapLayer 里 zIndex = 999999（1e6−1）的容器，按 position.x 大小分左 / 右 */
+    const findGlow = (layer) => layer.children.filter(c => c.zIndex === 999999);
+    /** 左右分侧：FakeContainer 没有 width getter → layer.width 是 undefined，用光带 x 本身分（左 ≈ 0，右 ≈ 5500+） */
+    const side = (glows, pick) => glows.find(w => pick(w.position.x));
+
+    it('首章（idx=0）：只建右侧暖金光带（深入），左侧不建（村口传送门处不加，用户要求）；几何贴右边界内侧', async () => {
+        const { g, pixi, SIZES } = await buildChapters();
+        g.animateMapScene({ deltaMS: 16, lastTime: 1000 });
+        const layer = pixi.apps[0].stage.children.at(-1);
+        const glows = findGlow(layer);
+        expect(glows).toHaveLength(2);                                   // 首建一次建 left+right 两个 wrap
+        const right = side(glows, x => x > 3000);
+        const left = glows.find(w => w.position.x <= 3000);
+        expect(right).toBeTruthy();
+        expect(left.visible).toBe(false);                                // 左侧建了但不亮（首章）
+        // 右光带 x = 边界(B−6) 换算 px − 带宽；带宽 ≈ 1.2×ppu（≥18）
+        const ppu = g.mapScene.pxPerUnitX;
+        const B = SIZES.MAP_HALF_WIDTH;
+        const wpx = Math.max(18, ppu * 1.2);
+        expect(right.position.x).toBeCloseTo((B - 6 + B) * ppu - wpx, 6);
+        // 光带已画（3 条竖条模拟柔边）+ 3 颗光点已画
+        expect(right.children[0].ops.some(([op]) => op === 'rect')).toBe(true);
+        expect(right.children.slice(1).filter(m => m.ops.some(([op]) => op === 'circle'))).toHaveLength(3);
+    });
+
+    it('中段章（idx=1）：左右两侧都亮——左冷蓝（返回）/ 右暖金（深入）；光点每帧推进（位置随时间变化）', async () => {
+        const { g, pixi } = await buildChapters();
+        g.persistentState.mapChapter = { 'xianxia-mountain': 1 };
+        g.animateMapScene({ deltaMS: 16, lastTime: 1000 });
+        const layer = pixi.apps[0].stage.children.at(-1);
+        const [left, right] = findGlow(layer);
+        expect(left.visible).toBe(true);
+        expect(right.visible).toBe(true);
+        // 两侧都画了光带
+        for (const w of [left, right]) expect(w.children[0].ops.some(([op]) => op === 'rect')).toBe(true);
+        // 光点动画推进：再驱动几帧，光点位置应变化
+        const before = left.children.slice(1).map(m => m.position.y);
+        for (let i = 0; i < 6; i++) g.animateMapScene({ deltaMS: 16, lastTime: 1016 + i * 16 });
+        const after = left.children.slice(1).map(m => m.position.y);
+        expect(after.some((y, i) => Math.abs(y - before[i]) > 0.5)).toBe(true);
+    });
+
+    it('末章（idx=2）：只亮左侧（返回），右侧不亮（地图间传送门处不加，用户要求）；BOSS 未除 → 右光带保持隐藏', async () => {
+        const { g, pixi } = await buildChapters();
+        g.persistentState.mapChapter = { 'xianxia-mountain': 2 };
+        g.animateMapScene({ deltaMS: 16, lastTime: 1000 });
+        const layer = pixi.apps[0].stage.children.at(-1);
+        const glows = findGlow(layer);
+        const right = side(glows, x => x > 3000);
+        expect(right).toBeTruthy();                                      // 首建帧建过
+        expect(right.visible).toBe(false);                               // 末章右不亮
+        // BOSS 已除（isChapterBossKilled 打桩 true）→ 末章右侧仍然不亮（传送门处不加是按章位判断，不是按锁定态）
+        g.isChapterBossKilled = () => true;
+        g.animateMapScene({ deltaMS: 16, lastTime: 1100 });
+        expect(right.visible).toBe(false);
+    });
+
+    it('单章图 / 宗门：不建光效（chapterOf → null，_qchapterSync 短路）；锁定态（BOSS 未除）切章后重画为灰', async () => {
+        // 单章（默认 mkGame 无 mapChapters → count 1）：野外图驱动后没有 zIndex 1e6-1 的容器
+        const wild = await buildScene();
+        wild.g.animateMapScene({ deltaMS: 16, lastTime: 1000 });
+        const wlayer = wild.pixi.apps[0].stage.children.at(-1);
+        expect(findGlow(wlayer)).toEqual([]);
+        // 宗门
+        const env = loadQmap();
+        const sg = mkGame(env.Game, {
+            metadata: { mapBackgrounds: [{ type: 'sect' }], realmSkills: [], sect: { nearRange: 5, features: [] } },
+        });
+        sg.initMapScene();
+        await flush(); await flush();
+        sg.animateMapScene({ deltaMS: 16, lastTime: 1000 });
+        const slayer = env.pixi.apps[0].stage.children.at(-1);
+        expect(findGlow(slayer)).toEqual([]);
+        // 锁定 → 解锁重画：中段章先以 BOSS 未除画（_locked=true），达标后重画（光带 ops 变化）
+        const { g, pixi } = await buildChapters();
+        g.persistentState.mapChapter = { 'xianxia-mountain': 1 };
+        g.isChapterBossKilled = () => false;
+        g.animateMapScene({ deltaMS: 16, lastTime: 1000 });
+        const layer = pixi.apps[0].stage.children.at(-1);
+        const [, right] = findGlow(layer);
+        const opsLocked = JSON.stringify(right.children[0].ops);
+        g.isChapterBossKilled = () => true;
+        g.animateMapScene({ deltaMS: 16, lastTime: 1100 });
+        const opsUnlocked = JSON.stringify(right.children[0].ops);
+        expect(opsUnlocked).not.toBe(opsLocked);                         // 锁定灰 → 暖金：重画了
     });
 });

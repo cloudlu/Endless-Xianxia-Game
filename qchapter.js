@@ -34,7 +34,116 @@
     const PORTAL_DOOR_RATIO = 546 / 900;
     const CIRCLED = ['①', '②', '③', '④', '⑤', '⑥', '⑦', '⑧', '⑨'];
 
-    // ==================== PIXI 场景层传送门（2026-12-22 迁层） ====================
+    // ==================== 层间边界光效（2026-12-23 用户：「层与层之间只有文字显示可以去下一层或者上一层，没有投入感，是不是可以考虑在层与层之间地图边缘加入一些光亮变化显示有路可走」） ====================
+    // 中段章节的左 / 右边界贴一条纵向光带 + 3 颗错拍上升光点，挂 mapLayer 随相机滚动——走到边缘能看见「路在延伸」。
+    //   右边界（非末章）= 暖金色（深入），左边界（非首章）= 冷蓝色（返回）；
+    //   本章 BOSS 没打（getChapterGate().needBoss）→ 右光带压暗变灰（路封着但可见，文字标已有「需先击败 BOSS」）。
+    // 第 1 章左（村口传送门）和最后一章右（地图间传送门）**不加**——那里已有站立光门，光带会打架（用户明确要求）。
+    // 几何：光带 = 3 条竖条模拟柔边（PIXI Graphics rect 无原生竖向渐变；外条最宽最淡 → 内条最窄最亮）。
+    let edgeGlow = null;        // 'left' | 'right' → { wrap, g, motes[], ... }；wrap 挂 mapLayer，切章 mapLayer 重建时随层销毁（_qchapterBuild 清 edgeGlow）
+    let edgeGlowLastNow = 0;
+    // 光带颜色：右暖金（前路）/ 左冷蓝（来路）；灰 = BOSS 封锁（路可见但封着）
+    const EDGE_GLOW_WARM = { band: 0xFFC46B, mote: 0xFFD98E };
+    const EDGE_GLOW_COOL = { band: 0x7FB4FF, mote: 0xA9CCFF };
+    const EDGE_GLOW_LOCKED = { band: 0x8A8A8A, mote: 0x9A9A9A };
+
+    // 每帧驱动入口（_qchapterSync 末尾调）：按当前章算两侧「该不该亮」→ 建 / 更新 / 显隐
+    P._qchapterEdgeGlow = function () {
+        const layer = this.mapScene && this.mapScene.layer;
+        if (!layer) { edgeGlow = null; return; }
+        if (!edgeGlow) edgeGlow = {};
+        const idx = this.getCurrentChapterIndex();
+        const last = this.getMapChapterCount() - 1;
+        const B = (this.mapScene && this.mapScene.PLAYER_BOUNDARY) || SIZES.PLAYER_BOUNDARY;
+        const gate = typeof this.getChapterGate === 'function' ? this.getChapterGate() : null;
+        const blocked = !!(gate && gate.needBoss);
+        // 该亮的侧：非首章 → 左冷蓝；非末章 → 右暖金。首章左 / 末章右不建（传送门处，用户明确要求）
+        const sides = [
+            ['left', idx > 0, -B + EXIT_SIGN_X, EDGE_GLOW_COOL, false],
+            ['right', idx < last, B - EXIT_SIGN_X, EDGE_GLOW_WARM, blocked],
+        ];
+        for (const [which, show, wx, palette, locked] of sides) {
+            let s = edgeGlow[which];
+            if (!show) {
+                if (s && s.wrap) s.wrap.visible = false;
+                continue;
+            }
+            if (!s || !s.wrap) {
+                edgeGlowBuild(layer);
+                s = edgeGlow[which];
+            }
+            edgeGlowUpdate(s, which, wx, palette, locked, this);
+        }
+        edgeGlowLastNow = Date.now();
+    };
+
+    // 幂等首建：left / right 两个 wrap（光带 Graphics + 3 光点），挂 mapLayer
+    function edgeGlowBuild(layer) {
+        for (const which of ['left', 'right']) {
+            if (edgeGlow[which] && edgeGlow[which].wrap) continue;
+            const wrap = new PIXI.Container();
+            const g = new PIXI.Graphics();
+            wrap.addChild(g);
+            const motes = [0, 1, 2].map(() => {
+                const m = new PIXI.Graphics();
+                wrap.addChild(m);
+                return m;
+            });
+            wrap.zIndex = 1e6 - 1;   // 光带在人物 / 怪之上、色调叠层（1e6）之下
+            layer.addChild(wrap);
+            edgeGlow[which] = { wrap, g, motes, sig: null, _t: 0, _locked: null };
+        }
+    }
+
+    // 每帧更新：几何只在首建帧算（换算失败 → 隐藏下帧再试），锁定态变化才重画光带，光点每帧重画
+    function edgeGlowUpdate(s, which, wx, palette, locked, game) {
+        if (s.sig === null) {
+            const at = game._qmapWorldToLocalPx(wx, 0);
+            if (!at) { s.wrap.visible = false; return; }
+            const ppu = game.mapScene.pxPerUnitX;
+            const wpx = Math.max(18, ppu * 1.2);           // 光带宽 ≈ 1.2 逻辑单位（≈ 24px）
+            const hpx = (game.mapScene.layer.height || 1152) * 0.62;   // 高 ≈ 62% 层高
+            // 左：贴卷轴左端点（x=0 起）；右：贴右端点内侧（端点 − 带宽）
+            s.wrap.position.set(which === 'left' ? 0 : at.x - wpx, 0);
+            s._w = wpx;
+            s._h = hpx;
+            s.sig = which;                                  // 几何已定
+            drawEdgeBand(s, palette, locked);
+        }
+        if (s._locked !== locked) { s._locked = locked; drawEdgeBand(s, palette, locked); }
+        s.wrap.visible = true;
+        // 3 颗上升光点：带底 → 带顶，alpha 0→1→0，错拍（2.6 / 3.5 / 4.4s）
+        const now = Date.now();
+        let dt = (now - edgeGlowLastNow) / 1000;
+        if (!(dt >= 0) || dt > 0.5) dt = 1 / 60;
+        s._t += dt;
+        const moteCol = (s._locked ? EDGE_GLOW_LOCKED : palette).mote;
+        for (let mi = 0; mi < s.motes.length; mi++) {
+            const m = s.motes[mi];
+            const period = 2.6 + mi * 0.9;
+            const k = ((s._t / period) + mi * 0.33) % 1;
+            const fade = Math.sin(k * Math.PI);
+            const r = Math.max(2, s._h * 0.008 * (0.4 + 0.6 * fade));
+            m.clear();
+            m.circle(0, 0, r).fill({ color: moteCol, alpha: 0.9 * fade });
+            m.circle(0, 0, r * 1.7).fill({ color: moteCol, alpha: 0.35 * fade });
+            m.visible = fade > 0.02;
+            m.position.set((which === 'left' ? 12 : s._w - 12) + (mi - 1) * 9, s._h * (1 - k));
+            m.alpha = 1;
+        }
+    }
+
+    // 光带绘制：3 条竖条（外淡内亮）模拟柔边
+    function drawEdgeBand(s, palette, locked) {
+        const col = s._locked ? EDGE_GLOW_LOCKED : palette;
+        const g = s.g;
+        const w = s._w, h = s._h;
+        g.clear();
+        g.rect(0, 0, w, h).fill({ color: col.band, alpha: 0.10 });
+        g.rect(w * 0.22, 0, w * 0.56, h).fill({ color: col.band, alpha: 0.24 });
+        g.rect(w * 0.38, 0, w * 0.24, h).fill({ color: col.band, alpha: 0.45 });
+        g.visible = true;
+    }
     // DOM 门按钮（.q-map-portal）永远画在 canvas 之上 → ①门体盖底座 ②人物走近头被门图挡住，表现层无解。
     // 现在门 = mapLayer（this.mapScene.layer）里的 PIXI 物件（container + base + door + label + motes），
     // container.zIndex = 底座中心 y → 和人物 / 怪同一套 y 排序：走近（y 更大）画在门前，走远被门挡——正确遮挡。
@@ -80,6 +189,7 @@
         host.querySelectorAll('.q-landmark').forEach(n => n.remove());
         // PIXI 门挂在 mapLayer 上，mapLayer.destroy({children:true}) 时已随层销毁——闭包状态必须清掉重建
         portalFx = null;
+        edgeGlow = null;
         const cfg = chapterOf(this);
         if (!cfg) return;
 
@@ -187,6 +297,9 @@
         }
         // 传送门（PIXI 场景层）：建 / 驱动 / 显隐 / 锁定态全在里面；没场景（宗门 / 单章图）→ 里面自己隐藏旧门
         this._qchapterPortalSync(endPortal ? portal : null, showStartPortal ? startPortal : null);
+
+        // 层间边界光效（2026-12-23）：非首章左 / 非末章右贴光带 + 上升光点——「路在延伸」的视觉暗示
+        this._qchapterEdgeGlow();
 
         // 地标木牌：位置随摄像机；到访后变淡打勾（icon 换成 fa-check）。到访态只在变化时写 DOM
         if (typeof this.getChapterLandmarks === 'function') {

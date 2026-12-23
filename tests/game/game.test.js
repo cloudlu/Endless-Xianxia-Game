@@ -430,6 +430,7 @@ describe('世界地图解锁条件可见（真实 game.js 行为）', () => {
         const g = mkMapGame(0, 2);                       // 武者初期：海滩锁
         expect(g.getMapUnlockHint('xianxia-beach').ok).toBe(false);
         g.persistentState.player.waypoints = ['sect', 'xianxia-mountain', 'xianxia-beach'];
+        g.persistentState.resources.spiritStones = 500;  // 2026-12-23 传送改灵石计价：山峰→海滩 2 步 = 30
         expect(g.getMapUnlockHint('xianxia-beach')).toMatchObject({ ok: true, text: '', gateOk: false });
         expect(g.travelToMap('xianxia-beach')).toBe(true);
         // 没去过的图仍然按门槛
