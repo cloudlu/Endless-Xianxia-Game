@@ -47,21 +47,25 @@
     const EDGE_GLOW_COOL = { band: 0x7FB4FF, mote: 0xA9CCFF };
     const EDGE_GLOW_LOCKED = { band: 0x8A8A8A, mote: 0x9A9A9A };
 
-    // 每帧驱动入口（_qchapterSync 末尾调）：按当前章算两侧「该不该亮」→ 建 / 更新 / 显隐
+    // 每帧驱动入口（_qchapterSync 末尾调）：按当前章算两侧「该不该亮」→ 建 / 更新 / 显隐。
+    // 光带 x 用卷轴总宽像素直接定位（_qmapScrollWidth = mapper.totalW），不依赖边界换算——**贴死卷轴端点**：
+    //   左带 x=0 起、右带右缘 = 卷轴右端点（端点 − 带宽）。2026-12-24 用户「章节之间的提示线没有靠边」——
+    //   初版沿用了出口标的内缩 6 单位几何，右带离卷轴边缘差 6 单位 ≈ 145px，看起来浮在图中间。
     P._qchapterEdgeGlow = function () {
         const layer = this.mapScene && this.mapScene.layer;
         if (!layer) { edgeGlow = null; return; }
         if (!edgeGlow) edgeGlow = {};
         const idx = this.getCurrentChapterIndex();
         const last = this.getMapChapterCount() - 1;
-        const B = (this.mapScene && this.mapScene.PLAYER_BOUNDARY) || SIZES.PLAYER_BOUNDARY;
+        const totalW = (typeof this._qmapScrollWidth === 'function' && this._qmapScrollWidth()) || (layer.width || 0);
+        if (!totalW) return;   // 卷轴宽度还没就绪（贴图未加载完）→ 下帧再试
         const gate = typeof this.getChapterGate === 'function' ? this.getChapterGate() : null;
         const blocked = !!(gate && gate.needBoss);
         // 该亮的侧：非首章 → 左冷蓝；非末章 → 右暖金。首章左 / 末章右不建（传送门处，用户明确要求）
         const sides = [
-            ['left', idx > 0, -B + EXIT_SIGN_X, EDGE_GLOW_COOL, false],
-            ['right', idx < last, B - EXIT_SIGN_X, EDGE_GLOW_WARM, blocked],
-        ];
+            ['left', idx > 0, 0, EDGE_GLOW_COOL, false],
+            ['right', idx < last, totalW, EDGE_GLOW_WARM, blocked],
+    ];
         for (const [which, show, wx, palette, locked] of sides) {
             let s = edgeGlow[which];
             if (!show) {
@@ -96,15 +100,13 @@
     }
 
     // 每帧更新：几何只在首建帧算（换算失败 → 隐藏下帧再试），锁定态变化才重画光带，光点每帧重画
-    function edgeGlowUpdate(s, which, wx, palette, locked, game) {
+    function edgeGlowUpdate(s, which, edgePx, palette, locked, game) {
         if (s.sig === null) {
-            const at = game._qmapWorldToLocalPx(wx, 0);
-            if (!at) { s.wrap.visible = false; return; }
             const ppu = game.mapScene.pxPerUnitX;
             const wpx = Math.max(18, ppu * 1.2);           // 光带宽 ≈ 1.2 逻辑单位（≈ 24px）
             const hpx = (game.mapScene.layer.height || 1152) * 0.62;   // 高 ≈ 62% 层高
-            // 左：贴卷轴左端点（x=0 起）；右：贴右端点内侧（端点 − 带宽）
-            s.wrap.position.set(which === 'left' ? 0 : at.x - wpx, 0);
+            // 贴死卷轴端点：左带 x=0 起；右带右缘 = 端点（edgePx = 卷轴总宽）
+            s.wrap.position.set(which === 'left' ? 0 : edgePx - wpx, 0);
             s._w = wpx;
             s._h = hpx;
             s.sig = which;                                  // 几何已定

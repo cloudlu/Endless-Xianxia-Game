@@ -609,7 +609,7 @@ describe('qchapter.js · _qchapterEdgeGlow：层间边界光效', () => {
     /** 左右分侧：FakeContainer 没有 width getter → layer.width 是 undefined，用光带 x 本身分（左 ≈ 0，右 ≈ 5500+） */
     const side = (glows, pick) => glows.find(w => pick(w.position.x));
 
-    it('首章（idx=0）：只建右侧暖金光带（深入），左侧不建（村口传送门处不加，用户要求）；几何贴右边界内侧', async () => {
+    it('首章（idx=0）：只建右侧暖金光带（深入），左侧不建（村口传送门处不加，用户要求）；右带贴死卷轴右端点（2026-12-24 用户「提示线没有靠边」）', async () => {
         const { g, pixi, SIZES } = await buildChapters();
         g.animateMapScene({ deltaMS: 16, lastTime: 1000 });
         const layer = pixi.apps[0].stage.children.at(-1);
@@ -619,11 +619,12 @@ describe('qchapter.js · _qchapterEdgeGlow：层间边界光效', () => {
         const left = glows.find(w => w.position.x <= 3000);
         expect(right).toBeTruthy();
         expect(left.visible).toBe(false);                                // 左侧建了但不亮（首章）
-        // 右光带 x = 边界(B−6) 换算 px − 带宽；带宽 ≈ 1.2×ppu（≥18）
+        // 右光带右缘 = 卷轴右端点（mapper.totalW = 3×2048−2×240 = 5664）：x = 5664 − 带宽；带宽 ≈ 1.2×ppu（≥18）
         const ppu = g.mapScene.pxPerUnitX;
-        const B = SIZES.MAP_HALF_WIDTH;
+        const totalW = 3 * 2048 - 2 * 240;
         const wpx = Math.max(18, ppu * 1.2);
-        expect(right.position.x).toBeCloseTo((B - 6 + B) * ppu - wpx, 6);
+        expect(right.position.x).toBeCloseTo(totalW - wpx, 6);
+        expect(right.position.x + wpx).toBeCloseTo(totalW, 6);           // 右缘贴死端点，不再内缩 6 单位
         // 光带已画（3 条竖条模拟柔边）+ 3 颗光点已画
         expect(right.children[0].ops.some(([op]) => op === 'rect')).toBe(true);
         expect(right.children.slice(1).filter(m => m.ops.some(([op]) => op === 'circle'))).toHaveLength(3);

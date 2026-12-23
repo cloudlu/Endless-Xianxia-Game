@@ -296,12 +296,17 @@ EndlessCultivationGame.prototype._mapName = function (mapType) {
 };
 
 // 用地图间传送门（qmap.js::_qchapterPickPortal 命中后调）。2026-12-23 起**不再直接传送**：
-// 统一弹世界地图面板（和宗门右边界光门一致），玩家在面板里看全图 / 门槛 / 灵力再选目标
-// （野外任意已解锁地图、10 灵力；宗门出发 0 灵力；境界门槛照旧）。返回 false = 没有直接传送（面板接管）。
+// 统一弹世界地图面板（和宗门右边界光门一致），玩家在面板里看全图 / 门槛 / 灵石再选目标。
+// 门的方向记进 transientState.portalEntry：面板点「门指向的那张图」时按门的方向落点——
+//   村口门（start）去上一张 = 落那张图尽头（从哪来回哪去，travelToMap entry:'end'）；
+//   尽头门（end）去下一张 = 落村口（travelToMap 默认，无需标记）。
+// showMapSelectionPanel 生成 HTML 时消费并清掉（onclick 参数在生成时就定格；点别的图 / 关面板重开 = 标记失效回到默认）。
+// 返回 false = 没有直接传送（面板接管）。
 EndlessCultivationGame.prototype.useMapPortal = function (which) {
     const p = this.getMapPortal(which);
     if (!p || p.kind === 'none') return false;
     if (this.transientState.battle && this.transientState.battle.inBattle) return false;
+    if (this.transientState) this.transientState.portalEntry = { which, target: p.target };
     if (typeof this.showMapSelectionPanel === 'function') this.showMapSelectionPanel();
     return false;
 };

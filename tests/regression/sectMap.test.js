@@ -157,7 +157,7 @@ describe('宗门 · game.js 规则（真实方法）', () => {
         expect(body).toMatch(/\$\{inSect \? 'current' : 'sect-home'\}/);
         expect(body).toMatch(/onclick="\$\{inSect \? "[^"]*temp-map-modal[^"]*" : "game\.travelToMap\('sect'\)"\}"/);
         expect(body).toContain('宗门 = 回家（免费）');
-        expect(GAME_SRC).toMatch(/game\.travelToMap\('\$\{mapType\}'\$\{travelOpts\}\)/);
+        expect(GAME_SRC).toMatch(/game\.travelToMap\('\$\{mapType\}'\$\{portalOpts\(mapType\)\}\)/);
         // metadata：宗门 + 10 张野外图都有坐标，百分比在图内，都有图标 / 挖洞半径
         const lm = gameMetadata.worldMapLandmarks;
         expect(Object.keys(lm)).toEqual(expect.arrayContaining(['sect', ...Object.keys(gameMetadata.mapRealmRequirements)]));
@@ -194,6 +194,54 @@ describe('宗门 · game.js 规则（真实方法）', () => {
         expect((html.match(/class="map-pin /g) || []).length).toBe(11);
         // mkGame 的 waypoints 只有山峰 → 海滩听说（山峰现在只邻海滩）；其余 8 张在迷雾里
         expect((html.match(/class="map-pin undiscovered"/g) || []).length).toBe(8);
+    });
+
+    it('portalEntry 落点（真实方法）：点海滩尽头门弹面板 → 点平原 pin 的 onclick 带 entry:end（从哪来回哪去）；点别的图 / 再开面板 = 标记失效', () => {
+        const g = mkGame(env);
+        g.showSimpleMapModal = vi.fn();
+        g.isSectMap = vi.fn(() => false);
+        // 在海滩（index 8）尽头门点门：useMapPortal 真实实现（mapChapter.js）写 portalEntry = { which:'end', target:下一张图 }
+        // （describe 级 env 没载 mapChapter.js → 单独补载，拿到真实 useMapPortal / getMapPortal 链）
+        g.persistentState.currentBackgroundIndex = 8;                   // 海滩
+        g.persistentState.mapChapter = { 'xianxia-beach': 2 };          // 最后一章
+        const chEnv = loadRealGame({ files: ['map.js', 'mapChapter.js'] });
+        const chP = createGameInstance(chEnv.Game);
+        g.getMapPortal = chP.getMapPortal;                              // useMapPortal 依赖（同文件）
+        g.getNeighborMaps = chP.getNeighborMaps;
+        g.getMapChapterCount = chP.getMapChapterCount;
+        g.getCurrentChapterIndex = chP.getCurrentChapterIndex;
+        g._chapterMapId = chP._chapterMapId;
+        g._mapName = chP._mapName;
+        g.useMapPortal = chP.useMapPortal;
+        g.showMapSelectionPanel = g.__proto__.showMapSelectionPanel;    // 面板用真实实现消费标记
+        g.useMapPortal('end');
+        expect(g.transientState.portalEntry ?? null).toBeNull();        // 生成 HTML 时已消费
+        const html = g.showSimpleMapModal.mock.calls[0][0];
+        // end 门去下一张（平原）= 落那张图村口 = travelToMap 默认，不需要标记；全文不应出现 entry:'end'
+        expect(html).not.toMatch(/entry: 'end'/);
+        // start 门测试在下面；这里只验证 end 门标记被消费且不污染其它 pin
+        // 没有标记（直接从按钮 / 面板入口打开）→ 同样裸调
+        g.showMapSelectionPanel();
+        const html2 = g.showSimpleMapModal.mock.calls[1][0];
+        expect(html2).not.toMatch(/entry: 'end'/);
+    });
+
+    it('portalEntry 落点（真实方法·start 门）：点海滩村口门弹面板 → 点山峰 pin 的 onclick 带 entry:end（从哪来回哪去）', () => {
+        const g = mkGame(env);
+        g.showSimpleMapModal = vi.fn();
+        g.isSectMap = vi.fn(() => false);
+        g.persistentState.currentBackgroundIndex = 8;                   // 海滩
+        g.persistentState.mapChapter = { 'xianxia-beach': 0 };          // 第 1 章 = 村口门
+        const chEnv = loadRealGame({ files: ['map.js', 'mapChapter.js'] });
+        const chP = createGameInstance(chEnv.Game);
+        for (const k of ['getMapPortal', 'getNeighborMaps', 'getMapChapterCount', 'getCurrentChapterIndex', '_chapterMapId', '_mapName', 'useMapPortal']) g[k] = chP[k];
+        g.showMapSelectionPanel = g.__proto__.showMapSelectionPanel;
+        g.useMapPortal('start');
+        const html = g.showSimpleMapModal.mock.calls[0][0];
+        // start 门去上一张（山峰）：点山峰 pin = 落山峰尽头（从哪来回哪去）
+        expect(html).toMatch(/game\.travelToMap\('xianxia-mountain', \{ entry: 'end' \}\)/);
+        // 别的图不带
+        expect(html).not.toMatch(/game\.travelToMap\('xianxia-plains', \{ entry/);
     });
 
     it('travelToMap(sect)：永远可进（不看境界）、0 灵力、不走相邻检查、不触发 onMapVisit、mapZone=0、调 onMapChanged', () => {

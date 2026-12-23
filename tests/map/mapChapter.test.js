@@ -870,21 +870,27 @@ describe('mapChapter.js · 地图间传送阵（村口 / 尽头）', () => {
         expect(P.getMapPortal.call(game, 'end')).toMatchObject({ kind: 'none' });
     });
 
-    it('useMapPortal(end)：2026-12-23 起不再直接传送 → 弹世界地图面板（和宗门光门一致），travelToMap 不被调用', () => {
+    it('useMapPortal(end)：2026-12-23 起不再直接传送 → 弹世界地图面板（和宗门光门一致），travelToMap 不被调用；门方向记进 portalEntry', () => {
         game.persistentState.mapChapter = { b: 2 };
         expect(P.useMapPortal.call(game, 'end')).toBe(false);
         expect(game.showMapSelectionPanel).toHaveBeenCalledTimes(1);
         expect(game.travelToMap).not.toHaveBeenCalled();
         expect(game.addBattleLog).not.toHaveBeenCalled();
+        // 门方向给面板落点用：end 门 → { which: 'end', target: 'c' }（面板点 c = 落 c 的村口默认）
+        expect(game.transientState.portalEntry).toEqual({ which: 'end', target: 'c' });
     });
 
-    it('useMapPortal(start)：同样只弹面板不传送（村口门 / 第 1 章回宗门门都交给世界地图）', () => {
+    it('useMapPortal(start)：同样只弹面板不传送（村口门 / 第 1 章回宗门门都交给世界地图）；portalEntry 记 start 门方向', () => {
         expect(P.useMapPortal.call(game, 'start')).toBe(false);
         expect(game.showMapSelectionPanel).toHaveBeenCalledTimes(1);
+        // start 门（去上一张 a）：面板点 a = 落 a 的尽头（从哪来回哪去）
+        expect(game.transientState.portalEntry).toEqual({ which: 'start', target: 'a' });
         game.persistentState.currentBackgroundIndex = 1;
         expect(P.useMapPortal.call(game, 'start')).toBe(false);
         expect(game.showMapSelectionPanel).toHaveBeenCalledTimes(2);
         expect(game.travelToMap).not.toHaveBeenCalled();
+        // 第 1 张图的村口门 = 回宗门：target sect（面板宗门 pin 本来免费，标记不会被消费）
+        expect(game.transientState.portalEntry).toEqual({ which: 'start', target: 'sect' });
     });
 
     it('useMapPortal：不在对应章 / kind none / 战斗中 → false 且不弹面板；面板按 isSectMap 自动带 fromSect', () => {

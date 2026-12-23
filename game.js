@@ -1213,6 +1213,16 @@ class EndlessCultivationGame {
         const inSect = this.isSectMap();
         // 从宗门打开（光门）：不限相邻 + 免费；野外打开：任意已解锁地图、按距离收灵石
         const travelOpts = inSect ? ", { fromSect: true }" : '';
+        // 点了野外传送门（村口门 / 尽头门）弹的面板：记住门的方向（useMapPortal 写入）——
+        // 玩家点「门指向的那张图」时按门的方向落点（村口门去上一张 = 落那张图尽头「从哪来回哪去」；
+        // 尽头门去下一张 = 落村口 = 默认）。点别的图 / 关面板 = 标记失效，回到默认村口落点。消费后即清。
+        const portalEntry = this.transientState && this.transientState.portalEntry;
+        if (this.transientState) this.transientState.portalEntry = null;
+        const portalOpts = (mapType) => {
+            if (inSect || !portalEntry || portalEntry.target !== mapType) return travelOpts;
+            // start 门 → 落上一张图的尽头；end 门 → 落下一张图的村口（默认，不用标）
+            return portalEntry.which === 'start' ? ", { entry: 'end' }" : '';
+        };
         // SVG mask / filter 的 id 按弹窗实例唯一化（旧弹窗没关再开一个 → 两个同 id 的 <mask> 会串）
         const maskId = `fog-mask-${Date.now().toString(36)}`, softId = `fog-soft-${Date.now().toString(36)}`;
 
@@ -1516,7 +1526,7 @@ class EndlessCultivationGame {
                     ? `<span class="pin-req pin-cost">${cost} 灵石</span>`
                     : `<span class="pin-req pin-cost-free">免费</span>`;
                 html += `<div class="map-pin unlocked${danger}" style="left: ${lm.x}%; top: ${lm.y}%;"
-                    onclick="game.travelToMap('${mapType}'${travelOpts})">
+                    onclick="game.travelToMap('${mapType}'${portalOpts(mapType)})">
                     <span class="pin-icon"><i class="fa fa-${lm.icon}"></i></span>
                     <span class="pin-name">${lm.name}</span>
                     ${costTag}
