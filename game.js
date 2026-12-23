@@ -2044,8 +2044,13 @@ class EndlessCultivationGame {
         // placeholder to avoid undefined calls
     }
 
-    // 玩家属性自动恢复（生命/灵力）
+    // 玩家属性自动恢复（生命/灵力）。
+    // 2026-12-23 资源墙 §10.1①：战斗中暂停【基础】自动回复（0.5% 血 / 2% 蓝每秒）——损血损耗必须能攒起来，
+    // 否则墙被秒级回复擦掉（打 190 级怪损 96% 一会儿就满了）。装备自带 hpRegen / energyRegen 保留：
+    // 装备续航是 build 价值（投入越多越强），也是战斗内唯一的回复手段（配合药剂每场 3 瓶）。
+    // 地图行走 / 挂机（不在战斗中）完全不受影响。
     regeneratePlayerStats() {
+        if (this.transientState?.battle?.inBattle) return;   // 战斗中：基础回复停，装备回复走 CombatEngine 内部结算
         // 生命自动恢复（百分比恢复）
         const actualMaxHp = this.getActualStats().maxHp;
         if (this.persistentState.player.hp < actualMaxHp) {
@@ -2551,10 +2556,7 @@ class EndlessCultivationGame {
             this.mainQuestSystem.nextStoryPage();
         });
 
-        // 突破按钮
-        bindEvent('#breakthrough-btn', 'click', () => {
-            this.attemptBreakthrough();
-        });
+        // 突破按钮：主界面 #breakthrough-btn 已随突破入口迁入修炼室删除（2026-12-23），绑定见下方 #breakthrough-btn-skilltree
 
         // 技能树按钮
         bindEvent('#skill-tree-btn', 'click', () => {
@@ -2628,7 +2630,7 @@ class EndlessCultivationGame {
         bindEvent('#equip-tab-btn-refine', 'click', () => { this.switchEquipTab('refine'); });
         bindEvent('#equip-tab-btn-bag', 'click', () => { this.switchEquipTab('bag'); });
         bindEvent('#unequip-slot-btn-modal', 'click', () => { this.unequipSelectedSlot(); });
-        bindEvent('#open-inventory-btn-modal', 'click', () => { this.showInventory(); });
+        // 背包按钮：2026-12-23 移除人物面板独立入口（顶部 HUD #open-inventory-btn 已覆盖完整背包；面板内「背包」页签覆盖按部位浏览）
 
         // 人物弹框内的精炼按钮
         bindEvent('#refine-weapon-btn-modal', 'click', () => {
@@ -2644,8 +2646,8 @@ class EndlessCultivationGame {
             this.equipmentSystem.previewRefreshStats(slot);
         });
 
-        // 人物弹框内的突破按钮
-        bindEvent('#breakthrough-btn-modal', 'click', () => {
+        // 修炼室（技能树面板）内的突破按钮（2026-12-23：突破入口从人物面板迁入修炼室，闭关突破）
+        bindEvent('#breakthrough-btn-skilltree', 'click', () => {
             this.attemptBreakthrough();
         });
 
@@ -2951,10 +2953,11 @@ class EndlessCultivationGame {
             player.luck += 1;
             player.maxEnergy += bonus.energy;
 
-            // 升级时恢复到加成后的最大值
+            // 升级时恢复 30%（2026-12-23 资源墙 §10.1③：原来升一级瞬间满血满蓝——越级刷怪每杀 4~5 只就升一级，
+            // 场场被「升级回满」清零损耗，等级压制形同虚设。30% = 有缓解但不清场，战斗里连升几级也攒得住损耗）
             const actualStats = this.getActualStats();
-            player.hp = actualStats.maxHp;
-            player.energy = actualStats.maxEnergy;
+            player.hp = Math.min(actualStats.maxHp, player.hp + Math.floor(actualStats.maxHp * 0.3));
+            player.energy = Math.min(actualStats.maxEnergy, player.energy + Math.floor(actualStats.maxEnergy * 0.3));
 
             // 播放升级声音
             if (this.audioSystem?.playSound) {
@@ -3953,9 +3956,8 @@ class EndlessCultivationGame {
      * @returns {object} { canBreakthrough, hasEnoughLevel, hasEnoughStones, requiredStones, levelCap }
      */
     updateBreakthroughState() {
-        const breakthroughBtnElement = document.getElementById('breakthrough-btn');
-        const breakthroughBtnModal = document.getElementById('breakthrough-btn-modal');
-        const breakthroughRequirement = document.getElementById('breakthrough-requirement-modal');
+        const breakthroughBtnModal = document.getElementById('breakthrough-btn-skilltree');
+        const breakthroughRequirement = document.getElementById('breakthrough-requirement-skilltree');
 
         if (!this.metadata.realmConfig) {
             return { canBreakthrough: false, hasEnoughLevel: false, hasEnoughStones: false };
@@ -3969,21 +3971,16 @@ class EndlessCultivationGame {
         const hasEnoughStones = (this.persistentState.resources.breakthroughStones || 0) >= requiredStones;
         const canBreakthrough = hasEnoughLevel && hasEnoughStones;
 
-        // 更新主界面按钮
-        if (breakthroughBtnElement) {
-            breakthroughBtnElement.disabled = !canBreakthrough;
-            if (!hasEnoughLevel) {
-                breakthroughBtnElement.setAttribute('data-tooltip', this.getBreakthroughHint());
-            } else if (!hasEnoughStones) {
-                breakthroughBtnElement.setAttribute('data-tooltip', `需要 ${requiredStones} 个突破石才能突破`);
-            } else {
-                breakthroughBtnElement.setAttribute('data-tooltip', `点击突破到下一阶段`);
-            }
-        }
-
-        // 更新弹框按钮
+        // 修炼室突破按钮（2026-12-23 迁入技能树面板；原 #breakthrough-btn / #breakthrough-btn-modal 已随 HTML 删除）
         if (breakthroughBtnModal) {
             breakthroughBtnModal.disabled = !canBreakthrough;
+            if (!hasEnoughLevel) {
+                breakthroughBtnModal.setAttribute('data-tooltip', this.getBreakthroughHint());
+            } else if (!hasEnoughStones) {
+                breakthroughBtnModal.setAttribute('data-tooltip', `需要 ${requiredStones} 个突破石才能突破`);
+            } else {
+                breakthroughBtnModal.setAttribute('data-tooltip', `点击突破到下一阶段`);
+            }
         }
 
         // 更新弹框中的突破需求提示
@@ -4024,6 +4021,8 @@ class EndlessCultivationGame {
 
         // 更新模态窗口信息
         this.updateSkillTreeModal();
+        // 修炼室头部有突破按钮（2026-12-23 迁入）：打开时刷新等级/突破石状态
+        this.updateBreakthroughState();
 
         // 显示模态窗口
         modal.classList.remove('hidden');
@@ -7182,8 +7181,9 @@ class EndlessCultivationGame {
                 this.addBattleLog(`使用了 ${item.name}，恢复了 ${healAmount} 点生命值！`);
                 break;
             case 'energy':
-                // 恢复灵力
-                this.persistentState.player.energy = this.persistentState.player.maxEnergy;
+                // 恢复灵力（用实际 maxEnergy 含装备加成；2026-12-23 修复：原来读面板 maxEnergy，彩装下回不满）
+                const actualMaxEnergy = this.getActualStats().maxEnergy || this.persistentState.player.maxEnergy;
+                this.persistentState.player.energy = actualMaxEnergy;
                 this.addBattleLog(`使用了 ${item.name}，灵力恢复满了！`);
                 break;
             case 'attack':
@@ -7270,6 +7270,89 @@ class EndlessCultivationGame {
                     this.updateUI();
                 }, 30000);
                 break;
+        }
+    }
+
+    /**
+     * 战斗内用药（2026-12-23 资源墙 §10.1⑤）：战斗中基础回复已停（§10.1①），药剂是唯一的主动回复手段。
+     * 规则：回血（effect=heal）/ 回蓝（effect=energy）每场各限 3 瓶、每回合各限 1 瓶——计数挂在
+     * transientState.battle.potionsUsed { heal, energy }，clearBattleStates 清零；本回合已用 → 提示不消耗。
+     * buff 药（attack/defense/speed/luck）不受场限（30 秒时长本身就是限制）。
+     * 非战斗时走 usePotion()（背包面板路径）。
+     */
+    usePotionInBattle() {
+        if (!this.transientState?.battle?.inBattle) { this.usePotion(); return; }   // 兜底：非战斗走原路径
+        const potions = (this.persistentState.player.inventory || []).filter(item => item.type === 'consumable');
+        if (potions.length === 0) {
+            this.addBattleLog('背包里没有药水！（商店可购买：生命药水 50 / 灵力药水 30 灵石）');
+            return;
+        }
+        const used = this.transientState.battle.potionsUsed
+            || (this.transientState.battle.potionsUsed = { heal: 0, energy: 0 });
+        const LIMIT = 3;
+        // 战斗内列表：限制状态的药水置灰（走专用纸贴菜单——showSelectionModal 是面板级弹窗，战斗中层级不对）
+        const items = potions.map(potion => {
+            const kind = potion.effect === 'heal' ? 'heal' : potion.effect === 'energy' ? 'energy' : null;
+            const capped = kind && used[kind] >= LIMIT;
+            const perTurnBlocked = kind && used[`${kind}ThisTurn`];
+            const suffix = capped ? '（本场已用完）' : perTurnBlocked ? '（本回合已用过）' : '';
+            return { name: potion.name + suffix, description: potion.description || '', disabled: !!(capped || perTurnBlocked), potion };
+        });
+        this._showBattlePotionMenu(items);
+    }
+
+    /** 战斗内选药纸贴：轻量列表浮层（复用技能选择菜单的样式），点选可用项即消耗 */
+    _showBattlePotionMenu(items) {
+        const existing = document.getElementById('battle-potion-menu');
+        if (existing) existing.remove();
+        const menu = document.createElement('div');
+        menu.id = 'battle-potion-menu';
+        menu.className = 'absolute bottom-20 right-4 z-50 bg-dark-card rounded-xl border-2 border-spirit/50 shadow-2xl p-2 w-56';
+        menu.innerHTML = items.map((it, i) => `
+            <button data-idx="${i}" ${it.disabled ? 'disabled' : ''}
+                class="w-full text-left px-3 py-2 rounded-lg ${it.disabled ? 'opacity-40 cursor-not-allowed' : 'hover:bg-paper-3'} text-sm text-ink">
+                <div class="font-medium">${it.name}</div>
+                ${it.description ? `<div class="text-xs text-ink-soft">${it.description}</div>` : ''}
+            </button>`).join('') +
+            `<button data-idx="-1" class="w-full text-center px-3 py-1.5 rounded-lg hover:bg-paper-3 text-xs text-ink-soft mt-1">取消</button>`;
+        menu.addEventListener('click', (e) => {
+            const btn = e.target.closest('button[data-idx]');
+            if (!btn) return;
+            const idx = Number(btn.dataset.idx);
+            menu.remove();
+            if (idx < 0) return;
+            this._consumePotionInBattle(items[idx].potion);
+        });
+        const battleRoot = document.getElementById('battle-modal') || document.body;
+        battleRoot.appendChild(menu);
+        // 点外面关闭
+        setTimeout(() => {
+            const close = (ev) => {
+                if (menu.contains(ev.target)) return;
+                menu.remove();
+                document.removeEventListener('pointerdown', close);
+            };
+            document.addEventListener('pointerdown', close);
+        }, 0);
+    }
+
+    /** 战斗内消耗一瓶药：限次校验 → 从背包移除 → useConsumable 复用原效果链 → 计数 */
+    _consumePotionInBattle(potion) {
+        if (!potion) return;
+        const kind = potion.effect === 'heal' ? 'heal' : potion.effect === 'energy' ? 'energy' : null;
+        const LIMIT = 3;
+        const used = this.transientState.battle.potionsUsed
+            || (this.transientState.battle.potionsUsed = { heal: 0, energy: 0 });
+        if (kind) {
+            if (used[kind] >= LIMIT) { this.addBattleLog(`${potion.name}本场已用完（限 ${LIMIT} 瓶）！`); return; }
+            if (used[`${kind}ThisTurn`]) { this.addBattleLog(`本回合已经用过${potion.name}了！`); return; }
+        }
+        const inventoryIndex = this.persistentState.player.inventory.indexOf(potion);
+        if (inventoryIndex > -1) this.persistentState.player.inventory.splice(inventoryIndex, 1);
+        this.useConsumable(potion);   // 复用原效果链（回血/回蓝/buff + 战斗日志）
+        if (kind) {
+            used[kind]++;
+            used[`${kind}ThisTurn`] = true;
         }
     }
 

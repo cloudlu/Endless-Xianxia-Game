@@ -350,6 +350,16 @@
             attackSkillsContainer.appendChild(skillButton);
         }
 
+        // 药剂（2026-12-23 资源墙 §10.1⑤）：战斗内回复手段只剩装备回蓝 + 药剂——弹出纸贴选药，
+        // 回血/回蓝药每场各 3 瓶、每回合 1 瓶（usePotionInBattle 里计数拦截），buff 药不受场限（30 秒时长自带限制）
+        const potionButton = document.createElement('button');
+        potionButton.id = 'battle-potion-btn';
+        potionButton.className = 'btn-primary bg-paper-2 hover:bg-paper-3 text-ink w-12 h-12 rounded-full flex items-center justify-center shadow-md hover:shadow-lg transition-all relative border-2 border-ink';
+        potionButton.setAttribute('data-tooltip', '药剂：使用背包里的药水（回血/回蓝每场限 3 瓶，每回合 1 瓶）');
+        potionButton.innerHTML = `<i class="fa fa-flask text-base"></i>`;
+        potionButton.addEventListener('click', () => this.usePotionInBattle());
+        attackSkillsContainer.appendChild(potionButton);
+
         // 逃跑：消耗 FLEE_ENERGY_COST 灵力离开战斗（fleeBattle）。副本战斗中禁用（副本只能「退出副本」，走 exit-dungeon-btn）
         const G = typeof EndlessCultivationGame !== 'undefined' ? EndlessCultivationGame : null;
         const fleeCost = (G && G.FLEE_ENERGY_COST) || 10;

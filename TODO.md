@@ -156,6 +156,10 @@
 
 > 事件表见 [docs/guides/event-system.md](docs/guides/event-system.md)
 
+### 炼丹系统（2026-12-23 用户定案预留）
+
+- [ ] **炼丹系统**：怪物掉落**原材料**（草药/妖丹按怪等级分档），宗门炼丹炉把材料炼成**成品丹药**（回血丹/回蓝丹/buff 丹，品质随炼丹等级）。用户拍板：药剂获取走商店成品（已上线：战斗内药剂按钮 + 灵石商店），掉落材料→炼丹是后续独立玩法，不和现有商店药水混。设计前先读 `docs/systems/balance-redesign-2026-12.md` §10（资源墙：战斗内基础回复已停，药剂/装备回蓝是唯一续航——炼丹产出要按这个口径定价）。
+
 - [x] ~~死监听清理：`map:visit`（3 处）、`resource:collect`（1 处）~~ 2026-12-16 已删（全项目从未 `emit`；进度由 `game.js::travelToMap` / `loadGame` 直接调用驱动）
 - [x] ~~`story-beat-engine` 的「进入地图触发叙事」路径~~ 已删该监听；`interQuestBeats` 条件本来就不按地图区分，行为不变
 - [ ] `battle:start` / `battle:multiEnemyUpdate` / `battle:targetSelected`：`UIManager` / `AudioManager` 注册了但无人发——待步 5 整理战斗事件时一并处理（`battle:dodge` 2026-12-20 已核实不是死监听：`handleSkillEffect` 一直有 emit，是「闪避姿态激活」；闪避成功另立 `battle:dodge-success`）

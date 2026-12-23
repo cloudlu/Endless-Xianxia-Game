@@ -147,12 +147,12 @@ describe('玩家可见出口都走总等级（真实 game.js 行为）', () => {
         expect(msg).toMatch(/^恭喜你升级到27级/);
     });
 
-    test('突破提示 = 总等级门槛 + 阶段内进度：「需要达到 Lv.50（圆满 20/20）才能突破」', () => {
+    test('突破提示 = 总等级门槛 + 阶段内进度：「需要达到 Lv.50（圆满 20/20）才能突破」（2026-12-23 提示迁修炼室）', () => {
         const g = mkLevelGame({ currentRealm: 0, currentStage: 4, currentLevel: 7 });
         const els = stubDom(g);
         g.updateBreakthroughState();
-        expect(els['breakthrough-requirement-modal'].textContent).toBe('需要达到 Lv.50（圆满 20/20）才能突破');
-        expect(els['breakthrough-btn'].setAttribute).toHaveBeenCalledWith('data-tooltip', '需要达到 Lv.50（圆满 20/20）才能突破');
+        expect(els['breakthrough-requirement-skilltree'].textContent).toBe('需要达到 Lv.50（圆满 20/20）才能突破');
+        expect(els['breakthrough-btn-skilltree'].setAttribute).toHaveBeenCalledWith('data-tooltip', '需要达到 Lv.50（圆满 20/20）才能突破');
     });
 
     test('等级不够时 attemptBreakthrough 的 warning 也带总等级门槛（旧版「Lv.20」是阶段内数字）', () => {
@@ -252,6 +252,43 @@ describe('经验曲线按总等级算（玩家 report：「打一两个怪就能
         const load = fnBody('loadGame');
         expect((load.match(/this\._migratePlayerProgress\(\)/g) || []).length).toBe(2);
         expect(load).toMatch(/fetchGameMetadata\(\)[\s\S]*this\._migratePlayerProgress\(\)/);   // 第二次在 metadata 之后
+    });
+});
+
+// ==================== §10 资源墙（2026-12-23 第三轮，用户实测反馈定案）====================
+describe('资源墙：战斗内基础回复停 / 升级只回 30%（balance-redesign §10.1①③）', () => {
+    test('regeneratePlayerStats：战斗中直接 return（血/蓝都不动）；非战斗按 0.5% 血 / 2% 蓝回', () => {
+        const g = mkLevelGame();
+        g.uiManager = { updateHealthBars: vi.fn(), updateEnergyDisplay: vi.fn() };   // regeneratePlayerStats 尾部刷血/蓝条
+        g.transientState = { battle: { inBattle: true } };
+        g.persistentState.player.hp = 50;
+        g.persistentState.player.energy = 25;
+        g.regeneratePlayerStats();                          // 战斗中：基础回复停
+        expect(g.persistentState.player.hp).toBe(50);
+        expect(g.persistentState.player.energy).toBe(25);
+        g.transientState.battle.inBattle = false;           // 地图上照常回
+        g.regeneratePlayerStats();
+        expect(g.persistentState.player.hp).toBeCloseTo(50 + 100 * 0.5 / 100, 5);      // 0.5%/秒
+        expect(g.persistentState.player.energy).toBeCloseTo(25 + 50 * 2 / 100, 5);     // 2%/秒
+        // 装备回蓝加成保留在非战斗段（energyRegen 小数 ×100 转百分比）
+        g.persistentState.player.energy = 25;
+        g.getActualStats = () => ({ maxHp: 100, maxEnergy: 50, energyRegen: 0.16 });   // 彩装法宝 +16%
+        g.regeneratePlayerStats();
+        expect(g.persistentState.player.energy).toBeCloseTo(25 + 50 * (2 + 16) / 100, 5);
+    });
+
+    test('checkLevelUp：升级只回 30% 血/蓝（§10.1③，原先是瞬间满血满蓝——越级刷怪每杀几只升一级被清零损耗）', () => {
+        const g = mkLevelGame();
+        g.audioSystem = {};
+        g.mainQuestSystem = { initLevelQuests: vi.fn(), trackMainQuestProgress: vi.fn() };
+        stubDom(g);
+        g.persistentState.player.hp = 10;
+        g.persistentState.player.energy = 5;
+        g.persistentState.player.exp = 40 * Math.pow(26, 1.35);   // 刚好升 1 级（26 → 27）
+        g.checkLevelUp();
+        expect(g.persistentState.player.realm.currentLevel).toBe(7);
+        expect(g.persistentState.player.hp).toBe(10 + 30);        // maxHp 100 × 30%
+        expect(g.persistentState.player.energy).toBe(5 + 15);     // maxEnergy 50 × 30%
     });
 });
 

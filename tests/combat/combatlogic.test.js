@@ -305,6 +305,90 @@ describe('useSkill → battle:skill 事件（真实源码）', () => {
         expect(g._beginCombatTurn).toHaveBeenCalledTimes(1);
     });
 
+    // ==================== §10.1⑤ 战斗内用药：每场限 3 瓶、每回合 1 瓶（资源墙 2026-12-23）====================
+    describe('§10.1⑤ 战斗内药剂（usePotionInBattle）', () => {
+        const mkPotionGame = () => {
+            g.transientState.battle.inBattle = true;
+            // 用稳定引用（对象身份），不用 inventory[i] 索引——消耗后索引漂移
+            g.HEAL = { id: 'health_potion', name: '生命药水', type: 'consumable', effect: 'heal', value: 0.5, description: '恢复50%最大生命值' };
+            g.ENERGY = { id: 'energy_potion', name: '灵力药水', type: 'consumable', effect: 'energy', value: 1, description: '恢复满灵力' };
+            g.ATTACK = { id: 'attack_potion', name: '攻击药水', type: 'consumable', effect: 'attack', value: 0.2 };
+            g.persistentState.player.inventory = [g.HEAL, g.ENERGY, g.ATTACK];
+            g.persistentState.player.hp = 20; g.persistentState.player.maxHp = 100;
+            g.persistentState.player.energy = 10; g.persistentState.player.maxEnergy = 100;
+            g.getActualStats = () => ({ maxHp: 100, maxEnergy: 100 });
+            g.useConsumable = vi.fn();
+            g._showBattlePotionMenu = vi.fn();
+            return g;
+        };
+
+        it('回血药每场限 3 瓶：第 4 瓶被拦、不消耗背包、不变计数', () => {
+            mkPotionGame();
+            // 补 3 瓶额外同款：共 4 瓶生命药水（稳定引用，消耗 splice 后索引会漂移）
+            const HP2 = { id: 'hp2', name: '生命药水', type: 'consumable', effect: 'heal', value: 0.5 };
+            const HP3 = { id: 'hp3', name: '生命药水', type: 'consumable', effect: 'heal', value: 0.5 };
+            const HP4 = { id: 'hp4', name: '生命药水', type: 'consumable', effect: 'heal', value: 0.5 };
+            g.persistentState.player.inventory.push(HP2, HP3, HP4);
+            // 3 瓶要分 3 个回合喝（每回合限 1 瓶）——真实 _beginCombatTurn 复位 ThisTurn 标
+            const realTurn = env.Game.prototype._beginCombatTurn;
+            g._consumePotionInBattle(g.HEAL);
+            realTurn.call(g);
+            g._consumePotionInBattle(HP2);
+            realTurn.call(g);
+            g._consumePotionInBattle(HP3);
+            expect(g.useConsumable).toHaveBeenCalledTimes(3);
+            expect(g.transientState.battle.potionsUsed.heal).toBe(3);
+            const logsBefore = g.logs.length;
+            g._consumePotionInBattle(HP4);                                     // 第 4 瓶（新回合也行）：场限拦截
+            expect(g.useConsumable).toHaveBeenCalledTimes(3);                  // 效果链没走
+            expect(g.persistentState.player.inventory).toHaveLength(3);        // 背包：ENERGY + ATTACK + HP4（3 瓶回血已耗）
+            expect(g.logs.length).toBe(logsBefore + 1);
+            expect(g.logs.at(-1)).toContain('已用完');
+        });
+
+        it('每回合限 1 瓶：同回合第二瓶回血药被拦；_beginCombatTurn 复位后可用', () => {
+            mkPotionGame();
+            g._consumePotionInBattle(g.HEAL);
+            expect(g.transientState.battle.potionsUsed.heal).toBe(1);
+            expect(g.transientState.battle.potionsUsed.healThisTurn).toBe(true);
+            const consumed = g.useConsumable.mock.calls.length;
+            g.persistentState.player.inventory.push({ id: 'hp2', name: '生命药水', type: 'consumable', effect: 'heal', value: 0.5 });
+            const second = g.persistentState.player.inventory.at(-1);
+            g._consumePotionInBattle(second);                                  // 同回合另一瓶
+            expect(g.useConsumable.mock.calls.length).toBe(consumed);          // 被拦
+            expect(g.logs.at(-1)).toContain('本回合');
+            const realTurn = env.Game.prototype._beginCombatTurn;
+            realTurn.call(g);                                                  // 新回合 → ThisTurn 标记复位
+            expect(g.transientState.battle.potionsUsed.healThisTurn).toBeUndefined();
+            g._consumePotionInBattle(second);
+            expect(g.useConsumable.mock.calls.length).toBe(consumed + 1);      // 新回合可用
+        });
+
+        it('回蓝药独立计数（各 3 瓶互不挤占）；buff 药（attack）不受场限；战斗外走 usePotion 原路径', () => {
+            mkPotionGame();
+            g._consumePotionInBattle(g.ENERGY);
+            expect(g.transientState.battle.potionsUsed.energy).toBe(1);
+            expect(g.transientState.battle.potionsUsed.heal).toBe(0);          // 独立
+            g._consumePotionInBattle(g.ATTACK);
+            expect(g.transientState.battle.potionsUsed.attack).toBeUndefined(); // buff 药不计数（30 秒时长自带限制）
+            expect(g.useConsumable).toHaveBeenCalledWith(g.ATTACK);
+            // 战斗外兜底：走 usePotion() 原路径（背包面板）
+            g.transientState.battle.inBattle = false;
+            g.usePotion = vi.fn();
+            g.usePotionInBattle();
+            expect(g.usePotion).toHaveBeenCalledTimes(1);
+        });
+
+        it('战斗结束清计数：clearBattleStates 后 potionsUsed 归零（新战斗重新数 3 瓶）', () => {
+            mkPotionGame();
+            g._consumePotionInBattle(g.HEAL);
+            expect(g.transientState.battle.potionsUsed.heal).toBe(1);
+            const real = env.Game.prototype.clearBattleStates;
+            real.call(g);                                                     // 真实源码
+            expect(g.transientState.battle.potionsUsed).toBeNull();
+        });
+    });
+
     it('🐛 非伤害技能（真实 CombatEngine）：防御 + 治疗 两个效果都写回 player，灵力只扣一次，两行日志、治疗飘字', async () => {
         const { CombatEngine: Real } = await import('../../src/combat/CombatEngine.js');
         g.persistentState.player.skills.equipped = { recovery: 'chun_feng' };
@@ -815,7 +899,9 @@ describe('enemyDefeated / playerDefeated 事件（真实源码）', () => {
     });
     afterEach(() => eventManager.clear());
 
-    it('enemyDefeated：发 battle:victory，enemy 是对象（不是名字）、isBoss / isElite、expGained = floor(level×20×expMultiplier)', () => {
+    it('enemyDefeated：发 battle:victory，enemy 是对象（不是名字）、isBoss / isElite、expGained 按 §10.1④ 封顶公式', () => {
+        // §10.1④ 越级经验封顶：exp = floor(玩家总等级×20×min(1.5, 怪级/玩家级)×expMultiplier)
+        // 桩 calculateTotalLevel=1：怪级 3 ≥ 1.5×1 → 封顶 1.5 → 45（旧公式怪级×20×1.5 = 90）
         const cb = vi.fn(); eventManager.on('battle:victory', cb);
         g.enemyDefeated();
         expect(cb).toHaveBeenCalledTimes(1);
@@ -824,10 +910,25 @@ describe('enemyDefeated / playerDefeated 事件（真实源码）', () => {
         expect(ev.data.enemy).toBe(g.transientState.enemy);
         expect(ev.data.isBoss).toBe(false);
         expect(ev.data.isElite).toBe(true);
-        expect(ev.data.expGained).toBe(Math.floor(3 * 20 * 1.5));
+        expect(ev.data.expGained).toBe(45);   // min(1.5, 3/1)=1.5 封顶生效（旧公式是 90）
         expect(ev.data.timestamp).toBeGreaterThan(0);
-        expect(g.persistentState.player.exp).toBe(100 + 90);
+        expect(g.persistentState.player.exp).toBe(100 + 45);
         expect(g.battleScene.enemyDefeated).toBe(true);
+    });
+
+    it('§10.1④ _calculateKillExp：怪级 ≤1.5×玩家级时与旧公式逐位相同；越级封顶 1.5×；桩退化回旧公式', () => {
+        // 同带（怪级 = 1.2×玩家级）：不封顶，= 旧公式
+        g.calculateTotalLevel = () => 100;
+        expect(g._calculateKillExp(120, 1)).toBe(2400);                 // 与怪级×20 同值
+        // 越级（怪级 = 3×玩家级）：封顶 1.5 → 3000（旧公式 6000）
+        expect(g._calculateKillExp(300, 1)).toBe(3000);
+        // 低级怪（怪级 = 0.5×玩家级）：按实际比例，= 旧公式
+        expect(g._calculateKillExp(50, 1)).toBe(1000);
+        // expMultiplier 透传
+        expect(g._calculateKillExp(120, 1.5)).toBe(3600);
+        // calculateTotalLevel 抛错（桩缺 realm/metadata）→ 退化为旧公式怪级×20
+        g.calculateTotalLevel = () => { throw new Error('no realm in stub'); };
+        expect(g._calculateKillExp(300, 1)).toBe(6000);
     });
 
     it('enemyDefeated：没有 expMultiplier 按 1；事件在加经验之前发出', () => {
@@ -836,7 +937,7 @@ describe('enemyDefeated / playerDefeated 事件（真实源码）', () => {
         eventManager.on('battle:victory', (e) => { expAtEmit = g.persistentState.player.exp; });
         g.enemyDefeated();
         expect(expAtEmit).toBe(100);
-        expect(g.persistentState.player.exp).toBe(160);
+        expect(g.persistentState.player.exp).toBe(130);   // 100 + 30（§10.1④：桩总等级 1，min(1.5, 3/1)=1.5 封顶 → 1×20×1.5=30；旧公式 160）
     });
 
     it('playerDefeated：发 battle:defeat，enemy 是名字、expLoss = floor(exp×0.2)；之后扣经验、HP / 灵力回满、敌人回满', () => {
@@ -871,12 +972,12 @@ describe('enemyDefeated / playerDefeated 事件（真实源码）', () => {
         const cb = vi.fn(); eventManager.on('battle:victory', cb);
         g.enemyDefeated();
         expect(g.transientState.enemy._defeated).toBe(true);
-        expect(g.persistentState.player.exp).toBe(100 + Math.floor(3 * 20 * 1.5));   // 190：只发一次
+        expect(g.persistentState.player.exp).toBe(100 + 45);   // §10.1④ 封顶：只发一次
         const logsAfterFirst = g.logs.length;
         g.enemyDefeated();
         g.enemyDefeated();
         expect(cb).toHaveBeenCalledTimes(1);
-        expect(g.persistentState.player.exp).toBe(190);
+        expect(g.persistentState.player.exp).toBe(145);
         expect(g.logs.length).toBe(logsAfterFirst);
     });
 

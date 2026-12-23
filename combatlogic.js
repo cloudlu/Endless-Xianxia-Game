@@ -554,6 +554,22 @@ EndlessCultivationGame.prototype._isSingleEnemyDefeated = function () {
     return e._defeated === true || (typeof e.hp === 'number' && e.hp <= 0);
 };
 
+// 击杀经验（2026-12-23 资源墙 §10.1④）：玩家总等级 × 20 × min(1.5, 怪等级 ÷ 玩家总等级)。
+// 越级经验封顶——怪级 ≤1.5×玩家级时与旧公式（怪等级×20）逐位相同，超出部分不再无上限。
+// 越级越多怪攻越高本就越难，旧公式还给指数级经验 = 激励玩家去打自己打不动的怪（还升级回满血）。
+// 总等级取不到（测试桩缺 realm/metadata 抛错或返回非正数）→ 退化为旧公式（怪等级×20），行为不变。
+EndlessCultivationGame.prototype._calculateKillExp = function (enemyLevel, expMultiplier) {
+    const lv = Math.max(1, Math.floor(Number(enemyLevel) || 1));
+    const mult = Number(expMultiplier) || 1;
+    let playerLevel = null;
+    try {
+        const v = this.calculateTotalLevel?.();
+        if (Number.isFinite(v) && v > 0) playerLevel = Math.max(1, Math.floor(v));
+    } catch { playerLevel = null; }                     // 桩缺 realm / metadata：按旧公式
+    if (!playerLevel) return Math.floor(lv * 20 * mult);
+    return Math.floor(playerLevel * 20 * Math.min(1.5, lv / playerLevel) * mult);
+};
+
 EndlessCultivationGame.prototype.enemyDefeated = function() {
     // 单敌人模式重入保护：敌人已倒地（倒地动画 + 奖励已发）又被打了一下（自动战斗 / 手动连点在 closeBattleModal
     // 的 2 秒延迟窗口内）→ 不再重复发奖励 / 事件 / 日志，只保留这一次击杀。多敌人模式按目标逐个结算，不受影响。
@@ -592,7 +608,7 @@ EndlessCultivationGame.prototype.enemyDefeated = function() {
             enemy: this.transientState.enemy,
             isBoss: this.transientState.enemy.isBoss || false,
             isElite: this.transientState.enemy.isElite || false,
-            expGained: Math.floor(this.transientState.enemy.level * 20 * expMultiplier),
+            expGained: this._calculateKillExp(this.transientState.enemy.level, expMultiplier),
             timestamp: Date.now()
         });
     }
@@ -609,9 +625,13 @@ EndlessCultivationGame.prototype.enemyDefeated = function() {
 
     // ✅ 胜利音效由AudioManager通过battle:victory事件自动播放
 
-    // 获得经验
+    // 获得经验（2026-12-23 资源墙 §10.1④：越级经验封顶——原来 = 怪等级×20 无上限，
+    // 杀 200 级怪 4000 经验 → 每杀 4~5 只升一级 + 升级回满血，越级刷怪成了最快的升级方式，
+    // 等级压制的激励循环整个是反的。现在 = 玩家总等级×20×min(1.5, 怪级/玩家级)：
+    // 怪级 ≤1.5×玩家级时与旧公式逐位相同（同级/打自己带的玩家零感知），越级超出部分封顶 1.5 倍——
+    // 「打更深的怪更划算」保留（仍比同级 1.5 倍/只），但不再指数级。
     const expMultiplier = this.transientState.enemy.expMultiplier || 1;
-    const expGained = Math.floor(this.transientState.enemy.level * 20 * expMultiplier);
+    const expGained = this._calculateKillExp(this.transientState.enemy.level, expMultiplier);
     this.persistentState.player.exp += expGained;
 
     // 宠物获得经验（玩家经验的50%）
@@ -983,6 +1003,9 @@ EndlessCultivationGame.prototype._beginCombatTurn = function() {
             if (cds[id] > 0) cds[id]--;
         }
     }
+    // 药剂「每回合 1 瓶」标记复位（§10.1⑤）
+    const pu = this.transientState?.battle?.potionsUsed;
+    if (pu) { delete pu.healThisTurn; delete pu.energyThisTurn; }
     this.processBuffsAtTurnStart();
 };
 
@@ -1035,6 +1058,8 @@ EndlessCultivationGame.prototype.clearBattleStates = function() {
     // 技能冷却清零（2026-12-23 平衡 §8.2③：冷却只跨回合，不跨战斗）
     if (this.transientState.battle) {
         this.transientState.battle.skillCooldowns = {};
+        // 战斗内用药计数清零（2026-12-23 资源墙 §10.1⑤：每场限 3 瓶是「每场」）
+        this.transientState.battle.potionsUsed = null;
     }
 
     // ✅ 清理玩家战斗状态
