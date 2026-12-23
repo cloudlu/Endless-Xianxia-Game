@@ -260,6 +260,45 @@ describe('宗门 · game.js 规则（真实方法）', () => {
         expect(g.addBattleLog).toHaveBeenCalledWith('回到 青云宗。');
     });
 
+    it('传送落点 = 出入相接处 + 清续玩章节（2026-12-24 用户 bug：上次在海滩玩到第 3 章，山峰→海滩却出现在第 3 章图中间）：默认传送 → 目标图章节记忆清掉（getCurrentChapterIndex 回 0 = 第 1 章村口）', () => {
+        const g = mkGame(env);
+        g.persistentState.player.realm = { currentRealm: 0, currentStage: 1, currentLevel: 1 };
+        g.persistentState.resources.spiritStones = 100;
+        // 上次在海滩玩到第 3 章（续玩记忆）；海滩在 waypoints 里 = 已解锁（境界门槛不拦去过的图）
+        g.persistentState.currentBackgroundIndex = 2;
+        g.persistentState.mapChapter = { 'xianxia-beach': 2 };
+        g.persistentState.player.waypoints = ['sect', 'xianxia-mountain', 'xianxia-beach'];
+        // 山峰 → 海滩（普通传送，无 entry）
+        g.persistentState.currentBackgroundIndex = 1;
+        expect(g.travelToMap('xianxia-beach')).toBe(true);
+        expect(g.persistentState.mapChapter['xianxia-beach']).toBeUndefined();  // 续玩记忆已清
+        // 挂真实 getCurrentChapterIndex 验证落点：无记录 → 0（第 1 章村口）
+        const chEnv = loadRealGame({ files: ['map.js', 'mapChapter.js'] });
+        const chP = createGameInstance(chEnv.Game);
+        g.getCurrentChapterIndex = chP.getCurrentChapterIndex;
+        g._chapterMapId = chP._chapterMapId;
+        g.getMapChapterCount = chP.getMapChapterCount;
+        g._mapName = chP._mapName;
+        expect(g.getCurrentChapterIndex()).toBe(0);
+    });
+
+    it('传送落点 entry:"end" = 尽头相接处：章节写最后一章、mapZone 2、mapAtEnd（从下一张图村口门回来「从哪来回哪去」）', () => {
+        const g = mkGame(env);
+        g.persistentState.currentBackgroundIndex = 1;                       // 在山峰
+        g.persistentState.player.realm = { currentRealm: 0, currentStage: 1, currentLevel: 1 };
+        g.persistentState.player.waypoints = ['sect', 'xianxia-mountain', 'xianxia-beach'];
+        g.persistentState.resources.spiritStones = 100;
+        const chEnv = loadRealGame({ files: ['map.js', 'mapChapter.js'] }); // 真实章节数（海滩 3 章）
+        const chP = createGameInstance(chEnv.Game);
+        g.getMapChapterCount = chP.getMapChapterCount;
+        g._chapterMapId = chP._chapterMapId;
+        g._mapName = chP._mapName;
+        expect(g.travelToMap('xianxia-beach', { entry: 'end' })).toBe(true);
+        expect(g.persistentState.mapChapter['xianxia-beach']).toBe(2);      // 最后一章（下标 2）
+        expect(g.persistentState.mapZone).toBe(2);
+        expect(g.persistentState.mapAtEnd).toBe(true);
+    });
+
     it('travelToMap(山峰, {fromSect:true})：从宗门出发不限相邻、免费（2026-12-23 传送改灵石计价，宗门出发不扣钱）；境界门槛仍然生效', () => {
         const g = mkGame(env);
         // 武者 0 → 山峰 realm 0：可进

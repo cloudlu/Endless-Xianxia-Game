@@ -864,10 +864,14 @@ describe('卷轴地图 · 重新登录落在上次所在段的开头（persisten
         }
     });
 
-    it('切图（travelToMap）把 mapZone 重置：默认 0（新地图从村口开始，不带着旧地图的段）；entry: end（从下一张图的村口传送阵回来）→ 2 + mapAtEnd + 跳到最后一章（契约）', () => {
+    it('切图（travelToMap）落点：默认 mapZone 0 + **清目标图续玩章节**（2026-12-24 用户规则「传送阵出现在出入相接的地方，地图内部只有退出重登 / 刷新才从上一次所在章节开始」——旧记忆复燃会落在图中间第 3 章）；entry: end（从下一张图的村口传送阵回来）→ 2 + mapAtEnd + 最后一章', () => {
         const body = GAME_SRC.slice(GAME_SRC.indexOf('travelToMap(targetMapType'), GAME_SRC.indexOf('getAvailableMaps()'));
-        expect(body).toMatch(/const atEnd = entry === 'end' && !toSect;\s*this\.persistentState\.mapZone = atEnd \? 2 : 0;\s*this\.persistentState\.mapAtEnd = atEnd;/);
-        expect(body).toMatch(/if \(atEnd[\s\S]{0,500}mapChapter\[targetMapType\] = this\.getMapChapterCount\(\) - 1/);
+        expect(body).toMatch(/const atEnd = entry === 'end' && !toSect;/);
+        // 默认（非 atEnd）：delete mapChapter[targetMapType]——传送进图一律落村口第 1 章，不续玩上次章节
+        expect(body).toMatch(/else \{[\s\S]{0,200}delete this\.persistentState\.mapChapter\[targetMapType\];\s*\}/);
+        // atEnd（entry:'end'）：写最后一章
+        expect(body).toMatch(/if \(atEnd[\s\S]{0,400}mapChapter\[targetMapType\] = this\.getMapChapterCount\(\) - 1/);
+        expect(body).toMatch(/this\.persistentState\.mapZone = atEnd \? 2 : 0;\s*this\.persistentState\.mapAtEnd = atEnd;/);
         expect(body).toMatch(/this\.persistentState\.currentBackgroundIndex\s*=\s*targetIndex;[\s\S]*?this\.onMapChanged\(\)/);
     });
 

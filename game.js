@@ -947,16 +947,25 @@ class EndlessCultivationGame {
         // 执行移动
         this.persistentState.resources.spiritStones = stones - teleportCost;
         this.persistentState.currentBackgroundIndex = targetIndex;
-        // 新地图从村口（左段入口）开始：不带着旧地图的"上次所在段"。
-        // entry = 'end'（从下一张图的村口传送阵回来）：落在最后一章右边界尽头内侧，从哪来回哪去
+        // 传送落点（2026-12-24 用户规则：「地图传送阵应该出现在出入相接的地方，地图内部只有退出重新登录
+        // 或刷新页面才从上一次所在章节的地方开始」）：
+        //   entry:'end'（从下一张图的村口门回来）→ 最后一章尽头「从哪来回哪去」；默认 → 第 1 章村口。
+        //   **目标图上次玩到的章节记录（mapChapter[type]）必须清掉**——它是「刷新 / 重登续玩」的记忆，
+        //   传送时会旧记忆复燃，让人出现在图中间的第 3 章（bug：山峰→海滩落在第 3 章）。
+        //   传送 = 走门 = 落在门相接处；续玩记忆只在 loadGame / 刷新时生效。
         const atEnd = entry === 'end' && !toSect;
-        this.persistentState.mapZone = atEnd ? 2 : 0;
-        this.persistentState.mapAtEnd = atEnd;
+        if (!this.persistentState.mapChapter || typeof this.persistentState.mapChapter !== 'object') {
+            this.persistentState.mapChapter = {};
+        }
         if (atEnd && typeof this.getMapChapterCount === 'function' && this.getMapChapterCount() > 1) {
             // 此时 currentBackgroundIndex 已是目标图：_chapterMapId() 解析到的就是它
-            if (!this.persistentState.mapChapter || typeof this.persistentState.mapChapter !== 'object') this.persistentState.mapChapter = {};
             this.persistentState.mapChapter[targetMapType] = this.getMapChapterCount() - 1;
+        } else {
+            // 清掉目标图的续玩章节（默认落村口 = 第 1 章）；刷新 / 重登走 loadGame 的章节恢复，不经这里
+            delete this.persistentState.mapChapter[targetMapType];
         }
+        this.persistentState.mapZone = atEnd ? 2 : 0;
+        this.persistentState.mapAtEnd = atEnd;
         // 世界地图面板（临时 DOM）是这次传送的入口：成功后关掉，失败时留着让玩家换目标
         const mapModal = typeof document !== 'undefined' && document.getElementById('temp-map-modal');
         if (mapModal) mapModal.remove();
