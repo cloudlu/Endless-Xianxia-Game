@@ -110,7 +110,7 @@ describe('背包面板 · JS 生成的物品格 / tooltip / 合成槽走 CSS 类
         expect(HTML).toContain('id="context-compare"');
         expect(HTML).toContain('id="context-use-label"');
         expect(HTML).not.toContain('使用/装备');
-        const body = GAME.slice(GAME.indexOf('createItemElement(item, index, container) {'), GAME.indexOf('createItemElement(item, index, container) {') + 9000);
+        const body = GAME.slice(GAME.indexOf('createItemElement(item, index, container) {'), GAME.indexOf('createItemElement(item, index, container) {') + 12000);
         // 对比行：用 calculateEquipmentCombatPower 算两边战力、比身上强才给 ▲
         const cmpStart = body.indexOf("getElementById('context-compare')");
         expect(cmpStart).toBeGreaterThan(0);

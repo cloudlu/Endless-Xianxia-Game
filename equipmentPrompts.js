@@ -60,7 +60,7 @@
             return `<div class="q-inset rounded-2xl p-3">
                 <span class="q-tag ${labelClass}">${label}</span>
                 <div class="text-sm ${colorClass} font-bold mt-2">${name}</div>
-                <div class="text-xs text-ink-soft mt-1">精炼: +${item.refineLevel || 0}</div>
+                <div class="text-xs text-ink-soft mt-1">精炼: +${this.game.getRefineLevels?.()[item.type] || 0}（槽位）</div>
                 <div class="text-xs text-ink-soft">${safeStats}</div>
                 <div class="text-xs text-gold-ink mt-1"><i class="fa fa-bolt mr-1"></i>战力: ${power}</div>
             </div>`;

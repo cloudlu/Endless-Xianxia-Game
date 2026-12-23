@@ -204,10 +204,13 @@ class CollectionPanel {
             const suffixes = Array.isArray(template.nameSuffixes[0]) ? template.nameSuffixes[selectedRealmIdx] : template.nameSuffixes;
             if (!suffixes) continue;
             const slot = (md.equipmentSlotConfig || {})[template.type] || {};
-            // 槽位图标：equipmentSlotConfig.image（equip-*-cut.webp）有就用；mock metadata 没带 → 回退 FA
-            const slotIcon = slot.image
-                ? `<img class="q-cg-slot-img" src="${slot.image}" alt="" loading="lazy">`
-                : `<i class="fa ${slot.fallbackIcon || 'fa-box'} text-ink-soft"></i>`;
+            // 槽位图标：分境界变体（imagesByRealm[idx]）优先，图没出全时 onerror 回退 slot.image 单图；mock metadata 没带 → 回退 FA
+            const realmImg = Array.isArray(slot.imagesByRealm) ? slot.imagesByRealm[selectedRealmIdx] : '';
+            const slotIcon = realmImg
+                ? `<img class="q-cg-slot-img" src="${realmImg}" alt="" loading="lazy" onerror="this.src='${slot.image || ''}'">`
+                : (slot.image
+                    ? `<img class="q-cg-slot-img" src="${slot.image}" alt="" loading="lazy">`
+                    : `<i class="fa ${slot.fallbackIcon || 'fa-box'} text-ink-soft"></i>`);
             const cells = suffixes.map(suffix => {
                 const on = collection.equipmentTypes.includes(`${selectedRealmIdx}_${template.type}_${currentRarity.name}_${suffix}`);
                 return `<div class="q-cg-cell${on ? ' q-cg-on' : ''}" title="${suffix}${on ? '' : '（未解锁）'}"><span>${suffix}</span></div>`;

@@ -63,24 +63,33 @@ describe('角色面板 · HTML ↔ JS id 契约', () => {
         expect(covered.length).toBeGreaterThanOrEqual(25);
     });
 
-    test('装备槽：8 个 .equipment-slot-modal[data-slot]，每个都有 character-<slot>-modal 图片 + 占位 <i class="fa">', () => {
-        const slots = [...PANEL.matchAll(/class="equipment-slot-modal q-slot" data-slot="(\w+)"/g)].map(m => m[1]);
-        expect(slots).toEqual(['helmet', 'weapon', 'armor', 'spiritTreasure', 'pants', 'boots', 'magicArtifact', 'amulet']);
+    test('装备槽：8 个 .equipment-slot-modal[data-slot]（2026-12-23 迁至立绘卡环绕式 q-slot-doll），每个都有 character-<slot>-modal 图片 + 占位 <i class="fa">', () => {
+        // 环绕式槽位 class 是 "equipment-slot-modal q-slot q-slot-doll"（无底部文字标签，tooltip 显示名字）
+        // 环绕式槽位按身体方位排布，DOM 顺序 = 视觉排布序（头盔/灵宝/武器/法器/护符/护甲/下裳/靴子）；
+        // 契约锁定的是「集合与 getAllSlotTypes 一致 + 每槽 id / 占位图标齐全」，顺序不锁
+        const slots = [...PANEL.matchAll(/class="equipment-slot-modal q-slot(?: q-slot-doll)?" data-slot="(\w+)"/g)].map(m => m[1]);
+        expect(slots).toHaveLength(8);
+        expect([...slots].sort()).toEqual(['helmet', 'weapon', 'armor', 'spiritTreasure', 'pants', 'boots', 'magicArtifact', 'amulet'].sort());
         for (const s of slots) {
             expect(PANEL, s).toContain(`id="character-${s}-modal"`);
         }
         // 占位图标是槽位 container 的 <i class="fa …">：equipment.updateSingleEquipmentSlot 用 container.querySelector('i.fa') 切换
-        const slotDivs = PANEL.match(/<div class="equipment-slot-modal q-slot"[\s\S]*?<\/div>/g) || [];
+        const slotDivs = PANEL.match(/<div class="equipment-slot-modal q-slot(?: q-slot-doll)?"[\s\S]*?<\/div>/g) || [];
         expect(slotDivs).toHaveLength(8);
         for (const d of slotDivs) expect(d).toMatch(/<i class="fa /);
+        // 环绕式：每个槽位带 data-tooltip 显示槽位名（底部文字标签已去掉），并挂在 .equip-doll-slots 容器里
+        for (const d of slotDivs) expect(d, d).toMatch(/data-tooltip="/);
+        expect(PANEL).toContain('class="equip-doll-slots"');
     });
 });
 
 describe('角色面板 · Q 版词汇契约', () => {
     test('共享件：关闭按钮 .q-close、操作按钮 .q-btn、属性卡 .q-stat、装备槽 .q-slot、凹陷层 .q-inset', () => {
         expect(PANEL).toMatch(/id="close-character-modal" class="q-close"/);
-        expect(PANEL).toMatch(/id="breakthrough-btn-modal" class="q-btn q-btn-gold" disabled/);
-        expect(PANEL).toMatch(/id="auto-equip-btn-modal" class="q-btn"/);
+        // 突破按钮 2026-12-23 迁入修炼室（技能树面板头部），人物面板不再有 breakthrough-btn-modal
+        expect(HTML).toMatch(/id="breakthrough-btn-skilltree" class="q-btn q-btn-gold q-btn-sm" disabled/);
+        expect(HTML).toContain('id="breakthrough-requirement-skilltree"');
+        expect(PANEL).toMatch(/id="auto-equip-btn-modal" class="q-btn q-btn-sm"/);
         expect(PANEL).toMatch(/id="refine-weapon-btn-modal" class="q-btn q-btn-gold/);
         expect(PANEL).toMatch(/id="refresh-equipment-btn-modal" class="q-btn q-btn-primary/);
         expect(PANEL).toMatch(/class="col-span-3 q-power"/);
@@ -130,7 +139,8 @@ describe('角色面板 · Q 版词汇契约', () => {
 
 describe('角色面板 · 精炼 / 背包 页签（2026-12-21 B 方案：换装中心）', () => {
     const ids = ['equip-tab-btn-refine', 'equip-tab-btn-bag', 'equip-tab-bag-count', 'equip-tab-slot-name', 'equip-tab-refine', 'equip-tab-bag',
-        'equip-bag-wearing', 'equip-bag-wearing-power', 'equip-bag-list', 'equip-bag-empty', 'unequip-slot-btn-modal', 'open-inventory-btn-modal'];
+        'equip-bag-wearing', 'equip-bag-wearing-power', 'equip-bag-list', 'equip-bag-empty', 'unequip-slot-btn-modal'];
+        // （open-inventory-btn-modal 2026-12-23 移出契约：人物面板背包入口按钮已删，完整背包走顶部 HUD）
 
     test('HTML：两个 .q-tab 页签 + 两个面板（背包页默认 hidden）+ 背包列表容器 + 卸下按钮 + 背包入口按钮；id 各出现一次', () => {
         for (const id of ids) {
@@ -144,11 +154,11 @@ describe('角色面板 · 精炼 / 背包 页签（2026-12-21 B 方案：换装�
         for (const id of ['refine-equipment-image-modal', 'refine-weapon-name-modal', 'refine-equipment-stats-panel', 'refine-weapon-btn-modal', 'refresh-equipment-btn-modal']) {
             expect(refinePane, id).toContain(`id="${id}"`);
         }
-        // 「卸下」在页签行（两个页面都可见——停在背包页时也要能卸，2026-12-21 实机：放精炼页里背包页看不到）
+        // 「卸下」在页签行（两个页面都可见——停在背包页时也要能卸，2026-12-21 实机：放精炼页里背包页看不到）；
+        // 「自动装备」2026-12-23 迁入页签行（原左列三列按钮组已拆：突破→修炼室、背包→顶部 HUD），都在卸下按钮旁边
         const tabRow = PANEL.slice(PANEL.indexOf('id="equip-tab-btn-refine"'), PANEL.indexOf('id="equip-tab-refine"'));
         expect(tabRow).toContain('id="unequip-slot-btn-modal"');
-        // 「背包」入口和「自动装备」并排（三列 grid）
-        expect(PANEL).toMatch(/grid grid-cols-3 gap-2">\s*<button id="breakthrough-btn-modal"[\s\S]*?<button id="auto-equip-btn-modal"[\s\S]*?<button id="open-inventory-btn-modal" class="q-btn"/);
+        expect(tabRow).toContain('id="auto-equip-btn-modal"');
         // 提示文案不再只靠「双击卸下」
         expect(PANEL).not.toContain('双击卸下');
     });
@@ -157,7 +167,7 @@ describe('角色面板 · 精炼 / 背包 页签（2026-12-21 B 方案：换装�
         for (const fn of ['switchEquipTab(tabId) {', 'renderEquipBagList() {', 'getEquipBagItems(slot) {', 'unequipSelectedSlot(slot) {']) {
             expect(GAME, fn).toContain(fn);
         }
-        for (const sel of ["'#equip-tab-btn-refine'", "'#equip-tab-btn-bag'", "'#unequip-slot-btn-modal'", "'#open-inventory-btn-modal'"]) {
+        for (const sel of ["'#equip-tab-btn-refine'", "'#equip-tab-btn-bag'", "'#unequip-slot-btn-modal'", "'#auto-equip-btn-modal'", "'#breakthrough-btn-skilltree'"]) {
             expect(GAME, sel).toContain(`bindEvent(${sel}, 'click'`);
         }
         expect(GAME).toContain("this.switchEquipTab(this.equipTab || 'refine')");     // openCharacterModal

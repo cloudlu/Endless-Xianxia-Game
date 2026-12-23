@@ -123,9 +123,12 @@ describe('B8 · 图鉴装备槽位行用槽位图标（collectionPanel.js::rende
         expect(body).toContain('slot.fallbackIcon');
     });
 
-    test('真实方法：8 个槽位全部输出 equip-<type>-cut.webp（equipmentSlotConfig.image 8/8 在磁盘上）', () => {
+    test('真实方法：8 个槽位 imagesByRealm 派生（武者境复用单图；炼气起派生 -2-..-6-）+ 图鉴 realmIdx 0 显示单图 + onerror 兜底', () => {
         for (const slot of Object.values(gameMetadata.equipmentSlotConfig)) {
             expect(existsSync(new URL(slot.image, ROOT)), slot.image).toBe(true);
+            expect(slot.imagesByRealm, slot.image).toHaveLength(6);
+            expect(slot.imagesByRealm[0], slot.image).toBe(slot.image);   // 武者境 = 现有单图，不派生 -1- 文件
+            expect(slot.imagesByRealm[1], slot.image).toBe(slot.image.replace(/-cut\.webp$/, '-2-cut.webp'));
         }
         const { Cls } = loadPanel();
         const container = { innerHTML: '' };
@@ -137,15 +140,29 @@ describe('B8 · 图鉴装备槽位行用槽位图标（collectionPanel.js::rende
         new Cls(game).renderEquipment(container, null, 0, 0);
         const types = Object.keys(gameMetadata.equipmentSlotConfig);
         for (const t of types) {
-            const img = gameMetadata.equipmentSlotConfig[t].image;
-            expect(img, t).toMatch(/^Images\/qstyle\/equip-[\w-]+-cut\.webp$/);
-            expect(container.innerHTML, t).toContain(`class="q-cg-slot-img" src="${img}"`);
+            const slot = gameMetadata.equipmentSlotConfig[t];
+            expect(slot.image, t).toMatch(/^Images\/qstyle\/equip-[\w-]+-cut\.webp$/);
+            // 当前浏览境界（realmIdx 0 → 武者境）显示单图本身；onerror 兜底同图（高境界变体没出的 404 走兜底）
+            expect(container.innerHTML, t).toContain(`class="q-cg-slot-img" src="${slot.image}"`);
+            expect(container.innerHTML, t).toContain(`onerror="this.src='${slot.image}'"`);
         }
         // 每个装备模板一行槽位名，每行一个 img，没有 FA
         const rows = container.innerHTML.split('q-cg-sub-name').length - 1;
         expect(rows).toBeGreaterThan(0);
         expect((container.innerHTML.match(/q-cg-slot-img/g) || []).length).toBe(rows);
         expect(container.innerHTML).not.toMatch(/q-cg-sub-name[^>]*><i class="fa /);
+    });
+
+    test('真实方法：图鉴切到高境界（realmIdx 4 元婴）→ 槽位图标跟着换 -5- 变体', () => {
+        const { Cls } = loadPanel();
+        const container = { innerHTML: '' };
+        const game = {
+            metadata: gameMetadata,
+            collectionSystem: { getEquipmentCategories: () => [{ realmIdx: 4, rarity: { name: 'white' }, equipKeys: [] }] },
+            persistentState: { collection: { equipmentTypes: [], rewardedCategories: [] } }
+        };
+        new Cls(game).renderEquipment(container, null, 4, 0);
+        expect(container.innerHTML).toContain('src="Images/qstyle/equip-weapon-5-cut.webp"');
     });
 
     test('真实方法：slot 没有 image（mock metadata）→ 回退 fallbackIcon', () => {

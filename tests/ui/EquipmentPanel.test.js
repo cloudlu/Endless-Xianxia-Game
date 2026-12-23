@@ -81,4 +81,59 @@ describe('EquipmentPanel：装备 DOM 渲染层（E7）', () => {
         expect(placeholder.style.display).toBe('');
         expect(badge.removed).toBe(true);
     });
+
+    it('getSlotImage + updateSingleEquipmentSlot：分境界变体优先，onerror 两段回退（变体 404 → 单图 → 隐藏）', () => {
+        const makeEl = (tag) => ({
+            tag, className: '', textContent: '', src: '', attrs: {}, children: [], removed: false,
+            style: {}, classList: { add() {}, remove() {} },
+            setAttribute(k, v) { this.attrs[k] = v; }, getAttribute(k) { return this.attrs[k]; },
+            remove() { this.removed = true; }, appendChild(c) { this.children.push(c); c.parent = this; return c; }
+        });
+        const placeholder = { style: {} };
+        const container = makeEl('div');
+        container.querySelector = (sel) => {
+            if (sel.includes('.q-realm-badge')) return container.children.find(c => c.className.includes('q-realm-badge')) || null;
+            return sel === 'i.fa' ? placeholder : null;
+        };
+        const image = makeEl('img'); image.parentElement = container;
+        vi.stubGlobal('document', { createElement: makeEl });
+
+        const game = {
+            metadata: {
+                // 模拟已派生好的 imagesByRealm（真实 metadata 由文件末尾的派生块生成）
+                equipmentSlotConfig: {
+                    weapon: {
+                        name: '武器', image: 'weapon.png', order: 1,
+                        imagesByRealm: ['weapon-1.png', 'weapon-2.png', 'weapon-3.png', null, null, null]
+                    }
+                },
+                realmConfig: [{ name: '武者' }, { name: '炼气' }, { name: '筑基' }]
+            }
+        };
+        game.equipmentSystem = new EquipmentSystem(game);
+        const panel = new EquipmentPanel(game);
+
+        // realm 2（筑基）→ -3- 变体
+        panel.updateSingleEquipmentSlot(image, { rarity: 'white', realm: 2 }, 'weapon', 'weapon.png');
+        expect(image.src).toBe('weapon-3.png');
+        expect(container.style.borderColor).toBe('#C9BAB2');
+        expect(container.children).toHaveLength(1);   // 境界角标照常
+
+        // 变体图 404 → onerror 第一段：回退单图
+        image.onerror();
+        expect(image.src).toBe('weapon.png');
+        // 单图也 404 → 第二段：隐藏 img、FA 占位符显示
+        image.onerror();
+        expect(image.style.display).toBe('none');
+
+        // 老存档只有 level 没有 realm：level 2 → 炼气 → -2- 变体
+        panel.updateSingleEquipmentSlot(image, { rarity: 'white', level: 2 }, 'weapon', 'weapon.png');
+        expect(image.src).toBe('weapon-2.png');
+
+        // 变体缺失（null / undefined）→ 直接单图，onerror 一次性隐藏（和旧行为一致）
+        panel.updateSingleEquipmentSlot(image, { rarity: 'white', realm: 3 }, 'weapon', 'weapon.png');
+        expect(image.src).toBe('weapon.png');
+        image.onerror();
+        expect(image.style.display).toBe('none');
+    });
 });

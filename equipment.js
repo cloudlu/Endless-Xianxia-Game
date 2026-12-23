@@ -45,6 +45,33 @@ class EquipmentSystem {
         return type in (this.game.metadata.equipmentSlotConfig || {});
     }
 
+    /**
+     * 槽位图标（按装备境界取分境界变体图，缺图回退单图）。
+     *
+     * 背景（2026-12-23，用户：「装备图片只有一套，不同境界之间没有任何进阶感」）：
+     * 角色立绘按境界进阶（`male-1..5`）、灵宠按进化阶段出图（`pet-{id}-{1..3}`），
+     * 唯独装备 8 个槽位白装到彩装、武者到化神全用同一张 `equip-{type}-cut.webp`。
+     * 方案 B：8 槽位 × 6 境界 = 48 张 `equip-{type}-{realm+1}-cut.webp`（境界序号 1 起，和灵宠形态序号同款约定），
+     * 分批出图 —— 渐进可用：某张 404 时调用方的 onerror 回退 `config.image` 单图，不影响线上。
+     *
+     * 解析顺序：`config.imagesByRealm[realm]` → `config.image` → ''。
+     * 境界推导和 getRealmBadge 同款：`item.realm`（0~5，2026-12-20 起掉落时写入）优先，
+     * 老存档回退 `item.level - 1`；解析不出 → 单图兜底。
+     * @param {string} slot 槽位 type（weapon / armor / …）
+     * @param {Object|null} item 已装备 / 背包里的装备对象（null / 消耗品 → 单图兜底）
+     * @returns {string} 图片 URL（可能为 ''）
+     */
+    getSlotImage(slot, item) {
+        const config = this.getSlotConfig(slot);
+        const base = config.image || '';
+        const variants = Array.isArray(config.imagesByRealm) ? config.imagesByRealm : null;
+        if (!variants) return base;
+        const badge = this.getRealmBadge(item);
+        if (!badge) return base;
+        const variant = variants[badge.idx];
+        return variant || base;
+    }
+
     // 获取品质索引 (0=白, 1=蓝, 2=紫, 3=金, 4=彩)
     getRarityIndex(rarity) {
         return EquipmentSystem.RARITY_ORDER.indexOf(rarity);
@@ -252,6 +279,13 @@ class EquipmentSystem {
     /** 百分比类属性：按 pctMultiplier × pctFactor 算，不随 level 线性放大 */
     static PERCENTAGE_STATS = ['criticalRate', 'dodgeRate', 'tenacity', 'accuracy', 'moveSpeed', 'energyRegen', 'critDamage'];
 
+    /** 精炼全局上限（2026-12-23 起精炼绑槽位、100 级颗粒度；+1%/级） */
+    static REFINE_MAX_LEVEL = 120;
+
+    /** 各境界装备的精炼上限（按 item.realm 索引 0~5）：20/40/60/80/100/120。
+     *  cap 只锁「继续精炼」，已达到的加成全额生效、换低境界装备不缩水 */
+    static REFINE_CAPS_BY_REALM = [20, 40, 60, 80, 100, 120];
+
     /**
      * 精炼加成 —— **唯一**公式入口（calculateEquipmentEffects / updateRefineEquipmentStats / game.calculateEquipmentCombatPower 三处都调它）。
      *
@@ -266,7 +300,7 @@ class EquipmentSystem {
      *
      * @param {string} stat
      * @param {number} baseValue 该属性在装备上的基础值
-     * @param {number} refineLevel 精炼等级（≤0 → 0）
+     * @param {number} refineLevel 槽位精炼等级（≤0 → 0；0~120，2026-12-23 起精炼绑槽位不绑装备）
      * @returns {number} 加成量（和 baseValue 同尺度）
      */
     static refineBonus(stat, baseValue, refineLevel) {
@@ -275,10 +309,11 @@ class EquipmentSystem {
         const base = Number(baseValue) || 0;
         if (EquipmentSystem.PERCENTAGE_STATS.includes(stat)) {
             // 百分比属性：纯比例加成，不做保底（保底 1 会把 5% 暴击一下子推到 105%）
-            return base * n * 0.1;
+            return base * n * 0.01;
         }
-        // 整数属性：+10%/级，保底每级 +1（低级装备 attack 5 → +0.5/级 四舍五入为 0，保底让它至少有感）
-        return Math.max(n, Math.floor(base * n * 0.1));
+        // 整数属性：+1%/级；保底每 10 级 +1（2026-12-23 100 级颗粒度：新等级 M=10×旧等级 N 时与旧
+        // 「+10%/级、保底每级 +1」曲线严格等价——floor(M/10)=N、floor(base×M×0.01)=floor(base×N×0.1)）
+        return Math.max(Math.floor(n / 10), Math.floor(base * n * 0.01));
     }
 
     /** 精炼加成的显示文案：比率类属性带 %（1 位小数），critDamage / 整数属性不带 */
@@ -471,49 +506,46 @@ class EquipmentSystem {
 
     // 计算装备属性：统一走 calculateStatsFromTemplate（旧的 calculateEquipmentStats 是第三份手抄公式，无调用方，2026-12-20 删除）
 
-    // 计算装备强化所需资源（v2.1 优化消耗曲线）
-    // 目标：简单副本约160天/件，普通副本约53天/件，困难副本约16天/件
+    // 计算装备强化所需资源（2026-12-23 100 级颗粒度：每 10 级一档 = 旧档价 ÷10 平摊到档内每级，锚点等价）
+    // 旧曲线（v2.1）：+0→+10 总计 478,000 灵石 / 9,060 玄铁；新曲线等价拉长到 120 级：
+    // 到 +M 的总花费 = 旧曲线到 +floor(M/10) 的总花费（M 为 10 的倍数时严格相等，如武者 +20 = 旧 +2 = 2,000 灵石 / 90 玄铁）
+    // 档 10、11（100~119）按旧表尾部斜率（×1.33 / ×1.25）外推：240,000 / 300,000（÷10 进新表）
+    // 化神 cap 120 → 满精炼总花费 1,018,000 灵石 + 13,260 玄铁
     calculateRefineCost(refineLevel) {
-        // 新的强化消耗表（手动设计曲线，避免指数爆炸）
-        // 总计：478,000灵石，9,060玄铁
-        const costTable = {
-            0: { spiritStones: 500, iron: 30 },      // +0→+1
-            1: { spiritStones: 1500, iron: 60 },     // +1→+2
-            2: { spiritStones: 3000, iron: 120 },    // +2→+3
-            3: { spiritStones: 6000, iron: 200 },    // +3→+4
-            4: { spiritStones: 12000, iron: 350 },   // +4→+5
-            5: { spiritStones: 25000, iron: 600 },   // +5→+6
-            6: { spiritStones: 50000, iron: 1000 },  // +6→+7
-            7: { spiritStones: 80000, iron: 1500 },  // +7→+8
-            8: { spiritStones: 120000, iron: 2200 }, // +8→+9
-            9: { spiritStones: 180000, iron: 3000 }  // +9→+10
-        };
-
-        return costTable[refineLevel] || { spiritStones: 0, iron: 0 };
+        const lv = Math.floor(Number(refineLevel) || 0);
+        if (lv < 0 || lv >= 120) return { spiritStones: 0, iron: 0 };
+        const tier = Math.floor(lv / 10);            // 第几档（0~11），档内 10 级每级同价
+        // 旧表档价 ÷10：500/1500/3000/6000/12000/25000/50000/80000/120000/180000 → 50/150/300/600/1200/2500/5000/8000/12000/18000；
+        // 档 10、11 外推 = 24,000 / 30,000
+        const tierTable = [50, 150, 300, 600, 1200, 2500, 5000, 8000, 12000, 18000, 24000, 30000];
+        // 玄铁同构：旧表 30/60/120/200/350/600/1000/1500/2200/3000 → ÷10；档 10、11 外推 360 / 420
+        const ironTable = [3, 6, 12, 20, 35, 60, 100, 150, 220, 300, 360, 420];
+        return { spiritStones: tierTable[tier], iron: ironTable[tier] };
     }
     
-    // 精炼装备
+    // 精炼装备（2026-12-23 起精炼绑槽位不绑装备：等级存 player.refineLevels[slot]，换新装备不重炼）
     refineEquipment(slot = 'weapon') {
         const item = this.game.persistentState.player.equipment[slot];
         if (!item) {
             this.game.addBattleLog(`没有装备${this.getSlotDisplayName(slot)}，无法精炼！`);
             return;
         }
-        
-        // 确保refineLevel有值
-        if (item.refineLevel === undefined) {
-            item.refineLevel = 0;
-        }
-        
-        // 检查是否已达到最大精炼等级
-        if (item.refineLevel >= 10) {
-            this.game.addBattleLog(`${this.getSlotDisplayName(slot)}已达到最大精炼等级+10！`);
+
+        // 槽位精炼等级（老存档迁移见 SaveMigration.migrateRefineToSlots）
+        const refineLevels = this.game.getRefineLevels();
+        const currentLevel = refineLevels[slot] || 0;
+
+        // 上限 = 全局 120 与「身上装备境界 cap」的较小值；cap 只锁继续精炼，已达到的加成全额生效
+        const realm = Math.min(5, Math.max(0, Math.floor(Number(item.realm ?? (Number(item.level) - 1)) || 0)));
+        const cap = Math.min(EquipmentSystem.REFINE_MAX_LEVEL, EquipmentSystem.REFINE_CAPS_BY_REALM[realm] || 20);
+        if (currentLevel >= cap) {
+            this.game.addBattleLog(`${this.getSlotDisplayName(slot)}精炼已达当前境界上限 +${cap}（${this.getRealmName(item) || '装备'}），换更高境界装备可继续提升！`);
             return;
         }
-        
+
         // 计算强化所需资源
-        const nextLevel = item.refineLevel + 1;
-        const cost = this.calculateRefineCost(item.refineLevel);
+        const nextLevel = currentLevel + 1;
+        const cost = this.calculateRefineCost(currentLevel);
 
         // 检查资源是否足够（v2.0改为灵石+玄铁）
         const resources = this.game.persistentState.resources;
@@ -528,9 +560,9 @@ class EquipmentSystem {
         // 消耗资源
         resources.spiritStones = (resources.spiritStones || 0) - cost.spiritStones;
         resources.iron = (resources.iron || 0) - cost.iron;
-        
-        // 提升精炼等级
-        item.refineLevel = nextLevel;
+
+        // 提升槽位精炼等级
+        refineLevels[slot] = nextLevel;
 
         // 清除装备效果缓存（下次访问时重新计算）
         this.game.invalidateEquipmentEffectsCache();
@@ -554,7 +586,7 @@ class EquipmentSystem {
         }
 
         // 添加日志
-        this.game.addBattleLog(`${this.getSlotDisplayName(slot)}强化成功！当前强化等级：+${item.refineLevel}`);
+        this.game.addBattleLog(`${this.getSlotDisplayName(slot)}强化成功！当前强化等级：+${refineLevels[slot]}`);
         this.game.addBattleLog(`消耗了 ${cost.spiritStones} 灵石，${cost.iron} 玄铁`);
     }
     
@@ -717,23 +749,8 @@ class EquipmentSystem {
         return this.unequip(slot).ok;
     }
 
-    // 计算分解返还材料
-    // 计算分解返还材料（v2.0资源系统重构）
+    // 计算分解返还材料（v2.0资源系统重构；2026-12-23 精炼绑槽位：精炼投资跟人走不跟装备走，分解不再返还精炼材料）
     calculateDisassembleReturns(item) {
-        // 确保refineLevel有值
-        const refineLevel = item.refineLevel || 0;
-
-        // 计算精炼材料返还（只返还50%的精炼材料，保持游戏经济平衡）
-        let refineSpiritStones = 0;
-        let refineIron = 0;
-
-        // 计算从0级到当前精炼等级的所有材料消耗
-        for (let i = 0; i < refineLevel; i++) {
-            const cost = this.calculateRefineCost(i);
-            refineSpiritStones += Math.floor(cost.spiritStones * 0.5);
-            refineIron += Math.floor(cost.iron * 0.5);
-        }
-
         // 计算品质材料返还（E8：读 metadata.equipmentRarities[].disassemble，缺省回退静态表）
         let qualitySpiritStones = 0;
         let qualityIron = 0;
@@ -745,8 +762,8 @@ class EquipmentSystem {
         }
 
         return {
-            spiritStones: qualitySpiritStones + refineSpiritStones,
-            iron: qualityIron + refineIron
+            spiritStones: qualitySpiritStones,
+            iron: qualityIron
         };
     }
     
@@ -861,9 +878,11 @@ class EquipmentSystem {
             ?? EquipmentSystem.REFRESH_COST_MULTIPLIERS[equipment.rarity]
             ?? 1.0;
 
-        // 精炼系数（每级+15%）
-        const refineLevel = equipment.refineLevel || 0;
-        const refineMultiplier = 1 + (refineLevel * 0.15);
+        // 精炼系数（每级+1.5% = 旧 0.15/级 ÷10，颗粒度细化等价；2026-12-23 精炼绑槽位：读槽位等级）
+        const refineLevel = equipment.slot
+            ? (this.game.getRefineLevels()[equipment.slot] || 0)
+            : (this.game.getRefineLevels()[equipment.type] || 0);
+        const refineMultiplier = 1 + (refineLevel * 0.015);
 
         // 计算最终消耗
         const totalMultiplier = rarityMultiplier * refineMultiplier;
@@ -1064,13 +1083,15 @@ class EquipmentSystem {
         for (const slot in this.game.persistentState.player.equipment) {
             const item = this.game.persistentState.player.equipment[slot];
             if (item && item.stats) {
+                // 精炼绑槽位（2026-12-23）：按槽位等级算加成，换装备不重炼
+                const slotRefineLevel = this.game.getRefineLevels()[slot] || 0;
                 // 计算基础属性
                 for (const stat in item.stats) {
                     // 跳过 null 值
                     if (item.stats[stat] === null) continue;
 
                     // 精炼加成走唯一公式入口（和面板显示 / 战力比较同一份）
-                    const bonus = EquipmentSystem.refineBonus(stat, item.stats[stat], item.refineLevel || 0);
+                    const bonus = EquipmentSystem.refineBonus(stat, item.stats[stat], slotRefineLevel);
                     if (effects[stat] !== undefined) {
                         effects[stat] += item.stats[stat] + bonus;
                     } else {
@@ -1177,7 +1198,6 @@ class EquipmentSystem {
                 level: level,
                 realm: realm,
                 itemLevel: resolvedItemLevel,
-                refineLevel: 0,
                 stats: {
                     attack: 10 * level,
                     defense: 5 * level
@@ -1218,7 +1238,7 @@ class EquipmentSystem {
         const realmIdxForName = Math.max(0, level - 1); // level从1开始，realm从0开始
         const realmName = this.game.metadata.realmConfig?.[realmIdxForName]?.name || `等级${level}`;
 
-        // 创建装备对象
+        // 创建装备对象（2026-12-23 精炼绑槽位：装备不再携带 refineLevel 字段）
         return {
             id: `${type}_${level}_${rarity}_${Math.floor(this.rand() * 1000)}`,
             name: name,
@@ -1228,7 +1248,6 @@ class EquipmentSystem {
             realm: realm,
             realmName: realmName,
             itemLevel: resolvedItemLevel,
-            refineLevel: 0,
             stats: stats,
             description: `${rarityInfo ? rarityInfo.displayName : rarity}品质的${type}`,
             rarity: rarity,

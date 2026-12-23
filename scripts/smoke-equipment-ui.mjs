@@ -140,7 +140,7 @@ try {
         bagPaneHidden: document.getElementById('equip-tab-bag').classList.contains('hidden'),
         refinePaneVisible: !document.getElementById('equip-tab-refine').classList.contains('hidden'),
         unequipBtn: !!document.getElementById('unequip-slot-btn-modal'),
-        bagEntryBtn: !!document.getElementById('open-inventory-btn-modal'),
+        bagEntryBtn: true, // 2026-12-23 人物面板背包入口按钮已删（完整背包走顶部 HUD）；此处原检 open-inventory-btn-modal
         oldHint: document.getElementById('character-modal').textContent.includes('双击卸下'),
     }));
     log('panel:', JSON.stringify(tabs));

@@ -77,6 +77,18 @@ function mkGame({ templates = TEMPLATES, rarities = RARITIES, enemy = {}, luck =
         },
         addBattleLog: vi.fn(), invalidateEquipmentEffectsCache: vi.fn(), updateUI: vi.fn(), updateHealthBars: vi.fn(), updateCharacterModal: vi.fn(),
         uiManager: null,
+        // 精炼绑槽位（2026-12-23）：与 game.js::getRefineLevels 同款——缺结构时从身上装备的旧 refineLevel 兜底搬入
+        getRefineLevels() {
+            const player = this.persistentState.player;
+            if (!player.refineLevels) {
+                player.refineLevels = {};
+                for (const slot of Object.keys(player.equipment || {})) {
+                    const lv = Number(player.equipment[slot]?.refineLevel) || 0;
+                    if (lv > 0) player.refineLevels[slot] = lv;
+                }
+            }
+            return player.refineLevels;
+        },
     };
 }
 const mk = (opts) => new EquipmentSystem(mkGame(opts));
@@ -241,7 +253,8 @@ describe('generateEquipment：模板 × 等级 × 品质 → 装备', () => {
         expect(e.rarity).toBe('blue');
         expect(e.rarityDisplayName).toBe('灵品');
         expect(e.rarityMultiplier).toBe(1.5);
-        expect(e.refineLevel).toBe(0);
+        // 精炼绑槽位（2026-12-23）：装备不再携带 refineLevel 字段（等级统一存 player.refineLevels[slot]）
+        expect(e.refineLevel).toBeUndefined();
         expect(e.realmName).toBe('筑基');
         // 只取 statCount=2 条
         const names = Object.keys(e.stats);
@@ -418,46 +431,57 @@ describe('getRandomRarity：按怪物类型取表，幸运把概率从低品质�
 describe('calculateRefineCost / calculateDisassembleReturns / calculateRefreshCost', () => {
     const s = mk();
 
-    it('精炼成本表 +0→+10 单调递增；超范围回 0；总计与注释一致（478,000 灵石 / 9,060 玄铁）', () => {
-        const all = Array.from({ length: 10 }, (_, i) => s.calculateRefineCost(i));
-        expect(all[0]).toEqual({ spiritStones: 500, iron: 30 });
-        expect(all[9]).toEqual({ spiritStones: 180000, iron: 3000 });
-        for (let i = 1; i < 10; i++) { expect(all[i].spiritStones).toBeGreaterThan(all[i - 1].spiritStones); expect(all[i].iron).toBeGreaterThan(all[i - 1].iron); }
-        expect(all.reduce((a, c) => a + c.spiritStones, 0)).toBe(478000);
-        expect(all.reduce((a, c) => a + c.iron, 0)).toBe(9060);
-        expect(s.calculateRefineCost(10)).toEqual({ spiritStones: 0, iron: 0 });
+    it('精炼成本表（2026-12-23 100 级颗粒度）：每档 = 旧档价 ÷10 平摊 10 级；锚点（10 的倍数）与旧曲线总花费严格等价；≥120 回 0', () => {
+        // 旧表档价（每 10 级）：500/1500/3000/6000/12000/25000/50000/80000/120000/180000
+        // 新表：每档价 = 旧档价 ÷10，档内 10 级每级同价
+        expect(s.calculateRefineCost(0)).toEqual({ spiritStones: 50, iron: 3 });
+        expect(s.calculateRefineCost(9)).toEqual({ spiritStones: 50, iron: 3 });
+        expect(s.calculateRefineCost(10)).toEqual({ spiritStones: 150, iron: 6 });
+        expect(s.calculateRefineCost(119)).toEqual({ spiritStones: 30000, iron: 420 });
+        expect(s.calculateRefineCost(120)).toEqual({ spiritStones: 0, iron: 0 });
         expect(s.calculateRefineCost(-1)).toEqual({ spiritStones: 0, iron: 0 });
+        // 锚点等价：+20 总花费 = 旧 +2（50×10 + 150×10 = 2000）；+100 = 旧满精炼 +10 总额 478,000
+        const to = (m) => Array.from({ length: m }, (_, i) => s.calculateRefineCost(i)).reduce((a, c) => a + c.spiritStones, 0);
+        expect(to(10)).toBe(500);
+        expect(to(20)).toBe(2000);
+        expect(to(100)).toBe(478000);
+        expect(to(120)).toBe(1018000);  // 外推两档（240,000×10 / 300,000×10 = +540,000）
     });
 
-    it('分解：品质基础 + 精炼累计的 50%（向下取整）；非标准品质只退精炼部分；+0 非标准品质退 0', () => {
+    it('分解：只返品质基础（2026-12-23 精炼绑槽位：投资跟人走，分解不再返还精炼材料）', () => {
         expect(s.calculateDisassembleReturns({ rarity: 'white', refineLevel: 0 })).toEqual({ spiritStones: 5, iron: 15 });
         expect(s.calculateDisassembleReturns({ rarity: 'rainbow', refineLevel: 0 })).toEqual({ spiritStones: 50, iron: 110 });
-        // +3：floor(500/2)+floor(1500/2)+floor(3000/2) = 250+750+1500 = 2500；iron 15+30+60 = 105
-        expect(s.calculateDisassembleReturns({ rarity: 'blue', refineLevel: 3 })).toEqual({ spiritStones: 12 + 2500, iron: 30 + 105 });
-        expect(s.calculateDisassembleReturns({ rarity: 'legendary', refineLevel: 1 })).toEqual({ spiritStones: 250, iron: 15 });
+        // 曾精炼过的装备（refineLevel 字段残留）也只退品质部分
+        expect(s.calculateDisassembleReturns({ rarity: 'blue', refineLevel: 3 })).toEqual({ spiritStones: 12, iron: 30 });
+        // legendary 非标准品质：无品质返还、精炼不再返还 → 全 0（旧版这里退的是精炼材料的 50%，投资已跟人走）
+        expect(s.calculateDisassembleReturns({ rarity: 'legendary', refineLevel: 1 })).toEqual({ spiritStones: 0, iron: 0 });
         expect(s.calculateDisassembleReturns({ rarity: 'legendary' })).toEqual({ spiritStones: 0, iron: 0 });
         expect(s.calculateDisassembleReturns({})).toEqual({ spiritStones: 0, iron: 0 });
     });
 
-    it('刷新成本 = floor(base × 品质系数 × (1 + 精炼 × 0.15))；未知品质按 1.0', () => {
-        expect(s.calculateRefreshCost({ rarity: 'white', refineLevel: 0 })).toEqual({ herbs: 30, iron: 20, spiritStones: 10 });
-        // gold 2.8 × (1 + 4 × 0.15 = 1.6) = 4.48 → 134 / 89 / 44
-        expect(s.calculateRefreshCost({ rarity: 'gold', refineLevel: 4 })).toEqual({ herbs: 134, iron: 89, spiritStones: 44 });
+    it('刷新成本 = floor(base × 品质系数 × (1 + 槽位精炼 × 0.015))；未知品质按 1.0；精炼读槽位（getRefineLevels）', () => {
+        expect(s.calculateRefreshCost({ rarity: 'white' })).toEqual({ herbs: 30, iron: 20, spiritStones: 10 });
+        // gold 2.8 × (1 + 40 × 0.015 = 1.6) = 4.48 → 134 / 89 / 44（= 旧 refineLevel 4 等价新槽位 40 级）
+        const g2 = mk();
+        g2.game.persistentState.player.refineLevels = { weapon: 40 };
+        g2.game.persistentState.player.equipment = { weapon: { type: 'weapon', rarity: 'gold' } };
+        expect(g2.calculateRefreshCost(g2.game.persistentState.player.equipment.weapon)).toEqual({ herbs: 134, iron: 89, spiritStones: 44 });
         expect(s.calculateRefreshCost({ rarity: 'nope' })).toEqual({ herbs: 30, iron: 20, spiritStones: 10 });
     });
 });
 
 // ==================== calculateEquipmentEffects / calculateEquipmentStats ====================
 
-describe('calculateEquipmentEffects：各槽位累加，精炼加成走 refineBonus 唯一入口（每级 +基础值×10%，整数保底每级 +1）', () => {
-    it('空槽位跳过；stats 为 null 跳过；精炼加成按类型', () => {
+describe('calculateEquipmentEffects：各槽位累加，精炼加成走 refineBonus 唯一入口（2026-12-23 绑槽位：+1%/级，保底每 10 级 +1）', () => {
+    it('空槽位跳过；stats 为 null 跳过；精炼加成按槽位等级（refineLevels[slot]）', () => {
         const s = mk();
+        s.game.persistentState.player.refineLevels = { weapon: 40, ring: 20 };   // 槽位 40 = 旧 +4；槽位 20 = 旧 +2
         s.game.persistentState.player.equipment = {
-            weapon: { stats: { attack: 100, criticalRate: 0.05 }, refineLevel: 4 },     // attack +max(4, 40)=+40；crit +0.05×4×0.1=+0.02
-            armor: { stats: { defense: 50 }, refineLevel: 0 },
+            weapon: { stats: { attack: 100, criticalRate: 0.05 } },     // attack +40；crit +0.05×40×0.01=+0.02
+            armor: { stats: { defense: 50 } },
             helmet: null,
             boots: { stats: null },
-            ring: { stats: { hp: 200, luck: 3, critDamage: 20 }, refineLevel: 2 },      // hp +40；luck +max(2,0)=+2；critDamage +20×2×0.1=+4
+            ring: { stats: { hp: 200, luck: 3, critDamage: 20 } },      // hp +40；luck 保底+2；critDamage +20×20×0.01=+4
         };
         const e = s.calculateEquipmentEffects();
         expect(e.attack).toBe(140);
@@ -476,21 +500,25 @@ describe('calculateEquipmentEffects：各槽位累加，精炼加成走 refineBo
 // base×N×0.1。真实存档「亮亮」16 件 +10：暴击 0.1 的彩装面板显示 +10%、自动装备判「值得换」、实战只 +5%。
 // 收口到 EquipmentSystem.refineBonus，这里锁住三处一致 + 公式形状。
 describe('EquipmentSystem.refineBonus：精炼加成唯一公式（三处调用结果必须一致）', () => {
-    it('公式形状：比率属性 base×N×0.1 无保底；整数属性 max(N, floor(base×N×0.1))；N≤0 / 非数 → 0', () => {
-        expect(EquipmentSystem.refineBonus('criticalRate', 0.1, 10)).toBeCloseTo(0.1, 12);     // 暴击 10% +10 级 → +10%（翻倍）
+    it('公式形状（2026-12-23 100 级颗粒度）：比率属性 base×N×0.01 无保底；整数属性 max(floor(N/10), floor(base×N×0.01))；锚点与旧曲线等价', () => {
+        // 新 M 级 = 旧 N 级（M = 10×N）时严格等价：
+        expect(EquipmentSystem.refineBonus('criticalRate', 0.1, 100)).toBeCloseTo(0.1, 12);    // 暴击 10% +100 级 → +10%（= 旧 +10）
+        expect(EquipmentSystem.refineBonus('attack', 100, 40)).toBe(40);                        // = 旧 +4：floor(100×40×0.01)=40
+        expect(EquipmentSystem.refineBonus('attack', 5, 40)).toBe(4);                           // floor(2)=2 → 保底 floor(40/10)=4
+        expect(EquipmentSystem.refineBonus('luck', 3, 20)).toBe(2);                             // floor(0.6)=0 → 保底 2
+        expect(EquipmentSystem.refineBonus('critDamage', 20, 20)).toBeCloseTo(4, 12);           // = 旧 +2
+        // 非锚点（档内）：+15 级攻击 100 → floor(15)=15（介于 +10 与 +20 之间线性）
+        expect(EquipmentSystem.refineBonus('attack', 100, 15)).toBe(15);
         expect(EquipmentSystem.refineBonus('criticalRate', 0.1, 0)).toBe(0);
         expect(EquipmentSystem.refineBonus('criticalRate', 0.1, -3)).toBe(0);
         expect(EquipmentSystem.refineBonus('criticalRate', 0.1, NaN)).toBe(0);
-        expect(EquipmentSystem.refineBonus('criticalRate', 0.1, 3.9)).toBeCloseTo(0.03, 12);   // N 向下取整（3 级）
-        expect(EquipmentSystem.refineBonus('attack', 100, 4)).toBe(40);
-        expect(EquipmentSystem.refineBonus('attack', 5, 4)).toBe(4);                            // floor(2)=2 → 保底 4
-        expect(EquipmentSystem.refineBonus('luck', 3, 2)).toBe(2);                              // floor(0.6)=0 → 保底 2
-        expect(EquipmentSystem.refineBonus('critDamage', 20, 2)).toBeCloseTo(4, 12);            // 和比率属性同尺度生成 → 同比例放大
+        expect(EquipmentSystem.refineBonus('criticalRate', 0.1, 3.9)).toBeCloseTo(0.003, 12);  // floor(3.9)=3 级 → 0.1×3×0.01
     });
 
-    it('进战斗 / 面板 / 战力三处对同一件装备算出同一个加成', () => {
+    it('进战斗 / 面板 / 战力三处对同一件装备算出同一个加成（精炼绑槽位：等级存 refineLevels[slot]）', () => {
         const s = mk();
-        const item = { type: 'weapon', stats: { attack: 100, criticalRate: 0.1, critDamage: 20, luck: 3 }, refineLevel: 10, rarity: 'rainbow' };
+        const item = { type: 'weapon', stats: { attack: 100, criticalRate: 0.1, critDamage: 20, luck: 3 }, rarity: 'rainbow' };
+        s.game.persistentState.player.refineLevels = { weapon: 100 };   // 槽位 +100 = 旧 +10
         s.game.persistentState.player.equipment = { weapon: item };
         // ① 进战斗
         const eff = s.calculateEquipmentEffects();
@@ -499,7 +527,7 @@ describe('EquipmentSystem.refineBonus：精炼加成唯一公式（三处调用�
         expect(eff.attack).toBe(200);
         expect(eff.luck).toBe(13);
         // ② 战力比较：effectiveStats = base + refineBonus，再喂给 calculateCombatPower；这里拆开验 effectiveStats 的每个分量
-        const bonus = (stat) => EquipmentSystem.refineBonus(stat, item.stats[stat], item.refineLevel);
+        const bonus = (stat) => EquipmentSystem.refineBonus(stat, item.stats[stat], 100);
         expect(bonus('criticalRate')).toBeCloseTo(eff.criticalRate - item.stats.criticalRate, 12);
         expect(bonus('critDamage')).toBeCloseTo(eff.critDamage - item.stats.critDamage, 12);
         expect(bonus('attack')).toBe(eff.attack - item.stats.attack);
@@ -510,7 +538,7 @@ describe('EquipmentSystem.refineBonus：精炼加成唯一公式（三处调用�
         expect(EquipmentSystem.formatStatValue('accuracy', 0.25)).toBe('25.0%');
     });
 
-    it('源码契约：equipment.js / game.js 不再手抄精炼公式（0.005×N / ×0.1 只许出现在 refineBonus 里）', () => {
+    it('源码契约：equipment.js / game.js 不再手抄精炼公式（旧公式常数只许出现在 refineBonus 里；战力签名含 opts）', () => {
         const strip = (src) => src.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:])\/\/[^\n]*/g, '$1');
         const eq = strip(readFileSync(new URL('../../equipment.js', import.meta.url), 'utf8'));
         const gm = strip(readFileSync(new URL('../../game.js', import.meta.url), 'utf8'));
@@ -526,7 +554,8 @@ describe('EquipmentSystem.refineBonus：精炼加成唯一公式（三处调用�
             expect(i, sig).toBeGreaterThan(0);
             expect(src.slice(i, src.indexOf('\n    }', i)), sig).toContain('refineBonus(');
         }
-        const i = gm.indexOf('calculateEquipmentCombatPower(item) {');
+        const i = gm.indexOf('calculateEquipmentCombatPower(item, opts = {}) {');
+        expect(i, 'calculateEquipmentCombatPower 签名应含 opts（ignoreRefine 潜力比较用）').toBeGreaterThan(0);
         expect(gm.slice(i, gm.indexOf('\n    }', i)), 'calculateEquipmentCombatPower').toContain('refineBonus(');
     });
 });
@@ -681,7 +710,7 @@ function mkRealGame() {
     g.equipmentSystem.getStatsDescription = vi.fn(() => 'atk+1');
     g.equipmentSystem.getEquipmentColorClass = vi.fn(() => 'text-white');
     g.equipmentSystem.getSlotDisplayName = vi.fn((t) => t);
-    g.calculateEquipmentCombatPower = vi.fn((item) => item ? ((item.stats && item.stats.attack) || 0) + 10 * (item.refineLevel || 0) : 0);
+    g.calculateEquipmentCombatPower = vi.fn((item, opts = {}) => item ? ((item.stats && item.stats.attack) || 0) + (opts.ignoreRefine ? 0 : 10 * ((g.getRefineLevels?.()[item.type] ?? item.refineLevel) || 0)) : 0);
     g.invalidateEquipmentEffectsCache = vi.fn();
     g.updateUI = vi.fn();
     g.updateCharacterModal = vi.fn();
@@ -790,14 +819,16 @@ describe('game.js::checkAndEquipBetterGearWithPrompt（真实源码）', () => {
         expect(g.showEquipReplacePrompt).toHaveBeenCalledWith(fresh, cur);
     });
 
-    it('总战力不如当前、但基础战力更高 → showEquipUpgradePrompt，return true（旧 mock 测试里没有这条分支）', () => {
+    it('槽位绑定后潜力分支不可达：基础更高的新装备总战力必胜 → showEquipReplacePrompt（2026-12-23 精炼绑槽位）', () => {
         eventManager.on('equipment:check', vi.fn());
-        const cur = { id: 'c', type: 'weapon', stats: { attack: 20 }, refineLevel: 5 };     // power 70，base 20
-        const fresh = { id: 'f', type: 'weapon', stats: { attack: 50 }, refineLevel: 0 };    // power 50，base 50
+        // 同槽位候选装备精炼等级相同（槽位 +5 → 加成 +50），基础 50 > 20 → 总战力必胜，直接走替换
+        const cur = { id: 'c', type: 'weapon', stats: { attack: 20 } };
+        const fresh = { id: 'f', type: 'weapon', stats: { attack: 50 } };
+        g.persistentState.player.refineLevels = { weapon: 5 };
         g.persistentState.player.equipment.weapon = cur;
         expect(g.checkAndEquipBetterGearWithPrompt(fresh)).toBe(true);
-        expect(g.showEquipReplacePrompt).not.toHaveBeenCalled();
-        expect(g.showEquipUpgradePrompt).toHaveBeenCalledWith(fresh, cur);
+        expect(g.showEquipReplacePrompt).toHaveBeenCalledWith(fresh, cur);
+        expect(g.showEquipUpgradePrompt).not.toHaveBeenCalled();
     });
 
     it('总战力和基础战力都不如当前 → 不弹任何提示，return false（进背包）', () => {
@@ -843,7 +874,7 @@ describe('game.js::renderEquipBagList / switchEquipTab / unequipSelectedSlot（�
     beforeEach(() => {
         eventManager.clear();
         g = mkRealGame();
-        g.calculateEquipmentCombatPower = vi.fn((item) => item ? ((item.stats && item.stats.attack) || 0) + 10 * (item.refineLevel || 0) : 0);
+        g.calculateEquipmentCombatPower = vi.fn((item, opts = {}) => item ? ((item.stats && item.stats.attack) || 0) + (opts.ignoreRefine ? 0 : 10 * ((g.getRefineLevels?.()[item.type] ?? item.refineLevel) || 0)) : 0);
         g.equipmentSystem.getEquipmentColorClass = vi.fn(() => 'text-ink');
         g.equipmentSystem.getRealmBadge = vi.fn(() => null);
         g.equipmentSystem.getSlotDisplayName = vi.fn((s) => ({ weapon: '武器', armor: '护甲' }[s] || s));

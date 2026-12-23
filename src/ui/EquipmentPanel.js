@@ -43,11 +43,14 @@ class EquipmentPanel {
     // 更新单个装备槽的通用方法
     updateSingleEquipmentSlot(element, item, slot, imageUrl) {
         if (item) {
-            // 显示装备并设置图片
+            // 显示装备并设置图片：分境界变体图优先（getSlotImage 按 item.realm 派生），404 时回退传入的单图
+            const url = this.es.getSlotImage(slot, item) || imageUrl || '';
             element.style.opacity = '1';
             element.style.display = ''; // 重置display，防止之前onerror导致的display:none
-            element.src = imageUrl || '';
-            element.onerror = function() { this.style.display = 'none'; };
+            element.src = url;
+            element.onerror = url !== imageUrl
+                ? function() { element.src = imageUrl || ''; element.onerror = function() { this.style.display = 'none'; }; }
+                : function() { this.style.display = 'none'; };
 
             // 根据装备品质设置边框颜色
             const container = element.parentElement;
@@ -138,14 +141,13 @@ class EquipmentPanel {
             return;
         }
 
-        // 从统一配置获取装备图片
-        const equipmentImage = this.es.getSlotConfig(selectedSlot).image;
+        // 从统一配置获取装备图片：身上装备的境界变体优先，否则槽位单图
+        const equipmentImage = (item && this.es.getSlotImage(selectedSlot, item))
+            || this.es.getSlotConfig(selectedSlot).image;
 
         if (item) {
-            // 确保refineLevel有值
-            if (item.refineLevel === undefined) {
-                item.refineLevel = 0;
-            }
+            // 精炼绑槽位（2026-12-23）：等级读槽位，装备不再携带 refineLevel
+            const slotRefine = this.game.getRefineLevels()[selectedSlot] || 0;
 
             // 显示精炼信息
             refineInfo.classList.remove('hidden');
@@ -179,18 +181,20 @@ class EquipmentPanel {
             // 更新精炼等级
             const refineWeaponLevelElement = document.getElementById('refine-weapon-level');
             if (refineWeaponLevelElement) {
-                refineWeaponLevelElement.textContent = `+${item.refineLevel}`;
+                refineWeaponLevelElement.textContent = `+${slotRefine}`;
             }
 
-            // 计算下一级精炼所需材料
+            // 计算下一级精炼所需材料（cap 按身上装备境界）
             const refineRequirementsElement = document.getElementById('refine-requirements');
             if (refineRequirementsElement) {
-                if (item.refineLevel < 10) {
-                    const cost = this.es.calculateRefineCost(item.refineLevel);
+                const realm = Math.min(5, Math.max(0, Math.floor(Number(item.realm ?? (Number(item.level) - 1)) || 0)));
+                const cap = Math.min(EquipmentSystem.REFINE_MAX_LEVEL, EquipmentSystem.REFINE_CAPS_BY_REALM[realm] || 20);
+                if (slotRefine < cap) {
+                    const cost = this.es.calculateRefineCost(slotRefine);
                     refineRequirementsElement.textContent =
                         `灵石:${cost.spiritStones} 玄铁:${cost.iron}`;
                 } else {
-                    refineRequirementsElement.textContent = '已满级';
+                    refineRequirementsElement.textContent = `已达当前境界上限 +${cap}`;
                 }
             }
         } else {
@@ -206,14 +210,13 @@ class EquipmentPanel {
         const item = this.game.persistentState.player.equipment[selectedSlot];
         const refineInfoModal = document.getElementById('refine-info-modal');
 
-        // 从统一配置获取装备图片
-        const equipmentImage = this.es.getSlotConfig(selectedSlot).image;
+        // 从统一配置获取装备图片：身上装备的境界变体优先，否则槽位单图
+        const equipmentImage = (item && this.es.getSlotImage(selectedSlot, item))
+            || this.es.getSlotConfig(selectedSlot).image;
 
         if (item) {
-            // 确保refineLevel有值
-            if (item.refineLevel === undefined) {
-                item.refineLevel = 0;
-            }
+            // 精炼绑槽位（2026-12-23）：等级读槽位，装备不再携带 refineLevel
+            const slotRefine = this.game.getRefineLevels()[selectedSlot] || 0;
 
             // 更新装备图片
             const refineImage = document.getElementById('refine-equipment-image-modal');
@@ -243,20 +246,19 @@ class EquipmentPanel {
             // 更新精炼等级
             const refineWeaponLevelModal = document.getElementById('refine-weapon-level-modal');
             if (refineWeaponLevelModal) {
-                refineWeaponLevelModal.textContent = `+${item.refineLevel}`;
+                refineWeaponLevelModal.textContent = `+${slotRefine}`;
             }
 
-            // 计算下一级精炼所需材料
-            if (item.refineLevel < 10) {
-                const cost = this.es.calculateRefineCost(item.refineLevel);
-                const requirementsModal = document.getElementById('refine-requirements-modal');
-                if (requirementsModal) {
+            // 计算下一级精炼所需材料（cap 按身上装备境界）
+            const realmCap = Math.min(5, Math.max(0, Math.floor(Number(item.realm ?? (Number(item.level) - 1)) || 0)));
+            const cap = Math.min(EquipmentSystem.REFINE_MAX_LEVEL, EquipmentSystem.REFINE_CAPS_BY_REALM[realmCap] || 20);
+            const requirementsModal = document.getElementById('refine-requirements-modal');
+            if (requirementsModal) {
+                if (slotRefine < cap) {
+                    const cost = this.es.calculateRefineCost(slotRefine);
                     requirementsModal.textContent = `灵石:${cost.spiritStones} 玄铁:${cost.iron}`;
-                }
-            } else {
-                const requirementsModal = document.getElementById('refine-requirements-modal');
-                if (requirementsModal) {
-                    requirementsModal.textContent = '已满级';
+                } else {
+                    requirementsModal.textContent = `已达当前境界上限 +${cap}`;
                 }
             }
 
@@ -322,9 +324,9 @@ class EquipmentPanel {
         for (const stat of statOrder) {
             if (!item.stats[stat]) continue;
 
-            // item.stats 存储的是基础属性（精炼不会修改它）
+            // item.stats 存储的是基础属性（精炼不会修改它）；精炼绑槽位（2026-12-23）——等级读槽位
             const baseValue = item.stats[stat];
-            const refineLevel = item.refineLevel || 0;
+            const refineLevel = this.game.getRefineLevels()[item.slot || item.type] || 0;
 
             // 精炼加成走唯一公式入口（和进战斗的 calculateEquipmentEffects / 战力比较同一份）
             const bonusValue = ES.refineBonus(stat, baseValue, refineLevel);
@@ -366,20 +368,20 @@ class EquipmentPanel {
         if (item) {
             detailPanel.classList.remove('hidden');
 
-            // 更新装备图片
+            // 更新装备图片：装备的境界变体优先，404 回退传入的单图
             const detailImage = document.getElementById('detail-equipment-image');
             const detailIcon = document.getElementById('detail-equipment-icon');
             if (detailImage && detailIcon) {
-                const imgSrc = imageMap[slot] || '';
+                const fallback = imageMap[slot] || '';
+                const imgSrc = this.es.getSlotImage(slot, item) || fallback;
                 if (imgSrc) {
                     detailImage.src = imgSrc;
                     detailImage.style.opacity = '1';
                     detailImage.style.display = 'block';
                     detailIcon.style.display = 'none';
-                    detailImage.onerror = function() {
-                        detailImage.style.opacity = '0';
-                        detailIcon.style.display = 'block';
-                    };
+                    detailImage.onerror = imgSrc !== fallback
+                        ? function() { detailImage.src = fallback; detailImage.onerror = function() { detailImage.style.opacity = '0'; detailIcon.style.display = 'block'; }; }
+                        : function() { detailImage.style.opacity = '0'; detailIcon.style.display = 'block'; };
                 }
             }
 
@@ -399,7 +401,7 @@ class EquipmentPanel {
 
             const detailRefine = document.getElementById('detail-equipment-refine');
             if (detailRefine) {
-                detailRefine.textContent = `+${item.refineLevel || 0}`;
+                detailRefine.textContent = `+${this.game.getRefineLevels()[slot] || 0}`;
             }
 
             // 更新属性列表

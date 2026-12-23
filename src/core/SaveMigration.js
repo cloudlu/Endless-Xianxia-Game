@@ -18,6 +18,7 @@
  *                       + mapZone / 章节化字段兜底
  *   sanitizeCollection / pruneTransientKeys
  *   migrateEquipmentFields 装备补 realm / itemLevel（2026-12-20 平衡重构 §3.3），stats 只升不降
+ *   migrateRefineToSlots 精炼绑槽位（2026-12-23）：身上装备的 refineLevel 一次性搬入 player.refineLevels[slot]
  */
 class SaveMigration {
     static STARTING_WAYPOINT = 'xianxia-mountain';
@@ -67,6 +68,27 @@ class SaveMigration {
 
     static _asObject(value) {
         return (value && typeof value === 'object' && !Array.isArray(value)) ? value : {};
+    }
+
+    /**
+     * 精炼绑槽位迁移（2026-12-23）：老存档的精炼等级存在装备上（item.refineLevel），新结构存 player.refineLevels[slot]。
+     * 只搬「身上装备」的等级（背包里的旧装备曾经被精炼过也认——但按 v2.1 逻辑精炼只发生在身上装备，背包件必为 0）。
+     * 幂等：refineLevels 已存在 → 只把缺失槽位按旧字段补齐；装备上的旧字段保留不清（避免中途回滚存档丢数据）。
+     * @param {Object} player persistentState.player（就地修改）
+     * @returns {Object} 同一个 player
+     */
+    static migrateRefineToSlots(player) {
+        if (!player || typeof player !== 'object') return player;
+        const eq = SaveMigration._asObject(player.equipment);
+        if (!player.refineLevels || typeof player.refineLevels !== 'object') player.refineLevels = {};
+        for (const slot of Object.keys(eq)) {
+            const item = eq[slot];
+            const lv = Math.max(0, Math.floor(Number(item?.refineLevel) || 0));
+            if (lv > 0 && Number(player.refineLevels[slot] ?? 0) < lv) {
+                player.refineLevels[slot] = lv;
+            }
+        }
+        return player;
     }
 
     /**

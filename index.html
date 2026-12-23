@@ -507,6 +507,23 @@
         .q-slot > span { font-size: 11px; color: #7A6560; line-height: 1; }
         .q-slot:hover { transform: translateY(-2px); box-shadow: 0 3px 0 0 rgba(61, 43, 43, 0.4); }
         .q-slot.selected { box-shadow: 0 0 0 3px #F6B73C; }
+        /* 环绕式装备槽（2026-12-23）：立绘相框内左右两列留白带。grid 3 列（17% | 弹性中轴 | 17%），
+           align-content: space-between 让两列各 4 槽上下贴边；padding 压住相框圆角。
+           选择器必须 .q-slot.q-slot-doll 双类：单类会被上面 .q-slot 的 position:relative 同特异性覆盖。 */
+        .equip-doll-slots {
+            position: absolute; inset: 0; z-index: 2;
+            display: grid; grid-template-columns: 17% 1fr 17%;
+            align-content: space-between; justify-items: center;
+            padding: 2.5% 1%;
+            pointer-events: none;
+        }
+        .q-slot.q-slot-doll {
+            position: static;           /* 相对 .equip-doll-slots 定位，不相对自身文档流 */
+            pointer-events: auto;
+        }
+        .equip-doll-slots .q-slot-doll { width: 100%; }
+        .equip-doll-slots .q-slot-doll:nth-child(odd)  { grid-column: 1; }  /* 左列：武器/灵宝/法器/护符 */
+        .equip-doll-slots .q-slot-doll:nth-child(even) { grid-column: 3; }  /* 右列：头盔/护甲/下裳/靴子 */
         /* 境界角标（装备槽 / 背包格子右上角；文案 + class 由 equipment.getRealmBadge 给）：玩家「怎么知道现在是什么阶段的装备」。
            和品质色（白 / 蓝 / 紫 / 金 / 彩 = 描边 + 字色）在维度上错开：境界是圆角小方块 + 递进色阶（墨 → 青 → 绿 → 橙 → 紫 → 赤金），品质仍是描边。 */
         .q-realm-badge {
@@ -1645,9 +1662,22 @@
                     <!-- 立绘卡：纸白相框；境界信息放相框下方的纸条里（不盖立绘） -->
                     <div class="q-card p-2">
                         <div class="relative w-full aspect-[3/4] rounded-[14px] overflow-hidden bg-paper-2 border-2 border-ink/15">
-                            <img id="character-body-modal" src="Images/default-character.png" alt="立绘" class="w-full h-full object-cover object-top" onerror="this.style.display='none'; this.nextElementSibling.style.display='flex';">
+                            <img id="character-body-modal" src="Images/default-character.png" alt="立绘" class="w-full h-full object-contain object-bottom" onerror="this.style.display='none'; this.nextElementSibling.style.display='flex';">
                             <div class="absolute inset-0 items-center justify-center bg-paper-2" style="display: none;">
                                 <i class="fa fa-user text-6xl text-ink-faint"></i>
+                            </div>
+                            <!-- 环绕式装备槽（2026-12-23）：全身立绘 object-contain 居中，槽位在相框内左右两列留白带，人物中轴不遮挡。
+                                 左列 = 武器/灵宝/法器/护符，右列 = 头盔/护甲/下裳/靴子，两列四行 grid 对齐。
+                                 无文字标签，名字走 data-tooltip；点击/双击交互与原横排装备栏一致（同一组 .equipment-slot-modal + id） -->
+                            <div class="equip-doll-slots">
+                                <div class="equipment-slot-modal q-slot q-slot-doll" data-slot="weapon" data-tooltip="武器"><img id="character-weapon-modal" src="" alt="武器" class="w-8 h-8 object-contain opacity-0"><i class="fa fa-khanda"></i></div>
+                                <div class="equipment-slot-modal q-slot q-slot-doll" data-slot="helmet" data-tooltip="头盔"><img id="character-helmet-modal" src="" alt="头盔" class="w-8 h-8 object-contain opacity-0"><i class="fa fa-helmet-safety"></i></div>
+                                <div class="equipment-slot-modal q-slot q-slot-doll" data-slot="spiritTreasure" data-tooltip="灵宝"><img id="character-spiritTreasure-modal" src="" alt="灵宝" class="w-8 h-8 object-contain opacity-0"><i class="fa fa-gem"></i></div>
+                                <div class="equipment-slot-modal q-slot q-slot-doll" data-slot="armor" data-tooltip="护甲"><img id="character-armor-modal" src="" alt="护甲" class="w-8 h-8 object-contain opacity-0"><i class="fa fa-shield-halved"></i></div>
+                                <div class="equipment-slot-modal q-slot q-slot-doll" data-slot="magicArtifact" data-tooltip="法器"><img id="character-magicArtifact-modal" src="" alt="法器" class="w-8 h-8 object-contain opacity-0"><i class="fa fa-wand-sparkles"></i></div>
+                                <div class="equipment-slot-modal q-slot q-slot-doll" data-slot="pants" data-tooltip="下裳"><img id="character-pants-modal" src="" alt="下裳" class="w-8 h-8 object-contain opacity-0"><i class="fa fa-socks"></i></div>
+                                <div class="equipment-slot-modal q-slot q-slot-doll" data-slot="amulet" data-tooltip="护符"><img id="character-amulet-modal" src="" alt="护符" class="w-8 h-8 object-contain opacity-0"><i class="fa fa-scroll"></i></div>
+                                <div class="equipment-slot-modal q-slot q-slot-doll" data-slot="boots" data-tooltip="靴子"><img id="character-boots-modal" src="" alt="靴子" class="w-8 h-8 object-contain opacity-0"><i class="fa fa-shoe-prints"></i></div>
                             </div>
                         </div>
                         <div class="mt-2 px-1">
@@ -1664,21 +1694,11 @@
                         </div>
                     </div>
 
-                    <!-- 操作按钮 -->
-                    <div class="grid grid-cols-3 gap-2">
-                        <button id="breakthrough-btn-modal" class="q-btn q-btn-gold" disabled>
-                            <i class="fa fa-arrow-up"></i> 境界突破
-                        </button>
-                        <button id="auto-equip-btn-modal" class="q-btn">
-                            <i class="fa fa-magic"></i> 自动装备
-                        </button>
-                        <button id="open-inventory-btn-modal" class="q-btn" data-tooltip="打开完整背包（全部部位 / 消耗品 / 合成）">
-                            <i class="fa fa-bag-shopping"></i> 背包
-                        </button>
-                    </div>
-                    <div id="breakthrough-requirement-modal" class="text-center text-xs text-ink-soft -mt-1">
-                        等级达到上限并拥有足够突破石可突破
-                    </div>
+                    <!-- 操作按钮（2026-12-23 三轮精简）：境界突破迁入修炼室（技能树面板头部，闭关突破更符合世界观）；
+                         背包按钮删除（顶部 HUD 已有完整背包入口，面板内「背包」页签覆盖按部位浏览）；
+                         自动装备迁至右列页签行（贴着精炼/背包/卸下操作）。
+                         breakthrough-requirement-modal 保留为隐藏容器：updateBreakthroughState 兼容写入，避免删 id 造成静默断链 -->
+                    <div id="breakthrough-requirement-modal" class="hidden"></div>
 
                     <!-- 拥有资源 -->
                     <div class="q-card q-inset p-3">
@@ -1728,20 +1748,7 @@
                         </div>
                     </section>
 
-                    <!-- 装备栏：8 格一行 -->
-                    <section>
-                        <h3 class="q-h3"><i class="fa fa-shield-halved text-accent-ink"></i> 装备栏 <span class="text-xs font-normal text-ink-soft ml-1">点击槽位 → 下方看精炼 / 背包同部位</span></h3>
-                        <div class="grid grid-cols-8 gap-2">
-                            <div class="equipment-slot-modal q-slot" data-slot="helmet"><img id="character-helmet-modal" src="" alt="头盔" class="w-8 h-8 object-contain opacity-0"><i class="fa fa-helmet-safety"></i><span>头盔</span></div>
-                            <div class="equipment-slot-modal q-slot" data-slot="weapon"><img id="character-weapon-modal" src="" alt="武器" class="w-8 h-8 object-contain opacity-0"><i class="fa fa-khanda"></i><span>武器</span></div>
-                            <div class="equipment-slot-modal q-slot" data-slot="armor"><img id="character-armor-modal" src="" alt="护甲" class="w-8 h-8 object-contain opacity-0"><i class="fa fa-shield-halved"></i><span>护甲</span></div>
-                            <div class="equipment-slot-modal q-slot" data-slot="spiritTreasure"><img id="character-spiritTreasure-modal" src="" alt="灵宝" class="w-8 h-8 object-contain opacity-0"><i class="fa fa-gem"></i><span>灵宝</span></div>
-                            <div class="equipment-slot-modal q-slot" data-slot="pants"><img id="character-pants-modal" src="" alt="下裳" class="w-8 h-8 object-contain opacity-0"><i class="fa fa-socks"></i><span>下裳</span></div>
-                            <div class="equipment-slot-modal q-slot" data-slot="boots"><img id="character-boots-modal" src="" alt="靴子" class="w-8 h-8 object-contain opacity-0"><i class="fa fa-shoe-prints"></i><span>靴子</span></div>
-                            <div class="equipment-slot-modal q-slot" data-slot="magicArtifact"><img id="character-magicArtifact-modal" src="" alt="法器" class="w-8 h-8 object-contain opacity-0"><i class="fa fa-wand-sparkles"></i><span>法器</span></div>
-                            <div class="equipment-slot-modal q-slot" data-slot="amulet"><img id="character-amulet-modal" src="" alt="护符" class="w-8 h-8 object-contain opacity-0"><i class="fa fa-scroll"></i><span>护符</span></div>
-                        </div>
-                    </section>
+                    <!-- 装备栏（2026-12-23 环绕式）：8 槽迁入左列立绘相框（.equip-doll-slots），此处不再有横排 -->
 
                     <!-- 精炼 / 背包 页签（2026-12-21 B 方案：人物面板变成换装中心——「精炼」= 原精炼区；「背包」= 当前槽位部位的背包装备列表，
                          点一件直接对比 + 穿上，卸下后在这里一眼看到它、点一下穿回。JS：game.js::switchEquipTab / renderEquipBagList） -->
@@ -1750,6 +1757,7 @@
                             <button id="equip-tab-btn-refine" class="q-tab active" data-equip-tab="refine"><i class="fa fa-hammer"></i> 精炼</button>
                             <button id="equip-tab-btn-bag" class="q-tab" data-equip-tab="bag"><i class="fa fa-bag-shopping"></i> 背包 <span id="equip-tab-bag-count" class="text-xs font-normal opacity-80"></span></button>
                             <span id="equip-tab-slot-name" class="ml-auto text-xs text-ink-soft"></span>
+                            <button id="auto-equip-btn-modal" class="q-btn q-btn-sm" data-tooltip="一键穿上背包里战力最高的装备"><i class="fa fa-magic"></i> 自动装备</button>
                             <button id="unequip-slot-btn-modal" class="q-btn q-btn-sm" data-tooltip="卸下当前槽位的装备，放回背包"><i class="fa fa-arrow-down"></i> 卸下</button>
                         </div>
 
@@ -1780,10 +1788,10 @@
                             </div>
                             <div class="w-[220px] shrink-0 flex flex-col gap-2">
                                 <div class="text-[11px] text-ink-soft leading-snug space-y-0.5 mb-0.5">
-                                    <div><i class="fa fa-info-circle text-gold-ink mr-1"></i>精炼：基础属性 +10%/级，最高 +10</div>
-                                    <div><i class="fa fa-info-circle text-spirit mr-1"></i>刷新：重随机属性，保留精炼等级</div>
+                                    <div><i class="fa fa-info-circle text-gold-ink mr-1"></i>精炼：基础属性 +1%/级（上限 120，随境界解锁），绑槽位——换新装备不用重炼</div>
+                                    <div><i class="fa fa-info-circle text-spirit mr-1"></i>刷新：重随机属性，精炼等级跟槽位走不受影响</div>
                                 </div>
-                                <button id="refine-weapon-btn-modal" class="q-btn q-btn-gold flex-1" data-tooltip="消耗材料提升装备基础属性10%">
+                                <button id="refine-weapon-btn-modal" class="q-btn q-btn-gold flex-1" data-tooltip="消耗材料提升装备基础属性1%">
                                     <i class="fa fa-arrow-up"></i> 精炼装备
                                 </button>
                                 <button id="refresh-equipment-btn-modal" class="q-btn q-btn-primary flex-1" data-tooltip="重新随机装备属性">
@@ -2288,6 +2296,13 @@
                         <h2 class="text-xl font-bold text-ink flex items-center gap-2">
                             <i class="fa fa-magic text-spirit"></i> 技能树 <span class="text-xs font-normal text-ink-soft ml-1">修炼功法与技能</span>
                         </h2>
+                        <!-- 境界突破（2026-12-23 从人物面板迁入修炼室：闭关突破，主题贴合；原 #breakthrough-btn 已随人物面板精简删除） -->
+                        <div class="flex items-center gap-2 ml-2 pl-3 border-l border-ink/15">
+                            <button id="breakthrough-btn-skilltree" class="q-btn q-btn-gold q-btn-sm" disabled>
+                                <i class="fa fa-arrow-up"></i> 境界突破
+                            </button>
+                            <div id="breakthrough-requirement-skilltree" class="text-xs text-ink-soft max-w-[280px] leading-snug"></div>
+                        </div>
                     </div>
                     <button id="close-skill-tree-modal" class="q-close" aria-label="关闭">
                         <i class="fa fa-times"></i>

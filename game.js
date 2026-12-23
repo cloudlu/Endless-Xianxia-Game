@@ -3568,12 +3568,30 @@ class EndlessCultivationGame {
         });
     }
 
+    // 精炼绑槽位（2026-12-23）：等级存 player.refineLevels[slot]，换装备不重炼。
+    // 兼容读取：refineLevels 结构缺失时按身上装备的旧 item.refineLevel 就地搬入（老存档无 SaveMigration 环境时的兜底）
+    getRefineLevels() {
+        const player = this.persistentState?.player;
+        if (!player) return {};
+        if (!player.refineLevels) {
+            player.refineLevels = {};
+            const eq = player.equipment || {};
+            for (const slot of Object.keys(eq)) {
+                const lv = Number(eq[slot]?.refineLevel) || 0;
+                if (lv > 0) player.refineLevels[slot] = lv;
+            }
+        }
+        return player.refineLevels;
+    }
+
     /**
-     * 计算单件装备战力（含精炼加成）
+     * 计算单件装备战力（含精炼加成）——精炼读槽位等级（绑槽位不绑装备，2026-12-23）
+     * @param {Object} item
+     * @param {{ ignoreRefine?: boolean }} [opts] ignoreRefine=true 只算基础战力（潜力比较用）
      */
-    calculateEquipmentCombatPower(item) {
+    calculateEquipmentCombatPower(item, opts = {}) {
         if (!item || !item.stats) return 0;
-        const refineLevel = item.refineLevel || 0;
+        const refineLevel = opts.ignoreRefine ? 0 : (this.getRefineLevels()[item.slot || item.type] || 0);
         const effectiveStats = {};
         for (const stat in item.stats) {
             // 精炼加成走唯一公式入口（和进战斗的 calculateEquipmentEffects / 精炼面板显示同一份；
@@ -6030,6 +6048,8 @@ class EndlessCultivationGame {
         if (!player || !this.metadata?.realmConfig) return false;
         if (typeof window === 'undefined' || !window.SaveMigration) return false;
         window.SaveMigration.migrateEquipmentFields(player, this.calculateTotalLevel(), this.metadata, window.EnemyScaling);
+        // 精炼绑槽位（2026-12-23）：身上装备的 refineLevel 一次性搬入 player.refineLevels[slot]（幂等）
+        window.SaveMigration.migrateRefineToSlots(player);
         return true;
     }
 
@@ -6882,7 +6902,7 @@ class EndlessCultivationGame {
             return true;
         }
 
-        // 比较总战力（含精炼）
+        // 比较总战力（含精炼——精炼绑槽位，同槽位候选装备精炼等级相同，比较自动退化为纯基础战力比）
         const newItemPower = this.calculateEquipmentCombatPower(item);
         const currentItemPower = this.calculateEquipmentCombatPower(currentItem);
 
@@ -6891,9 +6911,9 @@ class EndlessCultivationGame {
             return true;
         }
 
-        // 总战力不如当前，但基础战力更高 → 提示潜力装备
-        const newItemBase = this.calculateEquipmentCombatPower({ ...item, refineLevel: 0 });
-        const currentItemBase = this.calculateEquipmentCombatPower({ ...currentItem, refineLevel: 0 });
+        // 总战力打平但基础更高 → 提示潜力装备
+        const newItemBase = this.calculateEquipmentCombatPower(item, { ignoreRefine: true });
+        const currentItemBase = this.calculateEquipmentCombatPower(currentItem, { ignoreRefine: true });
 
         if (newItemBase > currentItemBase) {
             this.showEquipUpgradePrompt(item, currentItem);
@@ -6927,7 +6947,7 @@ class EndlessCultivationGame {
             return true;
         }
 
-        // 比较总战力（含精炼）
+        // 比较总战力（含精炼——精炼绑槽位，同槽位候选装备精炼等级相同）
         const newItemPower = this.calculateEquipmentCombatPower(item);
         const currentItemPower = this.calculateEquipmentCombatPower(currentItem);
 
@@ -6938,8 +6958,8 @@ class EndlessCultivationGame {
         }
 
         // 总战力不如当前，但基础战力更高 → 提示潜力装备
-        const newItemBase = this.calculateEquipmentCombatPower({ ...item, refineLevel: 0 });
-        const currentItemBase = this.calculateEquipmentCombatPower({ ...currentItem, refineLevel: 0 });
+        const newItemBase = this.calculateEquipmentCombatPower(item, { ignoreRefine: true });
+        const currentItemBase = this.calculateEquipmentCombatPower(currentItem, { ignoreRefine: true });
 
         if (newItemBase > currentItemBase) {
             this.showEquipUpgradePrompt(item, currentItem);
@@ -7584,7 +7604,7 @@ class EndlessCultivationGame {
         for (const { item, power } of entries) {
             const colorClass = es.getEquipmentColorClass(item);
             const isBetter = power > wearingPower;
-            const refine = item.refineLevel || 0;
+            const refine = this.getRefineLevels()[slot] || 0;   // 精炼绑槽位（2026-12-23）：显示槽位等级，穿上即为此精炼
             const badge = es.getRealmBadge(item);
             const row = document.createElement('div');
             row.className = `q-inset rounded-xl p-2 text-xs ${isBetter ? 'ring-2 ring-success/60' : ''}`;
@@ -7931,8 +7951,10 @@ class EndlessCultivationGame {
                     info += `<div class="q-tip-desc">${this.equipmentSystem.getStatsDescription(item.stats)}</div>`;
                 }
                 info += `<div class="q-tip-row">品质: <span class="${rarityColor}">${item.rarityDisplayName || '白色'}</span></div>`;
-                if (item.refineLevel && item.refineLevel > 0) {
-                    info += `<div class="q-tip-row">精炼: +${item.refineLevel}</div>`;
+                // 精炼绑槽位（2026-12-23）：显示该槽位等级——背包里这件装备穿上后即为此精炼
+                const slotRefine = this.getRefineLevels()[item.slot || item.type] || 0;
+                if (slotRefine > 0) {
+                    info += `<div class="q-tip-row">精炼: +${slotRefine}（槽位）</div>`;
                 }
             }
             tooltip.innerHTML = info;
