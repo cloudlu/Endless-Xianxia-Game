@@ -137,7 +137,7 @@ describe('玩家可见出口都走总等级（真实 game.js 行为）', () => {
     test('升级日志写总等级：「恭喜你升级到27级！」', () => {
         const g = mkLevelGame();
         // 刚好升 1 级：总等级 26 的需求（_migratePlayerProgress 会把 maxExp 重算成这个值）
-        g.persistentState.player.exp = 40 * Math.pow(26, 1.35);
+        g.persistentState.player.exp = 40 * Math.pow(26, 1.40);
         g.audioSystem = {};
         g.mainQuestSystem = { initLevelQuests: vi.fn(), trackMainQuestProgress: vi.fn() };
         stubDom(g);
@@ -183,21 +183,21 @@ describe('经验曲线按总等级算（玩家 report：「打一两个怪就能
         g.persistentState.player.exp = 4220;
         g.checkLevelUp();
         expect(g.persistentState.player.realm.currentLevel).toBe(1);
-        expect(g.persistentState.player.maxExp).toBe(Math.floor(40 * Math.pow(211, 1.35)));
+        expect(g.persistentState.player.maxExp).toBe(Math.floor(40 * Math.pow(211, 1.40)));
     });
 
-    test('炼气前期 1 → 2 要 14 杀（需求 54934 / 单杀 4220）：需求随总等级涨、不再每次突破归 100', () => {
+    test('炼气前期 1 → 2 要 17 杀（需求 40×211^1.40≈71788 / 单杀 4220）：需求随总等级涨、不再每次突破归 100', () => {
         const g = qiGame();
         g.audioSystem = {};
         g.mainQuestSystem = { initLevelQuests: vi.fn(), trackMainQuestProgress: vi.fn() };
         stubDom(g);
-        g.persistentState.player.exp = 13 * 4220;
+        g.persistentState.player.exp = 17 * 4220;
         g.checkLevelUp();
         expect(g.persistentState.player.realm.currentLevel).toBe(1);
         g.persistentState.player.exp += 4220;
         g.checkLevelUp();
         expect(g.persistentState.player.realm.currentLevel).toBe(2);
-        expect(g.persistentState.player.maxExp).toBe(Math.floor(40 * Math.pow(212, 1.35)));
+        expect(g.persistentState.player.maxExp).toBe(Math.floor(40 * Math.pow(212, 1.40)));
     });
 
     test('突破后 maxExp 按新阶段的总等级算，不是 1 级的 40', () => {
@@ -211,7 +211,7 @@ describe('经验曲线按总等级算（玩家 report：「打一两个怪就能
         stubDom(g);
         expect(g.attemptBreakthrough()).toBe(true);
         expect(g.persistentState.player.realm).toEqual({ currentRealm: 0, currentStage: 2, currentLevel: 1 });
-        expect(g.persistentState.player.maxExp).toBe(Math.floor(40 * Math.pow(11, 1.35)));   // 总等级 11
+        expect(g.persistentState.player.maxExp).toBe(Math.floor(40 * Math.pow(11, 1.40)));   // 总等级 11
     });
 
     test('_migratePlayerProgress：老存档 maxExp 还是旧曲线值 → 重算成总等级曲线；exp 夹到 maxExp（不送级）', () => {
@@ -219,7 +219,7 @@ describe('经验曲线按总等级算（玩家 report：「打一两个怪就能
         g.persistentState.player.maxExp = 100;       // 旧曲线 1 级
         g.persistentState.player.exp = 99999999;    // 异常溢出
         g._migratePlayerProgress(true);
-        expect(g.persistentState.player.maxExp).toBe(Math.floor(40 * Math.pow(211, 1.35)));
+        expect(g.persistentState.player.maxExp).toBe(Math.floor(40 * Math.pow(211, 1.40)));
         expect(g.persistentState.player.exp).toBe(g.persistentState.player.maxExp);
     });
 
@@ -233,11 +233,11 @@ describe('经验曲线按总等级算（玩家 report：「打一两个怪就能
         expect(g.persistentState.player.maxExp).toBe(2238);   // 不动
         g.persistentState.player.maxExp = NaN;
         g._migratePlayerProgress(true);
-        expect(g.persistentState.player.maxExp).toBe(Math.floor(40 * Math.pow(5, 1.35)));   // 非有限值 → 阶段内等级兜底
+        expect(g.persistentState.player.maxExp).toBe(Math.floor(40 * Math.pow(5, 1.40)));   // 非有限值 → 阶段内等级兜底
         g.metadata = { realmConfig: [{ name: '武者', stages: WARRIOR }, { name: '炼气', stages: QI }] };
         g.persistentState.player.maxExp = 2238;
         g._migratePlayerProgress(true);
-        expect(g.persistentState.player.maxExp).toBe(Math.floor(40 * Math.pow(215, 1.35))); // metadata 到了 → 总等级 215
+        expect(g.persistentState.player.maxExp).toBe(Math.floor(40 * Math.pow(215, 1.40))); // metadata 到了 → 总等级 215
         expect(g.persistentState.player.exp).toBe(4220);      // 215 级需求 58k，4220 不用夹
     });
 
@@ -284,7 +284,7 @@ describe('资源墙：战斗内基础回复停 / 升级只回 30%（balance-rede
         stubDom(g);
         g.persistentState.player.hp = 10;
         g.persistentState.player.energy = 5;
-        g.persistentState.player.exp = 40 * Math.pow(26, 1.35);   // 刚好升 1 级（26 → 27）
+        g.persistentState.player.exp = 40 * Math.pow(26, 1.40);   // 刚好升 1 级（26 → 27）
         g.checkLevelUp();
         expect(g.persistentState.player.realm.currentLevel).toBe(7);
         expect(g.persistentState.player.hp).toBe(10 + 30);        // maxHp 100 × 30%

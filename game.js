@@ -2906,14 +2906,19 @@ class EndlessCultivationGame {
     /**
      * 升到指定等级所需经验（按【总等级】，2026-12-19 起；传 realm.currentLevel 会跨大境界后一杀多级）。
      * 旧实现按 maxExp *= 1.5 指数增长（100 → 2.5M 只需 24 级），后期必然卡死。
-     * 改为多项式曲线：EXP_BASE × 总等级^1.35，早期节奏接近原版，后期增长可控。
+     * 改为多项式曲线：EXP_BASE × 总等级^EXP_EXPONENT（1.40，2026-12-23 四轮：1.35→1.40，
+     * 升级频率 5.8→7.3 只/级@T96 降 26%——「几只一级」体感修复；到化神总时长 9.8→10.5 天 +7%，
+     * 因为瓶颈在突破石闸(62,411 颗≈7.9 天)不在经验，多出的 0.7 天本来也要在石头闸排队）。
+     * 早期节奏接近原版，后期增长可控。
      */
     getExpRequiredForLevel(level = this.calculateTotalLevel()) {
         if (typeof window !== 'undefined' && window.Progression) {
             return window.Progression.expRequiredForLevel(level);
         }
         const lv = Math.max(1, Math.floor(Number(level) || 1));
-        return Math.floor(40 * Math.pow(lv, 1.35));
+        // 降级路径（无 Progression 的测试沙箱 / 旧环境）：与 Progression.EXP_EXPONENT 保持同值（改曲线两处同步）
+        const exponent = (typeof Progression !== 'undefined' && Progression.EXP_EXPONENT) || 1.40;
+        return Math.floor(40 * Math.pow(lv, exponent));
     }
 
     // 检查升级（支持一次获得大量经验连升多级）
@@ -6034,7 +6039,7 @@ class EndlessCultivationGame {
     /**
      * 进度曲线迁移（幂等）
      * 旧版 maxExp 按 1.5^(level-1) 指数增长，真实存档已出现 25 万~250 万的天文数字；
-     * 2026-12-19 之前又按阶段内等级算 100 × lv^1.35。这里将 maxExp 归一到当前曲线（EXP_BASE × 总等级^1.35）。
+     * 2026-12-19 之前又按阶段内等级算 100 × lv^EXP_EXPONENT。这里将 maxExp 归一到当前曲线（EXP_BASE × 总等级^EXP_EXPONENT）。
      * @param {boolean} clampExp - true：同时把 exp 截断到 maxExp（加载时用，最多保留一整级经验）；
      *                             false：保留溢出经验，交给 checkLevelUp 循环结算多级。
      */

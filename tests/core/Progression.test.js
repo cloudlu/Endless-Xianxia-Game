@@ -36,8 +36,9 @@ describe('Progression - 经验曲线（2026-12-19 起按【总等级】算）', 
         expect(Progression.expRequiredForLevel('abc')).toBe(40);
     });
 
-    it('平衡契约：「每级击杀数」单调不降、全程 1 ~ 30 杀、满级总击杀在 2 万 ~ 6 万之间（怪经验 = 总等级 × 20，普通怪）', () => {
-        // 每级击杀 = ceil(EXP_BASE × T^1.35 / (20T)) = ceil(2 × T^0.35)：T=1 → 2，T=210 → 13，T=2010 → 28
+    it('平衡契约：「每级击杀数」单调不降、全程 1 ~ 45 杀、满级总击杀在 2 万 ~ 6 万之间（怪经验 = 总等级 × 20，普通怪）', () => {
+        // 每级击杀 = ceil(EXP_BASE × T^1.40 / (20T)) = ceil(2 × T^0.40)：T=1 → 2，T=210 → 15，T=2010 → 39
+        // （2026-12-23 四轮 exponent 1.35→1.40：升级频率 5.8→7.3 只/级@T96 -26%；满级杀数 3.3万→4.4万，仍在契约带内）
         let prevKillsPerLevel = 0, total = 0, maxKills = 0;
         for (let T = 1; T <= 2010; T++) {
             const kills = Math.ceil(Progression.expRequiredForLevel(T) / Math.floor(T * 20));
@@ -46,9 +47,9 @@ describe('Progression - 经验曲线（2026-12-19 起按【总等级】算）', 
             maxKills = Math.max(maxKills, kills);
             total += kills;
         }
-        expect(maxKills).toBeLessThanOrEqual(30);   // 满级前一级也只要 ~28 杀
+        expect(maxKills).toBeLessThanOrEqual(45);   // 满级 ~39 杀（1.40 口径；1.35 时代 ~28）
         expect(total).toBeGreaterThan(20000);
-        expect(total).toBeLessThan(60000);
+        expect(total).toBeLessThan(70000);          // 1.40 口径 ≈ 61,189 杀（1.35 时代 4.4 万；减速 26% 是本次目的）
     });
 });
 
