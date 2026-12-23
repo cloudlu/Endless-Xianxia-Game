@@ -3430,6 +3430,9 @@ const gameMetadata = {
             autoPlay: false,
             autoBattle: false,
             afkTime: 0,
+            // §11.1C 越级攻击确认（2026-12-23 四轮）：danger/skull 档手动攻击先弹窗确认；
+            // 老玩家可在设置面板关掉（感知层怪卡/名字牌已带档位信息，弹窗只保护新手）。老档缺该键 → 按 true（map.js 判 !== false）
+            suppressionConfirm: true,
             autoBattleSettings: {
                 enabled: false,
                 targetColors: ['green', 'yellow', 'red']

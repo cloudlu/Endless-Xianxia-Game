@@ -2252,6 +2252,13 @@ class EndlessCultivationGame {
             this.openSettingsModal();
         });
         bindEvent('#close-settings-modal', 'click', () => this.closeSettingsModal());
+        // §11.1C：越级攻击确认弹窗开关（勾 = 弹窗确认；不勾 = 直接开打，怪卡/名字牌档位标记仍显示）
+        bindEvent('#settings-suppression-confirm', 'change', (e) => {
+            const s = this.persistentState?.settings;
+            if (!s) return;
+            s.suppressionConfirm = e.target.checked;
+            if (typeof this.saveGameState === 'function') this.saveGameState();
+        });
         const settingsModal = document.getElementById('settings-modal');
         if (settingsModal) {
             settingsModal.addEventListener('click', (e) => { if (e.target === settingsModal) this.closeSettingsModal(); });
@@ -4739,6 +4746,9 @@ class EndlessCultivationGame {
         const modal = document.getElementById('settings-modal');
         if (!modal) return;
         this._renderAudioSettings();
+        // §11.1C：越级攻击确认开关（settings.suppressionConfirm 缺省 = 开；老档零迁移）
+        const confirmBox = document.getElementById('settings-suppression-confirm');
+        if (confirmBox) confirmBox.checked = this.persistentState?.settings?.suppressionConfirm !== false;
         modal.classList.remove('hidden');
     }
 

@@ -1720,6 +1720,31 @@ describe('卷轴地图 · 敌人关注目标（头顶详情卡 + 地图高亮 + 
             expect(game.encounterEnemy).toHaveBeenCalledWith(wolf);
         });
 
+        it('_attackTarget：设置关闭（settings.suppressionConfirm=false）→ danger 档也不弹窗直接打；缺省/true 仍弹窗（新玩家保护）', async () => {
+            const wolf = { name: '越级狼', level: 200, hp: 1, maxHp: 1, position: { x: 30, z: 12 } };
+            game.mapScene = { player: { position: { x: 30, y: 0, z: 12 } }, GROUND_Y: 0, PLAYER_BOUNDARY: 117, DETECTION_RANGE: 26.3 };
+            game.calculateTotalLevel = () => 86;
+            ctx.window.EnemyThreatTiers = { tier: () => ({ key: 'danger', multiplier: 1.8, levelGap: 114 }) };
+            // 关闭：settings.suppressionConfirm = false → 零弹窗直通战斗
+            game.persistentState.settings = { suppressionConfirm: false };
+            game.showConfirmModal = vi.fn(async () => true);
+            P.showEnemyInfo.call(game, wolf);
+            attackBtn.onclick();
+            for (let i = 0; i < 12; i++) await Promise.resolve();
+            expect(game.showConfirmModal).not.toHaveBeenCalled();
+            expect(game.encounterEnemy).toHaveBeenCalledWith(wolf);
+            // 缺省（undefined，老档）→ 仍弹窗：默认保护新玩家
+            game.persistentState.settings.suppressionConfirm = undefined;
+            game.encounterEnemy.mockClear();
+            game.showConfirmModal = vi.fn(async () => true);
+            const wolf2 = { ...wolf, _suppressionConfirmed: undefined };
+            P.showEnemyInfo.call(game, wolf2);
+            attackBtn.onclick();
+            for (let i = 0; i < 12; i++) await Promise.resolve();
+            expect(game.showConfirmModal).toHaveBeenCalledTimes(1);
+            expect(game.encounterEnemy).toHaveBeenCalledWith(wolf2);
+        });
+
         it('_attackTarget：equal/warning 档不弹窗直接打；虚拟怪（无坐标）也零拦截（副本/任务 BOSS 不打扰）', async () => {
             game.calculateTotalLevel = () => 86;
             ctx.window.EnemyThreatTiers = { tier: () => ({ key: 'warning', multiplier: 1.3, levelGap: 24 }) };

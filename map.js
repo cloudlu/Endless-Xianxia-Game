@@ -273,7 +273,11 @@ EndlessCultivationGame.prototype._attackTarget = async function (enemy) {
         ? window.EnemyThreatTiers.tier(enemy.level, this.calculateTotalLevel(),
             T => window.EnemyScaling.standardPlayerStats(T, this.metadata?.realmConfig)?.attack)
         : null;
-    const needConfirm = tier && (tier.key === 'danger' || tier.key === 'skull') && !enemy._suppressionConfirmed;
+    // 压制确认（§11.1C）：档位快照可能是生成时的，按【实时等级】重判。
+    // 2026-12-23 四轮追加：settings.suppressionConfirm = false 时跳过弹窗（用户「可以选择不用弹出来，设置里面可以 pass」
+    // ——感知层已经把档位信息写在怪卡和名字牌上，老玩家不需要再拦一道；默认 true，新玩家仍受保护）。
+    const confirmEnabled = this.persistentState?.settings?.suppressionConfirm !== false;
+    const needConfirm = confirmEnabled && tier && (tier.key === 'danger' || tier.key === 'skull') && !enemy._suppressionConfirmed;
     if (needConfirm) {
         const ok = await this.showConfirmModal('等级压制',
             `对方高出你 ${tier.levelGap} 级（修为约为同级标准的 ${tier.multiplier} 倍，压制中），仍要挑战？`,

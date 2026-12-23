@@ -1831,6 +1831,16 @@
                 <button id="close-settings-modal" class="q-close" aria-label="关闭"><i class="fa fa-times"></i></button>
             </div>
 
+            <!-- 战斗（§11.1C 2026-12-23 四轮）：越级攻击确认弹窗开关——老玩家嫌烦可以关，感知层怪卡/名字牌仍有档位提示 -->
+            <div class="q-inset rounded-xl p-4 mb-4">
+                <div class="q-h3"><i class="fa fa-crosshairs"></i>战斗</div>
+                <label class="flex items-center gap-3 cursor-pointer select-none" for="settings-suppression-confirm">
+                    <input id="settings-suppression-confirm" type="checkbox" class="accent-[#2FB5B0] w-4 h-4" checked>
+                    <span class="text-xs font-bold text-ink">越级攻击确认弹窗</span>
+                </label>
+                <p class="text-xs text-ink-soft leading-relaxed mt-1.5">攻击远超自己等级的怪（修为 >1.5×）时先弹窗确认。关闭后直接开打，怪卡与名字牌上的压制标记仍会显示。</p>
+            </div>
+
             <!-- 技能语音 -->
             <div class="q-inset rounded-xl p-4 mb-4">
                 <div class="q-h3"><i class="fa fa-commenting"></i>技能语音</div>
