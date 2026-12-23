@@ -12,7 +12,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { loadRealGame, createGameInstance } from '../utils/loadRealGame.js';
 
-const FILES = ['combatlogic.js', 'src/combat/AutoBattlePolicy.js', 'src/combat/AutoBattleController.js'];
+const FILES = ['combatlogic.js', 'src/combat/EnemyThreatTiers.js', 'src/combat/AutoBattlePolicy.js', 'src/combat/AutoBattleController.js'];
 
 function mkGame(env, { inBattle = true, enabled = true, energy = 50, enemy } = {}) {
     const g = createGameInstance(env.Game);
@@ -116,15 +116,19 @@ describe('AutoBattleController（真实源码 + 假定时器）', () => {
         expect(g.autoBattleController.tick().shouldAttack).toBe(true);
     });
 
-    function mkMapGame({ monsters = [], canAdvance = false, enabled = true, energy = 50, targetColors = ['green', 'yellow', 'red'], playerPos = { x: 0, z: 0 } } = {}) {
+    function mkMapGame({ monsters = [], canAdvance = false, enabled = true, energy = 50, targetColors = ['green', 'yellow', 'red'], playerPos = { x: 0, z: 0 }, playerLevel = 86, maxLevelRatio } = {}) {
         const g = mkGame(env, { inBattle: false, enabled, energy });
         g.persistentState.settings.autoBattleSettings.targetColors = targetColors;
+        if (maxLevelRatio !== undefined) g.persistentState.settings.autoBattleSettings.maxLevelRatio = maxLevelRatio;
         g.transientState.sceneMonsters = monsters;
         g.mapScene = { player: { position: playerPos } };
         g.canAutoHuntAdvanceChapter = vi.fn(() => canAdvance);
         g._attackTarget = vi.fn();
         g.advanceAutoHuntChapter = vi.fn();
         g.onAutoHuntIdle = vi.fn();
+        // §11.1D：Controller 从 game 取玩家总等级 + 标准面板 → 传给 Policy 做 level-capped 过滤
+        g.calculateTotalLevel = vi.fn(() => playerLevel);
+        g.metadata = { realmConfig: null };   // null → Controller 不给 stdAtkFn,Policy 按等级比退化
         return g;
     }
 
@@ -169,6 +173,30 @@ describe('AutoBattleController（真实源码 + 假定时器）', () => {
         g.autoBattleController.tick();
         expect(g._attackTarget).not.toHaveBeenCalled();
         expect(g.attackEnemy).toHaveBeenCalledTimes(1);
+    });
+
+    // ---- §11.1D（2026-12-23）：等级压制上限——Controller 透传 playerLevel / stdAtkFn 给 Policy ----
+    describe('§11.1D 等级上限（Controller → Policy 透传）', () => {
+        it('danger/skull 的怪（等级 >1.5× 玩家级）挂机自动跳过；全超标 → advance/idle', () => {
+            const far = { name: '远怪', attack: 5, defense: 0, maxHp: 0, position: { x: 3, z: 0 }, level: 186 };   // 2.16× → skull
+            const ok = { name: '近怪', attack: 5, defense: 0, maxHp: 0, position: { x: 9, z: 0 }, level: 96 };    // 1.12× → equal
+            const g = mkMapGame({ monsters: [far, ok] });
+            const d = g.autoBattleController.tick();
+            expect(d).toMatchObject({ action: 'hunt', target: ok });          // 超标的近怪被跳过
+            expect(g._attackTarget).toHaveBeenCalledWith(ok);
+            // 只剩超标怪：还有下一章 → advance（挂机不自寻死路，继续推进）
+            const g2 = mkMapGame({ monsters: [far], canAdvance: true });
+            expect(g2.autoBattleController.tick().action).toBe('advance');
+            expect(g2._attackTarget).not.toHaveBeenCalled();
+        });
+
+        it('maxLevelRatio 0 = 关闭上限（checkbox 取消勾选）；老档 undefined → 默认 1.5 生效', () => {
+            const danger = { name: '越级', attack: 5, defense: 0, maxHp: 0, position: { x: 1, z: 0 }, level: 160 };
+            const off = mkMapGame({ monsters: [danger], maxLevelRatio: 0 });
+            expect(off.autoBattleController.tick()).toMatchObject({ action: 'hunt', target: danger });
+            const legacy = mkMapGame({ monsters: [danger], canAdvance: false });   // 没写 maxLevelRatio → undefined
+            expect(legacy.autoBattleController.tick().action).toBe('idle');
+        });
     });
 });
 

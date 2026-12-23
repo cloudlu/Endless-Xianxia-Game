@@ -1349,6 +1349,8 @@
             <div class="flex items-center gap-2">
                 <span id="enemy-threat" class="q-threat q-threat-even">势均</span>
                 <span id="enemy-combat-power" class="text-xs text-ink-soft font-medium">战力 0</span>
+                <!-- 压制行（§11 感知层 2026-12-23）：等级差第一次可见；warning/danger/skull 档显示，equal 隐藏 -->
+                <span id="enemy-suppression" class="q-threat hidden"></span>
             </div>
             <div id="enemy-drop-rates" class="q-tip-drops">
                 <!-- 掉落品质标签由 map.js 生成（只列蓝及以上），外观 .q-tag.q-rarity-* -->
@@ -1918,6 +1920,13 @@
                         <input type="checkbox" id="modal-auto-battle-purple" class="accent-purple-500 w-4 h-4">
                         <span class="text-sm text-purple-400 flex items-center gap-2">
                             <i class="fa fa-circle text-purple-400 text-xs"></i> Boss（紫色）
+                        </span>
+                    </label>
+                    <!-- §11.1D（2026-12-23）：等级压制上限——danger/skull 档（属性倍率 >1.5×）的怪挂机自动跳过 -->
+                    <label class="flex items-center gap-2 cursor-pointer p-2 rounded-lg hover:bg-paper-3 transition-colors border-t border-line/40 pt-3 mt-2">
+                        <input type="checkbox" id="modal-auto-battle-level-cap" class="accent-gold w-4 h-4" checked>
+                        <span class="text-sm text-ink flex items-center gap-2">
+                            <i class="fa fa-shield-halved text-gold text-xs"></i> 跳过远超自己等级的怪（压制中，推荐）
                         </span>
                     </label>
                 </div>
@@ -2651,6 +2660,8 @@
     <!-- 纯函数式战斗引擎（需在 game.js 之前加载） -->
     <script src="src/combat/CombatContextBuilder.js"></script>
     <script src="src/combat/CombatEngine.js"></script>
+    <!-- 等级压制感知档位（§11 2026-12-23）：AutoBattlePolicy / map.js / qmap.js 惰性取 window.EnemyThreatTiers -->
+    <script src="src/combat/EnemyThreatTiers.js"></script>
     <script src="src/combat/AutoBattlePolicy.js"></script>
     <script src="src/combat/AutoBattleController.js"></script>
     <!-- 怪物数值标尺（2026-12-20 平衡重构）：怪 = 同级标准玩家 × 系数 × 种族档；map.js / dungeon.js 的生成点都走它 -->

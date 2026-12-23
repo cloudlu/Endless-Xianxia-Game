@@ -6,8 +6,13 @@
  *   - 出手条件：enabled && inBattle && energy >= 10 && enemyColor ∈ targetColors
  *   - Boss（purple）不在三色选项中 → 默认不会被自动攻击（与原 game.js 行为一致）
  */
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, beforeAll } from 'vitest';
 import { AutoBattlePolicy } from '../../src/combat/AutoBattlePolicy.js';
+import { EnemyThreatTiers } from '../../src/combat/EnemyThreatTiers.js';
+
+// §11.1D：Policy 惰性从 window/globalThis 取 EnemyThreatTiers（浏览器由 <script> 注入 window）——
+// Vitest 里挂 globalThis 模拟同一语义
+beforeAll(() => { globalThis.EnemyThreatTiers = EnemyThreatTiers; });
 
 const defaultSettings = () => ({ enabled: true, targetColors: ['green', 'yellow', 'red'] });
 // playerPower = 20*2 + 10*1.5 + 100*0.1 = 65
@@ -165,5 +170,45 @@ describe('AutoBattlePolicy.decideHunt（地图自动寻怪 / 跨章）', () => {
         expect(hunt({ monsters: [untargetedBoss], canAdvanceChapter: false }))
             .toEqual({ action: 'idle', reason: 'no-target', target: null, enemyColor: null });
         expect(hunt({ monsters: [], canAdvanceChapter: true }).action).toBe('advance');
+    });
+
+    // ==================== §11.1D 等级压制上限（2026-12-23）====================
+    describe('§11.1D 等级上限（maxLevelRatio，属性倍率制）', () => {
+        // 线性期标准面板：multiplier = 怪级/玩家级
+        const linearAtk = T => Math.round(T * 2.9);
+        const cappedHunt = (overrides = {}) => hunt({
+            playerLevel: 86,
+            stdAtkFn: linearAtk,
+            ...overrides
+        });
+
+        it('danger/skull（>1.5×）的怪被跳过：选剩下的；全是超标怪 → advance/idle', () => {
+            const far = wolf(30, 0);                       // Lv186 = 2.16× → skull，最近但超标
+            far.level = 186;
+            const ok = wolf(40, 0);                        // Lv96 = 1.12× → equal，更远但可打
+            ok.level = 96;
+            const r = cappedHunt({ monsters: [far, ok] });
+            expect(r.action).toBe('hunt');
+            expect(r.target).toBe(ok);                     // 超标的近怪被跳过
+            // 只剩超标怪：还有下一章 → advance（不送死，继续推进）
+            expect(cappedHunt({ monsters: [far], canAdvanceChapter: true }).action).toBe('advance');
+            expect(cappedHunt({ monsters: [far], canAdvanceChapter: false }).action).toBe('idle');
+        });
+
+        it('maxLevelRatio 0 = 关闭上限（核心玩家自由）；warning 档（1.2~1.5×）不受影响', () => {
+            const danger = wolf(1, 0, { level: 160 });     // 1.86× → danger
+            // 关闭：照样选它
+            expect(cappedHunt({ monsters: [danger], settings: { enabled: true, targetColors: ['green', 'yellow', 'red'], maxLevelRatio: 0 } }).target).toBe(danger);
+            // 开启：warning（Lv100 = 1.16×? 不，1.16 是 equal；用 Lv110 = 1.28× → warning）不被跳过
+            const warn = wolf(1, 0, { level: 110 });
+            expect(cappedHunt({ monsters: [warn] }).target).toBe(warn);
+        });
+
+        it('老档没有 maxLevelRatio（undefined）→ 按 1.5 启用；缺 playerLevel / 模块未挂载 → 不启用（老调用方兼容）', () => {
+            const danger = wolf(1, 0, { level: 160 });
+            expect(cappedHunt({ monsters: [danger] }).action).toBe('idle');   // undefined → 默认 1.5 生效
+            // 没有 playerLevel：过滤不启用，怪照选
+            expect(hunt({ monsters: [danger] }).target).toBe(danger);
+        });
     });
 });

@@ -448,7 +448,7 @@ g = 1 + 0.15×max(0, ratio−1)，上限 ×2.5                ← 深度税：�
 | 玩家在墙前损血感知变强 | 中 | 这是定案要求的「等级压制感」；墙在自己带 +1.5~2 章，正常推进不受影响 |
 | 高境界（超线性期）墙变得极远 | 低 | ratio 用属性比例，天境章间 ×1.12 → g 增长自动放缓；墙由 f 主导，不会消失 |
 | §8 已发布体感回退（同级不变） | — | 同级恒等是数学保证（ratio=1，两参照系同值），无需迁移 |
-| 参数想再收紧/放松 | — | `DEPTH_TAX`（0.1 松 / 0.2 紧，矩阵跑过）、`ATK_EXP`（墙位梯度主旋钮） |
+| 参数想再收紧/放松 | — | `DEPTH_TAX`（0.1 松 / 0.2 紧，矩阵跑过）与 `ATK_EXP`（墙位梯度主旋钮） |
 
 # 10. 资源墙：损耗必须能攒起来（2026-12-23 第三轮，用户实测反馈定案）
 
@@ -497,3 +497,49 @@ g = 1 + 0.15×max(0, ratio−1)，上限 ×2.5                ← 深度税：�
 | 越级经验衰减误伤推进激励 | 低 | 1.5×封顶 = 越级仍比同级赚，只是不再指数级；「打更深的怪更划算」保留 |
 | 药剂消耗把灵石拉爆 | 低 | 50/30 灵石 vs BOSS 掉落几百灵石，消耗量级可承受；价格可后续调 |
 | 想回退 | — | regen 守卫 / 升级 30% / 经验封顶 / 药剂限次四个开关相互独立，可单独回滚 |
+
+# 11. 压制感感知层：把「等级差」翻译给玩家（2026-12-23 第四轮，用户定案 A+B+C+D / 阈值 1.5×）
+
+## 11.0 一句话结论
+
+§8~§10 三轮把数值墙标定到位，但用户实测仍觉得「90 级打 200 级很奇怪」——**数值层是对的，感知层是缺的**：全链路（点怪 → 攻击按钮 → 进战斗）零等级信息，怪卡还在用「战力比」说「势均」（归一化刻意把越级战做成势均 → 卡面反向误导），自动战斗只认颜色会把 90 级玩家带进 200 级怪群。本轮只补**感知与许可层**，战斗数值 / 墙位 / VIP 优势全部不动。
+
+**设计原则：压制感不按裸等级差，按「属性倍率」**——本作前期线性（海滩 +110 级 = 属性 ×2.2，真压制）后期超线性（化神 +100 级 = ×1.06，几乎同级），裸级差在海滩是真墙、在天境不存在。度量 = `ratio = 怪等级标准面板 ÷ 玩家等级标准面板`（与 §9.1 深度税同源），自动适配全部地图与境界阶段，带宽数值改了也自动跟随。
+
+## 11.1 四件套定案（用户拍板：A+B+C+D 全套 / 阈值 >1.5×）
+
+| # | 改动 | 阈值 | 效果 |
+|---|---|---|---|
+| A | 怪卡「压制」行：`高于你 N 级 · 修为约 ×M` | 全档显示（equal 不显示） | 等级差第一次可见，且直接给属性倍率翻译 |
+| B | 名字牌视觉档位（WoW 骷髅头语言） | ≤1.2× 原色 / 1.2~1.5× 黄 / >1.5× 红+⚠ / >2× 红+☠ | 全图扫一眼知道谁惹得起；例：Lv90 vs Lv200 海滩 = 2.1× → ☠ |
+| C | 越级攻击确认弹窗 | >1.5×（danger/skull）触发，每怪一次 | 手滑点怪 / 走路撞怪的防线；可坚持——**不硬禁**，保「墙随投入后移」 |
+| D | 自动战斗等级上限 `maxLevelRatio` | 默认 1.5，0 = 关闭 | 挂机不再自寻死路；核心玩家可关 |
+| ✗ | 硬禁止打高级怪 | — | **不做**——墙位又变回人人一样，违背 §9 定案 |
+
+**档位函数**：共享纯函数 `EnemyThreatTiers.tier(enemyLevel, playerLevel, stdAtkFn)` → `{ key, multiplier, levelGap }`，阈值 `TIER = { WARN: 1.2, DANGER: 1.5, SKULL: 2.0 }`，multiplier = 怪级标准 atk ÷ 玩家级标准 atk（stdAtk 缺失时按 ratio 直接用等级比退化）。档位：`equal`(≤1.2) / `warning`(1.2~1.5) / `danger`(>1.5) / `skull`(>2)。
+
+**A+B 实现**：`qmap.js::makeNameTag` 按 tier 换色/加后缀标记（B 金色、精英黄、普通白原色在 equal 档不动；warning 黄、danger/skull 红 + ⚠/☠）；`map.js::_fillEnemyCard` 在战力行下加压制行（warning/danger/skull 档显示 `高于你 N 级 · 修为约 ×M`）。
+**C 实现**：`_attackTarget` 入口判 danger/skull → `await showConfirmModal('等级压制', '对方高出你 N 级（修为约为同级标准的 M 倍，压制中），仍要挑战？', { danger: true, confirmText: '仍要挑战' })`；确认后 `enemy._suppressionConfirmed = true` 不再重复弹；取消则不发起攻击。虚拟怪（副本/任务 BOSS）不走此检查（副本本来就有难度选择）。
+**D 实现**：`AutoBattlePolicy.decideHunt` 在颜色过滤后加一道 tier 过滤（danger/skull 且 `maxLevelRatio > 0` 时跳过，reason `level-capped`）；设置项 `autoBattleSettings.maxLevelRatio`（默认 1.5，老档 `_ensureDefaultSettings` 补默认）；自动战斗弹窗加 checkbox「跳过远超自己等级的怪（推荐）」。
+**玩家等级**统一取 `calculateTotalLevel()`。
+
+## 11.2 改动面
+
+| 文件 | 改动 |
+|---|---|
+| `src/combat/EnemyThreatTiers.js`（新） | 纯函数 tier 分类（Node/浏览器双环境挂载，同 CombatEngine 模式） |
+| `qmap.js` | makeNameTag 按 tier 换色/加标记 |
+| `map.js` | _fillEnemyCard 加压制行；_attackTarget 加确认弹窗 |
+| `src/combat/AutoBattlePolicy.js` | decideHunt 加 maxLevelRatio 过滤 |
+| `game.js` | 老档 settings 补 maxLevelRatio 默认；自动战斗弹窗 checkbox 接线（sync/update 两处） |
+| `index.html` | 自动战斗弹窗加 checkbox |
+| 测试 | `tests/combat/EnemyThreatTiers.test.js`（档位边界）/ `AutoBattlePolicy` 相关（level-capped）/ map 确认弹窗 |
+
+## 11.3 风险与回滚
+
+| 风险 | 等级 | 对策 |
+|---|---|---|
+| 确认弹窗打断自动战斗挂机流程 | 低 | 自动战斗走 decideHunt 已被 D 过滤，不会弹窗；手动点怪才弹 |
+| 名字牌颜色与精英/BOSS 色混淆 | 中 | elite 黄 / boss 金只在 equal/warning 档保留原色，danger 起一律红+标记——压制信息优先级最高 |
+| 老档无 maxLevelRatio 字段 | 低 | 读设置处 `?? 1.5` 兜底，不迁移 |
+| 想回退 | — | 四件相互独立：A/B 纯展示、C 一个 await、D 一个 filter，可单独摘除 |

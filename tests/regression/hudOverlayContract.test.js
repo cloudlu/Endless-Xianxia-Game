@@ -208,12 +208,17 @@ describe('敌人详情卡 · 行为（map.js / qmap.js）', () => {
         const focus = MAP.slice(MAP.indexOf('prototype._focusEnemyOnMap = function'), MAP.indexOf('\n};', MAP.indexOf('prototype._focusEnemyOnMap = function')));
         expect(focus).toContain('attackBtn.onclick = () => this._attackTarget(enemy);');   // 按钮不再直接绑 encounterEnemy
         expect(focus).not.toContain('this.encounterEnemy(enemy)');
-        const atk = MAP.slice(MAP.indexOf('prototype._attackTarget = function'), MAP.indexOf('\n};', MAP.indexOf('prototype._attackTarget = function')));
+        const atk = MAP.slice(MAP.indexOf('prototype._attackTarget = async function'), MAP.indexOf('\n};', MAP.indexOf('prototype._attackTarget = async function')));
         expect(atk).toContain('attackRangeFor(this.mapScene)');                // 阈值和 _approachEnemy / 按钮显隐共用 attackRangeFor
         expect(atk).toContain('this.encounterEnemy(enemy); return;');          // 够近直接打
         expect(atk).toContain('if (this._attackWalking) return;');             // 走路途中再按不重复发起
         expect(atk).toContain('if (!this._attackWalking) return;');            // 到了但中途被打断 → 不打
         expect(atk).toContain('this._attackWalking = walking === true;');
+        // §11 感知层（2026-12-23）：danger/skull（>1.5× 属性倍率）先弹压制确认，每怪一次；取消不打
+        expect(atk).toContain('EnemyThreatTiers.tier(enemy.level');            // 按实时等级重判（不信任生成时快照）
+        expect(atk).toContain("showConfirmModal('等级压制'");
+        expect(atk).toContain('_suppressionConfirmed = true');
+        expect(atk).toContain('if (!ok) return;');
         const enc = MAP.slice(MAP.indexOf('prototype.encounterEnemy = function'), MAP.indexOf('this.saveMapState()', MAP.indexOf('prototype.encounterEnemy = function')));
         expect(enc).not.toMatch(/_dist|ATTACK_RANGE|DETECTION_RANGE/);        // encounterEnemy 不判距离（副本 / 任务 Boss / 自动战斗也调它）
         const move = MAP.slice(MAP.indexOf('prototype.movePlayerTo = function'), MAP.indexOf('if (this.moveAnimationId)', MAP.indexOf('prototype.movePlayerTo = function')));

@@ -126,13 +126,29 @@ EndlessCultivationGame.prototype._fillEnemyCard = function (enemy) {
     // 强弱判定：文字 + 颜色只切 class，战力数字留小字给想算的人
     const threatEl = document.getElementById('enemy-threat');
     const powerEl = document.getElementById('enemy-combat-power');
+    // 压制行（§11 感知层 2026-12-23）：等级差第一次可见——「高于你 N 级 · 修为约 ×M」。
+    // danger/skull 档同时把战力档强制抬到「危险」：归一化把越级战做成数值势均，卡面不再反向误导。
+    const suppressionEl = document.getElementById('enemy-suppression');
     const enemyPower = this.calculateEnemyCombatPower(enemy);
+    const tKey = enemy._threatTier;
     if (threatEl) {
         const t = this._enemyThreat(enemy, enemyPower, this.calculatePlayerCombatPower());
+        if ((tKey === 'danger' || tKey === 'skull') && t.key !== 'boss' && t.key !== 'elite') {
+            t.key = 'hard'; t.label = '危险'; t.cls = 'q-threat-hard';
+        }
         threatEl.textContent = t.label;
         threatEl.className = t.cls;
     }
     if (powerEl) powerEl.textContent = `战力 ${Number(enemyPower).toLocaleString()}`;
+    if (suppressionEl) {
+        if (tKey && tKey !== 'equal' && Number(enemy._threatLevelGap) > 0) {
+            suppressionEl.textContent = `高于你 ${enemy._threatLevelGap} 级 · 修为约 ×${enemy._threatMultiplier}`;
+            suppressionEl.className = `q-threat ${tKey === 'warning' ? 'q-threat-even' : 'q-threat-hard'}`;
+            suppressionEl.classList.remove('hidden');
+        } else {
+            suppressionEl.classList.add('hidden');
+        }
+    }
 
     // 掉落：只列蓝及以上（白装是保底不是信息）；纯白掉的怪整行不显示。标签只写品质名，不写百分比
     const dropEl = document.getElementById('enemy-drop-rates');
@@ -243,12 +259,28 @@ EndlessCultivationGame.prototype.onAutoHuntIdle = function (reason) {
 // 离怪 ≤ ATTACK_RANGE → 直接进战斗；否则先走到怪旁边，到了直接进战斗（不用再按一次）。
 // 走路期间再按不重复发起（movePlayerTo 会取消上一次重走，玩家会「闪」一下）。
 // 只在按钮 onclick 里判距离——encounterEnemy 还有别的调用方（副本 / 任务 Boss / 自动战斗），不能动。
+// §11 感知层（2026-12-23）：danger/skull 档（>1.5× 属性倍率）先弹压制确认——每怪一次
+//（_suppressionConfirmed 标在怪对象上，确认后走路 / 重选不再弹）；取消则不发起。
+// 弹窗是 async：走过去攻击的到达回调在弹窗确认后才挂（确认期间 _attackWalking 保持 false，再按可重入）。
 // ATTACK_RANGE = 攻击距离（见 attackRangeFor，感知范围 × 0.42 ≈ 11 x 单位，约 1 个角色身高）：
 // 够近才原地开打；更远就走到怪旁边（_approachEnemy 停在 APPROACH_DISTANCE ≈ 4）再进战斗，到了按钮也会亮。
-EndlessCultivationGame.prototype._attackTarget = function (enemy) {
+EndlessCultivationGame.prototype._attackTarget = async function (enemy) {
     if (!enemy) return;
     this._autoHuntIdleKey = null;
-    if (!enemy.position || !this.mapScene || !this.mapScene.player) { this.encounterEnemy(enemy); return; }   // 虚拟怪 / 没地图壳：不判距离
+    if (!enemy.position || !this.mapScene || !this.mapScene.player) { this.encounterEnemy(enemy); return; }   // 虚拟怪 / 没地图壳：不判距离不弹窗（副本 / 任务 BOSS 有自己的难度开关）
+    // 压制确认（§11.1C）：档位快照可能是生成时的，按【实时等级】重判
+    const tier = (window.EnemyThreatTiers && typeof this.calculateTotalLevel === 'function')
+        ? window.EnemyThreatTiers.tier(enemy.level, this.calculateTotalLevel(),
+            T => window.EnemyScaling.standardPlayerStats(T, this.metadata?.realmConfig)?.attack)
+        : null;
+    const needConfirm = tier && (tier.key === 'danger' || tier.key === 'skull') && !enemy._suppressionConfirmed;
+    if (needConfirm) {
+        const ok = await this.showConfirmModal('等级压制',
+            `对方高出你 ${tier.levelGap} 级（修为约为同级标准的 ${tier.multiplier} 倍，压制中），仍要挑战？`,
+            { danger: true, confirmText: '仍要挑战' });
+        if (!ok) return;
+        enemy._suppressionConfirmed = true;
+    }
     const pp = this.mapScene.player.position;
     const range = attackRangeFor(this.mapScene);
     if (this._dist(pp.x, pp.z, enemy.position.x, enemy.position.z) <= range) { this.encounterEnemy(enemy); return; }
@@ -1028,6 +1060,14 @@ EndlessCultivationGame.prototype.createEnemy = function(enemyDistribution, enemy
     const flyHeight = isFlyingEnemy ?
         SIZES.BIRD_MIN_HEIGHT + Math.random() * (SIZES.BIRD_MAX_HEIGHT - SIZES.BIRD_MIN_HEIGHT) : 0;
 
+    // 压制感知档位（2026-12-23 §11）：按「怪级标准面板 ÷ 玩家级标准面板」分档（equal/warning/danger/skull），
+    // 供名字牌换色（qmap.makeNameTag）、怪卡压制行（_fillEnemyCard）、确认弹窗（_attackTarget）、自动战斗过滤共用。
+    // 标准面板取不到时 tier() 内部按等级比退化。玩家升级后不重算旧怪——档位是生成时的快照，进战斗确认弹窗时按实时等级重判。
+    const threatTier = (window.EnemyThreatTiers && typeof this.calculateTotalLevel === 'function')
+        ? window.EnemyThreatTiers.tier(enemyLevel, this.calculateTotalLevel(),
+            T => window.EnemyScaling.standardPlayerStats(T, this.metadata.realmConfig)?.attack)
+        : null;
+
     return {
         level: enemyLevel,
         hp: finalHp,
@@ -1051,7 +1091,10 @@ EndlessCultivationGame.prototype.createEnemy = function(enemyDistribution, enemy
         baseName: selectedEnemyType.name,
         id: selectedEnemyType.id || selectedEnemyType.name,
         cellIndex: i,
-        zone: zone   // 所在段 0/1/2（等级带 / 调试用；generateChapterMonsters 再补 chapter）
+        zone: zone,  // 所在段 0/1/2（等级带 / 调试用；generateChapterMonsters 再补 chapter）
+        _threatTier: threatTier ? threatTier.key : null,
+        _threatMultiplier: threatTier ? threatTier.multiplier : null,
+        _threatLevelGap: threatTier ? threatTier.levelGap : 0
     };
 };
 

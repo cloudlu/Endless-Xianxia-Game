@@ -111,7 +111,8 @@ function loadQmap() {
     const fp = makeFakePixi();
     // mapChapter.js / qchapter.js（2026-12-23 层间边界光效）：qmap 帧循环调 _qchapterTick → _qchapterSync →
     // _qchapterEdgeGlow 建光带；逻辑层 checkChapterEdge / updateExploration / checkLandmarkProximity 也随之真实接线
-    const { Game, sandbox } = loadRealGame({ files: ['map.js', 'mapChapter.js', 'qmap.js', 'qchapter.js'] });
+    // src/combat/EnemyThreatTiers.js（§11 2026-12-23）：压制档位纯函数，挂 window.EnemyThreatTiers 供 makeNameTag 分色（与 index.html 同序，先于 qmap.js）
+    const { Game, sandbox } = loadRealGame({ files: ['src/combat/EnemyThreatTiers.js', 'map.js', 'mapChapter.js', 'qmap.js', 'qchapter.js'] });
     // loadRealGame 的 PIXI 是空桩：qmap.js 守卫已过（typeof PIXI !== 'undefined'），运行时读 sandbox.PIXI——换成完整的
     Object.assign(sandbox.PIXI, fp.PIXI);
     const mapCanvas = makeFakeCanvas();
@@ -332,6 +333,37 @@ describe('qmap.js · _qmapSpawnEnemy / _qmapSetFocusEnemy：头顶名字牌 + �
         // 血条仍在（名字牌在血条上方，由 animateMapScene 定位）
         expect(containers.every(c => c.children.some(k => k.ops && k.ops.length > 0))).toBe(true);
         expect(g.registerObstacle).toHaveBeenCalledTimes(3);
+    });
+
+    // ---- §11 感知层（2026-12-23）：压制档位换色——equal 原色不动，warning 黄 / danger 红+⚠ / skull 红+☠ ----
+    it('§11 名字牌分色：info._threatTier 驱动——equal 保持 BOSS 金 / 精英黄 / 普通白，warning 黄、danger 红+⚠、skull 红+☠', async () => {
+        const equalWolf = { ...WOLF, uid: 11, _threatTier: 'equal' };
+        const warnWolf = { ...WOLF, name: '黄狼', uid: 12, _threatTier: 'warning' };
+        const dangerBear = { ...ELITE, uid: 13, _threatTier: 'danger' };
+        const skullBoss = { ...BOSS, uid: 14, _threatTier: 'skull' };
+        const goldBoss = { ...BOSS, name: '金麒麟', uid: 15, _threatTier: 'equal' };
+        const { g, pixi } = await spawn([equalWolf, warnWolf, dangerBear, skullBoss, goldBoss]);
+        const containers = pixi.apps[0].stage.children.at(-1).children.filter(c => c._kind === undefined && c.children.some(k => k._kind === 'nameTag'));
+        const tagOf = (name) => containers.map(c => c.children.find(k => k._kind === 'nameTag')).find(t => t.text.startsWith(name));
+        // equal：压制不抢 BOSS/精英/普通的基础色
+        expect(tagOf('雪原狼').text).toBe('雪原狼 Lv.3');
+        expect(tagOf('雪原狼').style.fill).toBe(0xffffff);
+        expect(tagOf('金麒麟').style.fill).toBe(0xffd54f);
+        // warning：黄；danger/skull：红 + 标记后缀（压过 BOSS/精英色——压制信息优先级最高）
+        expect(tagOf('黄狼').style.fill).toBe(0xfff176);
+        expect(tagOf('黄狼').text).toBe('黄狼 Lv.3');
+        expect(tagOf('冰原熊').style.fill).toBe(0xff8a80);
+        expect(tagOf('冰原熊').text).toContain('⚠');
+        expect(tagOf('麒麟 Lv.10').text).toContain('☠');
+        expect(tagOf('麒麟 Lv.10').style.fill).toBe(0xff5252);
+        // 无 _threatTier（旧调用方 / tier 模块没加载）→ 原色兜底，不抛
+        const legacy = { ...WOLF, name: '旧狼', uid: 15 };
+        g._qmapSpawnEnemy(legacy, true);
+        const old = pixi.apps[0].stage.children.at(-1).children
+            .filter(c => c._kind === undefined && c.children.some(k => k._kind === 'nameTag'))
+            .map(c => c.children.find(k => k._kind === 'nameTag'))
+            .find(t => t.text.startsWith('旧狼'));
+        expect(old.style.fill).toBe(0xffffff);
     });
 
     it('_qmapSetFocusEnemy：设为关注目标后 animateMapScene 画出金色环 + 名字放大；换目标 / 置空时旧环隐藏；重复设同一只返回 false', async () => {

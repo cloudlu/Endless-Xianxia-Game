@@ -20,7 +20,18 @@
  *   - Boss  → purple
  *   - 精英  → yellow
  *   - 普通  → 按敌我战力比：< 0.7 green，< 1.3 yellow，否则 red
+ *
+ * §11.1D（2026-12-23）等级上限：decideHunt 用 EnemyThreatTiers 分档（属性倍率制）。
+ * 模块获取是【惰性】的（每次 decideHunt 解析 window/globalThis）——本文件保持「无 import、
+ * 不依赖模块图」的原状；浏览器由 index.html 的 <script> 顺序注入 window.EnemyThreatTiers，
+ * Vitest 里由测试把类挂到 globalThis（同浏览器语义）。拿不到 → 上限过滤自动关闭（老调用方兼容）。
  */
+function _resolveEnemyThreatTiers() {
+    if (typeof window !== 'undefined' && window.EnemyThreatTiers) return window.EnemyThreatTiers;
+    if (typeof globalThis !== 'undefined' && globalThis.EnemyThreatTiers) return globalThis.EnemyThreatTiers;
+    return null;
+}
+
 class AutoBattlePolicy {
     /** 每次自动普攻的最低灵力要求（与原实现一致） */
     static MIN_ENERGY = 10;
@@ -95,6 +106,9 @@ class AutoBattlePolicy {
     /**
      * 地图寻怪：从当前场景怪里选一只可自动战斗的最近目标；没有目标时决定是否前往下一章。
      *
+     * §11 感知层（2026-12-23）：等级上限——danger/skull 档（属性倍率 > maxLevelRatio，默认 1.5）的怪
+     * 不自动打（挂机不自寻死路）；`maxLevelRatio: 0` = 关闭上限。玩家等级 / 标准面板由 Controller 传入。
+     *
      * @param {object} input
      * @param {object[]} input.monsters             transientState.sceneMonsters
      * @param {{x:number,z:number}|null} input.playerPos  mapScene.player.position
@@ -102,9 +116,11 @@ class AutoBattlePolicy {
      * @param {number} input.energy                 persistentState.player.energy
      * @param {object|null} input.settings          settings.autoBattleSettings
      * @param {boolean} [input.canAdvanceChapter]   当前章节后面还有没有下一章
+     * @param {number} [input.playerLevel]          玩家总等级（§11 等级上限用；缺省不启用该过滤）
+     * @param {function} [input.stdAtkFn]           (level)=>标准玩家 attack（属性倍率制；缺省按等级比退化）
      * @returns {{ action: 'hunt'|'advance'|'idle', reason: string, target: object|null, enemyColor: string|null }}
      */
-    static decideHunt({ monsters, playerPos, playerStats, energy, settings, canAdvanceChapter = false }) {
+    static decideHunt({ monsters, playerPos, playerStats, energy, settings, canAdvanceChapter = false, playerLevel = null, stdAtkFn = null }) {
         if (!settings || !settings.enabled) {
             return { action: 'idle', reason: 'disabled', target: null, enemyColor: null };
         }
@@ -116,6 +132,13 @@ class AutoBattlePolicy {
         }
 
         const targetColors = Array.isArray(settings.targetColors) ? settings.targetColors : [];
+        // §11.1D：等级上限（属性倍率制）。undefined/缺字段 = 默认 1.5 启用（老档零迁移）；0 = 玩家显式关闭
+        const cap = Number.isFinite(Number(settings.maxLevelRatio)) ? Number(settings.maxLevelRatio) : 1.5;
+        const ETT = _resolveEnemyThreatTiers();
+        const levelCapOn = cap > 0 && Number(playerLevel) > 0 && !!ETT;
+        const tierOf = levelCapOn
+            ? lv => ETT.tier(lv, playerLevel, stdAtkFn)
+            : null;
         let best = null;
         for (const monster of Array.isArray(monsters) ? monsters : []) {
             if (!monster || !monster.position) continue;
@@ -124,6 +147,11 @@ class AutoBattlePolicy {
 
             const enemyColor = AutoBattlePolicy.computeEnemyColor(monster, playerStats);
             if (!targetColors.includes(enemyColor)) continue;
+
+            if (tierOf) {
+                const tier = tierOf(monster.level);
+                if ((tier.key === 'danger' || tier.key === 'skull') && tier.multiplier > cap) continue;   // 超上限：挂机不打
+            }
 
             const distance = Math.hypot(monster.position.x - playerPos.x, monster.position.z - playerPos.z);
             if (!best || distance < best.distance) best = { target: monster, enemyColor, distance };

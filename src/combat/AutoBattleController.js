@@ -79,7 +79,14 @@ class AutoBattleController {
             settings,
             canAdvanceChapter: typeof game?.canAutoHuntAdvanceChapter === 'function'
                 ? game.canAutoHuntAdvanceChapter()
-                : false
+                : false,
+            // §11.1D 等级上限（2026-12-23）：玩家总等级 + 标准面板（属性倍率制，全图自适应）
+            playerLevel: typeof game?.calculateTotalLevel === 'function'
+                ? (() => { try { return game.calculateTotalLevel(); } catch { return null; } })()
+                : null,
+            stdAtkFn: (game?.metadata?.realmConfig && window.EnemyScaling)
+                ? T => window.EnemyScaling.standardPlayerStats(T, game.metadata.realmConfig).attack
+                : null
         });
 
         if (decision.action === 'hunt') {

@@ -2181,6 +2181,10 @@ class EndlessCultivationGame {
         bindEvent('#modal-auto-battle-purple', 'change', () => {
             this.updateAutoBattleTargetColorsFromModal();
         });
+        // §11.1D：等级压制上限开关（勾 = 1.5 / 不勾 = 0 关闭）
+        bindEvent('#modal-auto-battle-level-cap', 'change', () => {
+            this.updateAutoBattleTargetColorsFromModal();
+        });
 
         // 弹窗内的开始/停止自动战斗按钮
         bindEvent('#modal-toggle-auto-battle-btn', 'click', () => {
@@ -4570,6 +4574,13 @@ class EndlessCultivationGame {
             modalPurple.checked = settings.targetColors.includes('purple');
         }
 
+        // §11.1D：等级上限开关（maxLevelRatio 1.5 = 勾选 / 0 = 关闭；老档 undefined 按 1.5 视为勾选）
+        const modalCap = document.getElementById('modal-auto-battle-level-cap');
+        if (modalCap) {
+            const cap = Number(settings.maxLevelRatio);
+            modalCap.checked = !Number.isFinite(cap) || cap > 0;
+        }
+
         // 同步按钮状态
         const modalBtn = document.getElementById('modal-toggle-auto-battle-btn');
         if (modalBtn) {
@@ -4664,6 +4675,12 @@ class EndlessCultivationGame {
         if (navPurple) navPurple.checked = targetColors.includes('purple');
 
         this.persistentState.settings.autoBattleSettings.targetColors = targetColors;
+
+        // §11.1D：等级上限开关（勾 = 1.5 / 不勾 = 0 关闭）
+        const modalCap = document.getElementById('modal-auto-battle-level-cap');
+        if (modalCap) {
+            this.persistentState.settings.autoBattleSettings.maxLevelRatio = modalCap.checked ? 1.5 : 0;
+        }
     }
 
     // 打开注销账号弹窗
@@ -5560,6 +5577,8 @@ class EndlessCultivationGame {
                         // S2 技能语音设置：老存档没有 settings.audio → 补默认（只补缺的键）。排在 initializeNewPlayer 之后——新号的 settings 在那里才建。
                         // audioManager.init() 在 initAfterLogin（loadGame 之后）才调 → 那时 readVoiceSettings 读到的已是补好的值
                         this._ensureAudioSettings();
+                        // §11.1D（2026-12-23）：老档补 autoBattleSettings.maxLevelRatio 默认 1.5（等级压制挂机上限）
+                        this._ensureAutoBattleDefaults();
 
                         // 清理装备的colorClass属性
                         this.equipmentSystem.cleanupEquipmentColorClass();
@@ -6030,6 +6049,18 @@ class EndlessCultivationGame {
         }
         if (!EndlessCultivationGame.AUDIO_VOICE_MODES.has(settings.audio.voiceMode)) { settings.audio.voiceMode = 'tts'; changed = true; }
         return changed;
+    }
+
+    /**
+     * 自动战斗设置补默认（§11.1D 2026-12-23）：老档没有 maxLevelRatio → 补 1.5（属性倍率上限，
+     * danger/skull 档的怪挂机自动跳过）。只补缺的键、已有值（含玩家故意设的 0=关闭）保留。幂等。
+     * @returns {boolean} 是否改了东西
+     */
+    _ensureAutoBattleDefaults() {
+        const abs = this.persistentState?.settings?.autoBattleSettings;
+        if (!abs) return false;
+        if (abs.maxLevelRatio === undefined) { abs.maxLevelRatio = 1.5; return true; }
+        return false;
     }
 
     /**

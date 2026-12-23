@@ -1206,7 +1206,7 @@ function loadMapWithDom() {
         setAttribute(k, v) { this.attrs[k] = v; },
         appendChild(c) { this.children.push(c); },
     }, extra || {}));
-    ['enemy-hover-card', 'enemy-attack-btn', 'enemy-threat', 'enemy-combat-power', 'enemy-drop-rates'].forEach(id => el(id));
+    ['enemy-hover-card', 'enemy-attack-btn', 'enemy-threat', 'enemy-combat-power', 'enemy-drop-rates', 'enemy-suppression'].forEach(id => el(id));
     const ctx = {
         console, Math, JSON, Date, performance,
         setTimeout: () => 0,
@@ -1217,11 +1217,11 @@ function loadMapWithDom() {
     };
     vm.createContext(ctx);
     vm.runInContext(src, ctx, { filename: 'map.js' });
-    return { P: ctx.EndlessCultivationGame.prototype, els };
+    return { P: ctx.EndlessCultivationGame.prototype, els, ctx };
 }
 
 describe('卷轴地图 · 敌人关注目标（头顶详情卡 + 地图高亮 + 敌人身旁双剑攻击按钮）', () => {
-    const { P, els } = loadMapWithDom();
+    const { P, els, ctx } = loadMapWithDom();
     const card = els['enemy-hover-card'], attackBtn = els['enemy-attack-btn'], threat = els['enemy-threat'], power = els['enemy-combat-power'], drops = els['enemy-drop-rates'];
     let game, focusCalls;
     beforeEach(() => {
@@ -1634,6 +1634,111 @@ describe('卷轴地图 · 敌人关注目标（头顶详情卡 + 地图高亮 + 
         game.mapScene.player.position = { x: 6, y: 0, z: 0 };           // 又走远（距离 14）→ 自动收起
         P._positionEnemyAttackButton.call(game);
         expect(attackBtn.classList.contains('hidden')).toBe(true);
+    });
+
+    // ==================== §11 感知层（2026-12-23）：压制行 + 越级确认弹窗 ====================
+    describe('§11 压制感知（怪卡压制行 + _attackTarget 越级确认弹窗）', () => {
+        beforeEach(() => {
+            // 怪卡需要 suppression 元素（loadMapWithDom 已建）；vm 沙箱里 window.EnemyThreatTiers 由用例按需注入
+            game.metadata = game.metadata || {};
+            game.metadata.realmConfig = null;
+        });
+
+        it('怪卡压制行：warning/danger/skull 档显示「高于你 N 级 · 修为约 ×M」；equal / 无档位隐藏', () => {
+            const sup = els['enemy-suppression'];
+            // equal：隐藏
+            P.hoverEnemy.call(game, { name: '同级', level: 1, hp: 1, maxHp: 1, _threatTier: 'equal', _threatMultiplier: 1, _threatLevelGap: 0 });
+            expect(sup.classList.contains('hidden')).toBe(true);
+            // warning：显示，黄（q-threat-even）
+            P.hoverEnemy.call(game, { name: '略高', level: 110, hp: 1, maxHp: 1, _threatTier: 'warning', _threatMultiplier: 1.3, _threatLevelGap: 24 });
+            expect(sup.classList.contains('hidden')).toBe(false);
+            expect(sup.textContent).toBe('高于你 24 级 · 修为约 ×1.3');
+            expect(sup.className).toBe('q-threat q-threat-even');
+            // danger：显示，红（q-threat-hard）
+            P.hoverEnemy.call(game, { name: '越级', level: 200, hp: 1, maxHp: 1, _threatTier: 'danger', _threatMultiplier: 1.8, _threatLevelGap: 114 });
+            expect(sup.textContent).toBe('高于你 114 级 · 修为约 ×1.8');
+            expect(sup.className).toBe('q-threat q-threat-hard');
+        });
+
+        it('danger/skull 档把战力档强制抬到「危险」：归一化把越级战做成数值势均，卡面不再反向误导（BOSS/精英档位例外不抢）', () => {
+            const mk = (over) => Object.assign({ name: 'x', level: 200, hp: 1, maxHp: 1, _threatTier: 'danger', _threatMultiplier: 1.8, _threatLevelGap: 114 }, over);
+            // 战力比算出来是「势均」，但压制档 danger → 显示「危险」
+            game.calculateEnemyCombatPower = () => 200; game.calculatePlayerCombatPower = () => 200;
+            P.hoverEnemy.call(game, mk({}));
+            expect(threat.textContent).toBe('危险');
+            expect(threat.className).toBe('q-threat-hard');
+            // BOSS：战力档语义（BOSS）优先——压制行另行显示，不强行改成「危险」
+            P.hoverEnemy.call(game, mk({ isBoss: true }));
+            expect(threat.textContent).toBe('BOSS');
+            expect(threat.className).toBe('q-threat-boss');
+            // 精英同理
+            P.hoverEnemy.call(game, mk({ isElite: true }));
+            expect(threat.textContent).toBe('慎重');
+            expect(threat.className).toBe('q-threat-elite');
+        });
+
+        it('_attackTarget：danger/skull 先弹压制确认；确认后 encounterEnemy；取消不打', async () => {
+            const wolf = { name: '越级狼', level: 200, hp: 1, maxHp: 1, position: { x: 30, z: 12 }, _threatTier: 'danger' };
+            game.mapScene = { player: { position: { x: 30, y: 0, z: 12 } }, GROUND_Y: 0, PLAYER_BOUNDARY: 117, DETECTION_RANGE: 26.3 };
+            game.movePlayerTo = vi.fn();
+            game.showConfirmModal = vi.fn(async () => true);
+            game.calculateTotalLevel = () => 86;
+            ctx.window.EnemyThreatTiers = { tier: () => ({ key: 'danger', multiplier: 1.8, levelGap: 114 }) };
+            P.showEnemyInfo.call(game, wolf);                                // 绑攻击按钮
+            attackBtn.onclick();                                             // async:onclick 不 await,状态推进靠微任务
+            for (let i = 0; i < 12; i++) await Promise.resolve();            // modal await → 标记 → 走路判定全部落定
+            expect(game.showConfirmModal).toHaveBeenCalledTimes(1);
+            expect(game.showConfirmModal.mock.calls[0][0]).toBe('等级压制');
+            expect(String(game.showConfirmModal.mock.calls[0][1])).toContain('114 级');
+            expect(game.encounterEnemy).toHaveBeenCalledWith(wolf);          // 确认 → 打
+            // 确认过一次不再弹（同怪每场一次）
+            game.encounterEnemy.mockClear();
+            attackBtn.onclick();
+            for (let i = 0; i < 12; i++) await Promise.resolve();
+            expect(game.showConfirmModal).toHaveBeenCalledTimes(1);          // 没有第二次
+            expect(game.encounterEnemy).toHaveBeenCalledWith(wolf);
+        });
+
+        it('_attackTarget：取消弹窗 → 不进战斗、不标记已确认（下次再按再弹）', async () => {
+            const wolf = { name: '越级狼', level: 200, hp: 1, maxHp: 1, position: { x: 30, z: 12 } };
+            game.mapScene = { player: { position: { x: 30, y: 0, z: 12 } }, GROUND_Y: 0, PLAYER_BOUNDARY: 117, DETECTION_RANGE: 26.3 };
+            game.showConfirmModal = vi.fn(async () => false);
+            game.calculateTotalLevel = () => 86;
+            ctx.window.EnemyThreatTiers = { tier: () => ({ key: 'danger', multiplier: 1.8, levelGap: 114 }) };
+            P.showEnemyInfo.call(game, wolf);
+            attackBtn.onclick();
+            for (let i = 0; i < 12; i++) await Promise.resolve();
+            expect(game.showConfirmModal).toHaveBeenCalledTimes(1);
+            expect(game.encounterEnemy).not.toHaveBeenCalled();              // 取消 → 不打
+            expect(wolf._suppressionConfirmed).toBeUndefined();              // 也没标记已确认
+            // 下次再按：再弹一次（确认权一直在玩家手里）
+            game.showConfirmModal.mockClear();
+            game.showConfirmModal = vi.fn(async () => true);
+            attackBtn.onclick();
+            for (let i = 0; i < 12; i++) await Promise.resolve();
+            expect(game.showConfirmModal).toHaveBeenCalledTimes(1);
+            expect(game.encounterEnemy).toHaveBeenCalledWith(wolf);
+        });
+
+        it('_attackTarget：equal/warning 档不弹窗直接打；虚拟怪（无坐标）也零拦截（副本/任务 BOSS 不打扰）', async () => {
+            game.calculateTotalLevel = () => 86;
+            ctx.window.EnemyThreatTiers = { tier: () => ({ key: 'warning', multiplier: 1.3, levelGap: 24 }) };
+            const near = { name: '略高的怪', level: 110, hp: 1, maxHp: 1, position: { x: 30, z: 12 } };
+            game.mapScene = { player: { position: { x: 30, y: 0, z: 12 } }, GROUND_Y: 0, PLAYER_BOUNDARY: 117, DETECTION_RANGE: 26.3 };
+            game.showConfirmModal = vi.fn(async () => true);
+            P.showEnemyInfo.call(game, near);
+            attackBtn.onclick();
+            for (let i = 0; i < 12; i++) await Promise.resolve();
+            expect(game.showConfirmModal).not.toHaveBeenCalled();            // warning 档零打扰
+            expect(game.encounterEnemy).toHaveBeenCalledWith(near);
+            // 虚拟怪：没有 position → 直通 encounterEnemy
+            const ghost = { name: '任务 BOSS', level: 500, hp: 1, maxHp: 1 };
+            P.showEnemyInfo.call(game, ghost);
+            attackBtn.onclick();
+            for (let i = 0; i < 12; i++) await Promise.resolve();
+            expect(game.showConfirmModal).not.toHaveBeenCalled();
+            expect(game.encounterEnemy).toHaveBeenCalledWith(ghost);
+        });
     });
 });
 

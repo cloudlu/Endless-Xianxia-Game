@@ -83,11 +83,17 @@
     }
 
     // 头顶名字牌：「名字 Lv.N」白字 + 墨描边（Q 版贴纸字），颜色按 BOSS 金 / 精英黄 / 普通白。
+    // §11 感知层（2026-12-23）：等级压制档位换色——warning 黄 / danger 红+⚠ / skull 红+☠（WoW 骷髅头语言）。
+    // tier 由调用方算好挂在 info._threatTier（qmap 不持有 game 引用，玩家等级由 map.js 刷新时写入 info）。
     // 文字用页面 @font-face 的资源圆体（index.html 已 preload；Pixi Text 走 canvas 2D，字体已加载即可直接用）
     const NAME_FONT = '"Resource Han Rounded CN", "Microsoft YaHei", sans-serif';
     function makeNameTag(info) {
-        const color = info.isBoss ? 0xffd54f : info.isElite ? 0xfff59d : 0xffffff;
-        const t = new PIXI.Text(`${info.name || '???'} Lv.${info.level ?? '?'}`, new PIXI.TextStyle({
+        const baseColor = info.isBoss ? 0xffd54f : info.isElite ? 0xfff59d : 0xffffff;
+        const style = (window.EnemyThreatTiers && info._threatTier)
+            ? window.EnemyThreatTiers.nameplateStyle(info._threatTier)
+            : { color: null, badge: '' };
+        const color = style.color ?? baseColor;
+        const t = new PIXI.Text(`${info.name || '???'} Lv.${info.level ?? '?'}${style.badge}`, new PIXI.TextStyle({
             fontFamily: NAME_FONT, fontSize: 15, fontWeight: '700', fill: color,
             stroke: { color: 0x3e2723, width: 4, join: 'round' }, letterSpacing: 0
         }));
