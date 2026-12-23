@@ -276,6 +276,26 @@ describe('MapBgm 地图音乐开关（settings.audio.mapBgmEnabled）', () => {
         expect(mb.currentId).toBe('map-bgm-xianxia-beach-ch1');
     });
 
+    it('2026-12-23 bug：刷新后存档关了开关 → playMap 从 settings.audio 同步，不播（勾选框没勾就该静默）', async () => {
+        // 新实例默认 _mapEnabled=true（= 刷新后的 window.mapBgm），但存档里是关
+        const g = { ...gameStub('xianxia-beach', 0), persistentState: { settings: { audio: { mapBgmEnabled: false, bgmVolume: 0.25 } } } };
+        await mb.playMap(g);
+        expect(mb._mapEnabled).toBe(false);
+        expect(mb.currentId).toBeNull();
+        expect(d.els['map-bgm-xianxia-beach-ch1'].paused).toBe(true);
+    });
+
+    it('playMap 同步音量：存档 bgmVolume=0.6 → 本曲按 0.6 播（刷新后不再回落默认 0.25）', async () => {
+        const g = { ...gameStub('xianxia-beach', 0), persistentState: { settings: { audio: { mapBgmEnabled: true, bgmVolume: 0.6 } } } };
+        await mb.playMap(g);
+        expect(d.els['map-bgm-xianxia-beach-ch1'].volume).toBeCloseTo(0.6);
+    });
+
+    it('存档没有 settings.audio（极端老存档）→ 不炸，走构造器默认', async () => {
+        await mb.playMap({ ...gameStub('xianxia-beach', 0), persistentState: {} });
+        expect(mb.currentId).toBe('map-bgm-xianxia-beach-ch1');
+    });
+
     it('setMapEnabled(false)：停掉正在播的地图曲（章节曲和宗门曲都停）', async () => {
         await mb.playMap(gameStub('xianxia-beach', 0));
         mb.setMapEnabled(false);

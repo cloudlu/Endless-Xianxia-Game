@@ -187,6 +187,13 @@ class MapBgm {
      * 幂等：同图同章重复调不重头。
      */
     playMap(game) {
+        // 设置真源同步（2026-12-23 bug：刷新后 mapBgm 是新实例，构造器默认开 → 勾选框没勾却还在响）。
+        // 从 game.persistentState.settings.audio 拿开关 + 音量；playMap 是刷新/切图/切章的共同入口，一处覆盖全部。
+        const audio = game && game.persistentState && game.persistentState.settings && game.persistentState.settings.audio;
+        if (audio && typeof audio === 'object') {
+            if (audio.mapBgmEnabled !== undefined) this.setMapEnabled(audio.mapBgmEnabled);
+            if (typeof audio.bgmVolume === 'number' && audio.bgmVolume >= 0 && audio.bgmVolume <= 1) this._settings = audio;
+        }
         // 地图音乐开关（设置面板）：关 → 静默（停掉正在响的地图曲）；战斗曲走 playBattle，不受此开关管
         if (this._mapEnabled === false) { this.stop(); this.lastBattleId = null; return; }
         const mapType = game && game._chapterMapId ? game._chapterMapId() : null;
