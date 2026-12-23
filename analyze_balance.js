@@ -12,8 +12,15 @@
  * 输出：每张地图 × 章节 × 分区 × 种族 → 玩家打普通 / 精英 / BOSS 的刀数 / 损血；越界（契约外）的格子标 !!
  * 用法：node analyze_balance.js                        按每章等级区间中点（裸装契约检查）
  *       node analyze_balance.js --player T             指定玩家总等级，看TA在各地的表现
- *       node analyze_balance.js --player 86 --profile liangliang   真实存档画像
+ *       node analyze_balance.js --profile liangliang   真实存档画像（直接读 saves/亮亮.json 现算，见下）
+ *       node analyze_balance.js --player 96 --profile liangliang   真实面板 + 假设总等级=96 采样
  *       node analyze_balance.js --json                 机器可读
+ *
+ * 真实存档画像（2026-12-23）：liangliang / mengmeng 不再用手抄快照——快照会腐烂（86 级的标定值两天后就
+ * 和存档脱节：精炼上线、宠物换栏、等级涨了，全都反映不进来）。现在把存档灌进真机代码
+ * （tests/utils/loadRealGame.js 同款 vm 沙箱 + EquipmentSystem/PetSystem/VIPSystem），
+ * 调真实 getActualStats()（VIP 百分比 / 装备 / 精炼 / 境界 bonus 全量）+ calculateTotalLevel()
+ * + getPetStats(出战宠)，面板/等级/宠攻暴全部现算。本文件里不再有任何手抄数值。
  *
  * 契约（docs/systems/balance-redesign-2026-12.md §3.2/§8.3，EnemyScaling.test.js 守卫；**按 mid 种族**）：
  *   裸装：普通 3~5 刀 / 损 ≤ 30%；精英 6~11 刀 / 损 ≤ 40%；BOSS ≥ 13 刀 / 损 ≤ 65%
@@ -44,15 +51,15 @@ const K = 2;
 const damage = (atk, def) => Math.floor(atk * atk / (atk + K * def));
 const effCrit = r => (r <= 0.5 ? r : 0.5 + (r - 0.5) * 0.5);   // 与 CombatEngine.effectiveCriticalRate 同式（2026-12-23 §8.2②）
 
-// 玩家画像（2026-12-23 §8.3）：bare = 裸装基准；f2p / whale 按典型档（攻 ×标准玩家倍率，防/血近似标准）；
-// liangliang / mengmeng = 真实存档面板（saves/亮亮.json、saves/萌萌.json 的 getActualStats 口径）。
+// 玩家画像：bare = 裸装基准；f2p / whale 按典型装备档估算；liangliang / mengmeng = 真实存档
+// （saves/亮亮.json、saves/萌萌.json → 真机代码现算 getActualStats，见 loadSaveProfile）。
 // skillMult 只用于输出侧展示（归一化 D 不含技能——技能是操作收益，世界不补偿）。
 const PROFILES = {
     bare:      null,
     f2p:       { ratio: { atk: 1.8, def: 1.2, hp: 1.2, crit: 0.25, critDmg: 10, pet: 0.55 }, skillMult: 1.3 },
     whale:     { ratio: { atk: 3.0, def: 1.6, hp: 1.5, crit: 0.57, critDmg: 34, pet: 0.9 }, skillMult: 1.3 },
-    liangliang: { fixed: { T: 86, atk: 469, def: 345, hp: 2555, crit: 0.5705, critDmg: 34, petAtk: 211, petCrit: 0.92 }, skillMult: 1.3 },
-    mengmeng:  { fixed: { T: 146, atk: 581, def: 455, hp: 3687, crit: 0.723, critDmg: 0, petAtk: 226, petCrit: 0.5 }, skillMult: 1.4 },
+    liangliang: { save: 'saves/亮亮.json', skillMult: 1.3 },
+    mengmeng:  { save: 'saves/萌萌.json', skillMult: 1.4 },
 };
 const profKey = argv.includes('--profile') ? argv[argv.indexOf('--profile') + 1] : 'bare';
 if (!(profKey in PROFILES)) {
@@ -61,29 +68,71 @@ if (!(profKey in PROFILES)) {
 }
 const profDef = PROFILES[profKey];   // bare → null（不归一化、旧契约）
 const argProfile = profKey;
+
 /**
- * 玩家完整面板（duel 侧）：bare → 标准玩家原样；ratio/fixed → 画像覆盖攻防血。
+ * 真实存档 → 真机代码现算面板（2026-12-23）：vm 沙箱加载 game.js + Equipment/Pet/VIP 子系统
+ * （tests/utils/loadRealGame.js 同款），存档灌进 persistentState，调真实
+ * getActualStats() / calculateTotalLevel() / getPetStats(出战宠)。
+ * 手抄快照会腐烂（精炼上线 / 换宠 / 升级都反映不进来），这里不再有任何硬编码数值。
+ */
+async function loadSaveProfile(savePath) {
+    const { loadRealGame, createGameInstance } = await import(pathToFileURL(path.join(ROOT, 'tests/utils/loadRealGame.js')).href);
+    const { Game, sandbox } = loadRealGame({ files: ['vipSystem.js', 'equipment.js', 'petSystem.js'] });
+    const g = createGameInstance(Game);
+    g.persistentState = JSON.parse(fs.readFileSync(path.join(ROOT, savePath), 'utf8'));
+    g._computedCache = {};                                  // 跳过构造函数的补偿（equipmentEffects 缓存）
+    g.equipmentSystem = new sandbox.window.EquipmentSystem(g);
+    g.petSystem = new sandbox.window.PetSystem(g);
+    g.metadata = meta;                                      // 境界 bonus / realmConfig
+    const s = g.getActualStats();
+    const T = g.calculateTotalLevel();
+    const pp = g.persistentState.player.pets;
+    const pet = pp?.owned?.find(x => x.instanceId === pp.activePetId);
+    const petStats = pet ? g.petSystem.getPetStats(pet) : null;
+    if (!petStats || !(petStats.attack > 0)) {
+        console.error(`存档 ${savePath} 没有可用的出战宠物（宠物输出按 0 处理）`);
+    }
+    return {
+        T,
+        atk: s.attack,
+        def: s.defense,
+        hp: s.maxHp,
+        crit: Math.max(0, Math.min(1, s.criticalRate || 0)),
+        critDmg: s.critDamage || 0,
+        petAtk: petStats?.attack || 0,
+        // CombatEngine.calculatePetAttack 口径：pet.criticalRate 是百分数（103.4 = 103.4%），critDamage 是倍数（1.8×）非百分比
+        petCrit: Math.max(0, Math.min(1, (petStats?.criticalRate || 0) / 100)),
+        petMult: petStats?.critDamage || 1.5,
+    };
+}
+const saveProfile = (profDef?.save) ? await loadSaveProfile(profDef.save) : null;
+/**
+ * 玩家完整面板（duel 侧）：bare → 标准玩家原样；ratio → 画像倍率覆盖；save → 真机现算面板。
  * 与 powerProfile（归一化侧）同源，保证「归一化吸收的优势」和「打怪的输出」是同一套面板。
  */
 const playerPanel = (T, P) => {
     if (!profDef) return { ...P, crit: 0.05, critDmg: 0, pet: null, skillAvg: 1 };
-    const r = profDef.ratio, f = profDef.fixed;
+    const r = profDef.ratio;
+    const f = saveProfile;                              // save 画像：全字段现算，忽略传入 T 的标准面板
     return {
         attack: f ? f.atk : Math.round(P.attack * r.atk),
         defense: f ? f.def : Math.round(P.defense * r.def),
         maxHp: f ? f.hp : Math.round(P.maxHp * r.hp),
         crit: f ? f.crit : r.crit,
         critDmg: f ? f.critDmg : r.critDmg,
-        pet: { atk: f ? f.petAtk : Math.round(P.attack * r.pet), c: f ? f.petCrit : r.crit },
+        pet: f ? { atk: f.petAtk, c: f.petCrit, mult: f.petMult }
+               : { atk: Math.round(P.attack * r.pet), c: r.crit, mult: 1.5 },
         skillAvg: 1 + (profDef.skillMult - 1) / 3,   // 冷却 2 → 3 回合放 1 次
     };
 };
-/** 玩家输出画像（normalizeByPower 输入，与 playerPanel 同源；§9 起需 level=玩家总等级） */
+/** 玩家输出画像（normalizeByPower 输入，与 playerPanel 同源；§9 起需 level=玩家总等级。
+ *  save 画像 level 用现算存档等级（不跟随 --player 采样），归一化锚「TA 的真实等级」。 */
 const powerProfile = (T, P) => {
     if (!profDef) return null;   // bare：不归一化（D≈1，等价）
     const p = playerPanel(T, P);
-    return { attack: p.attack, defense: p.defense, level: T, critRate: p.crit, critDamage: p.critDmg,
-        petAttack: p.pet.atk, petCritRate: p.pet.c, petCritMult: 1.5 };
+    return { attack: p.attack, defense: p.defense, level: saveProfile ? saveProfile.T : T,
+        critRate: p.crit, critDamage: p.critDmg,
+        petAttack: p.pet.atk, petCritRate: p.pet.c, petCritMult: p.pet.mult };
 };
 const duel = (P, e) => {
     // 画像档期望值口径（2026-12-23 §8.2）：普攻 × 暴击期望（含技能冷却均值）+ 宠物每回合（打半防）× 暴击期望
@@ -95,8 +144,9 @@ const duel = (P, e) => {
         return { turns: turns0, loss: Math.min(1, ed0 * (turns0 - 1) / P.maxHp) };
     }
     const cf = 1 - effCrit(P.crit) + effCrit(P.crit) * (1.5 + P.critDmg / 100);
+    const pm = P.pet.mult || 1.5;
     const pd = damage(P.attack * P.skillAvg, e.defense) * cf
-        + (P.pet ? damage(P.pet.atk, e.defense * 0.5) * (1 - effCrit(P.pet.c) + effCrit(P.pet.c) * 1.5) : 0);
+        + (P.pet && P.pet.atk > 0 ? damage(P.pet.atk, e.defense * 0.5) * (1 - effCrit(P.pet.c) + effCrit(P.pet.c) * pm) : 0);
     const ed = damage(e.attack, P.defense);
     const turns = Math.ceil(e.hp / pd);
     return { turns, loss: Math.min(1, ed * (turns - 1) / P.maxHp) };
@@ -152,7 +202,10 @@ if (asJson) {
     console.log('=== 地图难度分析（怪 = EnemyScaling 同级标准玩家 × 系数 × 种族档；伤害 atk²/(atk+2·def)）===');
     console.log(`系数  普通 hp ${K2.normal.hp} atk ${K2.normal.atk} def ${K2.normal.def} | 精英 ${K2.elite.hp}/${K2.elite.atk}/${K2.elite.def} | BOSS ${K2.boss.hp}/${K2.boss.atk}/${K2.boss.def}`);
     const ct = (c, k) => `${c[k].t[0]}~${c[k].t[1]}刀 损≤${Math.round(c[k].l * 100)}%`;
-    console.log(`画像  ${argProfile}${argPlayer ? `（T${argPlayer}）` : ''}   契约  普通 ${ct(CONTRACT, 'normal')} | 精英 ${ct(CONTRACT, 'elite')} | BOSS ${ct(CONTRACT, 'boss')}   （!! = 越界）\n`);
+    const profNote = saveProfile
+        ? `${argProfile}（存档现算 T${saveProfile.T} 攻${saveProfile.atk} 防${saveProfile.def} 血${saveProfile.hp} 宠攻${saveProfile.petAtk}${argPlayer && argPlayer !== saveProfile.T ? `，采样 T${argPlayer}` : ''}）`
+        : `${argProfile}${argPlayer ? `（T${argPlayer}）` : ''}`;
+    console.log(`画像  ${profNote}   契约  普通 ${ct(CONTRACT, 'normal')} | 精英 ${ct(CONTRACT, 'elite')} | BOSS ${ct(CONTRACT, 'boss')}   （!! = 越界）\n`);
     let lastMap = null, lastCh = null, lastT = null;
     for (const r of rows) {
         if (r.missing) continue;
