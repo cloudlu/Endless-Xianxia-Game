@@ -261,6 +261,7 @@
             resize() { if (pixiApp && pixiApp.renderer && pixiApp.resizeTo) pixiApp.resize(); },
             dispose() {
                 if (mapLayer) { mapLayer.destroy({ children: true }); mapLayer = null; }
+                if (typeof clearSectGateFx === 'function') clearSectGateFx();   // 门物件挂在 mapLayer 里，随销毁一起没了
                 state.enemies.clear();
                 state.focus = null;
                 state.hero = null;
@@ -437,6 +438,7 @@
         mapLayer = new PIXI.Container();
         pixiApp.stage.addChild(mapLayer);
         this.mapScene.layer = mapLayer;   // 壳字段：表现层叠层用（qchapter.js 章节色调 / 标题卡挂在它上面），逻辑层不读
+        if (typeof clearSectGateFx === 'function') clearSectGateFx();   // 旧门随旧 mapLayer 销毁：清引用，下一帧 sync 幂等重建（2026-12-25 退出秘境崩溃修复）
 
         // 背景：N 段拼接，相邻段重叠 SEAM_OVERLAP 像素；交叉淡化在纹理 alpha 里（资产侧），直接叠
         const bg = new PIXI.Container();
@@ -730,12 +732,18 @@
     // 宗门右边界立一扇统一的蓝色光门（点它 = 打开世界地图面板）。旧 DOM 节点（.q-sect-node-teleporter）退役：
     // DOM 节点画在 canvas 之上，样式 / 尺寸和野外场景层门不统一。结构和动画与 qchapter.js 野外门同款
     // （底座 wrap 压扁 + Sprite 自转 / 门体 / 名牌「世界地图」/ 上升光点），点击判定挂 _qmapBindInput pointerdown。
-    let sectGateFx = null;      // 门物件引用；建场景 / 场景销毁时置 null
+    let sectGateFx = null;      // 门物件引用；mapLayer 重建 / 销毁时经 clearSectGateFx() 置 null
     let sectGateLastNow = 0;
     const SECT_GATE_ART = 'Images/qstyle/portal-gate-cut.webp';        // 门体贴图（和野外门同一张）
     const SECT_GATE_BASE_ART = 'Images/qstyle/portal-array-cut.webp';  // 底座光圈（和野外门同一张）
     const SECT_GATE_DIAMETER = 10;                                     // 底座直径（逻辑单位）= 野外 PORTAL_DIAMETER
     const SECT_GATE_HEIGHT = 19;                                       // 门体高（逻辑单位）= 野外 PORTAL_HEIGHT
+
+    // 门物件挂在 mapLayer 里：mapLayer.destroy（引擎壳 dispose / buildScene 重建）连门一起销毁，
+    // 模块级 sectGateFx 必须同步置 null——否则每帧 sync 拿陈旧引用对已销毁 sprite 设 texture / scale，
+    // 真机 PIXI 直接 TypeError（2026-12-25 玩家 report「退出秘境回宗门 Cannot read properties of null」）。
+    // 与 qchapter.js::_qchapterBuild 开头 portalFx = null 是同一课（野外门当年就修过，宗门门漏了）。
+    function clearSectGateFx() { sectGateFx = null; }
 
     // 每帧（animateMapScene 宗门分支调）：幂等建门 + 动画驱动 + 显隐。几何建门时算一次。
     P._qmapSectGateSync = function () {
@@ -746,6 +754,9 @@
             if (sectGateFx) sectGateFx.container.visible = false;
             return;
         }
+        // 陈旧引用兜底：门不在当前 layer 里（被外部 destroy / 换 layer）→ 引用已失效，清掉走下方重建。
+        // 真 PIXI 下对已销毁对象设属性会 TypeError，这里按「父子关系断了 = 销毁」判定。
+        if (sectGateFx && sectGateFx.container.parent !== layer) sectGateFx = null;
         if (!sectGateFx) {
             const B = this._mapBoundary(this.mapScene.PLAYER_BOUNDARY);
             const ppu = this.mapScene.pxPerUnitX;

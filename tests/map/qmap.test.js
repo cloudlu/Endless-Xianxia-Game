@@ -611,6 +611,30 @@ describe('qmap.js · _qmapSectGateSync / _qmapSectGatePick：宗门右边界蓝�
         expect(src).toMatch(/_qmapSectGatePick[\s\S]{0,200}showMapSelectionPanel/);
         expect(src).toMatch(/_qmapSyncSectLayer\(\);[\s\S]{0,200}_qmapSectGateSync/);   // 每帧驱动
     });
+
+    // 2026-12-25 玩家 report（退出秘境回宗门 TypeError: Cannot read properties of null）：sectGateFx 是
+    // 模块级变量、门物件挂在 mapLayer 里——重建场景（退出战斗 restoreMapScene → initMapScene）时旧 mapLayer
+    // 销毁连着门一起销毁，但 sectGateFx 还指着已销毁对象 → 每帧 sync 跳过重建分支，直接对销毁 sprite
+    // 设 texture / scale.set 崩。野外门（qchapter.js）同款问题当年就修过（_qchapterBuild 开头 portalFx = null），
+    // 宗门门漏了。契约：旧门销毁 → 下一帧 sync 幂等重建新门（不崩、名牌回来）。
+    it('重建场景（旧门随 mapLayer 销毁）→ 下一帧 sync 幂等重建新门，不对已销毁对象设属性（2026-12-25 退出秘境崩溃）', async () => {
+        const { g, pixi } = await buildSect();
+        g.animateMapScene({ deltaMS: 16, lastTime: 1000 });              // 建出门
+        const layer0 = pixi.apps[0].stage.children.at(-1);
+        const gate0 = findGate(layer0);
+        expect(gate0).toBeTruthy();
+        // 重建场景：buildScene 里 mapLayer.destroy({children:true}) 连门销毁 → 新 mapLayer 挂到 stage
+        g.initMapScene();
+        await flush(); await flush();
+        g.animateMapScene({ deltaMS: 16, lastTime: 1100 });              // 下一帧 sync：必须重建而不是用陈旧引用
+        const layer1 = pixi.apps[0].stage.children.at(-1);
+        expect(layer1).not.toBe(layer0);
+        const gate1 = findGate(layer1);
+        expect(gate1, '新场景里应重建出新门').toBeTruthy();
+        expect(gate1).not.toBe(gate0);                                   // 是新物件，不是陈旧引用
+        // 重建后的门几何正常（名牌 / 底座 wrap 就位），后续帧不抛
+        expect(() => g.animateMapScene({ deltaMS: 16, lastTime: 1120 })).not.toThrow();
+    });
 });
 
 // ==================== 层间边界光效（2026-12-23：非首章左 / 非末章右贴光带 + 上升光点——「路在延伸」的视觉暗示）====================
