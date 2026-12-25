@@ -141,6 +141,66 @@ describe('副本 · 精英从 enemy_types 整池随机（图鉴精英 key 可达
     });
 });
 
+// ==================== 精英排位（2026-12-24 玩家 report「第 4 只怪是精英、第 5 只是普通怪」）====================
+// 旧规则 medium/hard 一律精英放倒数第二：hard 有 BOSS 压尾（…精英 BOSS）难度递增合理；
+// medium 没有 BOSS，末位落了只普通怪收尾——打完精英再补一只弱怪，难度倒挂（虎头蛇尾）。
+// 新规则：medium（无 BOSS）精英移末位压轴；hard 保持精英倒数第二 + BOSS 末位。悟道秘境波次制（generateWaveEnemies）同改。
+describe('副本 · 精英排位：medium 精英末位压轴（无 BOSS 收尾普通怪），hard 不变（玩家 report 难度倒挂）', () => {
+    const TYPES = ['矿石怪', '石巨人', '矿工幽灵'];
+    // getDifficultyConfig 按 difficulty 返回真实配置的数量（game-metadata.js：medium 5 / hard 7）
+    const mkForQueue = (Game, DungeonSystem) => {
+        const g = createGameInstance(Game);
+        g.calculateTotalLevel = () => 20;
+        g.metadata = { enemyTypes: [], resourceDungeons: { spirit_stone_mine: { name: '灵石矿洞', enemy_types: TYPES, boss_type: '精英石巨人' } } };
+        const d = new DungeonSystem(g);
+        d.getDungeonConfig = () => ({ enemy_types: TYPES, boss_type: '精英石巨人' });
+        d.getDifficultyConfig = (id, diff) => ({ enemies: diff === 'easy' ? 3 : diff === 'medium' ? 5 : 7 });
+        return d;
+    };
+
+    it('generateEnemyQueue medium 5 只：末位是精英、前 4 只全普通——不再普通怪收尾', () => {
+        const { Game, DungeonSystem } = loadDungeon();
+        const d = mkForQueue(Game, DungeonSystem);
+        for (let i = 0; i < 10; i++) {
+            const q = d.generateEnemyQueue('spirit_stone_mine', 'medium');
+            expect(q).toHaveLength(5);
+            expect(q[4].isElite, 'medium 末位应是精英压轴').toBe(true);
+            expect(q.filter(e => e.isElite)).toHaveLength(1);
+            expect(q.slice(0, 4).every(e => !e.isElite && !e.isBoss)).toBe(true);
+        }
+    });
+
+    it('generateEnemyQueue hard 7 只：精英倒数第二、末位 BOSS（排布不变）', () => {
+        const { Game, DungeonSystem } = loadDungeon();
+        const d = mkForQueue(Game, DungeonSystem);
+        const q = d.generateEnemyQueue('spirit_stone_mine', 'hard');
+        expect(q).toHaveLength(7);
+        expect(q[6].isBoss).toBe(true);
+        expect(q[5].isElite).toBe(true);
+        expect(q.filter(e => e.isElite)).toHaveLength(1);
+        expect(q.slice(0, 5).every(e => !e.isElite && !e.isBoss)).toBe(true);
+    });
+
+    it('generateWaveEnemies medium 最后一波：末位精英（波次制同改；easy / hard 波次排布不变）', () => {
+        const { Game, DungeonSystem } = loadDungeon();
+        const d = mkForQueue(Game, DungeonSystem);
+        // 波次每波数量硬编码（easy 2 / medium 3 / hard 4），不走 getDifficultyConfig
+        const w = d.generateWaveEnemies('spirit_stone_mine', 'medium', true);
+        expect(w).toHaveLength(3);
+        expect(w[2].isElite, 'medium 最后一波末位应是精英').toBe(true);
+        expect(w.filter(e => e.isElite)).toHaveLength(1);
+        // hard：精英倒数第二、末位 BOSS
+        const h = d.generateWaveEnemies('spirit_stone_mine', 'hard', true);
+        expect(h).toHaveLength(4);
+        expect(h[3].isBoss).toBe(true);
+        expect(h[2].isElite).toBe(true);
+        // easy / 非最后一波：无精英
+        const elites = (q) => q.filter(e => e.isElite);
+        expect(elites(d.generateWaveEnemies('spirit_stone_mine', 'easy', true))).toHaveLength(0);
+        expect(elites(d.generateWaveEnemies('spirit_stone_mine', 'medium', false))).toHaveLength(0);
+    });
+});
+
 // ==================== 副本怪物立绘 / 属性（2026-12-20 玩家 report「有部分怪物没有图片」· 含副本）====================
 // generateDungeonEnemy 按 enemy.name 精确查 enemyTypes，但调用方传进来的是「精英xxx」（L316 / L998 拼）——
 // enemyTypes 里没有叫「精英xxx」的行 → selectedEnemyType 为空 → console.warn + 默认属性（HP 50 / 攻 10 / 防 5，
@@ -453,6 +513,39 @@ describe('DungeonSystem 收尾路径必须经由 closeBattleModal（真实 dunge
         expect(g.closeBattleModal).toHaveBeenCalledTimes(1);
         expect(g.showNotification).toHaveBeenCalledWith('副本挑战失败：战斗失败', 'warning');
     });
+
+    it('completeWaveDungeon（悟道秘境波次通关）：标记 cleared + 首通奖励 + dungeon:complete 事件——漏了标记则扫荡按钮永远不出现（2026-12-24 玩家 report）', () => {
+        const els = fakeDom(sandbox, ['exit-dungeon-btn', 'dungeon-progress']);
+        const emits = [];
+        sandbox.window = { eventManager: { emit: (...a) => emits.push(a) } };
+        g.checkLevelUp = vi.fn();
+        g.closeBattleModal = vi.fn();
+        d.currentDungeon = 'exp_dungeon';
+        d.currentDifficulty = 'easy';
+        d.currentWave = 2; d.totalWaves = 2;
+        d.accumulatedRewards = { exp: 16000, spiritStones: 0, iron: 0, herbs: 0, breakthroughStones: 0 };
+        d.completeWaveDungeon();
+        expect(d.consumeAttempt).toHaveBeenCalledWith('exp_dungeon', 'easy');
+        expect(d.checkFirstClearBonus).toHaveBeenCalledWith('exp_dungeon', 'easy');
+        expect(d.markDungeonCleared).toHaveBeenCalledWith('exp_dungeon', 'easy');
+        expect(emits[0][0]).toBe('dungeon:complete');
+        expect(emits[0][1]).toMatchObject({ dungeonId: 'exp_dungeon', difficulty: 'easy' });
+        expect(g.showDungeonList).toHaveBeenCalledTimes(1);
+        expect(els['exit-dungeon-btn'].hidden).toBe(true);
+        expect(els['dungeon-progress'].hidden).toBe(true);
+    });
+
+    it('giveReward：首通 bonus 的 skillPoints 不再被丢掉（悟道秘境首通 +技能点 1/2/3）', () => {
+        g.persistentState.player.exp = 0;
+        g.persistentState.player.skillPoints = 0;
+        g.persistentState.resources = { spiritStones: 0 };          // giveReward 直接读
+        const restore = d.giveReward; d.giveReward = Object.getPrototypeOf(d).giveReward; // 还原真实实现（mkDungeon 打桩了它）
+        g.saveGameState = vi.fn(); g.updateUI = vi.fn(); g.checkLevelUp = vi.fn();
+        d.giveReward({ exp: 4000, skillPoints: 1 });
+        d.giveReward = restore;
+        expect(g.persistentState.player.skillPoints).toBe(1);
+        expect(g.persistentState.player.exp).toBe(4000);
+    });
 });
 
 // ==================== 2026-12-19 玩家 report：秘境「退出后宗门刷怪 + 人跑到左边」「弹窗第 N 个敌人出戏」 ====================
@@ -537,6 +630,34 @@ describe('副本进度与返回点（玩家：秘境弹窗出戏 / 退出后宗�
         DOM['dungeon-progress'].hidden = false;
         d.exitDungeonSuccess();
         expect(DOM['dungeon-progress'].hidden).toBe(true);
+    });
+
+    // 2026-12-24 玩家 report「秘境战斗里宠物不出战」：悟道秘境（startWave）会 activatePetForBattle，
+    // 资源副本单挑（startNextBattle）却从不激活——冷启动登录清了 transientState.pets → 整场无宠物；
+    // 野外打完一场再进副本 → 继承残血/死亡宠物（decidePetAction 对 hp ≤ 0 返回 null，永远不出手）。
+    it('startNextBattle：战斗前激活出战宠物（冷启动整场无宠物 / 残血宠物不重置）', () => {
+        for (const sceneReady of [true, false]) {
+            const DOM = fakeDom(sandbox, DOM_IDS);
+            const game = mkGame();
+            game.battleScene = sceneReady ? { isSceneReady: true } : null;
+            const petInstance = { instanceId: 'p1', typeId: 'spirit_fox', level: 10, quality: 2, exp: 0, maxExp: 100, name: '灵狐' };
+            game.persistentState.player.pets = { owned: [petInstance], activePetId: 'p1' };
+            game.petSystem = { activatePetForBattle: vi.fn() };
+            const d = mkDungeon(game);
+            d.startNextBattle();
+            expect(game.petSystem.activatePetForBattle, `sceneReady=${sceneReady}`).toHaveBeenCalledTimes(1);
+        }
+    });
+
+    it('startWave：战斗前同样激活出战宠物（波次每波都重新激活——宠物死亡波间复活）', () => {
+        const DOM = fakeDom(sandbox, DOM_IDS);
+        const game = mkGame();
+        game.petSystem = { activatePetForBattle: vi.fn() };
+        const d = mkDungeon(game, 'exp_dungeon');
+        d.currentWave = 2; d.totalWaves = 3;
+        d.generateWaveEnemies = () => [{ name: '妖狼', hp: 1, maxHp: 1 }];
+        d.startWave('exp_dungeon', 'normal');
+        expect(game.petSystem.activatePetForBattle).toHaveBeenCalledTimes(1);
     });
 
     it('index.html：#dungeon-progress 在 #battle-modal 里、顶部居中、默认 hidden；没有它进度贴方法静默', () => {

@@ -35,6 +35,10 @@
             pixiApp.init({ canvas, resizeTo: canvas.parentElement || window, background: '#0b1a14', antialias: true })
                 .then(() => resolve(pixiApp)).catch(reject);
         });
+        // 失败不缓存 rejected promise（2026-12-24 黑屏修复的一部分）：一次 init 失败（WebGL 上下文丢失等）
+        // 若永久缓存，之后每次 initMapScene 的 Promise.all 都直接 reject → 场景永远建不出来。
+        // 清掉让下次调用重试。
+        pixiReady.catch(() => { pixiReady = null; });
         return pixiReady;
     }
 
@@ -366,9 +370,23 @@
         Promise.all([ensurePixi(), ...urls.map(loadTex)]).then(([app, ...texes]) => {
             if (!hasMapScene(this)) return;   // 期间已切到别的场景
             const segTexes = texes.slice(0, art.segments.length);   // urls 顺序：segments, heroList, enemies
-            if (segTexes.some(t => !t)) { console.error('[qmap] 地图背景加载失败:', art.segments); return; }
+            // 背景段图兜底（2026-12-24 玩家 report「退出副本后宗门背景变黑」）：旧逻辑任一段失败 →
+            // console.error + return，buildScene 不执行、isSceneReady 恒 false，画布只剩 pixi 底色 #0b1a14（黑），
+            // 且 qfacing.loadTex 把失败永久缓存 → 之后每次进图都是黑屏。改成：失败段按序用已到的段顶替（不 return），
+            // 全失败 → segTexes 全 null，buildScene 里走纯色底兜底（可玩 > 好看）。
+            if (segTexes.some(t => !t)) {
+                console.warn('[qmap] 部分背景段加载失败，用已到段兜底:', art.segments.map((u, i) => segTexes[i] ? 'ok' : 'MISS:' + u).join(', '));
+                const fallback = segTexes.find(t => t) || null;
+                for (let i = 0; i < segTexes.length; i++) {
+                    if (!segTexes[i]) segTexes[i] = fallback;
+                }
+            }
             buildScene.call(this, art, segTexes, heroUrl);
             this.mapScene.isSceneReady = true;
+        }).catch((e) => {
+            // ensurePixi 失败（#map-canvas 不存在 / WebGL init 失败）：这里不接住会变成 unhandled rejection；
+            // 壳仍在（mapScene 非 null），下次 restoreMapScene / 切图会再走 initMapScene 重试
+            console.error('[qmap] 地图场景初始化失败（下次进图重试）:', e);
         });
     };
 
@@ -390,6 +408,9 @@
     // ==================== 建场景 ====================
 
     function buildScene(art, segTexes, heroUrl) {
+        // 全部段图失败（断网）：segTexes 全 null——用 Texture.EMPTY 建纯色底占位（可玩 > 好看），
+        // 不再因 segTexes[0].width 抛 TypeError 卡死建场景（2026-12-24 黑屏修复的一部分）
+        if (!segTexes[0]) segTexes = segTexes.map(() => PIXI.Texture.EMPTY);
         const segW = segTexes[0].width, segH = segTexes[0].height;
         state.art = art;
         state.mapper = makeMapper(SIZES.PLAYER_BOUNDARY, segW, segH, segTexes.length, art);

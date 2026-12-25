@@ -30,7 +30,7 @@
 | 维度 | 简单 `easy` | 普通 `medium` | 困难 `hard` |
 |------|------|------|------|
 | 敌人数量 | 3 | 5 | 7 |
-| 敌人构成 | 普通 ×3 | 普通 ×4 + 精英 ×1（倒数第 2） | 普通 ×5 + 精英 ×1 + BOSS ×1（末位） |
+| 敌人构成 | 普通 ×3 | 普通 ×4 + 精英 ×1（**末位压轴**） | 普通 ×5 + 精英 ×1（倒数第 2）+ BOSS ×1（末位） |
 | 普通怪等级修正 | 玩家总等级 − 2 | 玩家总等级 | 玩家总等级 + 2 |
 | 精英 / BOSS 等级 | — | 精英 = 玩家等级 | 精英 / BOSS = 玩家等级 + 2 |
 | 难度倍率 `difficultyMod` | ×0.8 | ×1.0 | ×1.5 |
@@ -165,6 +165,8 @@ HP/攻/防 = floor( P.{maxHp,attack,defense} × KIND_COEFFICIENTS[type] × tier 
 
 | 日期 | 内容 |
 |------|------|
+| 2026-12-25 | **资源副本宠物不出战**（玩家 report）：`startNextBattle`（资源副本单挑路径）从不调 `activatePetForBattle`——冷启动登录清了 `transientState.pets` → 整场无宠物；野外打完一场再进副本 → 继承残血/死亡宠物（`decidePetAction` 对 hp≤0 返回 null，永远不出手）。修：每场开打前重新激活（`buildBattlePet` 重建满血宠物）。悟道秘境 `startWave` 原本就有激活（波次每波重新激活 = 死亡波间复活），排布瑕疵同步修——medium 精英移末位压轴（无 BOSS，旧规则精英倒数第二、末位落普通怪收尾，难度倒挂「第 4 精英、第 5 普通怪」）；hard 不变（精英倒数第二 + BOSS 末位）。`dungeon.test.js` 32 → 37 |
+| 2026-12-24 | **悟道秘境扫荡按钮永远不出现**（玩家 report）：波次通关 `completeWaveDungeon` 漏了 `markDungeonCleared`（→ `cleared` 永远 false → 扫荡按钮不渲染）、漏了 `checkFirstClearBonus`（首通技能点发不出）和 `dungeon:complete` 事件（主线 / 每日任务进度不走）；`giveReward` 静默丢弃 `skillPoints`，一并补上。`dungeon.test.js` 30 → 32 |
 | 2026-12-20 | **副本精英 / BOSS 没立绘 + 属性落默认值**（玩家 report「有部分怪物没有图片」）：`generateDungeonEnemy` 拿「精英xxx」全名精确查 `enemyTypes` 查不到 → 默认属性 + `id` 退化 → 占位圆球 + 名字「精英精英xxx」。改为按 `type` 剥前缀再查（BOSS 不剥——`boss_type`「精英石巨人」是真名）。`dungeon.test.js` +6、`artSlots.test.js` +5（立绘覆盖三层契约）|
 | 2026-12 | 难度锁改用 `calculateTotalLevel()`；场景复用改走 2D 战斗场景（原 Babylon 3D 已移除）；次数重置改按服务器时间 |
 | 2026-07 | 副本首通固定发放突破石（F2P 突破石通道，见 [balance-review-2026-07.md](./balance-review-2026-07.md)） |

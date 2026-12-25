@@ -71,7 +71,10 @@
     const texCache = {};
     const texReady = {};        // url → 已到的纹理（peekTex 同步读）
     function loadTex(url) {
-        if (!texCache[url]) texCache[url] = PIXI.Assets.load(url).then(t => { texReady[url] = t; return t; }).catch(() => null);
+        // 失败不缓存（2026-12-24 玩家 report「退出副本后背景变黑一直黑」）：旧实现 catch(() => null) 把失败
+        // 结果永久存进 texCache，一次偶发加载失败（弱网 / 404）后这张图永远拿不到——地图背景段就永远黑屏。
+        // 改成失败时删掉缓存项，下次 loadTex 重新走 Assets.load（PIXI 内部失败也不缓存，网络恢复即自愈）。
+        if (!texCache[url]) texCache[url] = PIXI.Assets.load(url).then(t => { texReady[url] = t; return t; }).catch(() => { delete texCache[url]; return null; });
         return texCache[url];
     }
     // 同步读已到的纹理（S3 技能图标飞行物：动画必须立即开始，不能等异步加载）。没加载 / 没到 / 失败 → null

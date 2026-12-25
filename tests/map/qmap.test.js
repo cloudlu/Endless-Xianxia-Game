@@ -724,3 +724,51 @@ describe('qchapter.js · _qchapterEdgeGlow：层间边界光效', () => {
         expect(opsUnlocked).not.toBe(opsLocked);                         // 锁定灰 → 暖金：重画了
     });
 });
+
+// ==================== 背景段图加载失败不黑屏（2026-12-24 玩家 report「退出副本后宗门背景变黑」）====================
+// 旧逻辑：Promise.all 任一段图 loadTex 失败（qfacing.loadTex catch → null，且失败结果永久缓存在 texCache）→
+// initMapScene 的 then 里 segTexes.some(t => !t) → console.error + return → buildScene 不执行、isSceneReady 恒 false，
+// 画布只剩 pixi 底色 #0b1a14（黑）。且 texCache 永久缓存 null，之后每次 initMapScene 都是黑屏——「有时黑」= 首次偶发失败。
+describe('qmap.js · 背景段图加载失败兜底（玩家 report：退出副本后宗门背景变黑）', () => {
+    it('某一段背景加载失败：用已到的段兜底建场景（不 return 黑屏），isSceneReady 置 true', async () => {
+        const env = loadQmap();
+        // 拦 Assets.load：map-snow-2.webp 永远失败（模拟断网 / 图片缺失）
+        const orig = env.pixi.PIXI.Assets.load;
+        env.pixi.PIXI.Assets.load = (url) => (/map-snow-2\.webp$/.test(url) ? Promise.reject(new Error('net fail')) : orig(url));
+        const g = mkGame(env.Game);
+        g.initMapScene();
+        await flush(); await flush();
+        expect(g.mapScene.isSceneReady, '一段失败也要建出场景').toBe(true);
+    });
+
+    it('失败的段重试一次成功 → 用真图（重试不缓存失败结果）', async () => {
+        const env = loadQmap();
+        let fail = true;
+        const orig = env.pixi.PIXI.Assets.load;
+        env.pixi.PIXI.Assets.load = (url) => (/map-snow-2\.webp$/.test(url) && fail ? Promise.reject(new Error('net fail')) : orig(url));
+        const g = mkGame(env.Game);
+        g.initMapScene();
+        await flush(); await flush();
+        expect(g.mapScene.isSceneReady).toBe(true);
+        // 重建场景（退出副本 restoreMapScene 会再走 initMapScene）：这次网络好了
+        fail = false;
+        g.mapScene = null;
+        g.initMapScene();
+        await flush(); await flush();
+        expect(g.mapScene.isSceneReady).toBe(true);
+        const layer = env.pixi.apps[env.pixi.apps.length - 1].stage.children.at(-1).children;
+        // layers(env) = [bg, hero, ...enemies]：bg 容器里 3 段 sprite 都有纹理
+        const bgSprites = layer[0].children;
+        expect(bgSprites.filter(sp => sp.texture && sp.texture.url && !sp.texture.url.includes('snow-1')).length).toBeGreaterThanOrEqual(2);
+    });
+
+    it('全部段图都失败：纯色兜底也建场景（可玩 > 好看），不黑屏', async () => {
+        const env = loadQmap();
+        const orig = env.pixi.PIXI.Assets.load;
+        env.pixi.PIXI.Assets.load = (url) => (/map-snow-\d\.webp$/.test(url) ? Promise.reject(new Error('net fail')) : orig(url));
+        const g = mkGame(env.Game);
+        g.initMapScene();
+        await flush(); await flush();
+        expect(g.mapScene.isSceneReady, '全失败也要可玩').toBe(true);
+    });
+});

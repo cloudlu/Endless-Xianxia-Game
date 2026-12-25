@@ -8423,6 +8423,10 @@ class EndlessCultivationGame {
                 rewardHtml += `<span class="q-tag q-tag-purple"><i class="fa fa-star mr-1"></i>经验 +${reward.exp.toLocaleString()}</span>`;
             }
 
+            if (reward.skillPoints) {
+                rewardHtml += `<span class="q-tag q-tag-purple"><i class="fa fa-bolt mr-1"></i>技能点 +${reward.skillPoints}</span>`;
+            }
+
             rewardHtml += '</div>';
             rewardDiv.innerHTML = rewardHtml;
         }

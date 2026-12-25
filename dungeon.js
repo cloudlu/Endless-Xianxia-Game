@@ -313,9 +313,11 @@ class DungeonSystem {
                     scale: 3.0
                 };
             }
-            // 倒数第二个是精英（普通和困难）——从 enemy_types 整池随机（2026-12-19：原来固定 enemy_types[0]，
-            // 其余敌种的「xxx_elite」图鉴格永远点不亮，见建议.md §3.2；随机后每次精英也不一样）
-            else if ((difficulty === 'medium' || difficulty === 'hard') && i === config.enemies - 2) {
+            // 精英位（2026-12-24 玩家 report「普通 5 只：第 4 精英、第 5 普通怪收尾」难度倒挂）：
+            //   medium 无 BOSS → 精英末位压轴；hard 保持精英倒数第二、BOSS 末位（难度递增不变）。
+            //   精英从 enemy_types 整池随机（2026-12-19：原来固定 enemy_types[0]，
+            //   其余敌种的「xxx_elite」图鉴格永远点不亮，见建议.md §3.2；随机后每次精英也不一样）
+            else if ((difficulty === 'medium' && i === config.enemies - 1) || (difficulty === 'hard' && i === config.enemies - 2)) {
                 enemyType = {
                     type: 'elite',
                     name: '精英' + dungeon.enemy_types[Math.floor(Math.random() * dungeon.enemy_types.length)],
@@ -537,6 +539,13 @@ class DungeonSystem {
 
         // 设置游戏状态中的敌人（复用现有战斗系统）
         this.game.transientState.enemy = enemy;
+
+        // 激活出战宠物（2026-12-24 玩家 report「秘境战斗里宠物不出战」：资源副本单挑此前从不激活——
+        // 冷启动登录清了 transientState.pets → 整场无宠物；野外打完一场再进 → 继承残血/死亡宠物。
+        // activatePetForBattle 用 buildBattlePet 重建满血宠物并调 createPetModel，每场重新激活 = 每场满血复活）
+        if (this.game.petSystem) {
+            this.game.petSystem.activatePetForBattle();
+        }
 
         // 显示战斗界面（2D Q 版场景挂在 battleScene；背景由 battle2d._b2dLoadBg 按敌人所在地图段取，
         // 3D 时代按副本类型选 BATTLE_SCENES 的那段已随 models.js 删除）
@@ -832,6 +841,11 @@ class DungeonSystem {
             this.game.persistentState.player.exp += reward.exp;
         }
 
+        // 首通 bonus 的技能点（悟道秘境）：与 mainQuest.js 同口径
+        if (reward.skillPoints) {
+            this.game.persistentState.player.skillPoints = (this.game.persistentState.player.skillPoints || 0) + reward.skillPoints;
+        }
+
         this.game.saveGameState();
         this.game.updateUI();
         this.game.checkLevelUp();
@@ -1005,8 +1019,9 @@ class DungeonSystem {
                     scale: 3.0
                 };
             }
-            // 最后一波的倒数第二个可能是精英——从 enemy_types 整池随机（同 generateEnemyQueue）
-            else if (isLastWave && difficulty !== 'easy' && i === count - 2) {
+            // 精英位（与 generateEnemyQueue 同规则，2026-12-24）：medium 无 BOSS → 精英末位压轴；
+            // hard 保持精英倒数第二、BOSS 末位。从 enemy_types 整池随机（同 generateEnemyQueue）
+            else if ((isLastWave && difficulty === 'medium' && i === count - 1) || (isLastWave && difficulty === 'hard' && i === count - 2)) {
                 enemyType = {
                     type: 'elite',
                     name: '精英' + dungeon.enemy_types[Math.floor(Math.random() * dungeon.enemy_types.length)],
@@ -1141,7 +1156,9 @@ class DungeonSystem {
     }
 
     /**
-     * 多波次副本通关
+     * 多波次副本通关（悟道秘境）：与 completeDungeon 对齐——首通奖励 + cleared 标记 + 事件。
+     * 2026-12-24 玩家 report：波次通关漏掉 markDungeonCleared → cleared 永远 false →
+     * 副本面板「扫荡」按钮（canSweep 要求通关过一次）永远不出现，首通技能点也发不出。
      */
     completeWaveDungeon() {
         // 停止音乐
@@ -1149,6 +1166,20 @@ class DungeonSystem {
 
         // 消耗次数
         this.consumeAttempt(this.currentDungeon, this.currentDifficulty);
+
+        // 检查首次通关奖励 + 标记为已通关（扫荡按钮的解锁条件）
+        this.checkFirstClearBonus(this.currentDungeon, this.currentDifficulty);
+        this.markDungeonCleared(this.currentDungeon, this.currentDifficulty);
+
+        // ✅ 发出副本完成事件（供主线任务和每日任务监听）
+        if (typeof window !== 'undefined' && window.eventManager) {
+            window.eventManager.emit('dungeon:complete', {
+                dungeonId: this.currentDungeon,
+                difficulty: this.currentDifficulty,
+                reward: this.accumulatedRewards,
+                timestamp: Date.now()
+            });
+        }
 
         // 检查升级
         if (typeof this.game.checkLevelUp === 'function') {
