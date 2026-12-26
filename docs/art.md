@@ -586,6 +586,7 @@
 >
 > - **不用生成**：`石巨人`（`stone_giant`）、`藤蔓怪`（`vine_monster`）、`树精`（`tree_spirit`）复用已有地图图；BOSS `精英石巨人`（`elite_stone_giant`）直接复用 `enemy-shijuren`（BOSS 体型 / 光环由程序区分，`ENEMY_ART` 里指向同一张）。
 > - **风魔收编（2026-12-26）**：`风魔`（`wind_demon`）enemy-fengmo.png 到货并通过绿幕审计（残留 0.00%）、抠图入库，收编进峡谷「风魔洞窟」章 Boss 池（mapEnemyMapping / mapEnemyZones / 章右段 / ENEMY_ART 全接线）。**此前「不在任何池子里，属于死数据，建议删除」的备注已作废**。
+> - **波6 星穹/酆都 22 张到货（2026-12-26）**：零复用定稿池全量出图——酆都遗址 5（鬼卒/鬼将/判官/纸钱童子/鬼帝）+ 黄泉古道 5（彼岸花妖/石俑/马面巡使/引路人/望乡台主）+ 天枢观星台 6（星官傀儡/星砂妖/天狼崽/量天尺灵/浑天仪妖/天枢星君）+ 银河渡 6（星槎精灵/摆渡鸦/星津都尉/星鳌崽/银涛夫人/银河龙伯），绿幕残留全部 ≤0.002%、`build_assets.py` 抠图入库、ART_FACING 登记（F 仅彼岸花妖/浑天仪妖 2 张，其余 20 张 3/4 朝左判 L）。怪池尚未接入 metadata（第四批），`artSlots` PENDING 白名单放行；大罗玉京 6 只已设计未出图（地图定案后再出）。提示词全文见设计稿 §8.3。
 > - **2026-12-20 坑（玩家 report「副本有怪物没有图片」，图其实都在）**：`dungeon.js::generateDungeonEnemy` 拿「精英xxx」全名去 `enemyTypes` 精确匹配 → 永远查不到 → `id` 退化为名字 → `ENEMY_ART['精英矿石怪']` 无 → 精英一直是几何占位圆球（BOSS 因 `boss_type` 是真名所以正常）。**图齐 ≠ 有图**：名字解析链路断了照样没图。现在 `tests/regression/artSlots.test.js`「敌人立绘覆盖」锁三层（`enemyTypes` 全表 → `ENEMY_ART` → 磁盘；所有池子名字 → `enemyTypes`；磁盘图 → 被登记），`tests/dungeon/dungeon.test.js` 用真实数据锁副本每只怪 `enemyUrl` 非 null。
 
 #### 灵石矿脉

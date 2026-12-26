@@ -571,8 +571,9 @@ describe('B9 · 顶部随身按钮图标（game.js::_applyDockArt ← qart.js::D
 // enemy-*-cut.webp 都被登记（出了图忘接 = 白出）。
 // 死配置豁免：enemyTypes 里不在任何池子的行玩家遇不到，单列出来不炸。
 // wind_demon 风魔 2026-12-26 已收编峡谷「风魔洞窟」章 BOSS 池（mapping/zones/右段），移出本名单。
-// PENDING_WORLD_ART：第四批新世界 23 张新怪图已抠图入库（enemy-*-cut.webp），metadata 怪池尚未接入——
-// 白名单放行 ④，接入时逐只删除（接入完清空，④ 恢复严格）。名单按设计稿 §8 波次。
+// PENDING_WORLD_ART：第四批新世界 23 张 + 波6 星穹/酆都 22 张新怪图已抠图入库（enemy-*-cut.webp），metadata 怪池
+// 尚未接入——白名单放行 ④，接入时逐只删除（接入完清空，④ 恢复严格）。名单按设计稿 §8 波次；
+// 波6 按零复用定稿池（fengdu/huangquan/tianshu/yinhe 四图专属）。
 const PENDING_WORLD_ART = new Set([
     'enemy-haiwuyao', 'enemy-luoyanyao', 'enemy-wuyinlongjun',
     'enemy-shanhujing', 'enemy-bibojiao', 'enemy-youyingguihuo', 'enemy-youyingshuimu',
@@ -580,6 +581,14 @@ const PENDING_WORLD_ART = new Set([
     'enemy-lunhuishouwangzhe', 'enemy-luogonglaolong', 'enemy-luogongshouwei', 'enemy-mingbojiaowei',
     'enemy-mingbolaolong', 'enemy-mingbolongyi', 'enemy-minghemojiao', 'enemy-mingzewuhou',
     'enemy-wangchuannihun', 'enemy-wanyingzhimu', 'enemy-xingjingyouzai', 'enemy-yuanlinjiao',
+    // 波6：酆都遗址 5
+    'enemy-fengduguizu', 'enemy-fengdugujiang', 'enemy-fengdupanguan', 'enemy-zhiqiantongzi', 'enemy-fengdugudi',
+    // 波6：黄泉古道 5
+    'enemy-bianhuayao', 'enemy-huangquanshiyong', 'enemy-mamianxunshi', 'enemy-huangquanyinluren', 'enemy-wangxiangtaizhu',
+    // 波6：天枢观星台 6
+    'enemy-xingguankuilei', 'enemy-xingshayao', 'enemy-tianlangzai', 'enemy-liangtianchiling', 'enemy-huntianyiyao', 'enemy-tianshuxingjun',
+    // 波6：银河渡 6
+    'enemy-xingchajingling', 'enemy-yinhebuduya', 'enemy-xingjinduwei', 'enemy-xingaozai', 'enemy-yintaofuren', 'enemy-yinhelongbo',
 ]);
 describe('敌人立绘覆盖 · 所有能生成的怪都有 ENEMY_ART + 文件（玩家 report：部分怪物没有图片）', () => {
     const ENEMY_ART = (() => {

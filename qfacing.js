@@ -13,37 +13,44 @@
     const ART_FACING = {
         // 敌人（89 张）
         // 2026-12-19 按原图逐张重看（上一版把「身体朝哪边 / 尾巴甩向哪边」当成了脸朝向，8 张 R 全登记反了）：
-        //   敌人立绘实际全部朝左或正面 —— 无 R。F 是左右对称的正面图 12 张：beikejing juren senlinzhizhu shanxiao shanjing
-        //   shijing shuiguai shujing yanguai youxia zhongruguai rongyanshilaimu；其余全部 L（原图朝左，战斗 / 地图往左看时不镜像）
+        //   敌人立绘实际全部朝左或正面 —— 无 R。F 是左右对称的正面图，拿不准一律 L（3/4 侧脸判 F 会镜像出背面）：
+        //   老图 12 张：beikejing juren senlinzhizhu shanxiao shanjing shijing shuiguai shujing yanguai youxia zhongruguai rongyanshilaimu
+        //   波1~5 新世界 6 张：jingzhonghanmei jiuyouzhizhu lunhuishouwangzhe shanhujing wanyingzhimu youyingshuimu
+        //   波6 星穹/酆都 2 张：bianhuayao（花瓣放射对称）huntianyiyao（铜环放射+中心眼）
+        //   其余全部 L（原图朝左，战斗 / 地图往左看时不镜像）
         //   灵宠原图全部朝右 / 正面（仅 spirit_fox-3、ice_butterfly-1 为正面 F），男号 3-5 档原图朝右（朝右看时不镜像）
-        'enemy-baihuaxianzi-cut.webp': 'L', 'enemy-beikejing-cut.webp': 'F', 'enemy-bibojiao-cut.webp': 'L', 'enemy-bihulongwang-cut.webp': 'L', 'enemy-bingxiong-cut.webp': 'L',
+        'enemy-baihuaxianzi-cut.webp': 'L', 'enemy-beikejing-cut.webp': 'F', 'enemy-bianhuayao-cut.webp': 'F', 'enemy-bibojiao-cut.webp': 'L', 'enemy-bihulongwang-cut.webp': 'L', 'enemy-bingxiong-cut.webp': 'L',
         'enemy-caiyuhuang-cut.webp': 'L', 'enemy-caoyuanjushou-cut.webp': 'L', 'enemy-caoyuanlang-cut.webp': 'L', 'enemy-caoyuanshi-cut.webp': 'L',
         'enemy-caoyuanzhiwang-cut.webp': 'L', 'enemy-danshuijiaoren-cut.webp': 'L', 'enemy-dongxuebianfu-cut.webp': 'L', 'enemy-dongxueyouling-cut.webp': 'L',
+        'enemy-fengdugudi-cut.webp': 'L', 'enemy-fengdugujiang-cut.webp': 'L', 'enemy-fengduguizu-cut.webp': 'L', 'enemy-fengdupanguan-cut.webp': 'L',
         'enemy-fenglang-cut.webp': 'L', 'enemy-fengling-cut.webp': 'L', 'enemy-fengmo-cut.webp': 'L', 'enemy-fengshen-cut.webp': 'L', 'enemy-guixushihunshou-cut.webp': 'L', 'enemy-guixuzhizhu-cut.webp': 'L', 'enemy-guiyao-cut.webp': 'L',
         'enemy-lunhuishouwangzhe-cut.webp': 'F',
-        'enemy-haiguai-cut.webp': 'L', 'enemy-haimajing-cut.webp': 'L', 'enemy-haiyao-cut.webp': 'L', 'enemy-haiwuyao-cut.webp': 'L', 'enemy-huabao-cut.webp': 'L',
+        'enemy-haiguai-cut.webp': 'L', 'enemy-haimajing-cut.webp': 'L', 'enemy-haiyao-cut.webp': 'L', 'enemy-haiwuyao-cut.webp': 'L',
+        'enemy-huabao-cut.webp': 'L', 'enemy-huangquanshiyong-cut.webp': 'L', 'enemy-huangquanyinluren-cut.webp': 'L',
         'enemy-huayao-cut.webp': 'L', 'enemy-huguai-cut.webp': 'L', 'enemy-huofenghuang-cut.webp': 'L', 'enemy-huoling-cut.webp': 'L',
-        'enemy-huoshanlingzhu-cut.webp': 'L', 'enemy-huoyanjing-cut.webp': 'L', 'enemy-huxian-cut.webp': 'L', 'enemy-huyao-cut.webp': 'L',
+        'enemy-huoshanlingzhu-cut.webp': 'L', 'enemy-huoyanjing-cut.webp': 'L', 'enemy-huntianyiyao-cut.webp': 'F', 'enemy-huxian-cut.webp': 'L', 'enemy-huyao-cut.webp': 'L',
         'enemy-jiaoren-cut.webp': 'L', 'enemy-jiaoshe-cut.webp': 'L', 'enemy-jingzhonghanmei-cut.webp': 'F', 'enemy-jiuyouzhizhu-cut.webp': 'F', 'enemy-juren-cut.webp': 'F', 'enemy-leishou-cut.webp': 'L',
-        'enemy-lieshishou-cut.webp': 'L', 'enemy-liyujing-cut.webp': 'L', 'enemy-longwang-cut.webp': 'L', 'enemy-luling-cut.webp': 'L',
+        'enemy-liangtianchiling-cut.webp': 'L', 'enemy-lieshishou-cut.webp': 'L', 'enemy-liyujing-cut.webp': 'L', 'enemy-longwang-cut.webp': 'L', 'enemy-luling-cut.webp': 'L',
         'enemy-luogonglaolong-cut.webp': 'L', 'enemy-luogongshouwei-cut.webp': 'L',
         'enemy-luoyanyao-cut.webp': 'L',
-        'enemy-mingbolongyi-cut.webp': 'L', 'enemy-mingbolaolong-cut.webp': 'L', 'enemy-mingbojiaowei-cut.webp': 'L', 'enemy-minghemojiao-cut.webp': 'L', 'enemy-mingzewuhou-cut.webp': 'L', 'enemy-muguai-cut.webp': 'L', 'enemy-nijiangguai-cut.webp': 'L', 'enemy-qilin-cut.webp': 'L', 'enemy-qiuyinguai-cut.webp': 'L',
+        'enemy-mamianxunshi-cut.webp': 'L', 'enemy-mingbolongyi-cut.webp': 'L', 'enemy-mingbolaolong-cut.webp': 'L', 'enemy-mingbojiaowei-cut.webp': 'L', 'enemy-minghemojiao-cut.webp': 'L', 'enemy-mingzewuhou-cut.webp': 'L', 'enemy-muguai-cut.webp': 'L', 'enemy-nijiangguai-cut.webp': 'L', 'enemy-qilin-cut.webp': 'L', 'enemy-qiuyinguai-cut.webp': 'L',
         'enemy-rongyanjushou-cut.webp': 'L', 'enemy-rongyanshilaimu-cut.webp': 'F', 'enemy-senlinshouhu-cut.webp': 'L', 'enemy-senlinzhizhu-cut.webp': 'F',
         'enemy-shabaomo-cut.webp': 'L', 'enemy-shachong-cut.webp': 'L', 'enemy-shamoluxi-cut.webp': 'L', 'enemy-shamozhiwang-cut.webp': 'L',
         'enemy-shanjing-cut.webp': 'F', 'enemy-shanxiao-cut.webp': 'F', 'enemy-shanyao-cut.webp': 'L', 'enemy-shayao-cut.webp': 'L',
         'enemy-shanhujing-cut.webp': 'F',
         'enemy-sheguai-cut.webp': 'L', 'enemy-shendiao-cut.webp': 'L', 'enemy-shijing-cut.webp': 'F', 'enemy-shijuren-cut.webp': 'L',
         'enemy-shuiguai-cut.webp': 'F', 'enemy-shuixian-cut.webp': 'L', 'enemy-shujing-cut.webp': 'F', 'enemy-tengmanguai-cut.webp': 'L',
+        'enemy-tianlangzai-cut.webp': 'L', 'enemy-tianshuxingjun-cut.webp': 'L',
         'enemy-tianjiang-cut.webp': 'L', 'enemy-tiannv-cut.webp': 'L', 'enemy-tujiu-cut.webp': 'L', 'enemy-tuyao-cut.webp': 'L',
+        'enemy-wangchuannihun-cut.webp': 'L', 'enemy-wangxiangtaizhu-cut.webp': 'L', 'enemy-wanyingzhimu-cut.webp': 'F',
         'enemy-wuyinlongjun-cut.webp': 'L',
-        'enemy-wangchuannihun-cut.webp': 'L', 'enemy-wanyingzhimu-cut.webp': 'F',
         'enemy-xiabing-cut.webp': 'L', 'enemy-xiagujuying-cut.webp': 'L', 'enemy-xiagulingzhu-cut.webp': 'L', 'enemy-xiaguluxi-cut.webp': 'L',
         'enemy-xianhe-cut.webp': 'L', 'enemy-xianren-cut.webp': 'L', 'enemy-xianrenzhangjing-cut.webp': 'L', 'enemy-xiejiang-cut.webp': 'L',
-        'enemy-xiejing-cut.webp': 'L', 'enemy-xingjingyouzai-cut.webp': 'L', 'enemy-xuelang-cut.webp': 'L', 'enemy-yanguai-cut.webp': 'F', 'enemy-yanshe-cut.webp': 'L',
-        'enemy-yaohuwang-cut.webp': 'L', 'enemy-yeniujing-cut.webp': 'L', 'enemy-yingmozai-cut.webp': 'L', 'enemy-yingshijing-cut.webp': 'L',
+        'enemy-xiejing-cut.webp': 'L', 'enemy-xingaozai-cut.webp': 'L', 'enemy-xingchajingling-cut.webp': 'L', 'enemy-xingguankuilei-cut.webp': 'L', 'enemy-xingjinduwei-cut.webp': 'L', 'enemy-xingjingyouzai-cut.webp': 'L', 'enemy-xingshayao-cut.webp': 'L',
+        'enemy-xuelang-cut.webp': 'L', 'enemy-yanguai-cut.webp': 'F', 'enemy-yanshe-cut.webp': 'L',
+        'enemy-yaohuwang-cut.webp': 'L', 'enemy-yeniujing-cut.webp': 'L', 'enemy-yinhebuduya-cut.webp': 'L', 'enemy-yinhelongbo-cut.webp': 'L', 'enemy-yingmozai-cut.webp': 'L', 'enemy-yingshijing-cut.webp': 'L', 'enemy-yintaofuren-cut.webp': 'L',
         'enemy-yingwang-cut.webp': 'L', 'enemy-yingyao-cut.webp': 'L', 'enemy-youyingguihuo-cut.webp': 'L', 'enemy-youyingshuimu-cut.webp': 'F', 'enemy-youxia-cut.webp': 'F', 'enemy-yuanshitianzun-cut.webp': 'L',
-        'enemy-yuanlinjiao-cut.webp': 'L', 'enemy-yujing-cut.webp': 'L', 'enemy-yunshou-cut.webp': 'L', 'enemy-zhizhujing-cut.webp': 'L', 'enemy-zhongruguai-cut.webp': 'F',
+        'enemy-yuanlinjiao-cut.webp': 'L', 'enemy-yujing-cut.webp': 'L', 'enemy-yunshou-cut.webp': 'L', 'enemy-zhiqiantongzi-cut.webp': 'L', 'enemy-zhizhujing-cut.webp': 'L', 'enemy-zhongruguai-cut.webp': 'F',
         'enemy-zuandiguai-cut.webp': 'L',
         // 副本怪（13 张，2.5 提示词统一朝左）
         'enemy-kuangshiguai-cut.webp': 'L', 'enemy-kuanggongyouling-cut.webp': 'L', 'enemy-huaxianzi-cut.webp': 'L',

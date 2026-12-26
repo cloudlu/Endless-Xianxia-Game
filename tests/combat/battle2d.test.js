@@ -573,7 +573,7 @@ describe('battle2d · 血条 / 灵宠 / 多敌人', () => {
         expect(st.actors.get(b3d.pet).sprite.scale.x).toBeGreaterThan(0);
     });
 
-    it('qfacing.js 的 ART_FACING（114 张立绘的朝向表，L/R/F）覆盖 qart.js 全部 ENEMY_ART；artScaleX 规则；表与磁盘一致', () => {
+    it('qfacing.js 的 ART_FACING（173 张立绘的朝向表，L/R/F）覆盖 qart.js 全部 ENEMY_ART；artScaleX 规则；表与磁盘一致', () => {
         const { sandbox } = loadBattle2d();                 // 加载了真实 qart.js / qfacing.js / qbar.js
         const Q = sandbox.QArt, QF = sandbox.QFacing;
         const facing = QF.ART_FACING;
