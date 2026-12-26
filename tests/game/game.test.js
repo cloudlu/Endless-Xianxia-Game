@@ -729,6 +729,9 @@ describe('世界地图解锁条件可见（真实 game.js 行为）', () => {
         expect(q).toMatch(/const showStartPortal = !!\(idx === 0 && startPortal && startPortal\.kind !== 'none'\)/);
         // BOSS 没除 → 「深入 →」标挂「需先击败 BOSS」（非传送章出口标，行为不变）
         expect(q).toMatch(/gate && gate\.needBoss \? '深入 →（需先击败 BOSS）'/);
+        // 阶段闸（2026-12-26）：境界/阶段不够 → 出口标挂「境界屏障」提示（优先级在 needBoss 之上——
+        // 玩家该知道「怪打完了还进不去」是境界问题；设计稿 world-expansion-design.md §二批）
+        expect(q).toMatch(/gate\.needStage \? `深入 →（境界屏障：\$\{gate\.stageHint\}）`/);
         // PIXI 门构建：底座 Sprite（anchor 中心 / 压扁 0.62）+ 光门 Sprite（anchor 脚底 / 546:900 等比）+ 名牌 PIXI.Text（蓝系）+ 2 光点
         expect(q).toMatch(/const PORTAL_DIAMETER = 10;/);
         expect(q).toMatch(/const PORTAL_HEIGHT = 19;/);

@@ -725,6 +725,18 @@
                 behind = dxPx < halfW + heroPx * 0.15 * k && (pHero.y - heroPx * k) < p.y + 10 * k;
             }
             btn.classList.toggle('q-sect-node-behind', behind);
+            // 建筑感叹号（2026-12-26 玩家 report「主线藏在任务栏很容易忘」）：任务建筑有事 → 挂金色「!」角标。
+            // 判定与回宗门按钮红点（_updateSectBadge）同源：主线=有未完成任务、每日=做完可领。
+            // 只在状态变化时 toggle（classList.toggle 本身幂等，这里每帧调开销可忽略；用 hasMain/hasDaily 签名防抖也无必要）
+            if (f.action === 'mainQuest') {
+                const has = typeof this.mainQuestSystem?.hasUnfinishedQuest === 'function'
+                    && this.mainQuestSystem.hasUnfinishedQuest();
+                btn.classList.toggle('q-sect-node-alert', has);
+            } else if (f.action === 'dailyQuest') {
+                const has = typeof this.dailyQuestSystem?.hasClaimableQuest === 'function'
+                    && this.dailyQuestSystem.hasClaimableQuest();
+                btn.classList.toggle('q-sect-node-alert', has);
+            }
         }
     };
 

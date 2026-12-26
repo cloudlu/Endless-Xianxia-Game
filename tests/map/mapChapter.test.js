@@ -38,7 +38,7 @@ function mkGame(P, mapP) {
         mapEnemyMapping: { 'm1': ALL },
         mapEnemyZones: { 'm1': [['狼', '熊'], ['蛇', '石'], ['雕', '虎']] },
         mapBackgrounds: [{ type: 'sect' }, { type: 'm1', name: '测试图' }],
-        mapRealmRequirements: { 'm1': { realm: 0 } },
+        mapRealmRequirements: { 'm1': { realm: 0, name: '武者' }, 'm2': { realm: 1, name: '炼气' } },
         mapChapters: {
             'm1': [
                 { name: '入口', zones: [['狼', '熊'], ['蛇', '石'], ['雕', '虎']] },
@@ -359,6 +359,55 @@ describe('mapChapter.js · generateChapterMonsters / switchChapter', () => {
         expect(P.isChapterBossKilled.call(game)).toBe(true);
         expect(P.getChapterGate.call(game)).toMatchObject({ ok: true, needBoss: false });
         expect(P.switchChapter.call(game, 1)).toBe(true);
+    });
+
+    // ===== 章节阶段闸 reqStage（2026-12-26 玩家 report「10 分钟通平原后被筑基闸挡住」的配套）=====
+    // 设计：mapChapters 每章可配 reqStage: { realm, stage }——不满足时即使打了本章 BOSS 也深入不了下一章。
+    // 目的：把「3 章一次通完」的内容摊回境界节奏（每 2~3 阶一章），给真空期一个可见的进度墙。
+    // 存档兼容：老存档没有 reqStage 字段 → 闸不存在，行为与从前完全一致。
+    it('章节阶段闸：下一章配 reqStage 境界/阶段不够 → switchChapter(+1) 拒绝并提示；够了 → 放行', () => {
+        // 第 2 章要炼气 2 阶：当前武者 1 阶 → 打了 BOSS 也进不去
+        game.metadata.mapChapters.m1[1].reqStage = { realm: 1, stage: 2 };
+        killBoss();
+        game.persistentState.player.realm = { currentRealm: 0, currentStage: 1 };
+        expect(P.getChapterGate.call(game)).toMatchObject({ ok: false, needBoss: false, needStage: true });
+        expect(P.getChapterGate.call(game).stageReq).toEqual({ realm: 1, stage: 2 });
+        const before = game.transientState.sceneMonsters;
+        expect(P.switchChapter.call(game, 1)).toBe(false);
+        expect(game.persistentState.mapChapter).toEqual({});
+        expect(game.transientState.sceneMonsters).toBe(before);
+        expect(game.addBattleLog).toHaveBeenCalledWith(expect.stringContaining('境界'));
+        // 阶段够了 → 放行
+        game.persistentState.player.realm = { currentRealm: 1, currentStage: 2 };
+        expect(P.getChapterGate.call(game)).toMatchObject({ ok: true, needBoss: false, needStage: false });
+        expect(P.switchChapter.call(game, 1)).toBe(true);
+        expect(game.persistentState.mapChapter).toEqual({ m1: 1 });
+    });
+
+    it('章节阶段闸不误伤：无 reqStage 的章照旧（老存档零迁移）；回退（−1）永不拦；已越过的章不受新闸影响', () => {
+        // ① 第 2 章没配 reqStage → 老行为：打完 BOSS 直接过
+        killBoss();
+        expect(P.getChapterGate.call(game).needStage).toBe(false);
+        expect(P.switchChapter.call(game, 1)).toBe(true);
+        // ② 站在第 2 章，给第 3 章配高闸；回退 −1 不看下一章的闸
+        game.metadata.mapChapters.m1[2].reqStage = { realm: 5, stage: 10 };
+        game.persistentState.player.realm = { currentRealm: 0, currentStage: 1 };
+        expect(P.switchChapter.call(game, -1)).toBe(true);
+        expect(game.persistentState.mapChapter).toEqual({ m1: 0 });
+        // ③ 存档兼容：老玩家曾站在第 2 章（mapChapter 已是 1）但 clearedChapters 没有 —— 阶段闸只拦「新深入」，
+        //    已在 Chapter ≥ reqStage 章的存档不受影响（getCurrentChapterIndex 原样返回）
+        game.persistentState.mapChapter = { m1: 1 };
+        expect(P.getCurrentChapterIndex.call(game)).toBe(1);
+    });
+
+    it('getChapterGate 输出人类可读的进度（面板/出口标用）：差 X 个大境界 Y 个阶段', () => {
+        game.metadata.mapChapters.m1[1].reqStage = { realm: 1, stage: 2 };
+        game.persistentState.player.realm = { currentRealm: 0, currentStage: 3 };
+        const gate = P.getChapterGate.call(game);
+        expect(gate.needStage).toBe(true);
+        expect(gate.stageHint).toContain('炼气');
+        expect(gate.stageHint).toContain('2');     // 目标阶段
+        expect(gate.stageHint).toContain('3');     // 当前阶段
     });
 
     it('switchChapter(+1)：mapChapter[本图] + 1，怪重摆为第 2 章的池，等级偏移生效', () => {

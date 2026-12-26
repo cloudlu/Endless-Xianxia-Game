@@ -404,6 +404,88 @@ describe('宗门功能归属 · 任务红点转到回宗门按钮', () => {
     });
 });
 
+describe('宗门建筑感叹号（2026-12-26 玩家 report「主线藏在任务栏很容易忘」）', () => {
+    let env;
+    // 契约：任务建筑（任务榜 task-board=主线 / 日常 daily-board=每日，按 features[].action 定位）在
+    // _qmapSyncSectLayer 每帧同步时挂 .q-sect-node-alert（CSS ::after 画金色「!」角标），
+    // 有可接/可交任务的建筑亮、做完的建筑灭。与回宗门按钮红点同源（_updateSectBadge 同一套判定），
+    // 但落在宗门场景的建筑上——玩家在宗门里抬头就看见「哪个建筑有事」，不用开面板。
+    it('源码：CSS 有 .q-sect-node-alert 样式（::after content "!"）；qmap.js 同步逻辑引用该类', () => {
+        expect(CSS).toMatch(/\.q-sect-node-alert/);
+        expect(CSS).toMatch(/q-sect-node-alert[^}]*content:\s*['"]!/);
+        const QMAP_SRC = norm(read('qmap.js'));
+        expect(QMAP_SRC).toMatch(/q-sect-node-alert/);
+    });
+
+    it('真实 _qmapSyncSectLayer（slice 函数体跑）：主线有未完成任务 → 任务榜建筑挂 alert；完成 → 摘除；每日做完可领 → 日常建筑亮', () => {
+        env = loadRealGame({ files: ['story-engine.js', 'mainQuest.js', 'dailyQuest.js'] });
+        const g = mkGame(env);
+        // _qmapSyncSectLayer 引用 qmap 模块闭包（state / mapLayer / sectWorldToLayer），沙箱里没有——
+        // 按 L116 同款手法切出函数表达式，闭包符号用 new Function 参数注入桩（判定逻辑本身走真码）
+        const qmap = norm(read('qmap.js'));
+        const start = qmap.indexOf('P._qmapSyncSectLayer = function () {');
+        expect(start).toBeGreaterThan(0);
+        // slice 含函数收尾 "\n    };"（+7 = 该标记长度），否则函数体缺最后一个 "}" 没法 eval
+        const end = qmap.indexOf('\n    };', start);
+        const src = qmap.slice(start, end + 7);
+        // 宗门建筑按钮桩：features 用真实表，节点按 feature id 建。
+        // cls 集合用闭包持有（classList 方法引用它，断言直接读 btn.cls）
+        const mkBtn = (f) => {
+            const cls = new Set();
+            const btn = { dataset: { feature: f.id }, style: { setProperty() {} }, cls };
+            btn.classList = {
+                add: (...c) => c.forEach(x => cls.add(x)),
+                remove: (...c) => c.forEach(x => cls.delete(x)),
+                toggle: (c, on) => { (on === undefined ? !cls.has(c) : !!on) ? cls.add(c) : cls.delete(c); },
+                contains: (c) => cls.has(c),
+            };
+            return btn;
+        };
+        const buttons = gameMetadata.sect.features.map(mkBtn);
+        const layerStub = { classList: { contains: () => false }, _nodeH: undefined, style: { setProperty() {} }, querySelectorAll: () => buttons };
+        // slice 尾含 "};"——剥掉尾分号拿合法函数表达式；闭包符号用 new Function 参数注入桩
+        const fnSrc = src.slice(src.indexOf('function')).trim().replace(/;\s*$/, '');
+        const sync = new Function('document', 'state', 'mapLayer', 'sectWorldToLayer', `return (${fnSrc});`)(
+            // document 桩：layer 查询
+            { getElementById: (id) => (id === 'sect-feature-layer' ? layerStub : null) },
+            { mapper: { segH: 1152 }, art: { heroH: { near: 0.24 } } },   // state（只取 segH / heroH.near）
+            { scale: { y: 1 } },                                          // mapLayer
+            () => ({ x: 0, y: 0, ky: 1 })                                 // sectWorldToLayer
+        );
+        const boardOf = (action) => {
+            const f = gameMetadata.sect.features.find(x => x.action === action);
+            return buttons.find(b => b.dataset.feature === f.id);
+        };
+        const questBoard = boardOf('mainQuest');
+        const dailyBoard = boardOf('dailyQuest');
+
+        // 主线：有未完成任务 → 任务榜亮
+        g.persistentState.mainQuest = { currentRealm: 0, currentStage: 1, currentLevel: 1, currentLevelQuestIndex: 0, questData: {}, completedQuests: [] };
+        g.mainQuestSystem = new env.sandbox.MainQuestSystem(g);
+        g.dailyQuestSystem = new env.sandbox.DailyQuestSystem(g);
+        const mq = g.mainQuestSystem;
+        const firstQuest = mq.getCurrentQuestDef();
+        expect(firstQuest, 'metadata 里应有主线任务').toBeTruthy();
+        g.persistentState.mainQuest.questData[firstQuest.id] = { progress: 0, completed: false };
+        sync.call(g);
+        expect(questBoard.cls.has('q-sect-node-alert'), '主线未完成 → 任务榜亮感叹号').toBe(true);
+        // 每日：未做 → 不亮；做完可领 → 亮；领完 → 灭
+        g.persistentState.dailyQuests = { quests: [{ id: 'q1', completed: false, claimed: false }] };
+        sync.call(g);
+        expect(dailyBoard.cls.has('q-sect-node-alert')).toBe(false);
+        g.persistentState.dailyQuests.quests[0].completed = true;
+        sync.call(g);
+        expect(dailyBoard.cls.has('q-sect-node-alert'), '每日做完可领 → 日常建筑亮').toBe(true);
+        g.persistentState.dailyQuests.quests[0].claimed = true;
+        sync.call(g);
+        expect(dailyBoard.cls.has('q-sect-node-alert')).toBe(false);
+        // 主线完成 → 任务榜灭
+        g.persistentState.mainQuest.questData[firstQuest.id].completed = true;
+        sync.call(g);
+        expect(questBoard.cls.has('q-sect-node-alert')).toBe(false);
+    });
+});
+
 describe('A2 · 世界地图底图', () => {
     it('showMapSelectionPanel 用 Images/qstyle/world-map.webp（去水印），旧 Images/world_map.jpg 不再引用', () => {
         expect(GAME_SRC).toContain('Images/qstyle/world-map.webp');

@@ -171,12 +171,41 @@ EndlessCultivationGame.prototype.isChapterBossKilled = function (index) {
 };
 
 // 章节门槛状态（面板 / 出口标 / 传送阵共用）：{ ok, needBoss, next: 下一章配置 | null, last }
+// 2026-12-26 加阶段闸字段：下一章配了 reqStage: { realm, stage } 且玩家境界/阶段不够 → needStage = true，
+// stageHint 是给人看的差距文案（「还需 筑基2阶（当前 炼气5阶）」）。boss / stage 双闸都过才 ok 深入。
 EndlessCultivationGame.prototype.getChapterGate = function () {
     const id = this._chapterMapId();
     const last = this.getMapChapterCount() - 1;
     const idx = this.getCurrentChapterIndex();
     const next = idx < last ? this.getChapterConfig(idx + 1) : null;
-    return { ok: this.isChapterBossKilled(idx), needBoss: !this.isChapterBossKilled(idx), next, last };
+    const needBoss = !this.isChapterBossKilled(idx);
+    // 阶段闸：realm / stage 任一不足即拦。没配 reqStage → 永不拦（老数据零迁移）
+    let needStage = false;
+    let stageHint = '';
+    let stageReq = null;
+    if (next && next.reqStage && typeof next.reqStage === 'object') {
+        const req = next.reqStage;
+        const realm = this.persistentState?.player?.realm || {};
+        const curRealm = realm.currentRealm ?? 0;
+        const curStage = realm.currentStage ?? 1;
+        if (curRealm < req.realm || (curRealm === req.realm && curStage < req.stage)) {
+            needStage = true;
+            stageReq = { realm: req.realm, stage: req.stage };
+            // 境界名：优先 mapRealmRequirements（图门槛表自带 name，真实 metadata 一直有）；mock 缺了退化成「境界N」
+            const reqMap = this.metadata?.mapRealmRequirements || {};
+            const namesByRealm = {};
+            for (const k of Object.keys(reqMap)) {
+                const r = reqMap[k];
+                if (r && Number.isInteger(r.realm) && r.name) namesByRealm[r.realm] = r.name;
+            }
+            const reqName = namesByRealm[req.realm] || `境界${req.realm + 1}`;
+            const curName = namesByRealm[curRealm] || `境界${curRealm + 1}`;
+            stageHint = curRealm < req.realm
+                ? `还需 ${reqName}${req.stage}阶（当前 ${curName}${curStage}阶）`
+                : `还需 ${reqName}${req.stage}阶（当前 ${curName}${curStage}阶，差 ${req.stage - curStage} 阶）`;
+        }
+    }
+    return { ok: !needBoss && !needStage, needBoss, needStage, stageHint, stageReq, next, last };
 };
 
 // battle:victory 且 isBoss → 记本章达标（game.js 事件绑定处调）。enemy = 场景怪对象，必须带 chapter 标且 = 当前章
@@ -213,6 +242,15 @@ EndlessCultivationGame.prototype.switchChapter = function (dir) {
     if (goingDeeper && !this.isChapterBossKilled(cur)) {
         this.addBattleLog(`前路被本章 BOSS 封锁——先击败一只 BOSS（右段），才能深入第 ${next + 1} 章。`);
         return false;
+    }
+    // 阶段闸（2026-12-26）：下一章配了 reqStage 且境界/阶段不够 → 拒绝深入（回退 −1 不受影响，上面已走 next < cur 分支）。
+    // 与 Boss 闸分开提示：玩家该知道「怪打完了还进不去」是因为境界，不是没打 Boss。
+    if (goingDeeper) {
+        const gate = this.getChapterGate();
+        if (gate.needStage) {
+            this.addBattleLog(`前路被境界屏障封锁——${gate.stageHint}。突破后再来。`);
+            return false;
+        }
     }
     // 切章会重建地图壳：旧场景的点击移动 / 自动寻路 rAF 必须停掉，否则它会继续用旧目标把新章的角色拖到边界
     if (this.moveAnimationId && typeof cancelAnimationFrame === 'function') cancelAnimationFrame(this.moveAnimationId);

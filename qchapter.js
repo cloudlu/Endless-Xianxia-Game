@@ -283,7 +283,9 @@
             place(exit, B - EXIT_SIGN_X);
             if (exit) {
                 exit.classList.toggle('q-chapter-sign-end', idx >= last);
-                const txt = idx >= last ? '尽头' : (gate && gate.needBoss ? '深入 →（需先击败 BOSS）' : '深入 →');
+                const txt = idx >= last ? '尽头'
+                    : (gate && gate.needStage ? `深入 →（境界屏障：${gate.stageHint}）`
+                    : (gate && gate.needBoss ? '深入 →（需先击败 BOSS）' : '深入 →'));
                 setText(exit, txt);
             }
         }

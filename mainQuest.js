@@ -49,6 +49,13 @@ class MainQuestSystem {
         const isStageStart = (levelInStage === 1);
         const isStageTransition = [4, 7, 10].includes(stageNum) && isStageStart;
 
+        // 「南下 SouthwardScout」试点（2026-12-26，world-expansion-design.md 第二批③）：炼气 2 阶第 1 级
+        // 插入 3 张连锁卡（草原狼 ×10 → 野牛精 ×8 → 精英 ×5）——真空期里给玩家一条看得见的任务线。
+        // 外传卷（东海线）泛化时把这组特判改成数据驱动表。
+        if (realmIndex === 1 && stageNum === 2 && levelInStage === 1) {
+            return ['quest_wolf_pack', 'quest_bull_herd', 'quest_elite_sweep'];
+        }
+
         if (stageNum === 10 && isStageLastLevel) {
             return ['kill_boss', 'kill_elite'];
         }
@@ -164,6 +171,27 @@ class MainQuestSystem {
                 objectives = [{ type: 'visit_map', targetMap: mapType }];
                 name = `${stageDisplay}·地图探索`;
                 description = `前往${mapName}探索`;
+                break;
+            }
+            case 'quest_wolf_pack': {
+                // 「南下侦查」试点链 q1：草原狼 ×10（species 怪种匹配，南平原左段怪池）
+                objectives = [{ type: 'kill', subType: 'normal', species: '草原狼', target: 10 }];
+                name = '南下侦查·狼群清剿';
+                description = '击败 10 只草原狼——南下的第一道拦路虎';
+                break;
+            }
+            case 'quest_bull_herd': {
+                // q2：野牛精 ×8（中段怪池）
+                objectives = [{ type: 'kill', subType: 'normal', species: '野牛精', target: 8 }];
+                name = '南下侦查·野牛推平';
+                description = '击败 8 只野牛精——别被它们冲散阵型';
+                break;
+            }
+            case 'quest_elite_sweep': {
+                // q3：任意精英 ×5（无 species；精英在左/中段刷）
+                objectives = [{ type: 'kill', subType: 'elite', target: 5 }];
+                name = '南下侦查·精英扫荡';
+                description = '击败 5 只精英妖兽——侦查收尾';
                 break;
             }
         }
@@ -479,7 +507,10 @@ class MainQuestSystem {
             switch (objective.type) {
                 case 'kill':
                     if (eventType === 'enemy_killed') {
-                        if (!objective.subType || eventData.type === objective.subType) {
+                        // species（2026-12-26「南下侦查」试点）：指定怪种的 kill 目标——名字 includes 匹配
+                        // （与 kill_boss 的 targetBoss 同语义，兼容「精英·草原狼」这类带前缀的显示名）
+                        if ((!objective.subType || eventData.type === objective.subType)
+                            && (!objective.species || (eventData.name && eventData.name.includes(objective.species)))) {
                             objective.current = (objective.current || 0) + 1;
                             changed = true;
                         }
@@ -1120,7 +1151,8 @@ class MainQuestSystem {
             let progressPercent = 0;
 
             if (obj.type === 'kill') {
-                progressText = `击败 ${current}/${target} 个${obj.subType === 'elite' ? '精英' : obj.subType === 'boss' ? 'Boss' : '怪物'}`;
+                const kindText = obj.species || (obj.subType === 'elite' ? '精英' : obj.subType === 'boss' ? 'Boss' : '怪物');
+                progressText = `击败 ${current}/${target} 只${kindText}`;
                 progressPercent = Math.min(100, (current / target) * 100);
             } else if (obj.type === 'kill_boss') {
                 progressText = current ? `已击败 ${obj.targetBoss}` : `击败 ${obj.targetBoss}`;
