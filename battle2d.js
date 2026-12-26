@@ -124,7 +124,7 @@
             defenseShield: null, defenseEffect: null,
             particleSystems: [], obstacles: [],
             playerStartX: 0, enemyStartX: 0,
-            isAttacking: false, isPlayerHitAnimating: false, isEnemyHitAnimating: false,
+            isAttacking: false, isEnemyActing: false, isPlayerHitAnimating: false, isEnemyHitAnimating: false,
             enemyDefeated: false, playerDefeated: false, enemyIsFlying: false,
             sceneType: (bg && bg.type) || null, isSceneReady: false,
             dungeonId: dungeonId || null,
@@ -1398,11 +1398,16 @@
 
     // opts（S4a，可选）：{ crit, boss, hit }——命中那一刻在玩家躯干放 fx-burst（BOSS 放大 + 抖屏，暴击叠光柱）。
     //   hit === false（逻辑层已算出闪避 / 免疫）→ 不放命中特效，闪避文字由逻辑层 showDodge 负责。不传 opts = 普攻命中，也放
+    // 动画锁（2026-12-26 玩家 report「防御后再用攻击技能没声音」）：敌人回合用独立的 isEnemyActing，
+    // **不再置 isAttacking**——玩家的连点守卫（_useSkillImpl / attackEnemy 判 isAttacking）只该拦「上一发玩家动画
+    // 还没播完」，不该拦敌人的反击动画。旧版两者共用一把锁 → 反击 600ms 窗口内点攻击技能会在 battle:skill
+    // 事件发出之前被静默吞掉（无声 / 无伤害 / 无日志）；防御技能没有动画锁照常能用，恰好给了「轮到我了」的手感，
+    // 接着出招必撞窗口 → 必现。双方动画移动的是不同 actor（敌人冲程 vs 玩家冲程），并发没有位置冲突。
     P.playEnemyAttackAnimation = function (hitCallback, endCallback, opts) {
         const b3d = this.battleScene;
         if (!b3d || !b3d.enemy || !b3d.player) return;
-        if (b3d.isAttacking) return;
-        b3d.isAttacking = true;
+        if (b3d.isEnemyActing) return;
+        b3d.isEnemyActing = true;
         const enemy = b3d.enemy, player = b3d.player;
         const originalX = enemy.position.x;
         const attackRange = (player.position.x - originalX) * 0.72;
@@ -1424,7 +1429,7 @@
                 this._b2dFireHit(b3d, hitCallback);
             }
             if (progress < 1) requestAnimationFrame(step);
-            else { enemy.position.x = originalX; enemy.rotation.z = 0; b3d.isAttacking = false; if (endCallback) endCallback(); }
+            else { enemy.position.x = originalX; enemy.rotation.z = 0; b3d.isEnemyActing = false; if (endCallback) endCallback(); }
         };
         requestAnimationFrame(step);
         this.audioSystem.playSound('attack-sound', 1, 180);
@@ -1608,6 +1613,7 @@
                 b3d.enemy = e.shell;
                 this.createHealthBars();
                 b3d.isAttacking = false;
+                b3d.isEnemyActing = false;   // 换敌人重置敌人回合锁（副本连战：旧敌人动画不再锁新敌人的反击）
                 // 重置击败标志（关键！否则新敌人血条不会更新）
                 b3d.enemyDefeated = false;
                 b3d.enemyIsFlying = !!newEnemy.isFlying;

@@ -1431,6 +1431,28 @@ describe('battle2d · S4a 命中特效 · 灵宠 / 敌人攻击动画接上命�
         expect(st.actors.get(b3d.enemy).hitAnim).toBeTruthy();
     });
 
+    it('敌人反击动画用独立锁 isEnemyActing：置位 / 复位，不碰玩家的 isAttacking（防御→攻击没声音的根因修复）', async () => {
+        const r = await s3Setup();
+        const { game, b3d } = r;
+        expect(b3d.isEnemyActing, '场景初始：敌人未行动').toBe(false);
+        expect(b3d.isAttacking).toBe(false);
+        const hit = vi.fn(), end = vi.fn();
+        game.playEnemyAttackAnimation(hit, end);
+        expect(b3d.isEnemyActing, '反击动画进行中：isEnemyActing 置位').toBe(true);
+        expect(b3d.isAttacking, '敌人动画不再抢玩家的动画锁（否则连点守卫会把玩家技能静默吞掉）').toBe(false);
+        s3Run(r, 14);                                                       // 600ms 动画走完
+        expect(hit).toHaveBeenCalledTimes(1);
+        expect(end).toHaveBeenCalledTimes(1);
+        expect(b3d.isEnemyActing, '动画结束复位').toBe(false);
+        // 动画进行中再调一次 → 忽略（不执行回调，和 isAttacking 同一契约）
+        const hit2 = vi.fn(), end2 = vi.fn();
+        game.playEnemyAttackAnimation(hit, end);
+        game.playEnemyAttackAnimation(hit2, end2);
+        expect(hit2).not.toHaveBeenCalled();
+        expect(end2).not.toHaveBeenCalled();
+        s3Run(r, 14);
+    });
+
     it('playEnemyAttackAnimation(hit, end, { crit, boss })：命中那一刻在玩家躯干放 fx-burst 红 + 玩家闪白；不传 opts 也放（默认普攻）；hit / end 回调不变', async () => {
         const r = await s3Setup();
         const { game, b3d, st } = r;

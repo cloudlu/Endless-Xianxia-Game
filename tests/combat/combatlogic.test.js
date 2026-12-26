@@ -919,6 +919,25 @@ describe('伤害技能回调时序（血条 / 飘字同步）', () => {
         expect(kill).not.toHaveBeenCalled();
     });
 
+    // ===== 2026-12-26 玩家 report「先防御再攻击技能没声音」=====
+    // 根因：敌人反击动画 playEnemyAttackAnimation 复用玩家的 isAttacking 动画锁（600ms）→ 玩家随后点攻击技能
+    // 撞进反击窗口，被 _useSkillImpl 的连点守卫在 battle:skill 事件发出**之前**静默吞掉（无声 / 无伤害 / 无日志）。
+    // 防御技能没有动画锁照常能用，恰好给了「轮到我了」的手感 → 接着出招必撞窗口 → 必现。
+    // 修复：敌人动画独立锁 isEnemyActing（battle2d.js）；这里锁逻辑层契约：反击动画窗口内攻击技能照常放（事件照发、照进回合）。
+    it('反击动画窗口内（isAttacking 不置位）攻击技能照常发 battle:skill、照常进回合', () => {
+        const env = mkEventEnv();
+        const { g } = mkDamageSkillGame(env);
+        const skillSpy = vi.fn();
+        eventManager.on('battle:skill', skillSpy);
+        // 模拟敌人反击动画进行中（修复后 isAttacking 不再被敌人动画置位）
+        g.battleScene.isAttacking = false;
+        g.useSkill('attack');
+        expect(g._beginCombatTurn).toHaveBeenCalledTimes(1);
+        expect(skillSpy).toHaveBeenCalledTimes(1);
+        // 沙箱没加载 SkillFx → fx=null → soundId=null → payload 回落普攻项 attack-sound（见 combatlogic L131 / L149）
+        expect(skillSpy.mock.calls[0][0].data.soundId).toBe('attack-sound');
+    });
+
     it('S1：敌人反击把玩家护盾打爆 → 发 battle:shield-break（真实 triggerEnemyCounterattack + CombatEngine，护盾 5 < 伤害）', async () => {
         const env = mkEventEnv();
         const { g } = mkDamageSkillGame(env);
