@@ -132,11 +132,13 @@ describe('qfacing.js · 朝向与纹理缓存', () => {
     it('朝向表（2026-12-19 按原图逐张复核）：F 只允许左右对称的 12 张；敌人全部左向 / 正面（无 R）；灵宠和男号 3-5 档原图朝右', () => {
         const { QFacing } = loadQ();
         const enemyF = Object.entries(QFacing.ART_FACING).filter(([k, v]) => k.startsWith('enemy-') && v === 'F').map(([k]) => k).sort();
-        // 新增敌人登记 F 必须改这里 = 强迫人工确认对称
+        // 新增敌人登记 F 必须改这里 = 强迫人工确认对称（2026-12-26 新世界 23 张逐张复核：+6 张对称正面图）
         expect(enemyF).toEqual([
-            'enemy-beikejing-cut.webp', 'enemy-juren-cut.webp', 'enemy-rongyanshilaimu-cut.webp', 'enemy-senlinzhizhu-cut.webp',
-            'enemy-shanjing-cut.webp', 'enemy-shanxiao-cut.webp', 'enemy-shijing-cut.webp', 'enemy-shuiguai-cut.webp',
-            'enemy-shujing-cut.webp', 'enemy-yanguai-cut.webp', 'enemy-youxia-cut.webp', 'enemy-zhongruguai-cut.webp',
+            'enemy-beikejing-cut.webp', 'enemy-jingzhonghanmei-cut.webp', 'enemy-jiuyouzhizhu-cut.webp', 'enemy-juren-cut.webp',
+            'enemy-lunhuishouwangzhe-cut.webp', 'enemy-rongyanshilaimu-cut.webp', 'enemy-senlinzhizhu-cut.webp',
+            'enemy-shanhujing-cut.webp', 'enemy-shanjing-cut.webp', 'enemy-shanxiao-cut.webp', 'enemy-shijing-cut.webp', 'enemy-shuiguai-cut.webp',
+            'enemy-shujing-cut.webp', 'enemy-wanyingzhimu-cut.webp', 'enemy-yanguai-cut.webp', 'enemy-youxia-cut.webp',
+            'enemy-youyingshuimu-cut.webp', 'enemy-zhongruguai-cut.webp',
         ]);
         // 敌人立绘全部朝左 / 正面：没有任何一张登记 R（登记 R 的后果：战斗里被镜像成背对玩家）
         const enemyR = Object.entries(QFacing.ART_FACING).filter(([k, v]) => k.startsWith('enemy-') && v === 'R').map(([k]) => k);

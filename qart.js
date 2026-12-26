@@ -181,6 +181,7 @@
         vulture: 'Images/qstyle/enemy-tujiu-cut.webp',
         rock_snake: 'Images/qstyle/enemy-yanshe-cut.webp',
         canyon_lord: 'Images/qstyle/enemy-xiagulingzhu-cut.webp',
+        wind_demon: 'Images/qstyle/enemy-fengmo-cut.webp',
         sand_demon: 'Images/qstyle/enemy-shayao-cut.webp',
         scorpion_spirit: 'Images/qstyle/enemy-xiejing-cut.webp',
         snake_monster: 'Images/qstyle/enemy-sheguai-cut.webp',

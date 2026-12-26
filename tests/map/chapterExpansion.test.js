@@ -7,7 +7,7 @@
  *   - 章 level 区间连续（上一章上限 +1 = 下一章下限），并集覆盖原全图带；
  *   - reqStage = 章下限 T 反查所在境界阶段，同图内必须单调不回退，与前一章同阶段的章不配（沿用 Boss 闸）；
  *   - 每章右段（BOSS 区）非空、landmarks 2 个；
- *   - 峡谷新章「风魔洞窟」章 Boss 先老怪轮换（风魔立绘未到货，到货后收编 + 挂 §8.3 提示词）。
+ *   - 峡谷新章「风魔洞窟」章 Boss = 风魔（2026-12-26 立绘到货收编：mapping/zones/右段池 + ENEMY_ART 登记）。
  */
 import { describe, it, expect } from 'vitest';
 import gameMetadata from '../../game-metadata.js';
@@ -96,10 +96,16 @@ describe('主岛扩章（§6 表：48 章终局）', () => {
         }
     });
 
-    it('峡谷扩章新章「风魔洞窟」：老怪轮换当章 Boss；风魔立绘到货后再收编（§8.3 补图清单）', () => {
+    it('峡谷扩章新章「风魔洞窟」：章 Boss = 风魔（2026-12-26 收编，§8.3 补图清单闭环）', () => {
         const last = md.mapChapters['xianxia-canyon'].at(-1);
         expect(last.name).toBe('风魔洞窟');
         // 章下限接在崖顶鹰巢之后（谷底最深处）
         expect(last.level[0]).toBe(445);
+        // 收编契约：右段（BOSS 区）含风魔 + 原章普通怪；中段可当精英（图鉴三格可达契约）；风魔进 mapEnemyMapping
+        const mapping = md.mapEnemyMapping['xianxia-canyon'];
+        expect(last.zones[2]).toContain('风魔');
+        expect(last.zones[2]).toContain('峡谷领主');
+        expect(last.zones[1]).toContain('风魔');
+        expect(mapping).toContain('风魔');
     });
 });

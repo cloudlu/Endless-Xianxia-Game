@@ -346,7 +346,7 @@ describe('卷轴地图 · mapEnemyZones（真实 metadata）', () => {
         }
     });
 
-    it('没有任何怪跨地图共用（89 只，每张地图独有）', async () => {
+    it('没有任何怪跨地图共用（90 只，每张地图独有）', async () => {
         const md = (await import('../../game-metadata.js')).default;
         const seen = new Map();
         const dup = [];
@@ -357,7 +357,7 @@ describe('卷轴地图 · mapEnemyZones（真实 metadata）', () => {
             }
         }
         expect(dup).toEqual([]);
-        expect(seen.size).toBe(89);
+        expect(seen.size).toBe(90);   // 2026-12-26 风魔收编峡谷（第 90 只）
     });
 
     it('真实数据：10 张野外图 × 6 个境界，每段相邻怪 x 间距 ≥ 6.2、两排 z 差 ≥ 55、出生点缓冲带内无怪；宗门 0 只', async () => {

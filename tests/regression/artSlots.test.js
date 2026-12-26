@@ -569,7 +569,18 @@ describe('B9 · 顶部随身按钮图标（game.js::_applyDockArt ← qart.js::D
 // 这里的契约分三层：① enemyTypes 每一行（能生成的全集）都登记 ENEMY_ART 且文件在磁盘上；② 所有引用怪名的表
 // （mapEnemyMapping / mapEnemyZones / mapChapters / resourceDungeons）里的名字都在 enemyTypes 里；③ 磁盘上的
 // enemy-*-cut.webp 都被登记（出了图忘接 = 白出）。
-// 死配置豁免：enemyTypes 里不在任何池子的行（如 wind_demon 风魔，五灵系模板残留）玩家遇不到，单列出来不炸。
+// 死配置豁免：enemyTypes 里不在任何池子的行玩家遇不到，单列出来不炸。
+// wind_demon 风魔 2026-12-26 已收编峡谷「风魔洞窟」章 BOSS 池（mapping/zones/右段），移出本名单。
+// PENDING_WORLD_ART：第四批新世界 23 张新怪图已抠图入库（enemy-*-cut.webp），metadata 怪池尚未接入——
+// 白名单放行 ④，接入时逐只删除（接入完清空，④ 恢复严格）。名单按设计稿 §8 波次。
+const PENDING_WORLD_ART = new Set([
+    'enemy-haiwuyao', 'enemy-luoyanyao', 'enemy-wuyinlongjun',
+    'enemy-shanhujing', 'enemy-bibojiao', 'enemy-youyingguihuo', 'enemy-youyingshuimu',
+    'enemy-guixushihunshou', 'enemy-guixuzhizhu', 'enemy-jingzhonghanmei', 'enemy-jiuyouzhizhu',
+    'enemy-lunhuishouwangzhe', 'enemy-luogonglaolong', 'enemy-luogongshouwei', 'enemy-mingbojiaowei',
+    'enemy-mingbolaolong', 'enemy-mingbolongyi', 'enemy-minghemojiao', 'enemy-mingzewuhou',
+    'enemy-wangchuannihun', 'enemy-wanyingzhimu', 'enemy-xingjingyouzai', 'enemy-yuanlinjiao',
+]);
 describe('敌人立绘覆盖 · 所有能生成的怪都有 ENEMY_ART + 文件（玩家 report：部分怪物没有图片）', () => {
     const ENEMY_ART = (() => {
         const ctx = { window: {}, console }; vm.createContext(ctx); vm.runInContext(QART_SRC, ctx); return ctx.window.QArt.ENEMY_ART;
@@ -589,7 +600,7 @@ describe('敌人立绘覆盖 · 所有能生成的怪都有 ENEMY_ART + 文件�
 
     test('① enemyTypes 每一行都登记 ENEMY_ART，且文件在磁盘上（缺失 = 该怪在地图 / 副本 / 图鉴全是几何占位 / FA）', () => {
         const missing = gameMetadata.enemyTypes.filter(e => !ENEMY_ART[e.id]).map(e => `${e.id}(${e.name})`);
-        const dead = new Set(['wind_demon']);   // 不在任何池子的死配置，玩家遇不到；哪天接进池子这条就会红
+        const dead = new Set([]);   // wind_demon 2026-12-26 收编后移出死配置名单（峡谷「风魔洞窟」章 BOSS 池）
         expect(missing.filter(m => !dead.has(m.split('(')[0]))).toEqual([]);
         const noFile = Object.entries(ENEMY_ART).filter(([, u]) => !existsSync(new URL(u, ROOT))).map(([id, u]) => `${id}→${u}`);
         expect(noFile).toEqual([]);
@@ -610,7 +621,7 @@ describe('敌人立绘覆盖 · 所有能生成的怪都有 ENEMY_ART + 文件�
         expect(orphanIds).toEqual([]);
         const registered = new Set(Object.values(ENEMY_ART).map(u => u.replace(/^Images\/qstyle\//, '')));
         const onDisk = readdirSync(new URL('Images/qstyle/', ROOT)).filter(f => /^enemy-.*-cut\.webp$/.test(f));
-        expect(onDisk.filter(f => !registered.has(f))).toEqual([]);
+        expect(onDisk.filter(f => !registered.has(f) && !PENDING_WORLD_ART.has(f.replace(/-cut\.webp$/, '')))).toEqual([]);
     });
 
     test('⑤ 磁盘上的敌人立绘都能解码、尺寸合理（Pillow 由 build_assets 保证；这里只查文件头 + 非空，防半截文件）', () => {

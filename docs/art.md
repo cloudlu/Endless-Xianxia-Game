@@ -525,6 +525,7 @@
 | 秃鹫 | `enemy-tujiu` | 通用前缀 + 黑色的秃鹫，头颈无毛，翅膀展开，眼神阴冷，表情阴险。 |
 | 岩蛇 | `enemy-yanshe` | 通用前缀 + 灰色的岩蛇，身体是石头节段，眼睛发着红光，吐着石头信子，表情凶狠。 |
 | 峡谷领主 | `enemy-xiagulingzhu` | 通用前缀 + 红色的鹰头人身领主，身穿羽甲，手持一柄巨斧，背后有巨大翅膀，表情威严。 |
+| 风魔 | `enemy-fengmo` | 通用前缀 + 青灰色狂风气妖，一张獠牙兽脸嵌在风眼中央，身体是旋转的土黄尘暴与碎石，底部龙卷风脚，双臂如弯月风刃，坏笑表情，身侧飘两片枯叶（比峡谷的风灵大两圈、更凶更脏，避免纯绿配色）。**2026-12-26 已出图收编**（峡谷「风魔洞窟」章 Boss 池）。 |
 
 ---
 
@@ -584,7 +585,7 @@
 > 现状：13 张均已生成并抠图；悟道秘境 5 个敌人已补进 `enemyTypes`（`xinmo / huanying / daozhang / miwangzhiling / xinmohuashen`），`qart.js::ENEMY_ART` 已通过 `gen_enemy_art.py` 同步（含副本怪），`qfacing.js::ART_FACING` 已登记。
 >
 > - **不用生成**：`石巨人`（`stone_giant`）、`藤蔓怪`（`vine_monster`）、`树精`（`tree_spirit`）复用已有地图图；BOSS `精英石巨人`（`elite_stone_giant`）直接复用 `enemy-shijuren`（BOSS 体型 / 光环由程序区分，`ENEMY_ART` 里指向同一张）。
-> - **不补图**：`风魔`（`wind_demon`）不在任何地图 / 副本 / 图鉴中，属于死数据，建议删除而不是补图。
+> - **风魔收编（2026-12-26）**：`风魔`（`wind_demon`）enemy-fengmo.png 到货并通过绿幕审计（残留 0.00%）、抠图入库，收编进峡谷「风魔洞窟」章 Boss 池（mapEnemyMapping / mapEnemyZones / 章右段 / ENEMY_ART 全接线）。**此前「不在任何池子里，属于死数据，建议删除」的备注已作废**。
 > - **2026-12-20 坑（玩家 report「副本有怪物没有图片」，图其实都在）**：`dungeon.js::generateDungeonEnemy` 拿「精英xxx」全名去 `enemyTypes` 精确匹配 → 永远查不到 → `id` 退化为名字 → `ENEMY_ART['精英矿石怪']` 无 → 精英一直是几何占位圆球（BOSS 因 `boss_type` 是真名所以正常）。**图齐 ≠ 有图**：名字解析链路断了照样没图。现在 `tests/regression/artSlots.test.js`「敌人立绘覆盖」锁三层（`enemyTypes` 全表 → `ENEMY_ART` → 磁盘；所有池子名字 → `enemyTypes`；磁盘图 → 被登记），`tests/dungeon/dungeon.test.js` 用真实数据锁副本每只怪 `enemyUrl` 非 null。
 
 #### 灵石矿脉
