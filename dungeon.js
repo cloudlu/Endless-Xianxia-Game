@@ -126,6 +126,14 @@ class DungeonSystem {
             return false;
         }
 
+        // 第三批：难度等级上限（metadata 配 levelCapTotal）——easy/medium 是武者期调的档，
+        // 高境界里 hard 恒压它们，放着不动 = 白送额外产出 + 界面噪声。缺省 = 不封顶（零迁移）。
+        const cap = config.levelCapTotal;
+        if (typeof cap === 'number' && playerLevel > cap) {
+            this.game.showNotification(`总等级 ${playerLevel} 已超过该难度上限 ${cap}，请挑战更高难度`, 'error');
+            return false;
+        }
+
         return true;
     }
 
@@ -238,6 +246,9 @@ class DungeonSystem {
 
     /**
      * 获取境界加成系数
+     * 2026-12-26（第三批 · 设计稿 §10.7 境界序列动态化）：原写死 6 境界表 {0:1.0 … 5:10.0}，
+     * 第 7+ 境界走 `|| 1.0` 兜底 → 奖励塌回武者档（真 bug，同 equipment.js REFINE_CAPS）。
+     * 现在：表内查表；表外按「每境界 ×2」外推（延续 5→10 的加速趋势），新增境界零改动。
      */
     getRealmBonus() {
         const realm = this.game.persistentState.player.realm.currentRealm;
@@ -249,7 +260,10 @@ class DungeonSystem {
             4: 5.0,   // 元婴
             5: 10.0   // 化神
         };
-        return bonuses[realm] || 1.0;
+        if (bonuses[realm] !== undefined) return bonuses[realm];
+        let b = bonuses[5];                    // 表外：从末表值起每境界 ×2
+        for (let i = 6; i <= realm; i++) b *= 2;
+        return b;
     }
 
     /**
@@ -280,11 +294,13 @@ class DungeonSystem {
 
         const realmBonus = this.getRealmBonus();
         const vipBonus = this.getVIPBonus();
+        // 第三批 D 缩放：产出跟着玩家总等级走（T370 ≈ ×8.4，T0 ×1 与旧行为一致），乘在 realmBonus 之后（VIP 同享）
+        const levelScale = 1 + this.game.calculateTotalLevel() / 50;
 
         const finalReward = {};
         Object.keys(baseReward).forEach(key => {
             finalReward[key] = Math.floor(
-                baseReward[key] * realmBonus * (1 + vipBonus)
+                baseReward[key] * realmBonus * (1 + vipBonus) * levelScale
             );
         });
 

@@ -203,7 +203,7 @@ describe('宗门 · game.js 规则（真实方法）', () => {
         // 在海滩（index 8）尽头门点门：useMapPortal 真实实现（mapChapter.js）写 portalEntry = { which:'end', target:下一张图 }
         // （describe 级 env 没载 mapChapter.js → 单独补载，拿到真实 useMapPortal / getMapPortal 链）
         g.persistentState.currentBackgroundIndex = 8;                   // 海滩
-        g.persistentState.mapChapter = { 'xianxia-beach': 2 };          // 最后一章
+        g.persistentState.mapChapter = { 'xianxia-beach': 4 };          // 最后一章（海滩扩章后 5 章）
         const chEnv = loadRealGame({ files: ['map.js', 'mapChapter.js'] });
         const chP = createGameInstance(chEnv.Game);
         g.getMapPortal = chP.getMapPortal;                              // useMapPortal 依赖（同文件）
@@ -288,13 +288,13 @@ describe('宗门 · game.js 规则（真实方法）', () => {
         g.persistentState.player.realm = { currentRealm: 0, currentStage: 1, currentLevel: 1 };
         g.persistentState.player.waypoints = ['sect', 'xianxia-mountain', 'xianxia-beach'];
         g.persistentState.resources.spiritStones = 100;
-        const chEnv = loadRealGame({ files: ['map.js', 'mapChapter.js'] }); // 真实章节数（海滩 3 章）
+        const chEnv = loadRealGame({ files: ['map.js', 'mapChapter.js'] }); // 真实章节数（海滩扩章后 5 章）
         const chP = createGameInstance(chEnv.Game);
         g.getMapChapterCount = chP.getMapChapterCount;
         g._chapterMapId = chP._chapterMapId;
         g._mapName = chP._mapName;
         expect(g.travelToMap('xianxia-beach', { entry: 'end' })).toBe(true);
-        expect(g.persistentState.mapChapter['xianxia-beach']).toBe(2);      // 最后一章（下标 2）
+        expect(g.persistentState.mapChapter['xianxia-beach']).toBe(4);      // 最后一章（下标 4 = 第 5 章，扩章后）
         expect(g.persistentState.mapZone).toBe(2);
         expect(g.persistentState.mapAtEnd).toBe(true);
     });

@@ -251,7 +251,7 @@ describe('mapChapter.js · 章节内分布（每章都有普通 / 精英 / BOSS�
         expect(P.getEnemyLevelRange.call(game)).toEqual({ lo: 19, hi: 21, fixed: false });
     });
 
-    it('真实 metadata：10 张图 30 章全部配了 level 区间；每图第 1 章下限 = 该图门槛的总等级；区间严格递增不重叠；最后一章封顶 2009', async () => {
+    it('真实 metadata：10 张图全部配了 level 区间（扩章后 49 章，§6 表）；每图第 1 章下限 = 该图门槛的总等级；区间严格递增不重叠；最后一章封顶 2009', async () => {
         const md = (await import('../../game-metadata.js')).default;
         const caps = r => md.realmConfig[r].stages.map(s => s.levelCap);
         const totalAt = (r, s, lv = 1) => { let t = lv; for (let i = 0; i < r; i++) for (const c of caps(i)) t += c; for (let i = 0; i < s - 1; i++) t += caps(r)[i]; return t; };
@@ -260,7 +260,7 @@ describe('mapChapter.js · 章节内分布（每章都有普通 / 精英 / BOSS�
         const byMap = {};
         for (const [k, T] of gates) {
             const chapters = md.mapChapters[k];
-            expect(chapters, k).toHaveLength(3);
+            expect(chapters.length, k).toBeGreaterThanOrEqual(3);
             chapters.forEach((c, i) => {
                 expect(Array.isArray(c.level), `${k}[${i}]`).toBe(true);
                 expect(c.level, `${k}[${i}]`).toHaveLength(2);
@@ -271,20 +271,20 @@ describe('mapChapter.js · 章节内分布（每章都有普通 / 精英 / BOSS�
             expect(chapters[0].level[0], `${k} 第 1 章下限 = 门槛总等级`).toBe(T);
             byMap[k] = chapters;
         }
-        // 跨图不重叠：按门槛顺序，下一张图的第 1 章下限 = 上一张图第 3 章上限 + 1（最后一张封顶 MAXT − 1：化神大圆满 65 级留给满级前最后一步）
+        // 跨图不重叠：按门槛顺序，下一张图的第 1 章下限 = 上一张图最后一章上限 + 1（最后一张封顶 MAXT − 1：化神大圆满 65 级留给满级前最后一步）
         for (let i = 1; i < gates.length; i++) {
-            const prev = byMap[gates[i - 1][0]][2].level[1];
-            expect(byMap[gates[i][0]][0].level[0], `${gates[i][0]} 第 1 章应紧接 ${gates[i - 1][0]} 第 3 章`).toBe(prev + 1);
+            const prev = byMap[gates[i - 1][0]].at(-1).level[1];
+            expect(byMap[gates[i][0]][0].level[0], `${gates[i][0]} 第 1 章应紧接 ${gates[i - 1][0]} 最后一章`).toBe(prev + 1);
         }
         // 2026-12-20 地图重排：仙境是终点（不再是火山）
-        expect(byMap['xianxia-heaven'][2].level[1]).toBe(MAXT - 1);
-        expect(byMap['xianxia-mountain'][0].level).toEqual([1, 30]);
-        expect(byMap['xianxia-beach'][0].level).toEqual([91, 130]);
-        // 每图怪等级跨度都在 60–300 之间（重排前火山 899 级 = 平原 30 级的 30 倍）
+        expect(byMap['xianxia-heaven'].at(-1).level[1]).toBe(MAXT - 1);
+        expect(byMap['xianxia-mountain'][0].level).toEqual([1, 15]);   // 扩章后山峰 6 章（§6）
+        expect(byMap['xianxia-beach'][0].level).toEqual([91, 110]);
+        // 每图怪等级跨度都在 30–300 之间（扩章重切后允许小带；重排前火山 899 级 = 平原 30 级的 30 倍）
         for (const [k, chs] of Object.entries(byMap)) {
-            const span = chs[2].level[1] - chs[0].level[0] + 1;
+            const span = chs.at(-1).level[1] - chs[0].level[0] + 1;
             if (k === 'xianxia-heaven') { expect(span).toBe(559); continue; }   // 终局含化神全程
-            expect(span, `${k} 跨度 ${span}`).toBeGreaterThanOrEqual(60);
+            expect(span, `${k} 跨度 ${span}`).toBeGreaterThanOrEqual(30);
             expect(span, `${k} 跨度 ${span}`).toBeLessThanOrEqual(300);
         }
     });
@@ -837,20 +837,14 @@ describe('mapChapters（真实 metadata）', () => {
         }
     });
 
-    it('章节怪物分布（2026-12-20 重排）：3 章各用一组互不重复的怪，并集 = 该图 mapEnemyMapping；组内每种怪都出现在左/中（可当精英）和右（可当 BOSS）', async () => {
+    it('章节怪物分布（2026-12-20 重排；第三批扩章后放宽）：章池并集 = 该图 mapEnemyMapping（每种怪都可达）；每章组内每种怪都出现在左/中（可当精英）和右（可当 BOSS）', async () => {
         const md = (await import('../../game-metadata.js')).default;
         for (const [mapId, chapters] of Object.entries(md.mapChapters)) {
             const mapping = md.mapEnemyMapping[mapId];
             const byChapter = chapters.map(c => new Set(c.zones.flat()));
-            // 并集 = mapping，交集为空：不同章节不会重复出现同一种怪
+            // 并集 = mapping：扩章后章节复用怪池（3 章时代的「章间互斥」放宽），但每种怪都必须仍在某一章可达
             const union = new Set(byChapter.flatMap(s => [...s]));
             expect([...union].sort(), mapId).toEqual([...mapping].sort());
-            for (let i = 0; i < byChapter.length; i++) {
-                for (let j = i + 1; j < byChapter.length; j++) {
-                    const overlap = [...byChapter[i]].filter(n => byChapter[j].has(n));
-                    expect(overlap, `${mapId} 第${i + 1}/${j + 1}章重复怪`).toEqual([]);
-                }
-            }
             // 每组里每种怪：左或中出现（精英池）且右段出现（BOSS 池）
             chapters.forEach((c, ci) => {
                 const elitePool = new Set([...c.zones[0], ...c.zones[1]]);

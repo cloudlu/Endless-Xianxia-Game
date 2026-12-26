@@ -165,7 +165,7 @@ describe('图鉴 key ⊆ 实际可生成集合（真实 game-metadata.js）', ()
         const expected = categories.reduce((s, c) => s + c.enemyKeys.length, 0);
         expect(total, breakdown).toBe(expected);
         const mapTotal = categories.filter(c => c.realmName !== '副本').reduce((s, c) => s + c.enemyKeys.length, 0);
-        expect(mapTotal, breakdown).toBe(267);   // 89 种地图怪 × 3
+        expect(mapTotal, breakdown).toBe(267);   // 89 种地图怪 × 3（第三批扩章不加怪，图鉴格数不变）
         expect(total, breakdown).toBe(297);      // 地图 267 + 副本 30（副本不受章节化影响）
     });
 
