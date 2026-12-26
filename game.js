@@ -8474,6 +8474,14 @@ class EndlessCultivationGame {
             return;
         }
 
+        // 连点守卫（2026-12-26 玩家 report「点击技能够快会发生攻击多次」）：上一发攻击动画还没播完
+        // 又点了一刀 → 直接拒绝。以前动画层 playAttackAnimation 虽然会忽略新动画（不执行回调），
+        // 但回合照推、buff 照衰减，白消耗一个回合；多敌人模式下回调会被 useSkillMultiEnemy
+        // 之外的路径触发多次结算。与 useSkill 的守卫同一哲学。
+        if (this.battleScene && this.battleScene.isAttacking) {
+            return;
+        }
+
         // 确保战斗场景已初始化
         if (!this.battleScene || !this.battleScene.player || !this.battleScene.enemy) {
             this.addBattleLog('战斗场景未初始化！');

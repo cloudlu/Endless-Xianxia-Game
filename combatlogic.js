@@ -107,6 +107,16 @@ EndlessCultivationGame.prototype._useSkillImpl = function(skillType = 'attack', 
     }
 
     // 灵力足够：正式进入本回合（结算上一回合 buff 衰减 + 应用当前 buff）
+    // 连点守卫（2026-12-26 玩家 report「点击技能够快会发生攻击多次」）：伤害技能的上一发动画还没播完
+    // （isAttacking）又点了一发 → 在进回合之前直接拒绝。以前会照常进回合、扣蓝，走到 battle2d 的
+    // 「动画忙 → 同步结算」兜底 → 每点一次 = 多一刀伤害 + 多一整轮敌人反击。
+    // 只拦伤害技能（有动画冲刺/飞行物的）；防御/恢复走 playDefenseAnimation / playCastAnimation
+    // 不置 isAttacking，且防御要求「点下同一帧生效」，不拦。
+    if ((skill.damageMultiplier || skill.criticalMultiplier)
+        && this.battleScene && this.battleScene.isAttacking) {
+        return;
+    }
+
     this._beginCombatTurn();
 
     // 冷却登记放在 _beginCombatTurn 之后：递减发生在每个「新的」回合开始，本回合刚放的不能被自己消耗掉

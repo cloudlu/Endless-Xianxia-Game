@@ -860,6 +860,41 @@ describe('伤害技能回调时序（血条 / 飘字同步）', () => {
         expect(dodgeOk.mock.calls[0][0].data).toMatchObject({ x: 1, y: 1 });   // enemy.position.clone() 后 y 抬到躯干高度
     });
 
+    // ===== 连点守卫（2026-12-26 玩家 report「点击技能够快会发生攻击多次」）=====
+    // 根因：_useSkillImpl 入口没有「动画进行中」守卫——快速连点时第二发在上一发动画播完前进来，
+    // 回合照推、灵力照扣，走到 battle2d.playSkillAnimationByMotion 的「动画忙 → 同步结算」兜底
+    // （当时为了「结算不能被吞」加的）→ 每点一次 = 多一刀伤害 + 多一整轮敌人反击。
+    // 契约：isAttacking 为 true → 入口直接拒绝（不进回合、不扣蓝、不结算），与「倒地不出手」同一哲学。
+    it('连点守卫：isAttacking 进行中再点伤害技能 → 入口直接拒绝，不进回合不扣蓝不结算', () => {
+        const env = loadRealGame({ files: ['combatlogic.js'] });
+        const { g, enemy } = mkDamageSkillGame(env);
+        g.battleScene.isAttacking = true;
+        g.useSkill('attack');
+        expect(g._beginCombatTurn, '动画进行中不该进回合').not.toHaveBeenCalled();
+        expect(enemy.hp).toBe(100);
+        expect(g._hitCb).toBeUndefined();                    // 没有任何结算回调被排队
+        expect(g.persistentState.player.energy).toBe(50);    // 灵力没扣
+    });
+
+    it('连点守卫只拦伤害技能：isAttacking 判断在伤害路径；防御/恢复类没有动画锁，不受影响', () => {
+        const env = loadRealGame({ files: ['combatlogic.js'] });
+        const g = createGameInstance(env.Game);
+        g.transientState = { battle: { inBattle: true, battleMode: 'single' }, enemy: { id: 'wolf', name: '狼', hp: 100, maxHp: 100 }, pets: [] };
+        g.persistentState = { player: { energy: 50, maxEnergy: 100, hp: 50, maxHp: 100, skills: { equipped: { defense: 'sp' }, levels: { sp: 1 } } } };
+        g.metadata = { realmSkills: [{ id: 'sp', type: 'defense', baseDisplayName: '辅助', baseImageId: 3, levels: [{ name: 'L1', energyCost: 10, energyRecover: 5 }] }] };
+        g.getSkillCostReduce = () => 0;
+        g._beginCombatTurn = vi.fn();
+        g.buildCombatContext = vi.fn(() => ({}));
+        g.combatEngine = { calculateSupportSkill: vi.fn(() => ({ success: true, data: { effects: [] }, updatedPlayer: { energy: 40 }, logs: [], events: [] })) };
+        g.combatContextBuilder = {};
+        g.battleScene = { isAttacking: true, player: { position: { clone() { return { x: 0, y: 0 }; } } } };
+        g.showDamage = vi.fn(); g.showEnergyChange = vi.fn(); g.createHealEffect = vi.fn(); g.createDodgeEffect = vi.fn(); g.createDefenseEffect = vi.fn();
+        g.playDefenseAnimation = vi.fn((cb) => cb());
+        g.playCastAnimation = vi.fn(() => true);
+        g.useSkill('defense');
+        expect(g.persistentState.player.energy, '防御/恢复没有动画锁，不拦').toBeLessThan(50);
+    });
+
     it('S1：技能击杀 → 发 battle:kill（带 position）', () => {
         const env = mkEventEnv();
         const { g } = mkDamageSkillGame(env, { hpAfterHit: 0 });

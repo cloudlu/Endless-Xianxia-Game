@@ -351,7 +351,7 @@ window.StoryData = {
         // 后期→巅峰 (stage 10 第1级触发)
         'r0_stage_10_start': { chapter: 0, title: '武者·巅峰之路', pages: [
             { text: '后期的磨练让你拥有了远超常人的实力，武者巅峰就在眼前！', speaker: '旁白', speakerImage: 'assets/characters/character_01_narrator.jpg' },
-            { text: '"武者巅峰是通往更高境界的关键。"师尊目光深邃，"击败冰霜巨人，你的修仙之路才算真正开始。"', speaker: '师尊' }
+            { text: '"武者巅峰是通往更高境界的关键。"师尊目光深邃，"去海滩击败龙王，你的修仙之路才算真正开始。"', speaker: '师尊' }
         ]},
         'r1_stage_10_start': { chapter: 1, title: '炼气·大圆满', pages: [
             { text: '炼气大圆满的境界近在咫尺，你的灵力已经精纯到了极致。', speaker: '旁白', speakerImage: 'assets/characters/character_01_narrator.jpg' },

@@ -664,6 +664,33 @@ describe('世界地图解锁条件可见（真实 game.js 行为）', () => {
         ]);
     });
 
+    // ===== 巅峰剧情指向最终 Boss（2026-12-26 玩家 report「武道巅峰让我杀冰霜巨人，可我都打到第二张地图了」）=====
+    // 根因：六卷 stage_10_start 巅峰剧情的平行结构是「指向本境界 bossPool 末位 = 最终考验」，
+    // 炼气指草原之王、筑基指沙漠之王、金丹指森林守护者、元婴指火山领主、化神指元始天尊——
+    // 唯独武者卷指了冰霜巨人（pool[0]，开篇 5 级就杀过的怪）；武者境最终 Boss 是龙王（海滩）。
+    // 台词「击败冰霜巨人，修仙之路才算开始」放在巅峰自相矛盾，还把玩家往回指。纯文案 bug。
+    test('巅峰剧情（stage_10_start）指向本境界的最终 Boss（bossPool 末位），不再指开篇怪', () => {
+        const story = readFileSync(new URL('../../story-data.js', import.meta.url), 'utf8');
+        // 六卷平行结构核对：每卷巅峰剧情块都提到该境界 bossPool 最后一员
+        const blockOf = (realm) => {
+            const m = story.match(new RegExp(`'r${realm}_stage_10_start'\\s*:\\s*\\{[\\s\\S]*?\\]\\},`));
+            expect(m, `r${realm}_stage_10_start 存在`).not.toBeNull();
+            return m[0];
+        };
+        const expectBoss = (realm, boss) => {
+            expect(blockOf(realm), `r${realm}_stage_10_start 应提到 ${boss}`).toContain(boss);
+        };
+        expectBoss(0, '龙王');          // 武者：指海滩的龙王（原 bug 指冰霜巨人）
+        expectBoss(1, '草原之王');
+        expectBoss(2, '沙漠之王');
+        // 金丹卷原文「森林深处的守护者」——名字拆开写，语义指向最终 Boss，按语义断言
+        expect(blockOf(3), 'r3_stage_10_start 应提到守护者').toContain('守护者');
+        expectBoss(4, '火山领主');
+        expectBoss(5, '元始天尊');
+        // 武者卷巅峰剧情不再提冰霜巨人（它是 stage 1 开篇怪，巅峰还让杀它 = 往回指）
+        expect(blockOf(0)).not.toContain('冰霜巨人');
+    });
+
     test('老存档迁移：目标图现在进不去的未完成任务 → SaveMigration 删进度 → ensureCurrentQuestState 按新目标重建（不再卡死）', async () => {
         const { SaveMigration } = await import('../../src/core/SaveMigration.js');
         const env = loadRealGame({ files: ['story-engine.js', 'mainQuest.js'] });
