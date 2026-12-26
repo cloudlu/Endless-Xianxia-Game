@@ -47,7 +47,7 @@ class CombatEngine {
      * 防御系数 K。减伤比例 = K·def / (atk + K·def)，只看 def/atk 比：
      *   def = atk/4 → 减 1/3 ｜ def = atk/2 → 减 1/2 ｜ def = atk → 减 2/3
      * 唯一的防御旋钮。调大 → 防御更值钱（战斗更长）；调小 → 攻击更值钱。
-     * 模型（docs/systems/balance-redesign-2026-12.md §3.2）的怪系数按 K = 2 反推，改 K 必须重跑 balance-v3。
+     * 模型（docs/systems/balance.md「平衡重构设计稿」§3.2）的怪系数按 K = 2 反推，改 K 必须重跑 balance-v3。
      */
     static DEFENSE_COEFFICIENT = 2;
 

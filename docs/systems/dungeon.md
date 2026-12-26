@@ -73,7 +73,7 @@ finalReward = floor( baseReward × realmBonus × (1 + vipBonus) )
 
 ## 敌人属性生成（`generateDungeonEnemy`）
 
-2026-12-20 平衡重构后与探险场景**同一标尺**（`src/combat/EnemyScaling.js::scaleEnemy`，见 [balance-redesign-2026-12.md](./balance-redesign-2026-12.md) §3.2），再乘难度倍率：
+2026-12-20 平衡重构后与探险场景**同一标尺**（`src/combat/EnemyScaling.js::scaleEnemy`，见 [balance.md](./balance.md)「平衡重构设计稿」§3.2），再乘难度倍率：
 
 ```
 P        = EnemyScaling.standardPlayerStats(level, realmConfig)         同级标准玩家（裸装）

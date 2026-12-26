@@ -22,7 +22,7 @@
  * 调真实 getActualStats()（VIP 百分比 / 装备 / 精炼 / 境界 bonus 全量）+ calculateTotalLevel()
  * + getPetStats(出战宠)，面板/等级/宠攻暴全部现算。本文件里不再有任何手抄数值。
  *
- * 契约（docs/systems/balance-redesign-2026-12.md §3.2/§8.3，EnemyScaling.test.js 守卫；**按 mid 种族**）：
+ * 契约（docs/systems/balance.md「平衡重构设计稿」§3.2/§8.3，EnemyScaling.test.js 守卫；**按 mid 种族**）：
  *   裸装：普通 3~5 刀 / 损 ≤ 30%；精英 6~11 刀 / 损 ≤ 40%；BOSS ≥ 13 刀 / 损 ≤ 65%
  *   VIP（真实档）：普通 2~3 / 精英 4~6 / BOSS 8~10 刀
  * weak / strong 是种族档（0.9 / 1.1），相对 mid 整体偏易 / 偏难，!! 标出来是预期内的：
