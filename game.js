@@ -1266,6 +1266,9 @@ class EndlessCultivationGame {
         // 没发现的地标不挖洞；发现但锁定 / 已解锁都挖（看得见地方，只是去不去的问题）。
         // 页签解锁口径：已固化集合 + 到访传送点（和 isMapDiscovered 的「visited/realm/neighbor」三源等价）。
         // 页内任一图已发现 → 该世界页签解锁；迷雾挖洞另走 isMapDiscovered（见 holesFor）
+        // 2026-12-28 修：构建集合前先把按规则应发现的图固化（境界过门槛 / 到过邻图=「听说」）。
+        // 之前只靠存档里的固化集合，境界达标但没触发固化事件的存档（如炼气六阶老档）会看不到已解锁的东海页签。
+        this.refreshMapDiscovery();
         const discoveredSet = new Set([]
             .concat(this.persistentState.player?.discoveredMaps || [])
             .concat(this.persistentState.player?.waypoints || []));
