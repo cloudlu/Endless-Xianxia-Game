@@ -747,6 +747,7 @@
 | 类型 | 放置位置 | 命名 |
 |---|---|---|
 | 地图 | `Images/qstyle/` | `map-{主题}-{1..N}.png`（jpg 也可以；扩图链可出 4~5 段，段号必须连续，见下方「扩图链」） |
+| 地图长卷（2026-12-28 起的标准方式） | `Images/qstyle/` | `map-{主题}.png`（**不带段号**的一整张超宽全景，约 5:1，如 4592×912 / 3424×688；提示词库见 `docs/art-longscroll-prompts.md`） |
 | 角色 | `Images/qstyle/` | `male-{1..5}.png` / `female-{1..5}.png` |
 | 怪物 | `Images/qstyle/` | `enemy-{拼音}.png`（jpg 也可以） |
 | 灵宠 | `Images/qstyle/` | `pet-{id}-{1/2/3}.png`（id 同 `petTypes[].id`，如 `pet-spirit_fox-2`） |
@@ -773,7 +774,8 @@ python scripts/art/build_assets.py equip-weapon potion-health   # 只处理指�
 python scripts/art/build_assets.py --maps snow forest   # 地图分段：修水印 → 缩放 2048×1152 → WebP（自动探测段数，4~5 段长卷同样适用）
 python scripts/art/build_assets.py --dungeons          # 秘境场景 4 张：修水印 → WebP
 python scripts/art/process_maps.py --single world-map  # 世界地图等单张整图（不缩放，只修水印 → WebP；云层底纹用 soft 羽化修补）
-python scripts/art/seam_fix.py snow forest              # 地图接缝：去暗角 + 段间亮度对齐 + alpha 交叉淡化（自动探测段数，process_maps 之后必跑；原地覆盖输出 RGBA WebP）
+python scripts/art/split_long.py snow forest              # 长卷地图切段（2026-12-28 起标准路线）：一张整卷 → 缩段高 1152 → 修水印 → 按重叠 240 切三段 2048×1152 → WebP，接缝像素天然连续，跳过 seam_fix
+python scripts/art/seam_fix.py snow forest              # 地图接缝：去暗角 + 段间亮度对齐 + alpha 交叉淡化（自动探测段数，process_maps 之后必跑；原地覆盖输出 RGBA WebP；**长卷路线不用跑**）
 python scripts/art/seam_fix.py --src <原始目录> snow    # 从原始 webp 读（已处理过的不能再跑一次，增益会叠乘）
 python scripts/art/seam_probe.py snow                   # 诊断：每段边缘列亮度 / 接缝叠加区 vs 两侧
 ```
@@ -786,7 +788,8 @@ python scripts/art/seam_probe.py snow                   # 诊断：每段边缘�
 | `shrink_png.py` | 缩放到最大高度 900px（游戏里最高显示约 260px，留 retina 余量） |
 | `to_webp.py` | 转 WebP（quality 90） |
 | `process_maps.py` | 地图分段：自动探测段数（段号必须连续，跳号报错）→ 检查比例一致 → **等比缩放到 2048×1152**（`TARGET_SIZE`，元宝常出 2720×1536）→ 镜像修补右下角水印 → WebP；`dungeon-{秘境id}` / `--single <名>` 单张整图**不缩放**（面板按容器宽等比显示）。`patch_watermark(soft=True)`：云层这类柔和底纹上，硬镜像会露矩形边 → 补丁先大半径模糊成色块，再用只有上 / 左两边渐变的蒙版贴回（右 / 下是图边不用过渡） |
-| `seam_fix.py` | 地图接缝：自动探测段数（1..N 连续段），首段右 / 中间段两侧 / 末段左做**去暗角 + 段间亮度对齐 + 接缝侧 alpha 线性渐变**（`--seam` 可调重叠宽，默认 240 = `qmap.js SEAM_OVERLAP`；输出 RGBA WebP）。扩图链出的 4~5 段同样适用，段号跳号会报错退出 |
+| `seam_fix.py` | 地图接缝：自动探测段数（1..N 连续段），首段右 / 中间段两侧 / 末段左做**去暗角 + 段间亮度对齐 + 接缝侧 alpha 线性渐变**（`--seam` 可调重叠宽，默认 240 = `qmap.js SEAM_OVERLAP`；输出 RGBA WebP）。扩图链出的 4~5 段同样适用，段号跳号会报错退出。**长卷路线（`split_long.py`）不用跑这个**——长卷切段像素天然连续，再跑会增益叠乘 |
+| `split_long.py` | 长卷地图切段（2026-12-28 起标准路线）：`map-<主题>.png`（不带段号的整张超宽全景，约 5:1）→ 等比缩到段高 1152 → 切前修补右下角水印 → 按重叠 240 切三段 2048×1152 → 直接 WebP。宽度不足 5664 时等比拉伸补足（失真 <3%）；右侧余量丢弃。接缝两侧像素来自同一张图，**零亮度差零断层，不再需要 seam_fix**。提示词库见 `docs/art-longscroll-prompts.md` |
 | `audit-images.mjs` | **引用审计**（Node，不依赖 pillow）：`node scripts/art/audit-images.mjs` 列「引用了但磁盘上没有（必须 0，否则退出码 1）/ 图待出 / 动态拼接 / 磁盘上有但没引用」四段；`--missing` / `--dynamic` / `--unused` 只看一段。**「图待出」豁免**：引用所在行尾带 `// 图待出` 的不算 missing、单列提醒（建筑已登记、图还在画——`<img>` 404 会回退 FA），出图后把注释删掉就归位；`artSlots.test.js` 跑 `--missing` 断言为 0。**删旧图前必跑**——未引用清单只是候选，要对照动态拼接那段 |
 
 原图（png/jpg）一律不进 git，只提交压缩后的 `*.webp`；`Images/qstyle/*.png|jpg` 已在 `.gitignore`。

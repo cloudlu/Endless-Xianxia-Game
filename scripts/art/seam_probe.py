@@ -1,4 +1,4 @@
-# 量三段图边缘的列平均亮度：找接缝暗带的来源
+# 量分段图边缘的列平均亮度：找接缝暗带的来源（自动探测段数，扩图链 4~5 段同样适用）
 #   python scripts/art/seam_probe.py <主题>
 import os, sys
 from PIL import Image
@@ -14,7 +14,7 @@ def col_lum(im, x, y0=0, y1=None):
 
 def probe(theme):
     ims = []
-    for i in (1, 2, 3):
+    for i in range(1, 13):
         for ext in (".webp", ".png", ".jpg"):
             p = os.path.join(SRC, f"map-{theme}-{i}{ext}")
             if os.path.exists(p): ims.append(Image.open(p).convert("RGB")); break

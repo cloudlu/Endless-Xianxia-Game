@@ -1,7 +1,8 @@
-# 地图三段处理：修补右下角元宝水印 → 转 WebP
+# 地图分段处理：修补右下角元宝水印 → 转 WebP
 # 用法：python process_maps.py <主题> [<主题> ...]
 #   例如 python process_maps.py snow forest
-#   输入 Images/qstyle/map-<主题>-{1,2,3}.{png|jpg}，输出同名 .webp
+#   输入 Images/qstyle/map-<主题>-{1..N}.{png|jpg}（自动探测段数，1..N 必须连续），输出同名 .webp
+# 扩图链出的 4~5 段地图同样适用；段号跳号（如 1,2,4）报错退出，先补齐段号再跑。
 # 秘境单张场景（2.8）：python process_maps.py dungeon-<秘境id>
 #   输入 Images/qstyle/dungeon-<秘境id>.{png|jpg}，输出同名 .webp
 # 其他单张整图（世界地图）：python process_maps.py --single world-map
@@ -53,15 +54,29 @@ def patch_watermark(im, soft=False):
     return im
 
 
+def find_segment_count(theme, max_seg=12):
+    """探测主题的段数（map-<主题>-1..N 的连续段，png/jpg 均可）。
+    先收集所有存在的段号再查空洞：1,2,4 → 报缺 3（break-at-first-missing 会把 4 静默截掉）"""
+    present = [i for i in range(1, max_seg + 1)
+               if find_segment(theme, i) is not None]
+    if not present:
+        return 0
+    missing = [i for i in range(present[0], present[-1] + 1) if i not in present]
+    if missing:
+        sys.exit(f"!! {theme} 段号跳号（缺 {missing}）——扩图链漏了图或没改名，补齐成连续的段号再跑")
+    return present[-1]
+
+
 def process(theme):
-    """三段：检查比例一致 → 等比缩放到 TARGET_SIZE → 修补右下角水印 → WebP"""
+    """N 段：检查段数 → 比例一致 → 等比缩放到 TARGET_SIZE → 修补右下角水印 → WebP"""
+    count = find_segment_count(theme)
+    if not count:
+        print(f"!! 缺少 {theme} 的任何段图")
+        return
     ratios = set()
     sizes = set()
-    for i in (1, 2, 3):
+    for i in range(1, count + 1):
         src = find_segment(theme, i)
-        if not src:
-            print(f"!! 缺少 map-{theme}-{i}")
-            continue
         im = Image.open(src).convert("RGB")
         orig = im.size
         sizes.add(orig)
@@ -72,11 +87,11 @@ def process(theme):
         out = os.path.splitext(src)[0] + ".webp"
         im.save(out, "WEBP", quality=88, method=6)
         print(f"{os.path.basename(src)} {orig} -> {os.path.basename(out)} {im.size} {os.path.getsize(out) // 1024} KB")
+    seg_word = f"{count} 段"
     if len(ratios) > 1:
-        print(f"!! {theme} 三段比例不一致: {ratios}，接缝会错位，先裁成同一比例")
+        print(f"!! {theme} {seg_word}比例不一致: {ratios}，接缝会错位，先裁成同一比例")
     elif sizes and sizes != {TARGET_SIZE}:
         print(f"   {theme}: 原始尺寸 {sorted(sizes)} 已等比缩放到 {TARGET_SIZE}")
-    return sizes
 
 
 def find_single(name):
