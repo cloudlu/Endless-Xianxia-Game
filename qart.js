@@ -52,14 +52,14 @@
         // 中段主殿广场 + 贴地法阵纹（DOM 传送阵标压在上面），右段石牌坊 + 下山石阶 + 云海。无 fx（宗门是安静的）
         'sect': {
             segments: ['Images/qstyle/map-sect-1.webp', 'Images/qstyle/map-sect-2.webp', 'Images/qstyle/map-sect-3.webp'],
-            walk: { yMin: 0.58, yMax: 0.96 },   // 三段地面都从 y≈0.61 开始，和山峰同带（DOM 悬浮标脚踩中线 0.77 = 石板路）
+            walk: { yMin: 0.72, yMax: 0.96 },   // 三段地面都从 y≈0.61 开始，和山峰同带（DOM 悬浮标脚踩中线 0.77 = 石板路）
             heroH: { far: 0.13, near: 0.24 },
             minimap: ['#A2AB99', '#9FB19E', '#A1AA97']   // 行走带实测均色（process 后 seam-check.py 采样）
         },
         'xianxia-mountain': {
             // 寒雪山脉：出生点（石桥）→ 中段（石板路+瀑布）→ BOSS 区（山门）
             segments: ['Images/qstyle/map-snow-1.webp', 'Images/qstyle/map-snow-2.webp', 'Images/qstyle/map-snow-3.webp'],
-            walk: { yMin: 0.58, yMax: 0.96 },   // 上界对齐雪地边缘，远处怪不飘在山腰
+            walk: { yMin: 0.68, yMax: 0.96 },   // 上界对齐雪地边缘，远处怪不飘在山腰
             heroH: { far: 0.13, near: 0.24 },
             minimap: ['#b4b5b1', '#acafac', '#b6b7b3'],
             fx: { kind: 'snow',   colors: [0xffffff, 0xe3f2fd], size: [2.5, 4.5] }   // 雪花
@@ -67,7 +67,7 @@
         'xianxia-forest': {
             // 森林：出生点（小桥+灯笼）→ 中段（石碑+大树）→ BOSS 区（树根拱门）
             segments: ['Images/qstyle/map-forest-1.webp', 'Images/qstyle/map-forest-2.webp', 'Images/qstyle/map-forest-3.webp'],
-            walk: { yMin: 0.58, yMax: 0.96 },
+            walk: { yMin: 0.68, yMax: 0.96 },
             heroH: { far: 0.13, near: 0.24 },
             minimap: ['#5c8845', '#48683d', '#4e7740'],
             fx: { kind: 'leaf',   colors: [0xa5d6a7, 0xfff59d, 0xffcc80], size: [3, 5] }   // 萤光/花瓣
@@ -75,7 +75,7 @@
         'xianxia-lake': {
             // 湖泊：出生点（石桥+小船）→ 中段（九曲桥+水榭）→ BOSS 区（湖心拱门）。晚霞色调
             segments: ['Images/qstyle/map-lake-1.webp', 'Images/qstyle/map-lake-2.webp', 'Images/qstyle/map-lake-3.webp'],
-            walk: { yMin: 0.58, yMax: 0.96 },
+            walk: { yMin: 0.80, yMax: 0.97 },   // 长卷新图：实地只有画面最底部的岸边草带（九曲桥/湖心亭都在水上），带压到草带防踩水
             heroH: { far: 0.13, near: 0.24 },
             minimap: ['#638256', '#458361', '#4a8061'],
             fx: { kind: 'bubble', colors: [0xb3e5fc, 0xe1f5fe], size: [2, 4] }   // 水泡
@@ -83,7 +83,7 @@
         'xianxia-desert': {
             // 沙漠：出生点（水井+棕榈）→ 中段（石柱+狮身像）→ BOSS 区（神殿）
             segments: ['Images/qstyle/map-desert-1.webp', 'Images/qstyle/map-desert-2.webp', 'Images/qstyle/map-desert-3.webp'],
-            walk: { yMin: 0.58, yMax: 0.96 },
+            walk: { yMin: 0.68, yMax: 0.96 },
             heroH: { far: 0.13, near: 0.24 },
             minimap: ['#bc9346', '#b88e44', '#bc974c'],
             fx: { kind: 'sand',   colors: [0xffe082, 0xffd54f], size: [2, 3.5] }   // 沙尘
@@ -91,7 +91,7 @@
         'xianxia-cave': {
             // 洞穴：出生点（洞口+篝火）→ 中段（水晶+水潭）→ BOSS 区（魔像祭坛）。碗状构图
             segments: ['Images/qstyle/map-cave-1.webp', 'Images/qstyle/map-cave-2.webp', 'Images/qstyle/map-cave-3.webp'],
-            walk: { yMin: 0.58, yMax: 0.96 },
+            walk: { yMin: 0.68, yMax: 0.96 },
             heroH: { far: 0.13, near: 0.24 },
             minimap: ['#263a4e', '#2b3e4c', '#233845'],
             fx: { kind: 'spark',  colors: [0xce93d8, 0xb39ddb, 0x80deea], size: [2, 4] }   // 晶尘
@@ -99,7 +99,7 @@
         'xianxia-heaven': {
             // 仙境：出生点（云桥+仙树）→ 中段（莲花台+仙殿）→ BOSS 区（天门）。地面云海几乎纯白
             segments: ['Images/qstyle/map-heaven-1.webp', 'Images/qstyle/map-heaven-2.webp', 'Images/qstyle/map-heaven-3.webp'],
-            walk: { yMin: 0.58, yMax: 0.96 },
+            walk: { yMin: 0.70, yMax: 0.96 },
             heroH: { far: 0.13, near: 0.24 },
             minimap: ['#bbbcb8', '#bebcb5', '#babbb7'],
             fx: { kind: 'spark',  colors: [0xfff59d, 0xffffff, 0xffe082], size: [2.5, 4.5] }   // 仙光
@@ -115,7 +115,7 @@
         'xianxia-beach': {
             // 海滩：出生点（小船+棕榈）→ 中段（码头+灯笼）→ BOSS 区（珊瑚拱门）
             segments: ['Images/qstyle/map-beach-1.webp', 'Images/qstyle/map-beach-2.webp', 'Images/qstyle/map-beach-3.webp'],
-            walk: { yMin: 0.58, yMax: 0.96 },
+            walk: { yMin: 0.76, yMax: 0.96 },
             heroH: { far: 0.13, near: 0.24 },
             minimap: ['#c3b89c', '#c1b699', '#c0b492'],
             fx: { kind: 'bubble', colors: [0xb3e5fc, 0xffffff, 0x80deea], size: [2, 4] }   // 水泡/浪花
@@ -123,7 +123,7 @@
         'xianxia-plains': {
             // 平原：出生点（帐篷+花车）→ 中段（图腾柱）→ BOSS 区（兽骨图腾）
             segments: ['Images/qstyle/map-plains-1.webp', 'Images/qstyle/map-plains-2.webp', 'Images/qstyle/map-plains-3.webp'],
-            walk: { yMin: 0.58, yMax: 0.96 },
+            walk: { yMin: 0.68, yMax: 0.96 },
             heroH: { far: 0.13, near: 0.24 },
             minimap: ['#698524', '#758638', '#65782a'],
             fx: { kind: 'leaf',   colors: [0xfff59d, 0xffcc80, 0xc5e1a5], size: [3, 5] }   // 花瓣/草屑
@@ -131,7 +131,7 @@
         'xianxia-canyon': {
             // 峡谷：出生点（吊桥）→ 中段（蘑菇石+石门）→ BOSS 区（巨鹰神殿）。碗状构图
             segments: ['Images/qstyle/map-canyon-1.webp', 'Images/qstyle/map-canyon-2.webp', 'Images/qstyle/map-canyon-3.webp'],
-            walk: { yMin: 0.58, yMax: 0.96 },
+            walk: { yMin: 0.68, yMax: 0.96 },
             heroH: { far: 0.13, near: 0.24 },
             minimap: ['#6a311f', '#793723', '#753524'],
             fx: { kind: 'sand',   colors: [0xffcc80, 0xffab91, 0xe6ee9c], size: [2.5, 4] }   // 沙尘/红叶屑
@@ -144,105 +144,105 @@
         'donghai-haiwu': {
             // 外滩渔村 → 雾中林带 → 雾隐龙巢（青灰雾基调）
             segments: ['Images/qstyle/map-haiwu-1.webp', 'Images/qstyle/map-haiwu-2.webp', 'Images/qstyle/map-haiwu-3.webp'],
-            walk: { yMin: 0.58, yMax: 0.96 },
+            walk: { yMin: 0.74, yMax: 0.96 },
             heroH: { far: 0.13, near: 0.24 },
             minimap: ['#76938a', '#789790', '#7a938f']
         },
         'donghai-shanhu': {
             // 珊瑚花园 → 珠贝崖 → 脊顶龙柱（暖橙基调）
             segments: ['Images/qstyle/map-shanhu-1.webp', 'Images/qstyle/map-shanhu-2.webp', 'Images/qstyle/map-shanhu-3.webp'],
-            walk: { yMin: 0.58, yMax: 0.96 },
+            walk: { yMin: 0.68, yMax: 0.96 },
             heroH: { far: 0.13, near: 0.24 },
             minimap: ['#b1a38d', '#bba895', '#bbac9a']
         },
         'donghai-chenxing': {
             // 沟口沉星滩 → 幽光深带 → 沉星古船（幽蓝基调）
             segments: ['Images/qstyle/map-chenxing-1.webp', 'Images/qstyle/map-chenxing-2.webp', 'Images/qstyle/map-chenxing-3.webp'],
-            walk: { yMin: 0.58, yMax: 0.96 },
+            walk: { yMin: 0.72, yMax: 0.96 },
             heroH: { far: 0.13, near: 0.24 },
             minimap: ['#203347', '#1f3041', '#21303e']
         },
         'donghai-luogong': {
             // 宫门螺道 → 明珠殿廊 → 螺宫王座（银白基调）
             segments: ['Images/qstyle/map-luogong-1.webp', 'Images/qstyle/map-luogong-2.webp', 'Images/qstyle/map-luogong-3.webp'],
-            walk: { yMin: 0.58, yMax: 0.96 },
+            walk: { yMin: 0.72, yMax: 0.96 },
             heroH: { far: 0.13, near: 0.24 },
             minimap: ['#b4b19d', '#b4b0a1', '#b5b4a4']
         },
         'donghai-guixu': {
             // 白骨珊瑚滩 → 沉船墓地 → 海眼之心（墨绿基调）
             segments: ['Images/qstyle/map-guixu-1.webp', 'Images/qstyle/map-guixu-2.webp', 'Images/qstyle/map-guixu-3.webp'],
-            walk: { yMin: 0.58, yMax: 0.96 },
+            walk: { yMin: 0.72, yMax: 0.96 },
             heroH: { far: 0.13, near: 0.24 },
             minimap: ['#4b554d', '#4c544f', '#4f5b53']
         },
         'donghai-mingbo': {
             // 墟市残骸 → 龙骨长廊 → 龙墟深渊（墨蓝基调）
             segments: ['Images/qstyle/map-mingbo-1.webp', 'Images/qstyle/map-mingbo-2.webp', 'Images/qstyle/map-mingbo-3.webp'],
-            walk: { yMin: 0.58, yMax: 0.96 },
+            walk: { yMin: 0.70, yMax: 0.96 },
             heroH: { far: 0.13, near: 0.24 },
             minimap: ['#645c63', '#60555c', '#61585c']
         },
         'jiuyou-wangchuan': {
             // 忘川溪径 → 落花潭 → 川源古井（黛青基调）
             segments: ['Images/qstyle/map-wangchuan-1.webp', 'Images/qstyle/map-wangchuan-2.webp', 'Images/qstyle/map-wangchuan-3.webp'],
-            walk: { yMin: 0.58, yMax: 0.96 },
+            walk: { yMin: 0.76, yMax: 0.96 },
             heroH: { far: 0.13, near: 0.24 },
             minimap: ['#8aa281', '#86a58a', '#89a083']
         },
         'jiuyou-mingze': {
             // 泽缘栈道 → 冥林深处 → 祭坛遗址（紫灰基调）
             segments: ['Images/qstyle/map-mingze-1.webp', 'Images/qstyle/map-mingze-2.webp', 'Images/qstyle/map-mingze-3.webp'],
-            walk: { yMin: 0.58, yMax: 0.96 },
+            walk: { yMin: 0.72, yMax: 0.96 },
             heroH: { far: 0.13, near: 0.24 },
             minimap: ['#373b3d', '#363d3e', '#43484b']
         },
         'jiuyou-youying': {
             // 萤火滩 → 萤竹林 → 谷底萤渊（萤绿基调）
             segments: ['Images/qstyle/map-youying-1.webp', 'Images/qstyle/map-youying-2.webp', 'Images/qstyle/map-youying-3.webp'],
-            walk: { yMin: 0.58, yMax: 0.96 },
+            walk: { yMin: 0.68, yMax: 0.96 },
             heroH: { far: 0.13, near: 0.24 },
             minimap: ['#8e9f7d', '#849d74', '#819772']
         },
         'jiuyou-fengdu': {
             // 鬼门关道 → 黄泉街市 → 天子殿墟（暗金基调）
             segments: ['Images/qstyle/map-fengdu-1.webp', 'Images/qstyle/map-fengdu-2.webp', 'Images/qstyle/map-fengdu-3.webp'],
-            walk: { yMin: 0.58, yMax: 0.96 },
+            walk: { yMin: 0.68, yMax: 0.96 },
             heroH: { far: 0.13, near: 0.24 },
             minimap: ['#5a5860', '#56555f', '#4f505c']
         },
         'jiuyou-lunhui': {
             // 渡台码头 → 经幡海径 → 轮回镜湖（静蓝基调）
             segments: ['Images/qstyle/map-lunhui-1.webp', 'Images/qstyle/map-lunhui-2.webp', 'Images/qstyle/map-lunhui-3.webp'],
-            walk: { yMin: 0.58, yMax: 0.96 },
+            walk: { yMin: 0.72, yMax: 0.96 },
             heroH: { far: 0.13, near: 0.24 },
             minimap: ['#9db2b2', '#9db5b9', '#9cb7b9']
         },
         'jiuyou-jiuyou': {
             // 冥河滩 → 冥骨回廊 → 九幽王庭（紫金基调）
             segments: ['Images/qstyle/map-jiuyou-1.webp', 'Images/qstyle/map-jiuyou-2.webp', 'Images/qstyle/map-jiuyou-3.webp'],
-            walk: { yMin: 0.58, yMax: 0.96 },
+            walk: { yMin: 0.76, yMax: 0.96 },
             heroH: { far: 0.13, near: 0.24 },
             minimap: ['#857474', '#897676', '#8f7a71']
         },
         'starry-huangquan': {
             // 落魂坡 → 望乡崖 → 天门古渡（金青基调）
             segments: ['Images/qstyle/map-huangquan-1.webp', 'Images/qstyle/map-huangquan-2.webp', 'Images/qstyle/map-huangquan-3.webp'],
-            walk: { yMin: 0.58, yMax: 0.96 },
+            walk: { yMin: 0.74, yMax: 0.96 },
             heroH: { far: 0.13, near: 0.24 },
             minimap: ['#8d9381', '#8f9180', '#929384']
         },
         'starry-tianshu': {
             // 星砧广场 → 浑天回廊 → 天枢殿顶（银蓝基调）
             segments: ['Images/qstyle/map-tianshu-1.webp', 'Images/qstyle/map-tianshu-2.webp', 'Images/qstyle/map-tianshu-3.webp'],
-            walk: { yMin: 0.58, yMax: 0.96 },
+            walk: { yMin: 0.70, yMax: 0.96 },
             heroH: { far: 0.13, near: 0.24 },
             minimap: ['#93a09e', '#91a1a0', '#889c9d']
         },
         'starry-yinhe': {
             // 星槎码头 → 银涛栈桥 → 龙伯钓台（银白基调）
             segments: ['Images/qstyle/map-yinhe-1.webp', 'Images/qstyle/map-yinhe-2.webp', 'Images/qstyle/map-yinhe-3.webp'],
-            walk: { yMin: 0.58, yMax: 0.96 },
+            walk: { yMin: 0.74, yMax: 0.96 },
             heroH: { far: 0.13, near: 0.24 },
             minimap: ['#b1b6ad', '#afb3aa', '#acb3ac']
         }

@@ -78,7 +78,7 @@ describe('qart.js · 立绘 URL', () => {
         const sect = QArt.MAP_ART.sect;
         expect(sect.segments).toEqual(['Images/qstyle/map-sect-1.webp', 'Images/qstyle/map-sect-2.webp', 'Images/qstyle/map-sect-3.webp']);
         expect(sect.placeholder).toBeUndefined();                      // 借图标记已撤
-        expect(sect.walk).toEqual({ yMin: 0.58, yMax: 0.96 });           // 和野外同带：DOM 悬浮标脚踩中线 0.77 = 石板路
+        expect(sect.walk).toEqual({ yMin: 0.72, yMax: 0.96 });           // 长卷新图：青石广场后缘 y≈0.72 起（悬浮标脚踩中线 0.84 = 石板路）
         expect(sect.fx).toBeUndefined();                                 // 宗门安静，无雪花 / 落叶
         // 三段尺寸统一 2048×1152（process_maps.py TARGET_SIZE）——用文件头解析（RIFF VP8X / VP8 / VP8L）
         const ROOT = new URL('../../', import.meta.url);
