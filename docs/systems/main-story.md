@@ -120,12 +120,27 @@ persistentState.mainStory = {                 // 剧情状态
   flags: { [name]: true },
   affinity: { 村长: 0, 师尊: 0, … },           // 9 角色
   beatHistory: { 'r0_s1': { beats: [...], totalBeatsThisRealm, lastBeatTimestamp } },
-  loreEntries: ['winter_seal', …]
+  loreEntries: ['winter_seal', …],
+  sideActs: {                                  // 幕制外传进度（2026-12-27 第四批，story.acts 存在的外传用）
+    [storyId]: { act: 1,                       // 当前幕（1-based，指向正在推进的幕）
+                 chain: [{ current: 0 }, …],   // 当前幕链环进度：kill = 计数、visit_map/kill_boss/dungeon = true/false
+                 doneActs: [1, …] }            // 已完成幕号（发奖后记录）
+  }
 }
 persistentState.dailyQuests = { lastRefreshDate, quests: [], activityPoints, streak, totalCompleted, completedToday }
 ```
 
 任务定义**不进存档**：每级 2 个任务按 `r{realm}_s{stage}_l{level}` 现算并缓存在内存（`_questCache`），只存进度。
+
+### 幕制外传（2026-12-27 第四批：东海「龙宫遗诏」三幕 + 幽冥「幽冥灯影」两幕）
+
+`StoryData.sideStories` 里带 `acts` 数组的外传走幕制（老外传无 `acts`，整卷连播不受影响）：
+
+- **解锁**：外传整体 `unlock.realmMin`（面板出现）；幕解锁 = `act.unlock.{realmMin, stageMin}` + `prevAct ∈ doneActs`（第一幕无 prevAct）。`_isActUnlocked` 判定。
+- **播放**：`playSideStory` → 有 `acts` 时 `_playActStory` 播当前幕的开卷场景（`side_donghai_N` / `side_jiuyou_N`，约定 `side_{前缀}_{幕序}`）。
+- **推进**：`trackActProgress` 挂在 `trackMainQuestProgress` 同一事件流入口（`enemy_killed` / `map_visited` / `dungeon_completed`），objective 匹配语义与主线一致（`kill` 按 `eventData.name.includes(species)`、boss 环要求 `isBoss`）。链环全满 → 幕完成：`_grantActReward` 发 `act.reward.{breakthroughStones, spiritStones}` 进 `persistentState.resources`，`act` 指向下一幕、`chain` 按新幕重置。
+- **面板**：外传面板按幕渲染——当前幕 ▶ 可点、链环进度条（✓ 绿色 = 满）、锁幕 🔒；全部完成后重播终幕场景（不再发奖）。
+- **数据契约测试**：`tests/story/worldExpansionStory.test.js` 锁「链环引用真实数据」（visit 图在 `mapRealmRequirements`、kill 怪在 `enemyTypes` 且在所在图池、dungeon id 在 `resourceDungeons`）+ 幕制行为全链路（推进→发奖→解锁链→二幕通关 170 突破石 + 50000 灵石）。
 
 ---
 

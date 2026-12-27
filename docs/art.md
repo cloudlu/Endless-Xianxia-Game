@@ -621,9 +621,9 @@
 | 道障 | `enemy-daozhang` | 通用前缀 + 由巨大古书页、断裂石碑和金色锁链缠成的怪物，中间悬浮着一只闭着的石眼，书页上没有任何文字，周身缠绕发光的金色符文锁链，表情僵硬威严。 |
 | 迷惘之灵 | `enemy-miwangzhiling` | 通用前缀 + 淡紫色的小幽灵，身体像一团蜷缩的雾，没有手脚，两只大大的迷茫眼睛，头顶顶着一团旋转的灰色问号状雾气，表情委屈迷茫。 |
 | 心魔化身 | `enemy-xinmohuashen` | 通用前缀 + 巨大的心魔化身 BOSS，黑紫色火焰构成的高大魔影，头生一对弯曲魔角，胸口嵌着一只巨大的紫红竖瞳心脏，背后展开一对破败的黑色羽翼，双手握着一柄黑雾凝成的长戟，表情威严阴森。 |
-#### 新世界 15 图怪物（第四批，2026-12-27 接入）✅ 45/47（雾魅/灯魂 ⏳ 待出图）
+#### 新世界 15 图怪物（第四批，2026-12-27 接入）✅ 47/47 全部到货接入（雾魅/灯魂 2026-12-27 补图到库）
 
-> 通用前缀（新怪锚）见 world-expansion-design.md §8.0。波次 = 美术到货波；「补」两只为 §3.7~3.12 章节表引用的幽灵怪（波3 从 6 只砍到 5 只时被砍、表格没同步），第四批接入时补定义+出图。
+> 通用前缀（新怪锚）见 world-expansion-design.md §8.0。波次 = 美术到货波；「补」两只为 §3.7~3.12 章节表引用的幽灵怪（波3 从 6 只砍到 5 只时被砍、表格没同步），第四批接入时补定义；原图 2026-12-27 到货，走 §2.9 管线入库（验收细节见 §2.9「出图验收清单」）。
 
 | 怪物 | 文件名 | 状态 | 提示词 |
 |---|---|---|---|
@@ -825,12 +825,44 @@ python scripts/art/seam_probe.py snow                   # 诊断：每段边缘�
 
 **验收**：`tests/map/qmap.test.js` 的拼接测试按 3 段写死了坐标（0/1808/3616），加段数后要同步更新；实机验收看两处——①接缝处有无亮度台阶/重影（截图对比）；②卷轴总宽 = 段数×2048 − 240×(段数−1)，小地图视野框按比例同步。
 
+#### 出图验收清单（2026-12-27 灯魂/雾魅验收沉淀——每批新图到货后照此走一遍）
+
+> 背景：灯魂定量验收抓到绿残留 0.0132%（阈值 0.002%），追出**两层管线 bug**（§下方「已知问题」第 5 条）。以后每批图都按本清单验，别只肉眼看看。
+
+1. **目检原图**：绿幕纯净（无棋盘格/白底——`chroma_green.py` 入口 8 点校验会拦，但先肉眼过一遍省时间）、主体完整入画、Q 版比例、朝向符合 §2.3 表格描述。
+2. **跑管线**（完整链，不要跳步）：`python scripts/art/build_assets.py enemy-xxx`（增量模式会跳过已有 `-cut.webp` 的；强制重抠就手动跑 `chroma_green.py → shrink_png.py → to_webp.py` 三连，**三个都要跑**，漏 `shrink_png.py` 会出 1400px 高的大图）。
+3. **定量验收绿残留**（临时脚本模式，跑完删）：
+
+   ```python
+   # tmp-checkgreen.py：强绿判据 G>120 且 G>1.6×max(R,B)，阈值 ≤0.002%（上批标准）
+   import sys
+   sys.stdout.reconfigure(encoding='utf-8')
+   from PIL import Image
+   for name in ['enemy-xxx', 'enemy-yyy']:
+       im = Image.open(f'Images/qstyle/{name}-cut.png').convert('RGBA')
+       w, h = im.size; px = im.load(); green = 0
+       for y in range(h):
+           for x in range(w):
+               r, g, b, a = px[x, y]
+               if a > 0 and g > 120 and g > r * 1.6 and g > b * 1.6:
+                   green += 1
+       rate = green / (w * h) * 100
+       print(f'{name}: {w}x{h} 绿残留 {rate:.4f}% ({green}px) -> {"PASS" if rate <= 0.002 else "FAIL"}')
+   ```
+
+   FAIL 的常见原因排查顺序：① **只重抠了 chroma_green 没重跑 shrink**（改了上游脚本后，下游产物是旧的）→ 三连全跑；② 残留像素 `alpha≤8` 且 RGB=(0,255,0) → 是 LANCZOS 振铃（老 shrink_png 的 bug，确认 `shrink_png.py` 已是预乘 alpha 版本）；③ 残留在主体内部（真绿色内容，比如蛙/虫怪）→ 别误杀，判据要收紧。
+4. **目检 -cut.webp**：水印除净（右下角）、无绿晕（半透明特效尖端最易泛绿）、雾丝/魂火类半透明部分保留完整。
+5. **接线三件套**：`python scripts/art/gen_enemy_art.py`（ENEMY_ART 重生成，输出应报 `登记 N 只，文档缺失 0`）→ `qfacing.js::ART_FACING` 手工登记朝向（新怪 3/4 侧脸一律 'L'，见 §表头注释）→ 若之前标了「图待出」豁免（metadata 行尾注释 / artSlots PENDING 集 / worldExpansion 测试分支）**全部摘除**。
+6. **回归**：`node scripts/art/audit-images.mjs --missing` 应为 0、「图待出」段清空 → `npx vitest run`（artSlots ①③ / battle2d 朝向覆盖 / worldExpansion 会自动把关）→ `npm run lint`。
+7. **收尾**：删除临时验收脚本；CHANGELOG 补一条；art.md 对应表格状态列 ⏳→✅。
+
 #### 已知问题
 
 - **元宝水印**：右下角"元宝AI生成"字样，地图用镜像修补，怪物按"暗绿像素"清除。生成时提示词已加"无水印"，但通常仍会出现。
 - **角色立绘朝向**：元宝生成的角色多数朝右，怪物朝左下；接入时程序会按移动方向自动翻转，无需在意左右。
 - **JPG/PNG 均可**：抠图基于颜色键，与文件格式无关。
 - **输出格式不定**：元宝有时输出 jpg、有时 png，文件名以实际为准；处理脚本按传入的文件名读取，不依赖扩展名。
+- **绿幕残留两层坑（2026-12-27 灯魂验收发现，均已修）**：① `chroma_green.py` 的"残绿清扫"判据曾写成用 despill **后**的 G 比较——despill 后 `g2 ≤ max(R,B)`，判据恒不命中（等于没扫）；② 真正的绿源在 `shrink_png.py`：RGBA 直接 LANCZOS 缩放，透明/不透明边界上负权重瓣超调（振铃），透明像素残留的绿幕 RGB 被平均进相邻半透明像素 → 魂火/雾丝尖端泛绿晕，甚至出现 alpha≤8 不可见像素上 `(0,255,0)` 的振铃垃圾。修法 = **预乘 alpha 缩放**（premultiplied alpha，RGBA 重采样标准做法）+ 缩放后 alpha<16 的像素 RGB 清零。**教训：改了上游脚本，下游产物必须全部重跑**；残留像素的 `(RGB, alpha)` 取值是定位绿源的关键证据（RGB 含 (0,255,0) = despill 路径不可能产出 → 指向缩放环节）。
 
 ---
 

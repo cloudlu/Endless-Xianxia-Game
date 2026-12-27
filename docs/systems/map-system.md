@@ -67,6 +67,20 @@
 | `xianxia-heaven` | 仙境 | 金丹后期（stage 7） | 826 | 13,233 | 9.5h | heaven | 晶尘 `spark` |
 | `xianxia-volcano` | 火山 | 元婴中期（stage 4） | 1,111 | 19,705 | 18h | volcano | 火星 `ember` |
 
+#### 新世界 27 图（第四批，2026-12-27 接入：东海 6 + 九幽 6 + 星穹 3 + 大罗玉京预留）
+
+> 设计全文（世界结构 / 每图章节表 / 新怪清单 / 剧情线 / 提示词 / 后续境界路线图）见 [world-expansion-design.md](./world-expansion-design.md)（已定稿）。本节只记运行时事实。
+
+**四世界布局**：主岛（九州，10 图）+ 东海烟波（6）+ 九幽冥泽（6）+ 星穹天域（3，大罗玉京预留第 4 节点）。跨世界入口：主岛海滩码头 → 东海海雾列岛（炼气 2 阶）、主岛洞穴深处裂隙 → 九幽忘川源（元婴 3 阶）、九幽之底 → 星穹黄泉古道（化神 4 阶）。`mapConnections` 已配反向边。
+
+**世界图页签**（`game.js::showMapSelectionPanel`）：面板按 `worldMapPages`（4 页）渲染，每页自己的底图（`page.bg` → `Images/qstyle/world-map-{key}.webp`）+ 独立 SVG 迷雾（mask/filter id 带页后缀防串扰）+ 页内 pin；页解锁 = `alwaysUnlocked`（主岛）或页内任一图已发现（`discoveredMaps`+`waypoints`）；锁定页签灰显带引导「找到「入口图名」解锁」、锁定页 = 底图压暗剪影不露节点；宗门 pin 只在主岛页；`_wmSwitchTab` 纯 CSS 类切换。
+
+**门槛与新怪**：15 张新图全部进 `mapRealmRequirements`（带 stage）/ `mapEnemyMapping` / `mapEnemyZones` / `mapChapters`（45 章）/ `mapBackgrounds`；新怪 47 只进 `enemyTypes`（跨图共享怪显式 `tier` 防「同怪不同池分位漂移」，`EnemyScaling.raceTier` 优先读字段）。波 6 四图（酆都/黄泉/天枢/银河）怪池零复用；东海/九幽世界内共享主岛怪 = 设计契约。
+
+**剧情线**（`story-data.js::sideStories` + `mainQuest.js` 幕制外传）：东海「龙宫遗诏」三幕（炼气 2 阶起）+ 幽冥「幽冥灯影」两幕（元婴 6 阶起）——幕任务链走主线同款 objective（`visit_map` / `kill` species / `kill_boss` / `dungeon`），进度存 `persistentState.mainStory.sideActs`，挂在 `trackMainQuestProgress` 同一事件流；链环全满 → 幕完成自动发突破石/灵石 + 解锁下一幕。场景 `side_donghai_1..3` / `side_jiuyou_1..2`。
+
+**测试**：`tests/map/worldExpansion.test.js`（门槛单调/章池全图可达/零复用/跨世界连接/页签/ENEMY_ART）+ `tests/story/worldExpansionStory.test.js`（契约镜像/幕制行为全链路）；老测试口径 scope 主岛 `xianxia-*`（新世界 = 平行支线带）。
+
 击杀按「同等级普通怪 = 总等级 × 20 经验」算（精英 1.5× / BOSS 2× 会再快些），自动战斗 10 秒/只。门槛表 `game.test.js` 锁：10 张全带 `stage`、严格递增、海滩 ≤ 200 杀 / 森林 ≤ 800 / 平原 ≤ 2,200 / 最后一张 ≤ 满级 60%。**比较规则**：realm 高 → 开；同 realm → `currentStage ≥ stage`；`stage` 缺省（老配置形状 `{ realm }`）= 1。
 
 **怪物配比跟 realm 走**（`map.js::createEnemyDistribution` / `mapChapter.js::createChapterDistribution`：BOSS 8%+2%/境、精英 25%+5%/境）——门槛前移的图配比也随之下降，和玩家进度匹配；`collectionSystem` 图鉴分类的 `realm / realmName` 同理。`name` 字段仍是境界名，阶段名从 `realmConfig[realm].stages[stage-1].name` 取（不在门槛表重复写）。
