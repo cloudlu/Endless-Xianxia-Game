@@ -406,3 +406,63 @@ describe('PetPreview2D · 灵宠面板预览（替换 ModelPreview）', () => {
         expect(() => tickerFns.forEach(fn => fn())).not.toThrow();
     });
 });
+
+// ==================== 技能冷却显示（2026-12-28 用户 report「用一次气刃斩之后就不能再用了」） ====================
+// 根因：气刃斩等重击技能有 cooldown: 2 回合冷却（2026-12-23 平衡 §8.2③），但 UI 没有任何冷却状态——
+// 按钮看着正常、点了只弹一行战斗日志，玩家以为技能坏了。本次修复锁的契约：
+//   - updateSkillCooldownDisplay：读 transientState.battle.skillCooldowns（key = 技能树 id，与
+//     combatlogic.js 登记的 equippedSkillId 同源——B2D.equippedSkill 按 tree.id === equippedSkillId 查），
+//     冷却中按钮加灰遮罩（.q-skill-cd）+ 剩余回合角标 + tooltip 说明；冷却结束恢复常规 tooltip
+//   - updateHealthBars（battle2d.js）每回合刷血条时顺带同步冷却显示（攻击 / 反击 / 宠物回合全覆盖）
+//   - ensureSkillCdStyle：CSS 注入一次（幂等）
+describe('battle2d-ui · 技能冷却显示 updateSkillCooldownDisplay', () => {
+    /** 沙箱没有 #attack-skills（loadBattle2d 只建战斗场景容器）：测试自建并覆盖 getElementById */
+    async function setupWithSkills() {
+        const env = load();
+        seedArt(env);
+        const game = mkGame(env.Game, {
+            realmSkills: [{ id: 'powerStrike', name: '重击', baseDisplayName: '气刃斩', realmRequired: 1, type: 'attack', levels: [{ energyCost: 14, description: '凝聚真元的一击', cooldown: 2 }] }],
+            skills: { equipped: { attack: 'powerStrike' }, levels: { powerStrike: 1 } },
+        });
+        return { env, game };
+    }
+
+    it('updateSkillCooldownDisplay：冷却中按钮加遮罩 + 回合角标 + tooltip；清零后恢复常规 tooltip', async () => {
+        const { env, game } = await setupWithSkills();
+        const sandbox = env.sandbox;
+        // —— 自建 #attack-skills 与按钮（沙箱 DOM 是 FakeContainer，querySelectorAll 需要自造）——
+        const button = {
+            getAttribute: (k) => (k === 'data-skill-type' ? 'attack' : null),
+            classList: { add() { }, remove() { } },
+            setAttribute(...a) { this.attrs = this.attrs || {}; this.attrs[a[0]] = a[1]; },
+            querySelector: (sel) => (sel === '.q-skill-cd' ? button._cdEl || null : null),
+            appendChild(c) { button._cdEl = c; },
+        };
+        const container = {
+            querySelectorAll: (sel) => (sel === 'button[data-skill-type]' ? [button] : []),
+        };
+        sandbox.document.getElementById = (id) => (id === 'attack-skills' ? container : null);
+        // 冷却 2 回合（key 与 combatlogic.js 登记的 equippedSkillId 同源）
+        game.transientState.battle.skillCooldowns = { powerStrike: 2 };
+        game.updateSkillCooldownDisplay();
+        expect(button._cdEl).toBeTruthy();
+        expect(button._cdEl.textContent).toBe(2);
+        expect(button.attrs['data-tooltip']).toContain('冷却中：还需 2 回合');
+        // 清零 → 恢复常规 tooltip、遮罩被 remove
+        game.transientState.battle.skillCooldowns = {};
+        game.updateSkillCooldownDisplay();
+        expect(button.attrs['data-tooltip']).toContain('(右键切换)');
+    });
+
+    it('ensureSkillCdStyle：CSS 只注入一次（幂等）', async () => {
+        const { env, game } = await setupWithSkills();
+        const sandbox = env.sandbox;
+        const appended = [];
+        sandbox.document.head = { appendChild: (s) => appended.push(s) };
+        game.ensureSkillCdStyle();
+        game.ensureSkillCdStyle();
+        expect(appended).toHaveLength(1);
+        expect(appended[0].id).toBe('q-skill-cd-style');
+        expect(appended[0].textContent).toContain('.q-skill-cd');
+    });
+});

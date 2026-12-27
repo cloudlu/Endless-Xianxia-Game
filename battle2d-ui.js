@@ -298,12 +298,69 @@
         return skillImg(cfg ? cfg.imageId : 1);
     }
 
+    // ==================== 技能冷却显示（2026-12-28 用户 report「用一次气刃斩之后就不能再用了」） ====================
+    // 根因：气刃斩等强攻技能有 cooldown: 2 回合的冷却机制（2026-12-23 平衡 §8.2③），但 UI 完全没有
+    // 冷却状态——按钮看起来正常，点了只弹一行战斗日志「调整气息中（还需 N 回合）」，玩家以为技能坏了。
+    // 读 transientState.battle.skillCooldowns，给冷却中的技能按钮加灰遮罩 + 剩余回合数角标。
+    P.updateSkillCooldownDisplay = function () {
+        const container = document.getElementById('attack-skills');
+        if (!container) return;
+        const cds = this.transientState?.battle?.skillCooldowns || {};
+        const buttons = container.querySelectorAll('button[data-skill-type]');
+        buttons.forEach(button => {
+            const skillType = button.getAttribute('data-skill-type');
+            const eq = B2D.equippedSkill(this, skillType);
+            if (!eq) return;
+            const { skill, skillTree } = eq;
+            const cdLeft = cds[skillTree.id] || 0;
+            // 冷却遮罩元素复用（button 重建时 DOM 里旧遮罩会消失，查一下有没有）
+            let cdEl = button.querySelector('.q-skill-cd');
+            if (cdLeft > 0) {
+                if (!cdEl) {
+                    cdEl = document.createElement('div');
+                    cdEl.className = 'q-skill-cd';
+                    button.appendChild(cdEl);
+                }
+                cdEl.textContent = cdLeft;
+                button.classList.add('q-skill-cd-active');
+                // tooltip 也说明冷却，鼠标悬停能看懂
+                button.setAttribute('data-tooltip', `${skillTree.baseDisplayName || skill.name}（冷却中：还需 ${cdLeft} 回合）- ${skill.description || ''}，消耗${skill.energyCost}灵力`);
+            } else if (cdEl) {
+                cdEl.remove();
+                button.classList.remove('q-skill-cd-active');
+                // 冷却结束恢复常规 tooltip
+                const realmName = (this.metadata.realmConfig && this.metadata.realmConfig[skillTree.realmRequired] && this.metadata.realmConfig[skillTree.realmRequired].name) || '未知境界';
+                button.setAttribute('data-tooltip', `${skillTree.baseDisplayName || skill.name}: ${skill.description || ''}，消耗${skill.energyCost}灵力，${realmName} (右键切换)`);
+            }
+        });
+    };
+    // 首次同步 CSS（样式直接由 JS 注入一次，测试锁注入行为）
+    P._skillCdCssInjected = false;
+    P.ensureSkillCdStyle = function () {
+        if (this._skillCdCssInjected) return;
+        this._skillCdCssInjected = true;
+        const style = document.createElement('style');
+        style.id = 'q-skill-cd-style';
+        style.textContent = `
+            .q-skill-btn .q-skill-cd {
+                position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
+                background: rgba(10, 14, 30, 0.55); border-radius: 14px;
+                color: #ffd98e; font-size: 16px; font-weight: 700;
+                pointer-events: none; z-index: 2;
+            }
+            .q-skill-btn.q-skill-cd-active img { filter: grayscale(0.8) brightness(0.6); }
+            .q-skill-btn.q-skill-cd-active { cursor: not-allowed; }
+        `;
+        document.head.appendChild(style);
+    };
+
     // 生成普通攻击 + 4 类技能按钮（createBattleScene 就绪后调用）
     P._b2dBuildSkillButtons = function () {
         const attackSkillsContainer = document.getElementById('attack-skills');
         if (!attackSkillsContainer) { console.error('attack-skills container not found'); return; }
         if (!this.persistentState.player || !this.persistentState.player.skills) return;
 
+        this.ensureSkillCdStyle();   // 冷却遮罩 CSS 只注入一次
         // 清空现有按钮
         attackSkillsContainer.innerHTML = '';
 
@@ -506,7 +563,7 @@
         }, 100);
     };
 
-    // 更新战斗技能按钮（切换装备后只刷新按钮，不重建场景）
+    // 更新战斗技能按钮（切换装备后只刷新 button.innerHTML 时遮罩会被抹掉，每次刷新按钮后同步冷却显示）
     P.updateBattleSkillButtons = function () {
         const attackSkillsContainer = document.getElementById('attack-skills');
         if (!attackSkillsContainer) return;
@@ -526,6 +583,7 @@
                 button.innerHTML = `<img src="${skillImg(cfg.imageId)}" alt="${cfg.defaultName}" class="q-skill-btn-img q-skill-btn-img-off">`;
             }
         });
+        this.updateSkillCooldownDisplay();
     };
 
     // ==================== 灵宠面板预览（替换原 Babylon 的 ModelPreview） ====================

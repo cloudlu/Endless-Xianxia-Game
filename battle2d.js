@@ -1806,6 +1806,11 @@
         } else if (b3d.defenseShield) {
             this.removeDefenseEffect();
         }
+        // 技能冷却显示同步（2026-12-28）：每个回合结束（攻击 / 反击 / 宠物）都会刷血条 → 顺带刷新技能按钮
+        // 的冷却遮罩和剩余回合数。技能释放时冷却刚登记（本回合显示中），下一回合开始 _beginCombatTurn 递减。
+        if (typeof this.updateSkillCooldownDisplay === 'function') {
+            this.updateSkillCooldownDisplay();
+        }
     };
 
     // ==================== 防御 / 护盾（几何体版本） ====================

@@ -96,6 +96,10 @@ EndlessCultivationGame.prototype._useSkillImpl = function(skillType = 'attack', 
         const cdLeft = cds[equippedSkillId] || 0;
         if (cdLeft > 0) {
             this.addBattleLog(`${skillDisplayName}调整气息中（还需 ${cdLeft} 回合）！`);
+            // 2026-12-28 用户 report「用一次气刃斩之后就不能再用了」：之前只有战斗日志一行小字，
+            // 玩家注意不到，以为技能坏了。加醒目 toast（按钮上同时有冷却遮罩 + 回合数）。
+            // try/catch：最小环境（测试桩无 DOM）里 showNotification 可能不可用，不能影响战斗流程。
+            try { if (typeof this.showNotification === 'function') this.showNotification(`${skillDisplayName} 冷却中，还需 ${cdLeft} 回合`, 'warning'); } catch (_) { /* 无 DOM 环境 */ }
             return;
         }
     }
