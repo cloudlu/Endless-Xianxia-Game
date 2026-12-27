@@ -930,6 +930,66 @@ class MainQuestSystem {
     // ========== 外传故事（Phase 5）==========
 
     /**
+     * 有没有「已解锁且未做完」的外传线（2026-12-27 触达修复）。
+     * 给任务面板外传 tab 角标 / 任务按钮红点用（宗门建筑感叹号 hasClaimableQuest 同源的判定口）。
+     * 判定复用 _isSideStoryUnlocked（realmMin 门槛）+ 幕进度未全完成。
+     */
+    hasClaimableSideStory() {
+        const sideStories = (typeof window !== 'undefined' && window.StoryData?.sideStories) || [];
+        if (!sideStories.length) return false;
+        const realm = this.game.persistentState.player?.realm?.currentRealm || 0;
+        const affinitySys = this.game.affinitySystem;
+        const doneMap = this._actProgressMap();
+        return sideStories.some(story => {
+            if (!Array.isArray(story.acts) || !story.acts.length) return false;
+            if (!this._isSideStoryUnlocked(story, realm, affinitySys)) return false;
+            const done = doneMap[story.id];
+            return !done || done.doneActs.length < story.acts.length;
+        });
+    }
+
+    /** 幕进度映射：{ [storyId]: { act, chain, doneActs } }（读 mainStory.sideActs，无则空表） */
+    _actProgressMap() {
+        return (this.game.persistentState.mainStory && this.game.persistentState.mainStory.sideActs) || {};
+    }
+
+    /**
+     * 境界/阶段变化后检测新达到解锁门槛的外传线，弹「新外传解锁」Toast + 战斗日志。
+     * 2026-12-27 触达修复：外传藏在任务面板第三 tab、此前零引导——玩家不知道开了新内容。
+     * 幂等：同一故事只提示一次（seenUnlocks 存 mainStory，随档持久化）。
+     * attemptBreakthrough 成功后调用（realm/stage 唯一变化点）。
+     */
+    checkSideStoryUnlocks(realmIndex, stageNum) {
+        const sideStories = (typeof window !== 'undefined' && window.StoryData?.sideStories) || [];
+        if (!sideStories.length) return;
+        const ms = this.game.persistentState.mainStory;
+        if (!ms) return;
+        if (!Array.isArray(ms.seenUnlocks)) ms.seenUnlocks = [];
+        for (const story of sideStories) {
+            if (!Array.isArray(story.acts) || !story.acts.length) continue;
+            if (ms.seenUnlocks.includes(story.id)) continue;
+            const unlock = story.unlock || {};
+            const realmOk = realmIndex >= (unlock.realmMin ?? 0);
+            const stageOk = realmIndex > (unlock.realmMin ?? 0) || stageNum >= (unlock.stageMin ?? 1);
+            if (!realmOk || !stageOk) continue;
+            // 首幕还有 prevAct 之类的前置？第一幕 prevAct: null，解锁即玩；带 prevAct 的幕不在此提示（首幕提示已覆盖入口）
+            const firstAct = story.acts[0];
+            if (firstAct && firstAct.prevAct) continue;
+            ms.seenUnlocks.push(story.id);
+            const realmNames = ['武者', '炼气', '筑基', '金丹', '元婴', '化神'];
+            this.game.addBattleLog?.(`【新外传解锁】「${story.title}」已开——任务面板 · 外传页签可接取。`);
+            if (typeof window !== 'undefined' && window.eventManager) {
+                window.eventManager.emit('sideStory:unlocked', {
+                    storyId: story.id,
+                    title: story.title,
+                    realmName: realmNames[realmIndex] || '',
+                    timestamp: Date.now()
+                });
+            }
+        }
+    }
+
+    /**
      * 渲染外传故事列表
      */
     showSideStories() {

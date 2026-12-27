@@ -127,12 +127,15 @@ persistentState.mainStory = {                 // 剧情状态
     [storyId]: { act: 1,                       // 当前幕（1-based，指向正在推进的幕）
                  chain: [{ current: 0 }, …],   // 当前幕链环进度：kill = 计数、visit_map/kill_boss/dungeon = true/false
                  doneActs: [1, …] }            // 已完成幕号（发奖后记录）
-  }
+  },
+  seenUnlocks: ['donghai_legacy', …]           // 已提示过解锁的外传线（2026-12-27 触达修复：checkSideStoryUnlocks 幂等用）
 }
 persistentState.dailyQuests = { lastRefreshDate, quests: [], activityPoints, streak, totalCompleted, completedToday }
 ```
 
 任务定义**不进存档**：每级 2 个任务按 `r{realm}_s{stage}_l{level}` 现算并缓存在内存（`_questCache`），只存进度。
+
+> **2026-12-27 外传触达修复**：外传有 6 幕内容但玩家看不到（藏第三 tab、零引导）。补三处：`hasClaimableSideStory()`（已解锁未完成的线——回宗门按钮红点 + 任务面板外传 tab「新」角标的判定源）、`checkSideStoryUnlocks(realm, stage)`（attemptBreakthrough 成功后弹「新外传解锁」Toast + 战斗日志，`seenUnlocks` 幂等）。幕间 realmMin 门槛（3/4/5）与所在图 mapRealmRequirements 持平（海屋 r1s2 / 归墟 r3s5 / 冥泽 r4s6），是有意的内容节奏，**不调**——调了会造出「链环要求去图门槛不够的图」的死任务。
 
 ### 幕制外传（2026-12-27 第四批：东海「龙宫遗诏」三幕 + 幽冥「幽冥灯影」两幕）
 

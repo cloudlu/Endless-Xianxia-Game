@@ -102,8 +102,8 @@ describe('Toast · 规则表', () => {
         expect(TOAST_RULES['player:levelup'].render({}, GAME).sub).toBe('Lv.?');                                      // 空 payload 不抛
     });
 
-    test('突破：{ title: 突破, sub: 新境界 + 阶段, tone: purple }；越界 / 缺配置退化为「?」不抛', () => {
-        expect(TOAST_RULES['player:breakthrough'].render({ realm: 1, stage: 2 }, GAME)).toEqual({ title: '突破', sub: '炼气中期', tone: 'purple' });
+    test('突破：{ title: 突破, sub: 小境界「炼气5阶·中期」, tone: purple }；越界 / 缺配置退化为「?」不抛（2026-12-27 起带阶数）', () => {
+        expect(TOAST_RULES['player:breakthrough'].render({ realm: 1, stage: 2 }, GAME)).toEqual({ title: '突破', sub: '炼气2阶·中期', tone: 'purple' });
         expect(TOAST_RULES['player:breakthrough'].render({ realm: 7, stage: 1 }, GAME).sub).toBe('?');
         expect(TOAST_RULES['player:breakthrough'].render({}, null).sub).toBe('?');
     });

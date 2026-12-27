@@ -791,7 +791,10 @@ class EndlessCultivationGame {
         if (!badge) return;
         const mq = this.mainQuestSystem?.hasUnfinishedQuest?.() ?? false;
         const dq = this.dailyQuestSystem?.hasClaimableQuest?.() ?? false;
-        badge.classList.toggle('hidden', !(mq || dq));
+        // 外传触达（2026-12-27）：有已解锁未完成的外传线也亮红点——外传藏在任务面板第三 tab，
+        // 没有任何引导时玩家根本不知道要去点它（hasClaimableSideStory 判定口在 mainQuest）
+        const side = this.mainQuestSystem?.hasClaimableSideStory?.() ?? false;
+        badge.classList.toggle('hidden', !(mq || dq || side));
     }
 
     /**
@@ -4086,7 +4089,15 @@ class EndlessCultivationGame {
         const realmName = this.metadata.realmConfig[realm.currentRealm].name;
         const stageName = this.metadata.realmConfig[realm.currentRealm].stages[realm.currentStage - 1].name;
         const d = this.getLevelDisplay();
-        this.showAlertModal('突破成功', `你突破到了【${realmName}${stageName}】！当前 Lv.${d.total}（${stageName} ${d.inStage}/${d.cap}），继续修炼解锁新的主线任务。`, 'success');
+        this.showAlertModal('突破成功', `你突破到了【${realmName}${stageName}${realm.currentStage}阶】！当前 Lv.${d.total}（${stageName} ${d.inStage}/${d.cap}），继续修炼解锁新的主线任务。`, 'success');
+
+        // 外传触达（2026-12-27）：realm/stage 变了，可能有新外传线过门槛——弹「新外传解锁」提示
+        if (this.mainQuestSystem?.checkSideStoryUnlocks) {
+            this.mainQuestSystem.checkSideStoryUnlocks(realm.currentRealm, realm.currentStage);
+        }
+
+        // 突破表现（2026-12-27 用户 report「应该有声音动画」）：光环动画 + 专属音效（player:breakthrough 事件驱动）
+        this.playBreakthroughFx(realm.currentRealm, realm.currentStage);
 
         // 主线任务 - 境界提升时启动下一境任务
         if (realm.currentStage === 1 && this.mainQuestSystem) {
@@ -4096,6 +4107,45 @@ class EndlessCultivationGame {
         }
 
         return true;
+    }
+
+    /**
+     * 突破光环动画（2026-12-27 用户 report「突破应该有声音动画，不是一个简单的 popup」）：
+     * 全屏固定层——金紫双色脉冲环 ×3 + 上升粒子 + 四角光晕，纯 CSS keyframes，2.4s 后整层移除（用完即删）。
+     * 音效由 AudioManager 监听 player:breakthrough 事件负责（battle-end + levelup 叠放）；本方法只管视觉。
+     * 无 DOM 环境（测试 / 逻辑层）静默跳过。文案参数用于层内的大字展示。
+     */
+    playBreakthroughFx(realmIndex, stageNum) {
+        if (typeof document === 'undefined' || !document.body || typeof document.createElement !== 'function') return;
+        const realmNames = ['武者', '炼气', '筑基', '金丹', '元婴', '化神'];
+        const label = `${realmNames[realmIndex] || ''}${stageNum}阶`;
+        const doc = document;
+        const layer = doc.createElement('div');
+        layer.id = 'breakthrough-fx';
+        layer.innerHTML = `
+            <div class="bt-ring"></div>
+            <div class="bt-ring bt-ring-2"></div>
+            <div class="bt-ring bt-ring-3"></div>
+            <div class="bt-beam"></div>
+            <div class="bt-label">${label}</div>
+            <div class="bt-sub">突破成功</div>
+        `;
+        for (let i = 0; i < 14; i++) {
+            const p = doc.createElement('div');
+            p.className = 'bt-particle';
+            p.style.left = (50 + (Math.random() * 60 - 30)) + '%';
+            p.style.animationDelay = (Math.random() * 0.9) + 's';
+            p.style.animationDuration = (1.1 + Math.random() * 0.9) + 's';
+            layer.appendChild(p);
+        }
+        doc.body.appendChild(layer);
+        // 播完即删（整段 keyframes 2.4s + 缓冲）；重复触发时先删旧层防叠影
+        if (this._btFxTimer) clearTimeout(this._btFxTimer);
+        this._btFxTimer = setTimeout(() => {
+            this._btFxTimer = null;
+            const old = doc.getElementById('breakthrough-fx');
+            if (old) old.remove();
+        }, 2400);
     }
 
     /**
@@ -7702,6 +7752,12 @@ class EndlessCultivationGame {
             if (tab.id === activeId) {
                 try { tab.onShow?.(); } catch (e) { console.warn('tab onShow error', e); }
             }
+        }
+        // 外传触达（2026-12-27）：外传 tab 有「已解锁未完成」的线时亮「新」角标（hasClaimableSideStory 同源判定）
+        const sideBtn = document.getElementById('quest-tab-side-btn');
+        if (sideBtn) {
+            const side = this.mainQuestSystem?.hasClaimableSideStory?.() ?? false;
+            sideBtn.classList.toggle('q-tab-new', side);
         }
     }
 

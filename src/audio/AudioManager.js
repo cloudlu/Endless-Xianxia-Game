@@ -173,6 +173,17 @@ class AudioManager {
         // 失败音效
         this.addListener('battle:defeat', (event) => playEndThen('defeat-sound'));
 
+        // 突破（2026-12-27 用户 report「突破应该有声音」）：此前 player:breakthrough 没人监听，突破静默。
+        // 与战斗胜利同构：battle-end-sound 先出头（150ms），再叠 levelup-sound（升级音色，比 victory 更「进阶」感）
+        this.addListener('player:breakthrough', () => {
+            this.playSound('battle-end-sound', 0.8, 600);
+            const t = setTimeout(() => {
+                this.endSoundTimers.delete(t);
+                this.playSound('levelup-sound', 1, 2000);
+            }, this.END_SOUND_LEAD_MS);
+            this.endSoundTimers.add(t);
+        });
+
         // 命中音效（battle-presentation.md §三.2(b)）：showDamage 每次飘字都发 battle:damage
         //   crit → critical-explosion-sound；red / white（受伤 / 免伤白字）→ hit-impact-sound；green（治疗）/ 其它不响
         //   多敌人 AOE 同一回合多次飘字 → HIT_SOUND_WINDOW_MS 内只响一次

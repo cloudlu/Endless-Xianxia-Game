@@ -45,7 +45,9 @@ const TOAST_RULES = {
         icon: 'fa-fire',
         render: (p, game) => {
             const name = realmName(game, p.realm), stage = stageName(game, p.realm, p.stage);
-            return { title: '突破', sub: name ? name + stage : '?', tone: 'purple' };
+            // 2026-12-27：stages[].name 是「前期/中期/后期/巅峰」段名（一段连用 3 阶），只写段名
+            // 玩家看不出 4→5 阶变了什么 → 带上小境界阶数「炼气5阶·中期」
+            return { title: '突破', sub: name ? `${name}${p.stage}阶·${stage}` : '?', tone: 'purple' };
         }
     },
     'equipment:drop': {
@@ -78,6 +80,14 @@ const TOAST_RULES = {
             if (p.jade != null) parts.push(`仙玉 ${p.jade}`);
             if (p.vipLevel) parts.push(`VIP ${p.vipLevel}`);
             return { title: '充值成功', sub: parts.join(' · '), tone: 'gold' };
+        }
+    },
+    // 外传线解锁（2026-12-27 触达修复）：境界过门槛时 mainQuest.checkSideStoryUnlocks 发出
+    'sideStory:unlocked': {
+        icon: 'fa-book-open',
+        render: (p) => {
+            if (!p || !p.title) return null;
+            return { title: '新外传解锁', sub: `「${p.title}」· 任务面板可接取`, tone: 'spirit' };
         }
     }
 };

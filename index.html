@@ -375,6 +375,65 @@
         .toast.border-quality-purple { border-color: #8A32D7; }
         .toast.border-quality-gold   { border-color: #BC8108; }
         .toast.border-quality-rainbow { border-color: #8A32D7; box-shadow: 4px 4px 0 0 #F6B73C; }
+        /* ========== 突破光环动画（game.js::playBreakthroughFx 建层，#breakthrough-fx，2.4s 后整层删除）==========
+           金紫双色：脉冲环 ×3（金 #F6B73C / 紫 #C9A7F5）+ 中心光柱 + 上升粒子 + 境界大字。纯 CSS，无 PIXI 依赖。 */
+        #breakthrough-fx {
+            position: fixed; inset: 0; z-index: 90; pointer-events: none;
+            display: flex; align-items: center; justify-content: center;
+            animation: bt-layer-fade 2.4s ease forwards;
+        }
+        @keyframes bt-layer-fade { 0%, 78% { opacity: 1; } 100% { opacity: 0; } }
+        #breakthrough-fx .bt-ring {
+            position: absolute; left: 50%; top: 50%; width: 60px; height: 60px;
+            border: 4px solid #F6B73C; border-radius: 50%;
+            translate: -50% -50%;
+            animation: bt-ring 1.6s cubic-bezier(.2, .7, .3, 1) forwards;
+            box-shadow: 0 0 24px 6px rgba(246, 183, 60, .55);
+        }
+        #breakthrough-fx .bt-ring-2 { border-color: #C9A7F5; animation-delay: .28s; box-shadow: 0 0 24px 6px rgba(201, 167, 245, .5); }
+        #breakthrough-fx .bt-ring-3 { border-color: #F6B73C; animation-delay: .56s; box-shadow: 0 0 30px 10px rgba(246, 183, 60, .45); }
+        @keyframes bt-ring {
+            0%   { width: 60px; height: 60px; opacity: 0; }
+            12%  { opacity: 1; }
+            100% { width: min(130vw, 130vh); height: min(130vw, 130vh); opacity: 0; }
+        }
+        #breakthrough-fx .bt-beam {
+            position: absolute; left: 50%; top: 50%; width: 10px; height: 0;
+            translate: -50% -50%;
+            background: linear-gradient(to top, rgba(246,183,60,.9), rgba(201,167,245,.0));
+            border-radius: 50%;
+            animation: bt-beam 1.4s ease-out forwards;
+        }
+        @keyframes bt-beam {
+            0%   { height: 0; opacity: .95; }
+            100% { height: 100vh; opacity: 0; }
+        }
+        #breakthrough-fx .bt-particle {
+            position: absolute; bottom: -20px; width: 8px; height: 8px; border-radius: 50%;
+            background: radial-gradient(circle, #F6B73C 30%, rgba(201,167,245,.9));
+            animation: bt-rise 1.4s ease-in forwards;
+            opacity: 0;
+        }
+        @keyframes bt-rise {
+            0%   { transform: translateY(0) scale(.6); opacity: 0; }
+            18%  { opacity: 1; }
+            100% { transform: translateY(-88vh) scale(1.15); opacity: 0; }
+        }
+        #breakthrough-fx .bt-label {
+            position: relative; font-size: 52px; font-weight: 900; letter-spacing: 10px;
+            color: #F6B73C; text-shadow: 0 0 18px rgba(201,167,245,.9), 0 0 42px rgba(246,183,60,.55), 3px 3px 0 #3D2B2B;
+            animation: bt-pop .9s cubic-bezier(.34, 1.56, .64, 1) both;
+        }
+        #breakthrough-fx .bt-sub {
+            position: absolute; margin-top: 74px; font-size: 20px; font-weight: 700; letter-spacing: 8px;
+            color: #FFF8EC; text-shadow: 0 0 14px rgba(201,167,245,.85), 2px 2px 0 #3D2B2B;
+            animation: bt-pop 1.1s cubic-bezier(.34, 1.56, .64, 1) .18s both;
+        }
+        @keyframes bt-pop {
+            0%   { transform: scale(.4); opacity: 0; }
+            55%  { transform: scale(1.12); opacity: 1; }
+            100% { transform: scale(1); opacity: 1; }
+        }
         /* 状态条上的圆形图标按钮 */
         .hud-icon-btn {
             position: relative;   /* #sect-badge 红点的定位容器 */
@@ -567,6 +626,15 @@
         .q-tab:hover { background: #FDF1DC; color: #3D2B2B; border-color: rgba(61, 43, 43, 0.4); }
         .q-tab.active { background: #2FB5B0; color: #3D2B2B; border-color: #3D2B2B; box-shadow: 0 2px 0 0 #3D2B2B; }
         .q-tab.active:hover { background: #3FC9C4; }
+        /* 外传 tab 的「新」角标（game.js::switchQuestTab 按 hasClaimableSideStory 切 .q-tab-new）：金色浮角 */
+        .q-tab-new { position: relative; }
+        .q-tab-new::after {
+            content: '新'; position: absolute; top: -7px; right: -7px;
+            min-width: 16px; height: 16px; padding: 0 3px; border-radius: 8px;
+            background: #F6B73C; color: #3D2B2B; border: 2px solid #3D2B2B;
+            font-size: 10px; font-weight: 900; line-height: 12px; text-align: center;
+            box-shadow: 0 1px 0 0 #3D2B2B;
+        }
         /* 设置弹窗的滑块（S2 技能语音音量 / 语速）：墨线轨道 + 青色圆钮 */
         .q-range { -webkit-appearance: none; appearance: none; width: 100%; height: 10px; border-radius: 999px; background: #FDF1DC; border: 2px solid #3D2B2B; outline: none; cursor: pointer; }
         .q-range::-webkit-slider-thumb { -webkit-appearance: none; appearance: none; width: 22px; height: 22px; border-radius: 50%; background: #2FB5B0; border: 2px solid #3D2B2B; box-shadow: 0 2px 0 0 #3D2B2B; cursor: pointer; }

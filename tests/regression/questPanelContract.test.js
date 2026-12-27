@@ -68,13 +68,16 @@ describe('任务面板 · HTML ↔ JS id 契约', () => {
 });
 
 describe('任务面板 · tab 选中态只切 active（统一走 game.switchQuestTab）', () => {
-    test('switchQuestTab 提升为 CultivationGame 方法，只 toggle active / hidden', () => {
+    test('switchQuestTab 提升为 CultivationGame 方法，只 toggle active / hidden / q-tab-new（外传「新」角标，2026-12-27）', () => {
         const body = method(GAME, 'switchQuestTab(activeId) {');
         // 只看 classList 调用的第一个参数（toggle 的第二个是布尔表达式）
         const touched = [...body.matchAll(/classList\.(?:add|remove|toggle)\(\s*['"]([\w-]+)['"]/g)].map(m => m[1]);
         expect(touched.filter(c => c === 'active').length).toBeGreaterThanOrEqual(1);
         expect(touched.filter(c => c === 'hidden').length).toBeGreaterThanOrEqual(1);
-        expect(touched.filter(c => c !== 'active' && c !== 'hidden'), '还写了样式 class').toEqual([]);
+        const allowed = ['active', 'hidden', 'q-tab-new'];
+        expect(touched.filter(c => !allowed.includes(c)), '还写了样式 class').toEqual([]);
+        // 外传角标判定源：hasClaimableSideStory（外传触达 2026-12-27）
+        expect(body).toContain('hasClaimableSideStory');
         // 五个 tab 的 onShow 都保留
         for (const s of ['updateMainQuestUI', 'showStoryReview', 'showSideStories', 'renderAffinityPanel', 'updateDailyQuestUI']) {
             expect(body, s).toContain(s);
