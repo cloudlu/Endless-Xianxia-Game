@@ -193,8 +193,9 @@ describe('宗门 · game.js 规则（真实方法）', () => {
         expect(html).not.toMatch(/wm-tab wm-tab-east[^>]*locked/);
         // 九幽门槛元婴3阶没到 → 页签在但锁定（不可点，提示找到入口解锁）
         expect(html).toMatch(/wm-tab wm-tab-nether[^>]*locked/);
-        // 面板附带的一进面板就激活当前页的脚本仍在（默认显示脚下世界）
-        expect(html).toContain("_wmSwitchTab('main')");
+        // 打开面板默认显示脚下世界：激活类在渲染时写死（innerHTML 里的 <script> 不执行，旧的运行时激活从未生效）
+        expect(html).toMatch(/wm-page wm-page-main wm-page-active/);
+        expect(html).toMatch(/wm-tab wm-tab-main wm-tab-active/);
     });
 
     it('世界地图宗门 pin（真实方法）：野外打开 → travelToMap(sect) 0 灵力成功并关弹窗；宗门里打开 → pin 是 current；主岛页 11 个 pin（野外 10 张图全在迷雾里也有星点）', () => {        const g = mkGame(env);

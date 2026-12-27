@@ -1595,7 +1595,8 @@ class EndlessCultivationGame {
                 const hint = p.alwaysUnlocked ? '' : (locked ? `<span class="wm-tab-hint">（找到「${entryName}」解锁）</span>` : '');
                 // 当前所在世界：页签上直接标出来（打开面板 = 看到脚下世界，其它世界页签切换）
                 const here = p.maps.includes(currentMapType) ? `<span class="wm-tab-here">📍</span>` : '';
-                return `<div class="wm-tab wm-tab-${p.id}${locked ? ' locked' : ''}"
+                const actCls = p.id === activePage ? ' wm-tab-active' : '';
+                return `<div class="wm-tab wm-tab-${p.id}${actCls}${locked ? ' locked' : ''}"
                     ${locked ? '' : `onclick="game._wmSwitchTab('${p.id}')"`}>
                     <span>${p.label}</span>${here}${hint}
                 </div>`;
@@ -1669,7 +1670,10 @@ class EndlessCultivationGame {
                     ${sectTag}
                 </div>`;
             })() : '';
-            return `<div class="world-map-container wm-page wm-page-${p.id}">
+            // 渲染时就写死 wm-page-active（2026-12-28 用户 report「打开要先选图才显示图」：
+            // 之前的内联 <script> 激活当前页，但 showSimpleMapModal 走 innerHTML 注入——
+            // innerHTML 里的 <script> 按规范不执行，激活从来没生效，打开面板全隐藏 → 只能手动点页签）
+            return `<div class="world-map-container wm-page wm-page-${p.id}${p.id === activePage ? ' wm-page-active' : ''}">
                 <div class="world-map-bg"><img src="Images/qstyle/${p.bg}.webp" alt="${p.label}地图" onerror="this.parentElement.style.opacity=0"></div>
                 ${fogFor(p.id, holes)}
                 <div class="world-map-fog-glow"></div>
@@ -1710,16 +1714,8 @@ class EndlessCultivationGame {
             <p class="text-xs text-light/40 mt-2">迷雾深处尚有未知之地——提升境界、去未知的地方走走，会打听到它们的位置。</p>
         </div>`;
 
-        // 默认激活页：当前所在世界（打开面板直接看到脚下这张图）；锁定页不激活
-        html += `<script>
-            (function () {
-                const modal = document.getElementById('temp-map-modal');
-                if (!modal) return;
-                window.game && game._wmSwitchTab('${activePage}');
-            })();
-        </script>`;
-
-        // 显示在模态框中
+        // 显示在模态框中（激活当前世界页已在渲染时写死 wm-page-active / wm-tab-active，
+        // 不再需要运行时脚本——innerHTML 里的 <script> 不执行，之前那段从未生效）
         this.showSimpleMapModal(html);
     }
 
