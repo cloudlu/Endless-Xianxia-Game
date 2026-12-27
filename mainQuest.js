@@ -1302,6 +1302,49 @@ class MainQuestSystem {
     }
 
     /**
+     * 读所有幕制外传「进行中」的幕：返回 [{ storyId, act, mapType }]（世界图 pin 挂「📜 外传」角标用）。
+     * 进行中 = 幕已开（_isActUnlocked）且未完成（不在 doneActs）。
+     */
+    getActiveSideActMaps() {
+        const sideStories = (typeof window !== 'undefined' && window.StoryData?.sideStories) || [];
+        const out = [];
+        for (const story of sideStories) {
+            if (!Array.isArray(story.acts)) continue;
+            const st = this._actState(story);
+            const actIndex = Math.min(st.act || 1, story.acts.length);
+            if (st.doneActs.includes(actIndex)) continue;
+            const act = story.acts[actIndex - 1];
+            if (!act || !this._isActUnlocked(story, actIndex)) continue;
+            const visitStep = (act.chain || []).find(s => s.type === 'visit_map');
+            if (visitStep?.targetMap) out.push({ storyId: story.id, act: actIndex, mapType: visitStep.targetMap });
+        }
+        return out;
+    }
+
+    /**
+     * 世界地图 pin 上的「📜 外传」点击入口（2026-12-28 用户意见「外传应该直接进传送阵地图」）：
+     * 弹确认框说明本幕要做什么，确认 = 关世界图 + 直达目标图（免费从宗门走）。
+     */
+    async travelToActMapPrompt(storyId, actIndex) {
+        const sideStories = (typeof window !== 'undefined' && window.StoryData?.sideStories) || [];
+        const story = sideStories.find(s => s.id === storyId);
+        const act = story?.acts?.[actIndex - 1];
+        const visitStep = (act?.chain || []).find(s => s.type === 'visit_map');
+        if (!visitStep?.targetMap) return;
+        const mapName = this.game.metadata.mapBackgrounds?.find(bg => bg.type === visitStep.targetMap)?.name || visitStep.targetMap;
+        const bossStep = (act.chain || []).find(s => s.type === 'kill_boss');
+        const mission = bossStep ? `击败「${bossStep.targetBoss}」` : '完成本幕试炼';
+        const go = await this.game.showConfirmModal(
+            story ? `${story.title} · 第${actIndex}幕` : '外传试炼',
+            `「${mapName}」正在推进外传试炼：${mission}。链环进度见任务面板 · 外传页签。现在就启程吗？`,
+            { confirmText: '立即前往' });
+        if (!go) return;
+        const modal = document.getElementById('temp-map-modal');
+        if (modal) modal.remove();
+        this.game.travelToMap(visitStep.targetMap, { fromSect: true });
+    }
+
+    /**
      * 外传面板「前往」当前幕地图（2026-12-28）：先关任务面板再传送（传送后地图 UI 才在最上层）。
      * 境界没到门槛也尝试传送——travelToMap 自己会弹「需XX境」的提示，比按钮死锁更友好。
      */

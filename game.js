@@ -1305,6 +1305,9 @@ class EndlessCultivationGame {
         const pages = this.metadata.worldMapPages || [{ id: 'main', label: '九州主岛', bg: 'world-map', alwaysUnlocked: true, maps: Object.keys(landmarks).filter(t => t !== 'sect') }];
         const currentMapType = this.metadata.mapBackgrounds?.[this.persistentState.currentBackgroundIndex]?.type;
         const activePage = pages.find(p => p.maps.includes(currentMapType))?.id || 'main';
+        // 外传进行中标记（2026-12-28 用户意见「外传应该直接在传送阵地图里」）：读幕制外传的
+        // 当前幕 visit_map 目标——这张图上正在推进试炼，世界图 pin 直接挂「📜 外传」角标 + 点击直达。
+        const sideActTargets = this.mainQuestSystem?.getActiveSideActMaps?.() || [];
 
         let html = `
         <style>
@@ -1526,6 +1529,12 @@ class EndlessCultivationGame {
                 background: rgba(10, 14, 30, 0.78);
                 border-color: rgba(110, 231, 183, 0.4);
             }
+            /* 外传进行中角标（2026-12-28）：紫色卷轴标贴 pin 名下——这张图上有未完成的外传幕 */
+            .map-pin .pin-side {
+                color: #e9d5ff;
+                background: rgba(30, 16, 46, 0.9);
+                border-color: rgba(192, 132, 252, 0.55);
+            }
 
             /* ---------- 世界页签（第四批 worldMapPages）：页签栏 + 每页底图/迷雾/pin ---------- */
             .wm-tabbar {
@@ -1553,6 +1562,16 @@ class EndlessCultivationGame {
                 background: rgba(18, 24, 40, 0.55);
             }
             .wm-tab.locked:hover { background: rgba(18, 24, 40, 0.55); color: #64748b; }
+            /* 当前激活的页签（2026-12-28 补：之前漏了这个样式，四个页签长得一样、看不出显示的是哪个世界） */
+            .wm-tab.wm-tab-active {
+                color: #fff;
+                background: linear-gradient(135deg, rgba(59, 130, 246, 0.45), rgba(99, 102, 241, 0.35));
+                border-color: rgba(147, 197, 253, 0.75);
+                box-shadow: 0 0 14px rgba(96, 165, 250, 0.35);
+            }
+            /* 页签小字（锁定条件提示 / 📍当前位置） */
+            .wm-tab .wm-tab-hint { font-size: 11px; font-weight: 400; opacity: 0.75; }
+            .wm-tab .wm-tab-here { font-size: 12px; margin-left: 4px; }
             /* 默认只显示当前页；JS 开面板时给当前世界的页加 wm-page-active */
             .wm-page { display: none; }
             .wm-page-active { display: block; }
@@ -1574,9 +1593,11 @@ class EndlessCultivationGame {
                 const locked = !p.alwaysUnlocked && !p.maps.some(t => discoveredSet.has(t));
                 const entryName = (landmarks[p.entry] || {}).name || p.entry;
                 const hint = p.alwaysUnlocked ? '' : (locked ? `<span class="wm-tab-hint">（找到「${entryName}」解锁）</span>` : '');
+                // 当前所在世界：页签上直接标出来（打开面板 = 看到脚下世界，其它世界页签切换）
+                const here = p.maps.includes(currentMapType) ? `<span class="wm-tab-here">📍</span>` : '';
                 return `<div class="wm-tab wm-tab-${p.id}${locked ? ' locked' : ''}"
                     ${locked ? '' : `onclick="game._wmSwitchTab('${p.id}')"`}>
-                    <span>${p.label}</span>${hint}
+                    <span>${p.label}</span>${here}${hint}
                 </div>`;
             }).join('')}
         </div>
@@ -1614,11 +1635,18 @@ class EndlessCultivationGame {
                     const costTag = cost > 0
                         ? `<span class="pin-req pin-cost">${cost} 灵石</span>`
                         : `<span class="pin-req pin-cost-free">免费</span>`;
+                    // 外传进行中：紫标 + 点击弹「去做外传」确认框（传送过去就能推进链环）
+                    const act = sideActTargets.find(a => a.mapType === t);
+                    const sideTag = act ? `<span class="pin-req pin-side">📜 外传</span>` : '';
+                    const click = act
+                        ? `game.mainQuestSystem.travelToActMapPrompt('${act.storyId}', ${act.act})`
+                        : `game.travelToMap('${t}'${portalOpts(t)})`;
                     return `<div class="map-pin unlocked${danger}" style="left: ${lm.x}%; top: ${lm.y}%;"
-                        onclick="game.travelToMap('${t}'${portalOpts(t)})">
+                        onclick="${click}">
                         <span class="pin-icon"><i class="fa fa-${lm.icon}"></i></span>
                         <span class="pin-name">${lm.name}</span>
                         ${costTag}
+                        ${sideTag}
                         ${map.dangerText ? `<span class="pin-req pin-danger">${map.dangerText}</span>` : ''}
                     </div>`;
                 }

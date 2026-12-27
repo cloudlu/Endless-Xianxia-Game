@@ -179,8 +179,25 @@ describe('宗门 · game.js 规则（真实方法）', () => {
         }
     });
 
-    it('世界地图宗门 pin（真实方法）：野外打开 → travelToMap(sect) 0 灵力成功并关弹窗；宗门里打开 → pin 是 current；主岛页 11 个 pin（野外 10 张图全在迷雾里也有星点）', () => {
+    it('亮亮场景回归（2026-12-28）：炼气六阶老档在宗门开世界地图 → 东海页签不锁（refreshMapDiscovery 固化派生发现）+ 页签齐全', () => {
         const g = mkGame(env);
+        g.persistentState.player.realm = { currentRealm: 1, currentStage: 6, currentLevel: 1 };
+        g.persistentState.player.discoveredMaps = ['sect', 'xianxia-mountain', 'xianxia-beach', 'xianxia-plains'];
+        g.persistentState.player.waypoints = ['sect', 'xianxia-mountain', 'xianxia-beach', 'xianxia-plains'];
+        g.isSectMap = vi.fn(() => true);
+        g.showSimpleMapModal = vi.fn();
+        g.showMapSelectionPanel();
+        const html = g.showSimpleMapModal.mock.calls[0][0];
+        // 四个世界页签都渲染；东海页签不再是 locked（炼气 6 阶 ≥ 海雾列岛门槛 炼气 2 阶）
+        expect(html).toContain('wm-tab-east');
+        expect(html).not.toMatch(/wm-tab wm-tab-east[^>]*locked/);
+        // 九幽门槛元婴3阶没到 → 页签在但锁定（不可点，提示找到入口解锁）
+        expect(html).toMatch(/wm-tab wm-tab-nether[^>]*locked/);
+        // 面板附带的一进面板就激活当前页的脚本仍在（默认显示脚下世界）
+        expect(html).toContain("_wmSwitchTab('main')");
+    });
+
+    it('世界地图宗门 pin（真实方法）：野外打开 → travelToMap(sect) 0 灵力成功并关弹窗；宗门里打开 → pin 是 current；主岛页 11 个 pin（野外 10 张图全在迷雾里也有星点）', () => {        const g = mkGame(env);
         g.showSimpleMapModal = vi.fn();
         g.isSectMap = vi.fn(() => false);                 // 在野外
         g.showMapSelectionPanel();
