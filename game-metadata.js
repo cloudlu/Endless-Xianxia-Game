@@ -5566,6 +5566,7 @@ const gameMetadata = {
                     description: '防御姿态，减伤35%',
                     stageRequired: 7,
                     energyCost: 18,
+                    cooldown: 2,   // 2026-12-28 全技能冷却（用户定案）：防御/恢复/特殊与攻击系一致，冷却 2 回合
                     defenseBonus: 0.35,
                     targeting: { side: 'self', count: 'single' }
                 },
@@ -5574,6 +5575,7 @@ const gameMetadata = {
                     description: '强化防御，减伤45%',
                     stageRequired: 10,
                     energyCost: 25,
+                    cooldown: 2,   // 2026-12-28 全技能冷却（用户定案）：防御/恢复/特殊与攻击系一致，冷却 2 回合
                     defenseBonus: 0.45,
                     targeting: { side: 'self', count: 'single' }
                 }
@@ -5593,6 +5595,7 @@ const gameMetadata = {
                     description: '恢复12%最大HP',
                     stageRequired: 4,
                     energyCost: 18,
+                    cooldown: 2,   // 2026-12-28 全技能冷却（用户定案）：防御/恢复/特殊与攻击系一致，冷却 2 回合
                     healPercentage: 0.12,
                     targeting: { side: 'self', count: 'single' }
                 },
@@ -5601,6 +5604,7 @@ const gameMetadata = {
                     description: '恢复15%最大HP',
                     stageRequired: 7,
                     energyCost: 22,
+                    cooldown: 2,   // 2026-12-28 全技能冷却（用户定案）：防御/恢复/特殊与攻击系一致，冷却 2 回合
                     healPercentage: 0.15,
                     targeting: { side: 'self', count: 'single' }
                 },
@@ -5609,6 +5613,7 @@ const gameMetadata = {
                     description: '恢复18%最大HP，持续恢复3回合',
                     stageRequired: 10,
                     energyCost: 26,
+                    cooldown: 2,   // 2026-12-28 全技能冷却（用户定案）：防御/恢复/特殊与攻击系一致，冷却 2 回合
                     healPercentage: 0.18,
                     hot: { healPercent: 0.03, turns: 3 },
                     targeting: { side: 'ally', count: 'all' }
@@ -5629,6 +5634,7 @@ const gameMetadata = {
                     description: '25%闪避率，持续1回合',
                     stageRequired: 7,
                     energyCost: 10,
+                    cooldown: 2,   // 2026-12-28 全技能冷却（用户定案）：防御/恢复/特殊与攻击系一致，冷却 2 回合
                     dodgeBonus: 0.25,
                     duration: 1,
                     targeting: { side: 'self', count: 'single' }
@@ -5638,6 +5644,7 @@ const gameMetadata = {
                     description: '30%闪避率 + 5%暴击率，持续1回合',
                     stageRequired: 10,
                     energyCost: 15,
+                    cooldown: 2,   // 2026-12-28 全技能冷却（用户定案）：防御/恢复/特殊与攻击系一致，冷却 2 回合
                     dodgeBonus: 0.3,
                     criticalBonus: 0.05,
                     duration: 1,
@@ -5713,6 +5720,7 @@ const gameMetadata = {
                     description: '减伤30%，护盾吸收80点伤害',
                     stageRequired: 1,
                     energyCost: 20,
+                    cooldown: 2,   // 2026-12-28 全技能冷却（用户定案）：防御/恢复/特殊与攻击系一致，冷却 2 回合
                     defenseBonus: 0.3,
                     shield: 80,
                     targeting: { side: 'self', count: 'single' }
@@ -5722,6 +5730,7 @@ const gameMetadata = {
                     description: '减伤35%，护盾吸收120点伤害',
                     stageRequired: 4,
                     energyCost: 24,
+                    cooldown: 2,   // 2026-12-28 全技能冷却（用户定案）：防御/恢复/特殊与攻击系一致，冷却 2 回合
                     defenseBonus: 0.35,
                     shield: 120,
                     targeting: { side: 'self', count: 'single' }
@@ -5731,6 +5740,7 @@ const gameMetadata = {
                     description: '减伤40%，护盾吸收160点伤害',
                     stageRequired: 7,
                     energyCost: 28,
+                    cooldown: 2,   // 2026-12-28 全技能冷却（用户定案）：防御/恢复/特殊与攻击系一致，冷却 2 回合
                     defenseBonus: 0.4,
                     shield: 160,
                     targeting: { side: 'ally', count: 'all' }
@@ -5740,6 +5750,7 @@ const gameMetadata = {
                     description: '减伤50%，护盾吸收200点伤害，免疫控制',
                     stageRequired: 10,
                     energyCost: 35,
+                    cooldown: 2,   // 2026-12-28 全技能冷却（用户定案）：防御/恢复/特殊与攻击系一致，冷却 2 回合
                     defenseBonus: 0.5,
                     shield: 200,
                     immuneCC: true,
@@ -5761,6 +5772,7 @@ const gameMetadata = {
                     description: '灵气回春，恢复18点灵力',
                     stageRequired: 4,
                     energyCost: 5,
+                    cooldown: 2,   // 2026-12-28 全技能冷却（用户定案）：防御/恢复/特殊与攻击系一致，冷却 2 回合
                     energyRecover: 18,
                     targeting: { side: 'self', count: 'single' }
                 },
@@ -5769,6 +5781,7 @@ const gameMetadata = {
                     description: '恢复18%HP + 15点灵力',
                     stageRequired: 7,
                     energyCost: 15,
+                    cooldown: 2,   // 2026-12-28 全技能冷却（用户定案）：防御/恢复/特殊与攻击系一致，冷却 2 回合
                     healPercentage: 0.18,
                     energyRecover: 15,
                     targeting: { side: 'self', count: 'single' }
@@ -5778,6 +5791,7 @@ const gameMetadata = {
                     description: '恢复22%HP + 20点灵力，清除负面状态',
                     stageRequired: 10,
                     energyCost: 20,
+                    cooldown: 2,   // 2026-12-28 全技能冷却（用户定案）：防御/恢复/特殊与攻击系一致，冷却 2 回合
                     healPercentage: 0.22,
                     energyRecover: 20,
                     purify: true,
@@ -5799,6 +5813,7 @@ const gameMetadata = {
                     description: '20%闪避 + 恢复12灵力',
                     stageRequired: 4,
                     energyCost: 10,
+                    cooldown: 2,   // 2026-12-28 全技能冷却（用户定案）：防御/恢复/特殊与攻击系一致，冷却 2 回合
                     dodgeBonus: 0.2,
                     energyRecover: 12,
                     targeting: { side: 'self', count: 'single' }
@@ -5808,6 +5823,7 @@ const gameMetadata = {
                     description: '20%防御 + 15%闪避 + 恢复15灵力',
                     stageRequired: 7,
                     energyCost: 15,
+                    cooldown: 2,   // 2026-12-28 全技能冷却（用户定案）：防御/恢复/特殊与攻击系一致，冷却 2 回合
                     defenseBonus: 0.2,
                     dodgeBonus: 0.15,
                     energyRecover: 15,
@@ -5818,6 +5834,7 @@ const gameMetadata = {
                     description: '身法入微，25%闪避 + 恢复20灵力，下2次攻击伤害+50%',
                     stageRequired: 10,
                     energyCost: 30,
+                    cooldown: 2,   // 2026-12-28 全技能冷却（用户定案）：防御/恢复/特殊与攻击系一致，冷却 2 回合
                     dodgeBonus: 0.25,
                     energyRecover: 20,
                     damageBuff: { bonus: 0.5, turns: 2 },
@@ -5895,6 +5912,7 @@ const gameMetadata = {
                     description: '灵甲护体，减伤40%，反弹5%伤害',
                     stageRequired: 1,
                     energyCost: 22,
+                    cooldown: 2,   // 2026-12-28 全技能冷却（用户定案）：防御/恢复/特殊与攻击系一致，冷却 2 回合
                     defenseBonus: 0.4,
                     reflectDamage: 0.05,
                     targeting: { side: 'self', count: 'single' }
@@ -5904,6 +5922,7 @@ const gameMetadata = {
                     description: '灵甲强化，减伤45%，反弹8%伤害',
                     stageRequired: 4,
                     energyCost: 28,
+                    cooldown: 2,   // 2026-12-28 全技能冷却（用户定案）：防御/恢复/特殊与攻击系一致，冷却 2 回合
                     defenseBonus: 0.45,
                     reflectDamage: 0.08,
                     targeting: { side: 'ally', count: 'all' }
@@ -5913,6 +5932,7 @@ const gameMetadata = {
                     description: '灵甲反震，减伤50%，反弹12%伤害',
                     stageRequired: 7,
                     energyCost: 35,
+                    cooldown: 2,   // 2026-12-28 全技能冷却（用户定案）：防御/恢复/特殊与攻击系一致，冷却 2 回合
                     defenseBonus: 0.5,
                     reflectDamage: 0.12,
                     targeting: { side: 'ally', count: 'all' }
@@ -5922,6 +5942,7 @@ const gameMetadata = {
                     description: '灵甲圆满，减伤60%，反弹15%伤害',
                     stageRequired: 10,
                     energyCost: 45,
+                    cooldown: 2,   // 2026-12-28 全技能冷却（用户定案）：防御/恢复/特殊与攻击系一致，冷却 2 回合
                     defenseBonus: 0.6,
                     reflectDamage: 0.15,
                     targeting: { side: 'ally', count: 'all' }
@@ -5942,6 +5963,7 @@ const gameMetadata = {
                     description: '恢复28%最大HP',
                     stageRequired: 1,
                     energyCost: 25,
+                    cooldown: 2,   // 2026-12-28 全技能冷却（用户定案）：防御/恢复/特殊与攻击系一致，冷却 2 回合
                     healPercentage: 0.28,
                     targeting: { side: 'self', count: 'single' }
                 },
@@ -5950,6 +5972,7 @@ const gameMetadata = {
                     description: '恢复32%最大HP，持续恢复5回合',
                     stageRequired: 4,
                     energyCost: 30,
+                    cooldown: 2,   // 2026-12-28 全技能冷却（用户定案）：防御/恢复/特殊与攻击系一致，冷却 2 回合
                     healPercentage: 0.32,
                     hot: { healPercent: 0.04, turns: 5 },
                     targeting: { side: 'ally', count: 'all' }
@@ -5959,6 +5982,7 @@ const gameMetadata = {
                     description: '恢复38%最大HP，持续恢复5回合，清除负面状态',
                     stageRequired: 7,
                     energyCost: 36,
+                    cooldown: 2,   // 2026-12-28 全技能冷却（用户定案）：防御/恢复/特殊与攻击系一致，冷却 2 回合
                     healPercentage: 0.38,
                     hot: { healPercent: 0.05, turns: 5 },
                     purify: true,
@@ -5969,6 +5993,7 @@ const gameMetadata = {
                     description: '恢复45%最大HP，持续恢复8回合，清除负面状态，+10%防御',
                     stageRequired: 10,
                     energyCost: 42,
+                    cooldown: 2,   // 2026-12-28 全技能冷却（用户定案）：防御/恢复/特殊与攻击系一致，冷却 2 回合
                     healPercentage: 0.45,
                     hot: { healPercent: 0.06, turns: 8 },
                     purify: true,
@@ -5991,6 +6016,7 @@ const gameMetadata = {
                     description: '化身千万，下次攻击伤害+30%',
                     stageRequired: 1,
                     energyCost: 25,
+                    cooldown: 2,   // 2026-12-28 全技能冷却（用户定案）：防御/恢复/特殊与攻击系一致，冷却 2 回合
                     damageBuff: { bonus: 0.3, turns: 1 },
                     targeting: { side: 'self', count: 'single' }
                 },
@@ -5999,6 +6025,7 @@ const gameMetadata = {
                     description: '25%防御 + 20%闪避 + 下次攻击伤害+40%',
                     stageRequired: 4,
                     energyCost: 32,
+                    cooldown: 2,   // 2026-12-28 全技能冷却（用户定案）：防御/恢复/特殊与攻击系一致，冷却 2 回合
                     defenseBonus: 0.25,
                     dodgeBonus: 0.2,
                     damageBuff: { bonus: 0.4, turns: 1 },
@@ -6009,6 +6036,7 @@ const gameMetadata = {
                     description: '30%防御 + 25%闪避 + 下2次攻击伤害+50%',
                     stageRequired: 7,
                     energyCost: 40,
+                    cooldown: 2,   // 2026-12-28 全技能冷却（用户定案）：防御/恢复/特殊与攻击系一致，冷却 2 回合
                     defenseBonus: 0.3,
                     dodgeBonus: 0.25,
                     damageBuff: { bonus: 0.5, turns: 2 },
@@ -6019,6 +6047,7 @@ const gameMetadata = {
                     description: '35%防御 + 30%闪避 + 下3次攻击伤害+60%，免疫控制',
                     stageRequired: 10,
                     energyCost: 48,
+                    cooldown: 2,   // 2026-12-28 全技能冷却（用户定案）：防御/恢复/特殊与攻击系一致，冷却 2 回合
                     defenseBonus: 0.35,
                     dodgeBonus: 0.3,
                     damageBuff: { bonus: 0.6, turns: 3 },
@@ -6098,6 +6127,7 @@ const gameMetadata = {
                     description: '减伤50%，护盾吸收300点伤害',
                     stageRequired: 1,
                     energyCost: 28,
+                    cooldown: 2,   // 2026-12-28 全技能冷却（用户定案）：防御/恢复/特殊与攻击系一致，冷却 2 回合
                     defenseBonus: 0.5,
                     shield: 300,
                     targeting: { side: 'ally', count: 'all' }
@@ -6107,6 +6137,7 @@ const gameMetadata = {
                     description: '减伤55%，护盾吸收400点伤害，反弹10%伤害',
                     stageRequired: 4,
                     energyCost: 35,
+                    cooldown: 2,   // 2026-12-28 全技能冷却（用户定案）：防御/恢复/特殊与攻击系一致，冷却 2 回合
                     defenseBonus: 0.55,
                     shield: 400,
                     reflectDamage: 0.1,
@@ -6117,6 +6148,7 @@ const gameMetadata = {
                     description: '减伤60%，护盾吸收500点伤害，反弹15%伤害',
                     stageRequired: 7,
                     energyCost: 45,
+                    cooldown: 2,   // 2026-12-28 全技能冷却（用户定案）：防御/恢复/特殊与攻击系一致，冷却 2 回合
                     defenseBonus: 0.6,
                     shield: 500,
                     reflectDamage: 0.15,
@@ -6127,6 +6159,7 @@ const gameMetadata = {
                     description: '减伤70%，护盾吸收600点伤害，反弹20%伤害，免疫控制',
                     stageRequired: 10,
                     energyCost: 55,
+                    cooldown: 2,   // 2026-12-28 全技能冷却（用户定案）：防御/恢复/特殊与攻击系一致，冷却 2 回合
                     defenseBonus: 0.7,
                     shield: 600,
                     reflectDamage: 0.2,
@@ -6149,6 +6182,7 @@ const gameMetadata = {
                     description: '恢复42%最大HP',
                     stageRequired: 1,
                     energyCost: 30,
+                    cooldown: 2,   // 2026-12-28 全技能冷却（用户定案）：防御/恢复/特殊与攻击系一致，冷却 2 回合
                     healPercentage: 0.42,
                     targeting: { side: 'ally', count: 'all' }
                 },
@@ -6157,6 +6191,7 @@ const gameMetadata = {
                     description: '恢复48%最大HP，恢复30点灵力',
                     stageRequired: 4,
                     energyCost: 36,
+                    cooldown: 2,   // 2026-12-28 全技能冷却（用户定案）：防御/恢复/特殊与攻击系一致，冷却 2 回合
                     healPercentage: 0.48,
                     energyRecover: 30,
                     targeting: { side: 'ally', count: 'all' }
@@ -6166,6 +6201,7 @@ const gameMetadata = {
                     description: '恢复55%最大HP，恢复40点灵力，清除负面状态',
                     stageRequired: 7,
                     energyCost: 42,
+                    cooldown: 2,   // 2026-12-28 全技能冷却（用户定案）：防御/恢复/特殊与攻击系一致，冷却 2 回合
                     healPercentage: 0.55,
                     energyRecover: 40,
                     purify: true,
@@ -6176,6 +6212,7 @@ const gameMetadata = {
                     description: '恢复65%最大HP，恢复50点灵力，清除负面状态，+15%防御持续3回合',
                     stageRequired: 10,
                     energyCost: 50,
+                    cooldown: 2,   // 2026-12-28 全技能冷却（用户定案）：防御/恢复/特殊与攻击系一致，冷却 2 回合
                     healPercentage: 0.65,
                     energyRecover: 50,
                     purify: true,
@@ -6198,6 +6235,7 @@ const gameMetadata = {
                     description: '下2次攻击伤害+60%',
                     stageRequired: 1,
                     energyCost: 35,
+                    cooldown: 2,   // 2026-12-28 全技能冷却（用户定案）：防御/恢复/特殊与攻击系一致，冷却 2 回合
                     damageBuff: { bonus: 0.6, turns: 2 },
                     targeting: { side: 'ally', count: 'all' }
                 },
@@ -6206,6 +6244,7 @@ const gameMetadata = {
                     description: '30%防御 + 30%闪避 + 下2次攻击伤害+70%',
                     stageRequired: 4,
                     energyCost: 42,
+                    cooldown: 2,   // 2026-12-28 全技能冷却（用户定案）：防御/恢复/特殊与攻击系一致，冷却 2 回合
                     defenseBonus: 0.3,
                     dodgeBonus: 0.3,
                     damageBuff: { bonus: 0.7, turns: 2 },
@@ -6216,6 +6255,7 @@ const gameMetadata = {
                     description: '35%防御 + 35%闪避 + 下3次攻击伤害+80%，恢复30点灵力',
                     stageRequired: 7,
                     energyCost: 50,
+                    cooldown: 2,   // 2026-12-28 全技能冷却（用户定案）：防御/恢复/特殊与攻击系一致，冷却 2 回合
                     defenseBonus: 0.35,
                     dodgeBonus: 0.35,
                     damageBuff: { bonus: 0.8, turns: 3 },
@@ -6227,6 +6267,7 @@ const gameMetadata = {
                     description: '40%防御 + 40%闪避 + 下4次攻击伤害+100%，恢复40点灵力，免疫控制',
                     stageRequired: 10,
                     energyCost: 60,
+                    cooldown: 2,   // 2026-12-28 全技能冷却（用户定案）：防御/恢复/特殊与攻击系一致，冷却 2 回合
                     defenseBonus: 0.4,
                     dodgeBonus: 0.4,
                     damageBuff: { bonus: 1.0, turns: 4 },
@@ -6306,6 +6347,7 @@ const gameMetadata = {
                     description: '减伤60%，护盾吸收700点伤害，反弹20%伤害',
                     stageRequired: 1,
                     energyCost: 35,
+                    cooldown: 2,   // 2026-12-28 全技能冷却（用户定案）：防御/恢复/特殊与攻击系一致，冷却 2 回合
                     defenseBonus: 0.6,
                     shield: 700,
                     reflectDamage: 0.2,
@@ -6316,6 +6358,7 @@ const gameMetadata = {
                     description: '减伤65%，护盾吸收800点伤害，反弹25%伤害，免疫控制',
                     stageRequired: 4,
                     energyCost: 42,
+                    cooldown: 2,   // 2026-12-28 全技能冷却（用户定案）：防御/恢复/特殊与攻击系一致，冷却 2 回合
                     defenseBonus: 0.65,
                     shield: 800,
                     reflectDamage: 0.25,
@@ -6327,6 +6370,7 @@ const gameMetadata = {
                     description: '减伤70%，护盾吸收900点伤害，反弹30%伤害，免疫控制，恢复10%HP',
                     stageRequired: 7,
                     energyCost: 50,
+                    cooldown: 2,   // 2026-12-28 全技能冷却（用户定案）：防御/恢复/特殊与攻击系一致，冷却 2 回合
                     defenseBonus: 0.7,
                     shield: 900,
                     reflectDamage: 0.3,
@@ -6339,6 +6383,7 @@ const gameMetadata = {
                     description: '减伤80%，护盾吸收1000点伤害，反弹35%伤害，免疫控制，恢复15%HP',
                     stageRequired: 10,
                     energyCost: 60,
+                    cooldown: 2,   // 2026-12-28 全技能冷却（用户定案）：防御/恢复/特殊与攻击系一致，冷却 2 回合
                     defenseBonus: 0.8,
                     shield: 1000,
                     reflectDamage: 0.35,
@@ -6362,6 +6407,7 @@ const gameMetadata = {
                     description: '恢复60%最大HP，恢复40点灵力',
                     stageRequired: 1,
                     energyCost: 38,
+                    cooldown: 2,   // 2026-12-28 全技能冷却（用户定案）：防御/恢复/特殊与攻击系一致，冷却 2 回合
                     healPercentage: 0.6,
                     energyRecover: 40,
                     targeting: { side: 'ally', count: 'all' }
@@ -6371,6 +6417,7 @@ const gameMetadata = {
                     description: '恢复68%最大HP，恢复50点灵力，清除负面状态',
                     stageRequired: 4,
                     energyCost: 45,
+                    cooldown: 2,   // 2026-12-28 全技能冷却（用户定案）：防御/恢复/特殊与攻击系一致，冷却 2 回合
                     healPercentage: 0.68,
                     energyRecover: 50,
                     purify: true,
@@ -6381,6 +6428,7 @@ const gameMetadata = {
                     description: '恢复78%最大HP，恢复60点灵力，清除负面状态，持续恢复10回合',
                     stageRequired: 7,
                     energyCost: 52,
+                    cooldown: 2,   // 2026-12-28 全技能冷却（用户定案）：防御/恢复/特殊与攻击系一致，冷却 2 回合
                     healPercentage: 0.78,
                     energyRecover: 60,
                     purify: true,
@@ -6392,6 +6440,7 @@ const gameMetadata = {
                     description: '恢复90%最大HP，恢复80点灵力，清除负面状态，持续恢复10回合，+20%防御',
                     stageRequired: 10,
                     energyCost: 60,
+                    cooldown: 2,   // 2026-12-28 全技能冷却（用户定案）：防御/恢复/特殊与攻击系一致，冷却 2 回合
                     healPercentage: 0.9,
                     energyRecover: 80,
                     purify: true,
@@ -6415,6 +6464,7 @@ const gameMetadata = {
                     description: '40%闪避 + 15%暴击率 + 下3次攻击伤害+80%',
                     stageRequired: 1,
                     energyCost: 45,
+                    cooldown: 2,   // 2026-12-28 全技能冷却（用户定案）：防御/恢复/特殊与攻击系一致，冷却 2 回合
                     dodgeBonus: 0.4,
                     criticalBonus: 0.15,
                     damageBuff: { bonus: 0.8, turns: 3 },
@@ -6425,6 +6475,7 @@ const gameMetadata = {
                     description: '45%闪避 + 20%暴击率 + 下3次攻击伤害+90%，恢复40点灵力',
                     stageRequired: 4,
                     energyCost: 52,
+                    cooldown: 2,   // 2026-12-28 全技能冷却（用户定案）：防御/恢复/特殊与攻击系一致，冷却 2 回合
                     dodgeBonus: 0.45,
                     criticalBonus: 0.2,
                     damageBuff: { bonus: 0.9, turns: 3 },
@@ -6436,6 +6487,7 @@ const gameMetadata = {
                     description: '50%闪避 + 25%暴击率 + 下4次攻击伤害+100%，恢复50点灵力，免疫控制',
                     stageRequired: 7,
                     energyCost: 60,
+                    cooldown: 2,   // 2026-12-28 全技能冷却（用户定案）：防御/恢复/特殊与攻击系一致，冷却 2 回合
                     dodgeBonus: 0.5,
                     criticalBonus: 0.25,
                     damageBuff: { bonus: 1.0, turns: 4 },
@@ -6448,6 +6500,7 @@ const gameMetadata = {
                     description: '55%闪避 + 30%暴击率 + 下5次攻击伤害+120%，恢复60点灵力，免疫控制',
                     stageRequired: 10,
                     energyCost: 70,
+                    cooldown: 2,   // 2026-12-28 全技能冷却（用户定案）：防御/恢复/特殊与攻击系一致，冷却 2 回合
                     dodgeBonus: 0.55,
                     criticalBonus: 0.3,
                     damageBuff: { bonus: 1.2, turns: 5 },
@@ -6528,6 +6581,7 @@ const gameMetadata = {
                     description: '减伤70%，护盾吸收1200点伤害，完全免疫下次攻击',
                     stageRequired: 1,
                     energyCost: 45,
+                    cooldown: 2,   // 2026-12-28 全技能冷却（用户定案）：防御/恢复/特殊与攻击系一致，冷却 2 回合
                     defenseBonus: 0.7,
                     shield: 1200,
                     immuneNextAttack: true,
@@ -6538,6 +6592,7 @@ const gameMetadata = {
                     description: '减伤75%，护盾吸收1400点伤害，完全免疫下次攻击，反弹25%伤害',
                     stageRequired: 4,
                     energyCost: 55,
+                    cooldown: 2,   // 2026-12-28 全技能冷却（用户定案）：防御/恢复/特殊与攻击系一致，冷却 2 回合
                     defenseBonus: 0.75,
                     shield: 1400,
                     immuneNextAttack: true,
@@ -6549,6 +6604,7 @@ const gameMetadata = {
                     description: '减伤80%，护盾吸收1600点伤害，完全免疫下次攻击，反弹30%伤害，恢复15%HP',
                     stageRequired: 7,
                     energyCost: 65,
+                    cooldown: 2,   // 2026-12-28 全技能冷却（用户定案）：防御/恢复/特殊与攻击系一致，冷却 2 回合
                     defenseBonus: 0.8,
                     shield: 1600,
                     immuneNextAttack: true,
@@ -6561,6 +6617,7 @@ const gameMetadata = {
                     description: '减伤90%，护盾吸收2000点伤害，完全免疫下次攻击，反弹40%伤害，恢复20%HP，免疫控制',
                     stageRequired: 10,
                     energyCost: 75,
+                    cooldown: 2,   // 2026-12-28 全技能冷却（用户定案）：防御/恢复/特殊与攻击系一致，冷却 2 回合
                     defenseBonus: 0.9,
                     shield: 2000,
                     immuneNextAttack: true,
@@ -6585,6 +6642,7 @@ const gameMetadata = {
                     description: '恢复85%最大HP，恢复60点灵力，清除负面状态',
                     stageRequired: 1,
                     energyCost: 48,
+                    cooldown: 2,   // 2026-12-28 全技能冷却（用户定案）：防御/恢复/特殊与攻击系一致，冷却 2 回合
                     healPercentage: 0.85,
                     energyRecover: 60,
                     purify: true,
@@ -6595,6 +6653,7 @@ const gameMetadata = {
                     description: '恢复95%最大HP，恢复80点灵力，清除负面状态，持续恢复12回合',
                     stageRequired: 4,
                     energyCost: 55,
+                    cooldown: 2,   // 2026-12-28 全技能冷却（用户定案）：防御/恢复/特殊与攻击系一致，冷却 2 回合
                     healPercentage: 0.95,
                     energyRecover: 80,
                     purify: true,
@@ -6606,6 +6665,7 @@ const gameMetadata = {
                     description: '恢复110%最大HP，恢复100点灵力，清除负面状态，持续恢复12回合，+25%防御',
                     stageRequired: 7,
                     energyCost: 62,
+                    cooldown: 2,   // 2026-12-28 全技能冷却（用户定案）：防御/恢复/特殊与攻击系一致，冷却 2 回合
                     healPercentage: 1.1,
                     energyRecover: 100,
                     purify: true,
@@ -6618,6 +6678,7 @@ const gameMetadata = {
                     description: '恢复130%最大HP（可超量治疗），恢复120点灵力，清除负面状态，持续恢复15回合，+30%全属性',
                     stageRequired: 10,
                     energyCost: 70,
+                    cooldown: 2,   // 2026-12-28 全技能冷却（用户定案）：防御/恢复/特殊与攻击系一致，冷却 2 回合
                     healPercentage: 1.3,
                     energyRecover: 120,
                     purify: true,
@@ -6641,6 +6702,7 @@ const gameMetadata = {
                     description: '50%全属性 + 下4次攻击伤害+100%，免疫控制',
                     stageRequired: 1,
                     energyCost: 60,
+                    cooldown: 2,   // 2026-12-28 全技能冷却（用户定案）：防御/恢复/特殊与攻击系一致，冷却 2 回合
                     allStatsBonus: 0.5,
                     damageBuff: { bonus: 1.0, turns: 4 },
                     immuneCC: true,
@@ -6651,6 +6713,7 @@ const gameMetadata = {
                     description: '60%全属性 + 下5次攻击伤害+120%，免疫控制，恢复60点灵力',
                     stageRequired: 4,
                     energyCost: 70,
+                    cooldown: 2,   // 2026-12-28 全技能冷却（用户定案）：防御/恢复/特殊与攻击系一致，冷却 2 回合
                     allStatsBonus: 0.6,
                     damageBuff: { bonus: 1.2, turns: 5 },
                     immuneCC: true,
@@ -6662,6 +6725,7 @@ const gameMetadata = {
                     description: '70%全属性 + 下6次攻击伤害+150%，免疫控制，恢复80点灵力，必定暴击',
                     stageRequired: 7,
                     energyCost: 80,
+                    cooldown: 2,   // 2026-12-28 全技能冷却（用户定案）：防御/恢复/特殊与攻击系一致，冷却 2 回合
                     allStatsBonus: 0.7,
                     damageBuff: { bonus: 1.5, turns: 6 },
                     immuneCC: true,
@@ -6674,6 +6738,7 @@ const gameMetadata = {
                     description: '80%全属性 + 下8次攻击伤害+200%，免疫控制，恢复100点灵力，必定暴击，无视60%防御',
                     stageRequired: 10,
                     energyCost: 90,
+                    cooldown: 2,   // 2026-12-28 全技能冷却（用户定案）：防御/恢复/特殊与攻击系一致，冷却 2 回合
                     allStatsBonus: 0.8,
                     damageBuff: { bonus: 2.0, turns: 8 },
                     immuneCC: true,

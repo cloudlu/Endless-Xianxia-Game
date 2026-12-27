@@ -302,6 +302,8 @@
     // 根因：气刃斩等强攻技能有 cooldown: 2 回合的冷却机制（2026-12-23 平衡 §8.2③），但 UI 完全没有
     // 冷却状态——按钮看起来正常，点了只弹一行战斗日志「调整气息中（还需 N 回合）」，玩家以为技能坏了。
     // 读 transientState.battle.skillCooldowns，给冷却中的技能按钮加灰遮罩 + 剩余回合数角标。
+    // 灰度随回合递减（2026-12-28 用户定案）：遮罩不透明度 = 剩余回合 / 总回合——刚放完全灰，
+    // 每过一回合变亮一档（2 回合冷却 = 100% → 50% → 恢复），冷却结束完全恢复。
     P.updateSkillCooldownDisplay = function () {
         const container = document.getElementById('attack-skills');
         if (!container) return;
@@ -313,6 +315,8 @@
             if (!eq) return;
             const { skill, skillTree } = eq;
             const cdLeft = cds[skillTree.id] || 0;
+            // 总冷却回合数：当前装备等级的 cooldown 配置（没配 = 无冷却，不会出现在 cds 里）
+            const cdMax = skill.cooldown || 0;
             // 冷却遮罩元素复用（button 重建时 DOM 里旧遮罩会消失，查一下有没有）
             let cdEl = button.querySelector('.q-skill-cd');
             if (cdLeft > 0) {
@@ -322,12 +326,24 @@
                     button.appendChild(cdEl);
                 }
                 cdEl.textContent = cdLeft;
+                // 灰度随回合递减：遮罩越不透明 = 剩余越多。cdMax 缺失（异常情况）时全灰兜底
+                // toFixed(2)：避免 0.3×0.5 这类浮点尾数（0.7000…1）写进内联样式
+                const ratio = cdMax > 0 ? Math.max(0.15, Math.min(1, cdLeft / cdMax)) : 1;
+                const ov = +(0.65 * ratio).toFixed(2);
+                const bri = +(0.55 + 0.3 * (1 - ratio)).toFixed(2);
+                cdEl.style.background = `rgba(10, 14, 30, ${ov})`;
                 button.classList.add('q-skill-cd-active');
+                // 灰度也随回合递减：grayscale 固定、亮度从 0.55（全灰）升到 0.85（接近恢复）
+                button.querySelectorAll('img').forEach(img => {
+                    img.style.filter = `grayscale(0.9) brightness(${bri})`;
+                });
                 // tooltip 也说明冷却，鼠标悬停能看懂
                 button.setAttribute('data-tooltip', `${skillTree.baseDisplayName || skill.name}（冷却中：还需 ${cdLeft} 回合）- ${skill.description || ''}，消耗${skill.energyCost}灵力`);
             } else if (cdEl) {
                 cdEl.remove();
                 button.classList.remove('q-skill-cd-active');
+                // 恢复内联样式（灰度/亮度是内联写入的，CSS class 移除不会自动清掉）
+                button.querySelectorAll('img').forEach(img => { img.style.filter = ''; });
                 // 冷却结束恢复常规 tooltip
                 const realmName = (this.metadata.realmConfig && this.metadata.realmConfig[skillTree.realmRequired] && this.metadata.realmConfig[skillTree.realmRequired].name) || '未知境界';
                 button.setAttribute('data-tooltip', `${skillTree.baseDisplayName || skill.name}: ${skill.description || ''}，消耗${skill.energyCost}灵力，${realmName} (右键切换)`);
@@ -344,11 +360,11 @@
         style.textContent = `
             .q-skill-btn .q-skill-cd {
                 position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
-                background: rgba(10, 14, 30, 0.55); border-radius: 14px;
                 color: #ffd98e; font-size: 16px; font-weight: 700;
                 pointer-events: none; z-index: 2;
+                /* 背景不透明度由 JS 按剩余回合比例内联写入（灰度递减，用户定案） */
             }
-            .q-skill-btn.q-skill-cd-active img { filter: grayscale(0.8) brightness(0.6); }
+            .q-skill-btn.q-skill-cd-active img { transition: filter 0.3s; }
             .q-skill-btn.q-skill-cd-active { cursor: not-allowed; }
         `;
         document.head.appendChild(style);

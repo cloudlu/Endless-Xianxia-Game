@@ -294,9 +294,22 @@ describe('useSkill → battle:skill 事件（真实源码）', () => {
         expect(cb).toHaveBeenCalledTimes(2);
     });
 
-    it('没配 cooldown 的技能不受冷却影响（防御 / 恢复 buff 每回合续是正常玩法）', () => {
+    it('没配 cooldown 的技能不受冷却影响（数据驱动：夹具 iron_body 没配 → 不登记）', () => {
         g.useSkill('defense');
         expect(g.transientState.battle.skillCooldowns?.iron_body).toBeUndefined();
+    });
+
+    it('防御/恢复/特殊也走冷却（2026-12-28 用户定案）：配了 cooldown 的防御技释放后同样登记，冷却中被拦、不扣蓝不进回合', () => {
+        g.metadata.realmSkills[1].levels[0].cooldown = 2;    // 铁躯（夹具的 defense 槽技能）配冷却——真实 metadata 里全部 89 级都配了
+        g.persistentState.player.energy = 50;
+        g.useSkill('defense');                               // 第 1 次：正常开盾，进冷却
+        expect(g.transientState.battle.skillCooldowns.iron_body).toBe(2);
+        expect(g._beginCombatTurn).toHaveBeenCalledTimes(1);
+        g.logs = [];
+        g.useSkill('defense');                               // 冷却中：被拦
+        expect(g.transientState.battle.skillCooldowns.iron_body).toBe(2);   // 没重置
+        expect(g._beginCombatTurn).toHaveBeenCalledTimes(1); // 没进新回合
+        expect(g.logs).toContain('铁躯调整气息中（还需 2 回合）！');
     });
 
     it('eventManager 不存在时不抛（typeof 守卫），技能照常结算', () => {

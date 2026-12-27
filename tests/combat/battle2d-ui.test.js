@@ -427,15 +427,17 @@ describe('battle2d-ui · 技能冷却显示 updateSkillCooldownDisplay', () => {
         return { env, game };
     }
 
-    it('updateSkillCooldownDisplay：冷却中按钮加遮罩 + 回合角标 + tooltip；清零后恢复常规 tooltip', async () => {
+    it('updateSkillCooldownDisplay：冷却中按钮加遮罩 + 回合角标 + tooltip；灰度随回合递减；清零后恢复常规 tooltip', async () => {
         const { env, game } = await setupWithSkills();
         const sandbox = env.sandbox;
         // —— 自建 #attack-skills 与按钮（沙箱 DOM 是 FakeContainer，querySelectorAll 需要自造）——
+        const imgs = [{ style: {} }, { style: {} }];   // 按钮里的立绘（灰度内联样式要刷到每一张）
         const button = {
             getAttribute: (k) => (k === 'data-skill-type' ? 'attack' : null),
             classList: { add() { }, remove() { } },
             setAttribute(...a) { this.attrs = this.attrs || {}; this.attrs[a[0]] = a[1]; },
             querySelector: (sel) => (sel === '.q-skill-cd' ? button._cdEl || null : null),
+            querySelectorAll: (sel) => (sel === 'img' ? imgs : []),
             appendChild(c) { button._cdEl = c; },
         };
         const container = {
@@ -448,10 +450,19 @@ describe('battle2d-ui · 技能冷却显示 updateSkillCooldownDisplay', () => {
         expect(button._cdEl).toBeTruthy();
         expect(button._cdEl.textContent).toBe(2);
         expect(button.attrs['data-tooltip']).toContain('冷却中：还需 2 回合');
-        // 清零 → 恢复常规 tooltip、遮罩被 remove
+        // 灰度递减（用户定案）：剩余 2/2 = 全灰（遮罩不透明度 0.65、亮度最低 0.55）
+        expect(button._cdEl.style.background).toContain('0.65');
+        expect(imgs[0].style.filter).toContain('brightness(0.55)');
+        // 递减到 1/2：灰度减半（遮罩约 0.33、亮度升到 0.7）
+        game.transientState.battle.skillCooldowns = { powerStrike: 1 };
+        game.updateSkillCooldownDisplay();
+        expect(button._cdEl.style.background).toContain('0.33');
+        expect(imgs[0].style.filter).toMatch(/brightness\(0\.7/);
+        // 清零 → 恢复常规 tooltip、遮罩被 remove、内联灰度清掉
         game.transientState.battle.skillCooldowns = {};
         game.updateSkillCooldownDisplay();
         expect(button.attrs['data-tooltip']).toContain('(右键切换)');
+        expect(imgs[0].style.filter).toBe('');
     });
 
     it('ensureSkillCdStyle：CSS 只注入一次（幂等）', async () => {
