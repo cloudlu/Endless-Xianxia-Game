@@ -177,6 +177,14 @@ class StoryEngine {
             this.currentScene = null;
             this.currentSceneId = null;
             this.game.saveGameState();
+
+            // 场景结束回调（2026-12-28 外传引导）：场景定义可带 onComplete 回调（幕开卷剧情播完后
+            // 指路「去哪张地图做什么」）。一次性：取出即清，防重播 / 重进时重复触发。
+            const cb = scene?.onComplete;
+            if (typeof cb === 'function') {
+                delete scene.onComplete;
+                try { cb(); } catch (e) { console.warn('[story] onComplete 回调失败:', e); }
+            }
         } else {
             this.showStoryOverlay(scene, nextIndex);
         }

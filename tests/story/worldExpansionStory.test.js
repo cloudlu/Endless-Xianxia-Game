@@ -163,4 +163,47 @@ describe('新世界剧情线（第四批 §5：东海三幕 + 幽冥两幕）', 
         expect(g.persistentState.resources.breakthroughStones).toBe(170);
         expect(g.persistentState.resources.spiritStones).toBe(50000);
     });
+
+    it('外传指路（2026-12-28 用户 report「看完剧情没下文不知道怎么进地图」）：开卷场景挂 onComplete，播完消费一次性回调', async () => {
+        const { loadRealGame, createGameInstance } = await import('../utils/loadRealGame.js');
+        const env = loadRealGame({ files: ['story-data.js', 'story-engine.js', 'mainQuest.js'] });
+        const g = createGameInstance(env.Game);
+        g.metadata = md;
+        g.persistentState = {
+            currentBackgroundIndex: 0, mapZone: 0,
+            player: { realm: { currentRealm: 1, currentStage: 6, currentLevel: 1 }, waypoints: [] },
+            resources: { spiritStones: 0, breakthroughStones: 0 },
+            mainStory: { viewedScenes: [], currentScene: null, loreEntries: [], sideActs: {} },
+            mainQuest: { questData: {} }
+        };
+        g.addBattleLog = vi.fn();
+        const mq = new env.sandbox.MainQuestSystem(g);
+
+        // 1) _playActStory 给开卷场景挂 onComplete（vm 沙盒里 window = sandbox，读 sandbox.StoryData 同一引用）
+        const story = sd.sideStories.find(s => s.id === 'donghai_legacy');
+        mq._playActStory(story);
+        const scenes = env.sandbox.StoryData.mainStoryScenes;
+        const scene = scenes['side_donghai_1'];
+        expect(typeof scene.onComplete).toBe('function');
+
+        // 2) 引擎翻到末页：消费回调（一次性）+ 固化 viewedScenes
+        //    （先桩 showConfirmModal / travelToMap：引擎在回调里同步访问它们，晚了就被 try/catch 吞掉）
+        const engine = new env.sandbox.StoryEngine(g);
+        g.saveGameState = vi.fn();                            // 沙盒无 localStorage，桩掉落盘
+        g.showConfirmModal = vi.fn().mockResolvedValue(true);
+        g.travelToMap = vi.fn();
+        g.persistentState.mainStory.currentScene = 'side_donghai_1';
+        engine.currentSceneId = 'side_donghai_1';
+        engine.storyPageIndex = scene.pages.length - 1;
+        engine.showStoryOverlay = vi.fn();
+        engine.closeStoryOverlay = vi.fn();
+        engine.nextStoryPage();
+        expect(typeof scene.onComplete).toBe('undefined');   // 取出即清
+        expect(g.persistentState.mainStory.viewedScenes).toContain('side_donghai_1');
+
+        // 3) 回调行为：确认框选「立即前往」→ travelToMap 到本幕 visit_map 目标
+        await new Promise(r => setTimeout(r, 0));             // 回调是 async，冲一次宏任务等它结算
+        expect(g.showConfirmModal).toHaveBeenCalled();
+        expect(g.travelToMap).toHaveBeenCalledWith('donghai-haiwu', { fromSect: true });
+    });
 });

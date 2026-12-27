@@ -1035,6 +1035,14 @@ class MainQuestSystem {
                         ${done ? '<span class="text-life">✓</span>' : (isCur && actUnlocked ? `<button class="text-primary underline" onclick="game.mainQuestSystem.playSideStory('${story.id}')">▶</button>` : '<i class="fa fa-lock text-ink-soft text-[10px] mr-1"></i>')}
                         第${idx}幕「${act.title}」${done ? '（完成）' : ''}
                         ${isCur && actUnlocked ? `<div class="text-[11px] mt-0.5 flex flex-wrap gap-x-2">${steps}</div>` : ''}
+                        ${isCur && actUnlocked ? (() => {
+                            // 当前幕的地图直达入口（2026-12-28 用户 report「看完剧情不知道怎么进地图」）：
+                            const vs = (act.chain || []).find(s => s.type === 'visit_map');
+                            if (!vs?.targetMap) return '';
+                            const unlocked2 = this.game.getMapUnlockHint(vs.targetMap).ok;
+                            const mapName = this.game.metadata.mapBackgrounds?.find(bg => bg.type === vs.targetMap)?.name || vs.targetMap;
+                            return `<div class="mt-1"><button class="text-primary underline text-[11px]" onclick="game.mainQuestSystem.travelToActMap('${story.id}', ${idx})">${unlocked2 ? `→ 前往${mapName}` : `→ 前往${mapName}（境界不足，传送可能被拒）`}</button></div>`;
+                        })() : ''}
                     </div>`;
                 });
                 html += '</div>';
@@ -1205,6 +1213,23 @@ class MainQuestSystem {
         const scene = scenes[sceneId];
         if (!scene) { console.warn('[外传] 缺场景:', sceneId); return; }
 
+        // 开卷剧情播完 → 确认框指路（2026-12-28 用户 report「看完剧情没下文，不知道怎么进地图」）：
+        // 第一幕链环的 visit_map 目标 = 本幕发生的地图，点了直接开传送（免费从宗门走）。
+        // 每次播开卷都重挂（重播回味也指路），真正播完才消费（story-engine 一次性取出即清）。
+        const visitStep = (act.chain || []).find(s => s.type === 'visit_map');
+        if (visitStep?.targetMap) {
+            const mapName = this.game.metadata.mapBackgrounds?.find(bg => bg.type === visitStep.targetMap)?.name || visitStep.targetMap;
+            const bossStep = (act.chain || []).find(s => s.type === 'kill_boss');
+            const mission = bossStep ? `击败「${bossStep.targetBoss}」` : '完成本幕试炼';
+            scene.onComplete = async () => {
+                const go = await this.game.showConfirmModal(
+                    `${story.title} · 第${actIndex}幕`,
+                    `试炼已在「${mapName}」开启：${mission}。现在就启程吗？\n（世界地图 → 东海烟波 页签也可随时前往；链环进度见任务面板 · 外传页签）`,
+                    { confirmText: '立即前往' });
+                if (go) this.game.travelToMap(visitStep.targetMap, { fromSect: true });
+            };
+        }
+
         // 关任务面板再播（和 playSideStory 同路径）
         const modal = document.getElementById('main-quest-modal');
         if (modal) modal.classList.add('hidden');
@@ -1276,9 +1301,23 @@ class MainQuestSystem {
         return changed;
     }
 
+    /**
+     * 外传面板「前往」当前幕地图（2026-12-28）：先关任务面板再传送（传送后地图 UI 才在最上层）。
+     * 境界没到门槛也尝试传送——travelToMap 自己会弹「需XX境」的提示，比按钮死锁更友好。
+     */
+    travelToActMap(storyId, actIndex) {
+        const sideStories = (typeof window !== 'undefined' && window.StoryData?.sideStories) || [];
+        const story = sideStories.find(s => s.id === storyId);
+        const act = story?.acts?.[actIndex - 1];
+        const visitStep = (act?.chain || []).find(s => s.type === 'visit_map');
+        if (!visitStep?.targetMap) return;
+        const modal = document.getElementById('main-quest-modal');
+        if (modal) modal.classList.add('hidden');
+        this.game.travelToMap(visitStep.targetMap, { fromSect: true });
+    }
+
     /** 幕终点奖励：突破石 / 灵石直接进资源（F2P 闭环：外传是突破石的确定性来源之一） */
-    _grantActReward(act) {
-        const res = this.game.persistentState.resources;
+    _grantActReward(act) {        const res = this.game.persistentState.resources;
         if (!res) return;
         if (act.reward?.breakthroughStones) res.breakthroughStones = (res.breakthroughStones || 0) + act.reward.breakthroughStones;
         if (act.reward?.spiritStones) res.spiritStones = (res.spiritStones || 0) + act.reward.spiritStones;
