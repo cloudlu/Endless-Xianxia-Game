@@ -795,6 +795,21 @@ class EndlessCultivationGame {
     }
 
     /**
+     * 是否有「已学习且现在就能升级」的功法（2026-12-27 bug fix：修炼室建筑可升级提示）。
+     * 与 canUpgradeSkill 同一套判据（等级/境界/阶段/灵力），只是遍历全部已学树。
+     * 修炼室建筑角标（qmap.js _qmapSyncSectLayer）与未来 HUD 红点共用这个判定源。
+     */
+    hasUpgradableSkill() {
+        const levels = this.persistentState?.player?.skills?.levels;
+        if (!levels || !this.metadata?.realmSkills) return false;
+        return this.metadata.realmSkills.some(tree => {
+            const level = levels[tree.id] || 0;
+            if (level === 0) return false; // 没学过的不提示（提示了也升不了）
+            return this.canUpgradeSkill(tree, level).canUpgrade;
+        });
+    }
+
+    /**
      * 切图后同步「宗门 / 野外」的 HUD 差异：只切 body.in-sect，显隐全在 CSS。
      * 由 onMapChanged / initMapScene 之后的 qmap 建场景调用；测试里可直接调。
      */
@@ -2666,12 +2681,7 @@ class EndlessCultivationGame {
             this.openSkillTreeModal();
         });
 
-        // 关闭技能树模态窗口
-        bindEvent('#close-skill-tree-modal', 'click', () => {
-            this.closeSkillTreeModal();
-        });
-        
-        // 关闭技能树模态窗口
+        // 关闭技能树模态窗口（2026-12-27：删掉下面的重复绑定块——关一次面板走两遍 close）
         bindEvent('#close-skill-tree-modal', 'click', () => {
             this.closeSkillTreeModal();
         });
@@ -4048,6 +4058,17 @@ class EndlessCultivationGame {
             this.updateCharacterModal();
         }
 
+        // 技能树面板开着时立即重渲染（2026-12-27 bug fix 根因 C）：突破入口就在修炼室面板头部
+        // （#breakthrough-btn-skilltree），玩家全程在同一个面板里「点突破 → 升技能」。突破成功后
+        // 阶段变了，但面板的节点角标 / 详情按钮 / 头部境界还停在旧状态，必须刷新页面才重新计算
+        // =「刚开始可以升级时点击无效」。三重守卫：方法存在 + metadata 完整（realmSkills，
+        // mock metadata 的测试环境自然跳过）+ 面板在 DOM 里（头部元素存在）。
+        if (typeof this.updateSkillTreeModal === 'function'
+            && this.metadata?.realmSkills
+            && document.getElementById('skill-tree-realm')) {
+            this.updateSkillTreeModal();
+        }
+
         // ✅ 触发突破成功事件
         if (typeof window !== 'undefined' && window.eventManager) {
             window.eventManager.emit('player:breakthrough', {
@@ -4378,12 +4399,32 @@ class EndlessCultivationGame {
     }
 
     // 更新技能树模态窗口内容
+    // 刷新技能树面板头部（境界 + 灵力）。updateSkillTreeModal 负责整个面板；本方法只动头部两个数字，
+    // 供升级回调等局部刷新场景用（2026-12-27 bug fix：升级扣了灵力但头部不刷，玩家以为没生效）。
+    _refreshSkillTreeHeader() {
+        const realmEl = document.getElementById('skill-tree-realm');
+        if (realmEl) {
+            realmEl.textContent = (this.metadata.realmConfig?.[this.persistentState.player.realm.currentRealm]?.name || '未知境界') + '境';
+        }
+        const energyEl = document.getElementById('skill-tree-energy');
+        if (energyEl) {
+            energyEl.textContent = `${Math.floor(this.persistentState.player.energy)}/${this.persistentState.player.maxEnergy}`;
+        }
+    }
+
     updateSkillTreeModal() {
+        // 面板不在 DOM（元素全 null）时跳过——attemptBreakthrough 成功路径现在也会调本方法
+        // （2026-12-27 bug fix 根因 C），玩家没开技能树面板时不该抛 TypeError。
+        const realmEl = document.getElementById('skill-tree-realm');
+        if (!realmEl) return;
         // 更新顶部信息
         const realmName = this.metadata.realmConfig?.[this.persistentState.player.realm.currentRealm]?.name || '未知境界';
-        document.getElementById('skill-tree-realm').textContent = realmName + '境';
-        document.getElementById('skill-tree-energy').textContent =
-            `${Math.floor(this.persistentState.player.energy)}/${this.persistentState.player.maxEnergy}`;
+        realmEl.textContent = realmName + '境';
+        const energyEl = document.getElementById('skill-tree-energy');
+        if (energyEl) {
+            energyEl.textContent =
+                `${Math.floor(this.persistentState.player.energy)}/${this.persistentState.player.maxEnergy}`;
+        }
 
         // 生成境界Tabs
         this.generateRealmTabs();
@@ -4452,6 +4493,11 @@ class EndlessCultivationGame {
     generateSkillNodes(realmIndex) {
         const nodesLayer = document.getElementById('skill-nodes-layer');
         if (!nodesLayer) return;
+
+        // 重渲染前清空节点层（2026-12-27 bug fix）：升级回调里直接调本方法（不经过
+        // showRealmSkillTree 的 innerHTML 重建），旧节点带着旧监听和旧 canUpgrade 状态
+        // 留在 DOM 里 → 每升一级叠加 4 个重叠节点、点击命中旧节点行为错乱。
+        nodesLayer.innerHTML = '';
 
         // 获取该境界的所有技能树
         const realmSkillTrees = this.metadata.realmSkills.filter(tree => tree.realmRequired === realmIndex);
@@ -4587,9 +4633,11 @@ class EndlessCultivationGame {
         if (canUpgrade.canUpgrade) {
             newUpgradeBtn.addEventListener('click', () => {
                 this.upgradeSkill(skillTree.id);
-                // 重新生成节点和更新详情
+                // 2026-12-27 bug fix：无论成败都重渲染（失败也把按钮/角标对齐当下状态）+
+                // 刷新头部灵力（以前只在打开面板时刷新，升级扣了灵力玩家看不见 =「没生效」）。
                 this.generateSkillNodes(realmIndex);
                 this.showSkillDetail(skillTree, realmIndex, nodeElement);
+                this._refreshSkillTreeHeader();
             });
         }
 
@@ -4637,7 +4685,8 @@ class EndlessCultivationGame {
             return false;
         }
 
-        const success = this.realmSkillSystem.upgradeSkillTree(skillTreeId);
+        const result = this.realmSkillSystem.upgradeSkillTree(skillTreeId);
+        const success = !!(result && result.ok);
 
         if (success) {
             this.addBattleLog('技能升级成功！');
@@ -4649,6 +4698,11 @@ class EndlessCultivationGame {
                     timestamp: Date.now()
                 });
             }
+        } else {
+            // 2026-12-27 bug fix：失败不再静默——「点了没反应」就是这里的静默 return false。
+            // 渲染详情时 canUpgradeSkill 判 true，点击当下重校验可能已不满足（灵力被战斗消耗、
+            // 阶段门槛差一点），弹 warning 让玩家知道为什么没升。
+            this.showNotification(`升级失败：${result?.reason || '条件不满足'}`, 'warning');
         }
 
         return success;

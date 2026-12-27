@@ -398,6 +398,9 @@
         menu.className = 'fixed bg-dark/95 border border-accent/50 rounded-lg shadow-xl p-3 z-50 max-h-96 overflow-y-auto';
         menu.style.visibility = 'hidden';
         menu.style.position = 'fixed';
+        // 2026-12-27 bug fix：菜单挂 body，z-50 会被全屏战斗层 #battle-modal（z-index:100）整个压住
+        // → 右键后菜单其实弹了但看不见 =「右键换技能无效」。显式抬到 9999（背包右键菜单同款）。
+        menu.style.zIndex = '9999';
 
         // 标题
         const title = document.createElement('div');

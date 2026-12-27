@@ -57,16 +57,19 @@ class RealmSkillSystem {
     }
 
     // 升级技能树
+    // 返回 { ok, reason }（2026-12-27 bug fix）：以前 5 处裸 return false，失败只有 console.warn，
+    // 玩家点「升级」没反应也不知道为什么（灵力被战斗消耗 / 阶段门槛差一点都会命中）。
+    // reason 用玩家可读文案（「灵力不足…」），game.upgradeSkill 拿去弹 showNotification。
     upgradeSkillTree(skillTreeId) {
         if (!this.game.metadata?.realmSkills) {
             console.warn('realmSkills not found in metadata');
-            return false;
+            return { ok: false, reason: '技能系统未就绪' };
         }
 
         const skillTree = this.game.metadata.realmSkills.find(tree => tree.id === skillTreeId);
         if (!skillTree) {
             console.warn(`Skill tree ${skillTreeId} not found`);
-            return false;
+            return { ok: false, reason: '未知的功法' };
         }
 
         // 检查技能等级
@@ -78,7 +81,7 @@ class RealmSkillSystem {
         // 检查升级条件
         if (currentLevel >= skillTree.levels.length) {
             console.warn(`技能树 ${skillTreeId} already at max level ${currentLevel}`);
-            return false;
+            return { ok: false, reason: `${skillTree.name}已满级` };
         }
 
         // 检查阶段要求
@@ -86,21 +89,23 @@ class RealmSkillSystem {
         const nextLevelData = skillTree.levels[currentLevel];
         if (nextLevelData && nextLevelData.stageRequired !== undefined && currentStage < nextLevelData.stageRequired) {
             console.warn(`技能树 ${skillTreeId} requires stage ${nextLevelData.stageRequired}, current stage ${currentStage}`);
-            return false;
+            const stageName = this.game.metadata.realmConfig?.[skillTree.realmRequired]?.stages?.[nextLevelData.stageRequired - 1]?.name || nextLevelData.stageRequired;
+            return { ok: false, reason: `需要${stageName}阶段` };
         }
 
         // 检查玩家境界是否满足升级条件
         const requiredRealm = skillTree.realmRequired;
         if (this.game.persistentState.player.realm.currentRealm < requiredRealm) {
             console.warn(`Cannot upgrade ${skillTree.name}: 境界不足 (需要 ${requiredRealm}, 当前 ${this.game.persistentState.player.realm.currentRealm})`);
-            return false;
+            const realmName = this.game.metadata.realmConfig?.[requiredRealm]?.name || requiredRealm;
+            return { ok: false, reason: `境界不足（需要${realmName}）` };
         }
 
         // 检查灵力消耗
         const upgradeCost = nextLevelData.energyCost;
         if (this.game.persistentState.player.energy < upgradeCost) {
             console.warn(`Not enough energy to upgrade ${skillTree.name} (需要 ${upgradeCost}, current energy ${this.game.persistentState.player.energy})`);
-            return false;
+            return { ok: false, reason: `灵力不足（需要${upgradeCost}，当前${Math.floor(this.game.persistentState.player.energy)}）` };
         }
 
         // 执行升级
@@ -119,7 +124,7 @@ class RealmSkillSystem {
 
         console.log(`技能树 ${skillTree.name} 升级成功`);
 
-        return true;
+        return { ok: true, reason: '' };
     }
 
     // 获取指定类型的当前装备技能

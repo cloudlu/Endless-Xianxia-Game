@@ -75,7 +75,10 @@ function mkLevelGame(realm = { currentRealm: 0, currentStage: 3, currentLevel: 6
 const stubDom = (g) => {
     const els = {};
     g.__sandbox.document = {
-        getElementById: (id) => els[id] ??= { textContent: '', innerHTML: '', className: '', dataset: {}, classList: { add: vi.fn(), remove: vi.fn() }, style: {}, disabled: false, setAttribute: vi.fn(), removeAttribute: vi.fn(), addEventListener: vi.fn() },
+        getElementById: (id) => els[id] ??= { textContent: '', innerHTML: '', className: '', dataset: {}, classList: { add: vi.fn(), remove: vi.fn() }, style: {}, disabled: false, setAttribute: vi.fn(), removeAttribute: vi.fn(), addEventListener: vi.fn(), appendChild: vi.fn() },
+        // 2026-12-27：attemptBreakthrough 成功路径新增 updateSkillTreeModal 调用（根因 C）→
+        // generateRealmTabs / generateSkillNodes 需要 createElement
+        createElement: () => ({ textContent: '', innerHTML: '', className: '', dataset: {}, classList: { add: vi.fn(), remove: vi.fn() }, style: {}, setAttribute: vi.fn(), addEventListener: vi.fn(), appendChild: vi.fn() }),
         querySelector: () => null, querySelectorAll: () => []
     };
     return els;

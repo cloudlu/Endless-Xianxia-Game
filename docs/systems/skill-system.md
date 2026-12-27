@@ -1,5 +1,7 @@
 # 技能升级系统 - 完整设计文档
 
+> **2026-12-27 bug 修复**：① `upgradeSkillTree` 失败从裸 `return false` 改为返回 `{ ok, reason }`（玩家可读文案），`game.upgradeSkill` 失败时弹 `showNotification` warning——不再「点了没反应」；② `generateSkillNodes` 重渲染前清空节点层（原每升一级叠加 4 个重叠节点）；③ 升级回调新增 `_refreshSkillTreeHeader()` 刷头部灵力/境界；④ **突破成功后若技能树面板开着立即 `updateSkillTreeModal()` 重渲染**（原节点角标/按钮停在旧阶段状态，要刷新页面才更新）；⑤ 修炼室建筑新增可升级「!」角标（`game.hasUpgradableSkill()` 判定，qmap.js `_qmapSyncSectLayer` 挂 `.q-sect-node-alert`）；⑥ 战斗右键菜单显式 `zIndex 9999`（原被 `#battle-modal` z-index:100 压住不可见）。回归测试 `tests/regression/skillTreeUpgradeBugs.test.js`（16 条）。
+
 ## 📋 概述
 
 - **总技能树**: 24个（6境界 × 4技能树）

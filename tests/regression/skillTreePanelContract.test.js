@@ -133,9 +133,10 @@ describe('技能树面板 · Q 版词汇契约', () => {
         expect(PANEL).not.toMatch(/\bbg-dark\/\d\d\b/);
     });
 
-    test('详情面板默认态 / 内容态的 id 不变', () => {
-        for (const id of ['skill-detail-panel', 'skill-detail-placeholder', 'skill-detail-content', 'skill-detail-name', 'skill-detail-type', 'skill-detail-level', 'skill-detail-desc', 'skill-detail-stats', 'skill-upgrade-cost', 'upgrade-cost-value', 'skill-upgrade-btn', 'skill-tree-realm', 'skill-tree-energy', 'skill-points', 'skill-realm-tabs', 'skill-tree-container']) {
+    test('详情面板默认态 / 内容态的 id 不变（#skill-points 死元素 2026-12-27 删除：统一技能体系无技能点概念）', () => {
+        for (const id of ['skill-detail-panel', 'skill-detail-placeholder', 'skill-detail-content', 'skill-detail-name', 'skill-detail-type', 'skill-detail-level', 'skill-detail-desc', 'skill-detail-stats', 'skill-upgrade-cost', 'upgrade-cost-value', 'skill-upgrade-btn', 'skill-tree-realm', 'skill-tree-energy', 'skill-realm-tabs', 'skill-tree-container']) {
             expect(PANEL, id).toContain(`id="${id}"`);
         }
+        expect(PANEL).not.toContain('skill-points');
     });
 });

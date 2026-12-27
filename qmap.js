@@ -736,6 +736,11 @@
                 const has = typeof this.dailyQuestSystem?.hasClaimableQuest === 'function'
                     && this.dailyQuestSystem.hasClaimableQuest();
                 btn.classList.toggle('q-sect-node-alert', has);
+            } else if (f.action === 'skills') {
+                // 修炼室（2026-12-27 bug fix）：有已学功法可升级 → 挂「!」角标，提醒进面板升级。
+                // 判定源 game.hasUpgradableSkill()（canUpgradeSkill 同套判据遍历全部已学树）。
+                const has = typeof this.hasUpgradableSkill === 'function' && this.hasUpgradableSkill();
+                btn.classList.toggle('q-sect-node-alert', has);
             }
         }
     };
