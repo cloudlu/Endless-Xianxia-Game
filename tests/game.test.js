@@ -708,6 +708,29 @@ describe('属性封顶 · 两侧入口都必须走 applyStatCaps', () => {
         expect(s.critDamage).toBe(CAPS.critDamage);
         expect(s.attack).toBe(100);
     });
+
+    it('战力口径排除战斗临时 buff（2026-12-28 用户 report「打完怪战力下降」）：excludeBattleTemp 忽略 tempAttack/DefenseBonus，默认口径保留', () => {
+        const g = createGameInstance(Game);
+        g.transientState = { player: {} };
+        g.persistentState = { player: { attack: 100, defense: 50, hp: 500, maxHp: 1000, speed: 10, luck: 0, tempAttackBonus: 0.5, tempDefenseBonus: 0.5 } };
+        g._computedCache = { equipmentEffects: {} }; g.metadata = {};
+        g.vipSystem = null;
+        // 默认口径（战斗数值）：buff 生效 → 攻 100×1.5 = 150、防 50×1.5 = 75
+        const battle = g.getActualStats();
+        expect(battle.attack).toBe(150);
+        expect(battle.defense).toBe(75);
+        // 战力口径：忽略临时 buff → 攻 100 / 防 50（和没上 buff 的常态一致）
+        const calm = g.getActualStats({ excludeBattleTemp: true });
+        expect(calm.attack).toBe(100);
+        expect(calm.defense).toBe(50);
+        // 战力值：上着 buff 算出来的战力 = 不上 buff 的战力（战斗中不虚高、打完怪不会回落）
+        g.persistentState.player.tempAttackBonus = 0;
+        g.persistentState.player.tempDefenseBonus = 0;
+        const powerCalm = g.calculatePlayerCombatPower();
+        g.persistentState.player.tempAttackBonus = 0.5;
+        g.persistentState.player.tempDefenseBonus = 0.5;
+        expect(g.calculatePlayerCombatPower()).toBe(powerCalm);
+    });
 });
 
 // ==================== addBattleLog（真实源码；替代原 tests/combat/addBattleLog.test.js 的手抄 mock 版）====================

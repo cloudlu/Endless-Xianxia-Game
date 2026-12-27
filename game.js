@@ -3232,11 +3232,15 @@ class EndlessCultivationGame {
      * 获取玩家的所有实际属性（包含装备、境界和VIP加成）
      * @returns {Object} 包含所有实际属性的对象
      */
-    getActualStats() {
+    getActualStats(opts = {}) {
         // 使用 getter 获取装备效果（自动缓存）
         const ee = this.equipmentEffects || {};
         const p = this.persistentState.player;
         const rb = this.metadata.realmConfig ? this.calculateRealmBonus() : { attack: 0, defense: 0, hp: 0, luck: 0, speed: 0 };
+        // opts.excludeBattleTemp = 战力口径（2026-12-28 用户 report「打完怪战力下降」）：
+        // 战斗临时 buff（tempAttackBonus/tempDefenseBonus）只该影响战斗数值，不该进战力面板——
+        // 否则战斗中战力虚高、clearBattleStates 清零后打完怪弹红字「战力 ↓」，玩家以为变弱了。
+        const excludeBattleTemp = !!opts.excludeBattleTemp;
 
         // 先计算基础+装备+境界的属性
         // 注意：内部统一使用小数格式（0.05表示5%），显示时才转换为百分比
@@ -3275,10 +3279,13 @@ class EndlessCultivationGame {
         // 战斗中临时百分比加成（allStatsBonus buff）—— mul_pct 加法叠加
         // tempAttackBonus/tempDefenseBonus 在回合开始由 processBuffsAtTurnStart 计算、
         // 战斗结束由 clearBattleStates 清零；非战斗时为 0，不影响日常属性。
-        const tempAtk = Number(p.tempAttackBonus) || 0;
-        const tempDef = Number(p.tempDefenseBonus) || 0;
-        if (tempAtk) baseStats.attack = Math.floor(baseStats.attack * (1 + tempAtk));
-        if (tempDef) baseStats.defense = Math.floor(baseStats.defense * (1 + tempDef));
+        // 战力口径（excludeBattleTemp）跳过这段：战斗中不虚高、打完不回落。
+        if (!excludeBattleTemp) {
+            const tempAtk = Number(p.tempAttackBonus) || 0;
+            const tempDef = Number(p.tempDefenseBonus) || 0;
+            if (tempAtk) baseStats.attack = Math.floor(baseStats.attack * (1 + tempAtk));
+            if (tempDef) baseStats.defense = Math.floor(baseStats.defense * (1 + tempDef));
+        }
 
         return EndlessCultivationGame.applyStatCaps(baseStats);
     }
@@ -3687,7 +3694,9 @@ class EndlessCultivationGame {
      * 计算玩家总战力（基础 + 装备 + 境界加成）
      */
     calculatePlayerCombatPower() {
-        const stats = this.getActualStats();
+        // 2026-12-28 用户 report「打完怪战力下降」：战力用常态口径（excludeBattleTemp）——
+        // 战斗临时 buff 不进战力，战斗中不虚高、clearBattleStates 清零后打完怪不再弹红字 ↓。
+        const stats = this.getActualStats({ excludeBattleTemp: true });
         return this.calculateCombatPower({
             attack: stats.attack,
             defense: stats.defense,
