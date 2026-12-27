@@ -1748,17 +1748,7 @@ class EndlessCultivationGame {
                 <div class="absolute bottom-0 left-0 w-64 h-64 bg-spirit/5 rounded-full blur-3xl pointer-events-none"></div>
                 <div class="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-80 h-80 bg-accent/3 rounded-full blur-3xl pointer-events-none"></div>
 
-                <!-- 标题 -->
-                <div class="text-center mb-4 relative z-10">
-                    <div class="flex items-center justify-center gap-3 mb-2">
-                        <div class="w-10 h-10 rounded-lg bg-gradient-to-br from-primary to-accent flex items-center justify-center shadow-lg shadow-primary/40">
-                            <i class="fa fa-globe text-ink text-lg"></i>
-                        </div>
-                        <h2 class="text-2xl font-bold bg-gradient-to-r from-primary to-spirit-light bg-clip-text text-transparent">修仙世界</h2>
-                    </div>
-                    <p class="text-sm text-light/60">迷雾之下，是尚未踏足的天地</p>
-                </div>
-                <!-- 内容区域 -->
+                <!-- 内容区域（2026-12-28 用户「传送阵不应该有第一个界面」：去掉「修仙世界」大标题横幅，点开就是世界地图本身） -->
                 <div class="relative z-10">
                     ${html}
                 </div>
