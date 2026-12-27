@@ -263,6 +263,14 @@ describe('B2 · 宗门建筑标用建筑图（qmap.js::_qmapBuildSectLayer ← m
         const route = server.slice(server.indexOf("app.get('/api/metadata'"));
         expect(route.slice(0, route.indexOf('});'))).toMatch(/set\('Cache-Control',\s*'no-store'\)/);
     });
+
+    test('元数据服务端热重载（2026-12-28 事故：12-22 启动的服务顶层 import 固化旧表，玩家「世界地图只有主岛页签」——第四批 worldMapPages 是 12-27 写进文件的）：server.js 不顶层 import game-metadata.js，接口每次按 mtime 判断重载', () => {
+        const server = readFileSync(new URL('server.js', ROOT), 'utf8');
+        expect(server).not.toMatch(/import\s+gameMetadata\s+from/);        // 顶层 import = 进程生命周期固化
+        expect(server).toContain('loadGameMetadata');
+        expect(server).toMatch(/statSync\(METADATA_PATH\)\.mtimeMs/);      // 按文件 mtime 判断
+        expect(server).toMatch(/import\(`\.\/game-metadata\.js\?t=/);      // query 绕过 ESM 缓存
+    });
 });
 
 describe('B3 · 仙玉商店商品图（game.js::renderVIPShopItems ← JadeShop.SHOP_ITEMS[].image）', () => {

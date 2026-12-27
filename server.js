@@ -587,14 +587,34 @@ app.post('/api/delete-account', verifyToken, authLimiter, async (req, res) => {
 });
 
 // 导入游戏元数据
-import gameMetadata from './game-metadata.js';
+// 2026-12-28 热重载：不再启动时 import 固化——ESM import 的对象在进程整个生命周期不变，
+// 改了 game-metadata.js 不重启服务，/api/metadata 就永远下发旧表（本次事故：12-22 启动的服务
+// 一直下发没有 worldMapPages / 东海 15 图的旧 metadata，玩家「世界地图只有主岛页签」）。
+// 每次请求按文件 mtime 判断：变了 → import(?t=时间戳) 绕过 ESM 缓存拿新表。磁盘读失败的旧表兜底。
+// （path / fileURLToPath 复用文件顶部的既有导入）
+const METADATA_PATH = path.join(__dirname, 'game-metadata.js');
+let _mdCache = { mtime: -1, data: null };
+async function loadGameMetadata() {
+    try {
+        const mtime = fs.statSync(METADATA_PATH).mtimeMs;
+        if (!_mdCache.data || mtime !== _mdCache.mtime) {
+            const mod = await import(`./game-metadata.js?t=${mtime}`);
+            _mdCache = { mtime, data: mod.default };
+            console.log('[metadata] game-metadata.js 变更，已热重载 (mtime', mtime, ')');
+        }
+    } catch (error) {
+        // 读盘 / 解析失败：留用旧表（服务不因一次坏配置下线）
+        console.error('[metadata] 热重载失败，沿用上一次的表:', error?.message || error);
+    }
+    return _mdCache.data;
+}
 
 // 游戏元数据API - 需要登录验证
-app.get('/api/metadata', verifyToken, (req, res) => {
+app.get('/api/metadata', verifyToken, async (req, res) => {
     try {
         // 元数据随代码更新：禁止浏览器启发式缓存，避免刷新后仍拿旧图路径
         res.set('Cache-Control', 'no-store');
-        res.json({ success: true, metadata: gameMetadata });
+        res.json({ success: true, metadata: await loadGameMetadata() });
     } catch (error) {
         console.error('Error getting metadata:', error);
         res.status(500).json({ error: 'Failed to get game metadata' });
