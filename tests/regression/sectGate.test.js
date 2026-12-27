@@ -487,8 +487,8 @@ describe('宗门建筑感叹号（2026-12-26 玩家 report「主线藏在任务�
 });
 
 describe('A2 · 世界地图底图', () => {
-    it('showMapSelectionPanel 用 Images/qstyle/world-map.webp（去水印），旧 Images/world_map.jpg 不再引用', () => {
-        expect(GAME_SRC).toContain('Images/qstyle/world-map.webp');
+    it('showMapSelectionPanel 用 Images/qstyle/world-map.webp（去水印），旧 Images/world_map.jpg 不再引用（第四批：底图改 worldMapPages[].bg 动态拼，主岛页 bg = world-map）', () => {
+        expect(GAME_SRC).toContain('Images/qstyle/${p.bg}.webp');       // 页签底图统一走 worldMapPages.bg
         expect(GAME_SRC).not.toContain('Images/world_map.jpg');
         expect(existsSync(new URL('Images/qstyle/world-map.webp', ROOT))).toBe(true);
     });

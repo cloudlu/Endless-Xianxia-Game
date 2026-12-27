@@ -251,11 +251,12 @@ describe('mapChapter.js · 章节内分布（每章都有普通 / 精英 / BOSS�
         expect(P.getEnemyLevelRange.call(game)).toEqual({ lo: 19, hi: 21, fixed: false });
     });
 
-    it('真实 metadata：10 张图全部配了 level 区间（扩章后 49 章，§6 表）；每图第 1 章下限 = 该图门槛的总等级；区间严格递增不重叠；最后一章封顶 2009', async () => {
+    it('真实 metadata：主岛 10 张图全部配了 level 区间（扩章后 49 章，§6 表）；每图第 1 章下限 = 该图门槛的总等级；区间严格递增不重叠；最后一章封顶 2009（新世界是平行支线带，worldExpansion.test.js 另锁）', async () => {
         const md = (await import('../../game-metadata.js')).default;
         const caps = r => md.realmConfig[r].stages.map(s => s.levelCap);
         const totalAt = (r, s, lv = 1) => { let t = lv; for (let i = 0; i < r; i++) for (const c of caps(i)) t += c; for (let i = 0; i < s - 1; i++) t += caps(r)[i]; return t; };
-        const gates = Object.entries(md.mapRealmRequirements).map(([k, v]) => [k, totalAt(v.realm, v.stage)]).sort((a, b) => a[1] - b[1]);
+        const isMain = k => k.startsWith('xianxia-');
+        const gates = Object.entries(md.mapRealmRequirements).filter(([k]) => isMain(k)).map(([k, v]) => [k, totalAt(v.realm, v.stage)]).sort((a, b) => a[1] - b[1]);
         const MAXT = totalAt(5, 10, 65);
         const byMap = {};
         for (const [k, T] of gates) {
@@ -280,8 +281,9 @@ describe('mapChapter.js · 章节内分布（每章都有普通 / 精英 / BOSS�
         expect(byMap['xianxia-heaven'].at(-1).level[1]).toBe(MAXT - 1);
         expect(byMap['xianxia-mountain'][0].level).toEqual([1, 15]);   // 扩章后山峰 6 章（§6）
         expect(byMap['xianxia-beach'][0].level).toEqual([91, 110]);
-        // 每图怪等级跨度都在 30–300 之间（扩章重切后允许小带；重排前火山 899 级 = 平原 30 级的 30 倍）
-        for (const [k, chs] of Object.entries(byMap)) {
+        // 每图怪等级跨度都在 30–300 之间（扩章重切后允许小带；重排前火山 899 级 = 平原 30 级的 30 倍）——新世界图同规则
+        for (const [k, chs] of Object.entries(md.mapChapters)) {
+            if (!chs.length) continue;
             const span = chs.at(-1).level[1] - chs[0].level[0] + 1;
             if (k === 'xianxia-heaven') { expect(span).toBe(559); continue; }   // 终局含化神全程
             expect(span, `${k} 跨度 ${span}`).toBeGreaterThanOrEqual(30);
@@ -790,10 +792,11 @@ describe('mapChapter.js · 迷雾 explored', () => {
 describe('mapChapters（真实 metadata）', () => {
     const P = loadPrototype('mapChapter.js');
     const mapP = loadPrototype('map.js');
-    it('10 张野外图都配了章节：每图 ≥ 3 章；每章 3 段非空、名字都在该图 mapEnemyMapping 里；每章右段池非空（有 BOSS 可出）', async () => {
+    it('主岛 10 张野外图都配了章节：每图 ≥ 3 章；每章 3 段非空、名字都在该图 mapEnemyMapping 里；每章右段池非空（有 BOSS 可出）；新世界图由 worldExpansion.test.js 锁', async () => {
         const md = (await import('../../game-metadata.js')).default;
         const typeNames = new Set(md.enemyTypes.map(e => e.name));
         for (const [mapId, chapters] of Object.entries(md.mapChapters)) {
+            if (!mapId.startsWith('xianxia-')) continue;   // 新世界图章池契约（全图层面可达）在 worldExpansion.test.js
             expect(chapters.length, mapId).toBeGreaterThanOrEqual(3);
             chapters.forEach((c, i) => {
                 expect(c.name, `${mapId}#${i}`).toBeTruthy();
@@ -809,7 +812,7 @@ describe('mapChapters（真实 metadata）', () => {
             // 第 1 章 = 现有 mapEnemyZones（老玩家无感）
             expect(chapters[0].zones, mapId).toEqual(md.mapEnemyZones[mapId]);
         }
-        expect(Object.keys(md.mapChapters)).toHaveLength(10);
+        expect(Object.keys(md.mapChapters).filter(k => k.startsWith('xianxia-'))).toHaveLength(10);
     });
 
     it('每张图每一章用真实布点都能放满 24 只、每章 ≥ 1 BOSS 且 BOSS 名在该章右段池里；每章普通 / 精英都 ≥ 1', async () => {
@@ -837,9 +840,10 @@ describe('mapChapters（真实 metadata）', () => {
         }
     });
 
-    it('章节怪物分布（2026-12-20 重排；第三批扩章后放宽）：章池并集 = 该图 mapEnemyMapping（每种怪都可达）；每章组内每种怪都出现在左/中（可当精英）和右（可当 BOSS）', async () => {
+    it('章节怪物分布（2026-12-20 重排；第三批扩章后放宽）：主岛章池并集 = 该图 mapEnemyMapping；每章组内每种怪都出现在左/中（可当精英）和右（可当 BOSS）。新世界图按全图层面可达契约，worldExpansion.test.js 已锁', async () => {
         const md = (await import('../../game-metadata.js')).default;
         for (const [mapId, chapters] of Object.entries(md.mapChapters)) {
+            if (!mapId.startsWith('xianxia-')) continue;   // 新世界图 = 全图层面精英/BOSS 可达（15 图章池更紧凑，逐章放宽不成立）
             const mapping = md.mapEnemyMapping[mapId];
             const byChapter = chapters.map(c => new Set(c.zones.flat()));
             // 并集 = mapping：扩章后章节复用怪池（3 章时代的「章间互斥」放宽），但每种怪都必须仍在某一章可达

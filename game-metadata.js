@@ -1777,6 +1777,740 @@ const gameMetadata = {
             icon: "fa-fire",
             image: "Images/qstyle/enemy-xinmohuashen-cut.webp",
             flying: false
+        },
+
+        /* ==================== 第四批：新世界 47 只（world-expansion-design.md §四 分波定稿，2026-12-27 接入） ====================
+         * 数值 = EnemyScaling 同档校准：baseAttack 编码地图进度（池内分位归档），跨图共享怪显式配 tier（0.9/1.0/1.1）。
+         * expMultiplier/resourceMultiplier 按同带怪插值。立绘 enemy-{拼音}-cut.webp（冥泽雾魅/幽冥灯魂为补出图的两只）。
+         * 【待出图】mingzewumei / youmingdenghun 两张 png 到库后跑 build_assets.py 抠图（见 §8.3 提示词）。
+         */
+        {
+            name: "海雾妖",
+            id: "haiwuyao",
+            baseHp: 210,
+            baseAttack: 21,
+            baseDefense: 7,
+            baseSpeed: 10,
+            baseAccuracy: 92,
+            baseDodge: 14,
+            expMultiplier: 1.5,
+            resourceMultiplier: 1.2,
+            icon: "fa-cloud",
+            image: "Images/qstyle/enemy-haiwuyao-cut.webp",
+            flying: false
+        },
+        {
+            name: "螺岩妖",
+            id: "luoyanyao",
+            baseHp: 260,
+            baseAttack: 21,
+            baseDefense: 16,
+            baseSpeed: 8,
+            baseAccuracy: 88,
+            baseDodge: 8,
+            expMultiplier: 1.5,
+            resourceMultiplier: 1.2,
+            icon: "fa-shrimp",
+            image: "Images/qstyle/enemy-luoyanyao-cut.webp",
+            tier: "strong",
+            flying: false
+        },
+        {
+            name: "雾隐龙君",
+            id: "wuyinlongjun",
+            baseHp: 320,
+            baseAttack: 24,
+            baseDefense: 18,
+            baseSpeed: 12,
+            baseAccuracy: 94,
+            baseDodge: 12,
+            expMultiplier: 2.2,
+            resourceMultiplier: 1.6,
+            icon: "fa-dragon",
+            image: "Images/qstyle/enemy-wuyinlongjun-cut.webp",
+            flying: false
+        },
+        {
+            name: "珊瑚精",
+            id: "shanhujing",
+            baseHp: 280,
+            baseAttack: 30,
+            baseDefense: 9,
+            baseSpeed: 12,
+            baseAccuracy: 92,
+            baseDodge: 12,
+            expMultiplier: 1.6,
+            resourceMultiplier: 1.25,
+            icon: "fa-seedling",
+            image: "Images/qstyle/enemy-shanhujing-cut.webp",
+            tier: "mid",
+            flying: false
+        },
+        {
+            name: "碧波蛟",
+            id: "bibojiao",
+            baseHp: 340,
+            baseAttack: 33,
+            baseDefense: 13,
+            baseSpeed: 14,
+            baseAccuracy: 94,
+            baseDodge: 14,
+            expMultiplier: 2.3,
+            resourceMultiplier: 1.7,
+            icon: "fa-dragon",
+            image: "Images/qstyle/enemy-bibojiao-cut.webp",
+            flying: false
+        },
+        {
+            name: "星鲸幼崽",
+            id: "xingjingyouzai",
+            baseHp: 380,
+            baseAttack: 40,
+            baseDefense: 11,
+            baseSpeed: 7,
+            baseAccuracy: 90,
+            baseDodge: 6,
+            expMultiplier: 1.8,
+            resourceMultiplier: 1.4,
+            icon: "fa-fish",
+            image: "Images/qstyle/enemy-xingjingyouzai-cut.webp",
+            flying: false
+        },
+        {
+            name: "溟波蛟卫",
+            id: "mingbojiaowei",
+            baseHp: 420,
+            baseAttack: 42,
+            baseDefense: 15,
+            baseSpeed: 12,
+            baseAccuracy: 93,
+            baseDodge: 10,
+            expMultiplier: 2.4,
+            resourceMultiplier: 1.8,
+            icon: "fa-fish-fins",
+            image: "Images/qstyle/enemy-mingbojiaowei-cut.webp",
+            tier: "strong",
+            flying: false
+        },
+        {
+            name: "幽荧水母",
+            id: "youyingshuimu",
+            baseHp: 300,
+            baseAttack: 44,
+            baseDefense: 6,
+            baseSpeed: 9,
+            baseAccuracy: 86,
+            baseDodge: 24,
+            expMultiplier: 1.9,
+            resourceMultiplier: 1.45,
+            icon: "fa-spa",
+            image: "Images/qstyle/enemy-youyingshuimu-cut.webp",
+            tier: "weak",
+            flying: false
+        },
+        {
+            name: "渊鳞鲛",
+            id: "yuanlinjiao",
+            baseHp: 400,
+            baseAttack: 48,
+            baseDefense: 10,
+            baseSpeed: 13,
+            baseAccuracy: 95,
+            baseDodge: 12,
+            expMultiplier: 1.9,
+            resourceMultiplier: 1.45,
+            icon: "fa-fish",
+            image: "Images/qstyle/enemy-yuanlinjiao-cut.webp",
+            tier: "strong",
+            flying: false
+        },
+        {
+            name: "归墟噬魂兽",
+            id: "guixushihunshou",
+            baseHp: 520,
+            baseAttack: 60,
+            baseDefense: 16,
+            baseSpeed: 9,
+            baseAccuracy: 92,
+            baseDodge: 8,
+            expMultiplier: 2.6,
+            resourceMultiplier: 2.0,
+            icon: "fa-otter",
+            image: "Images/qstyle/enemy-guixushihunshou-cut.webp",
+            flying: false
+        },
+        {
+            name: "归墟之主",
+            id: "guixuzhizhu",
+            baseHp: 640,
+            baseAttack: 66,
+            baseDefense: 20,
+            baseSpeed: 11,
+            baseAccuracy: 95,
+            baseDodge: 10,
+            expMultiplier: 3.2,
+            resourceMultiplier: 2.4,
+            icon: "fa-eye",
+            image: "Images/qstyle/enemy-guixuzhizhu-cut.webp",
+            flying: false
+        },
+        {
+            name: "冥泽雾后",
+            id: "mingzewuhou",
+            baseHp: 700,
+            baseAttack: 86,
+            baseDefense: 19,
+            baseSpeed: 12,
+            baseAccuracy: 94,
+            baseDodge: 12,
+            expMultiplier: 3.0,
+            resourceMultiplier: 2.2,
+            icon: "fa-smog",
+            image: "Images/qstyle/enemy-mingzewuhou-cut.webp",
+            tier: "strong",
+            flying: false
+        },
+        {
+            name: "螺宫守卫",
+            id: "luogongshouwei",
+            baseHp: 560,
+            baseAttack: 58,
+            baseDefense: 20,
+            baseSpeed: 8,
+            baseAccuracy: 92,
+            baseDodge: 6,
+            expMultiplier: 2.2,
+            resourceMultiplier: 1.7,
+            icon: "fa-gem",
+            image: "Images/qstyle/enemy-luogongshouwei-cut.webp",
+            flying: false
+        },
+        {
+            name: "螺宫老龙",
+            id: "luogonglaolong",
+            baseHp: 680,
+            baseAttack: 64,
+            baseDefense: 22,
+            baseSpeed: 10,
+            baseAccuracy: 94,
+            baseDodge: 8,
+            expMultiplier: 2.8,
+            resourceMultiplier: 2.1,
+            icon: "fa-dragon",
+            image: "Images/qstyle/enemy-luogonglaolong-cut.webp",
+            flying: false
+        },
+        {
+            name: "溟波龙裔",
+            id: "mingbolongyi",
+            baseHp: 600,
+            baseAttack: 62,
+            baseDefense: 15,
+            baseSpeed: 11,
+            baseAccuracy: 93,
+            baseDodge: 10,
+            expMultiplier: 2.3,
+            resourceMultiplier: 1.75,
+            icon: "fa-dragon",
+            image: "Images/qstyle/enemy-mingbolongyi-cut.webp",
+            tier: "mid",
+            flying: false
+        },
+        {
+            name: "溟波老龙",
+            id: "mingbolaolong",
+            baseHp: 760,
+            baseAttack: 70,
+            baseDefense: 21,
+            baseSpeed: 11,
+            baseAccuracy: 95,
+            baseDodge: 10,
+            expMultiplier: 3.0,
+            resourceMultiplier: 2.3,
+            icon: "fa-dragon",
+            image: "Images/qstyle/enemy-mingbolaolong-cut.webp",
+            flying: false
+        },
+        {
+            name: "忘川溺魂",
+            id: "wangchuannihun",
+            baseHp: 640,
+            baseAttack: 106,
+            baseDefense: 9,
+            baseSpeed: 8,
+            baseAccuracy: 88,
+            baseDodge: 16,
+            expMultiplier: 2.6,
+            resourceMultiplier: 2.0,
+            icon: "fa-ghost",
+            image: "Images/qstyle/enemy-wangchuannihun-cut.webp",
+            tier: "mid",
+            flying: false
+        },
+        {
+            name: "井中寒魅",
+            id: "jingzhonghanmei",
+            baseHp: 720,
+            baseAttack: 114,
+            baseDefense: 12,
+            baseSpeed: 10,
+            baseAccuracy: 93,
+            baseDodge: 18,
+            expMultiplier: 3.1,
+            resourceMultiplier: 2.3,
+            icon: "fa-snowflake",
+            image: "Images/qstyle/enemy-jingzhonghanmei-cut.webp",
+            flying: false
+        },
+        {
+            name: "幽萤鬼火",
+            id: "youyingguihuo",
+            baseHp: 600,
+            baseAttack: 104,
+            baseDefense: 6,
+            baseSpeed: 7,
+            baseAccuracy: 85,
+            baseDodge: 26,
+            expMultiplier: 2.6,
+            resourceMultiplier: 2.0,
+            icon: "fa-fire-flame-simple",
+            image: "Images/qstyle/enemy-youyingguihuo-cut.webp",
+            tier: "weak",
+            flying: false
+        },
+        {
+            name: "万萤之母",
+            id: "wanyingzhimu",
+            baseHp: 780,
+            baseAttack: 118,
+            baseDefense: 14,
+            baseSpeed: 9,
+            baseAccuracy: 93,
+            baseDodge: 20,
+            expMultiplier: 3.2,
+            resourceMultiplier: 2.4,
+            icon: "fa-star",
+            image: "Images/qstyle/enemy-wanyingzhimu-cut.webp",
+            flying: false
+        },
+        {
+            name: "冥泽雾魅",
+            id: "mingzewumei",
+            baseHp: 560,
+            baseAttack: 92,
+            baseDefense: 8,
+            baseSpeed: 8,
+            baseAccuracy: 87,
+            baseDodge: 14,
+            expMultiplier: 2.4,
+            resourceMultiplier: 1.9,
+            icon: "fa-smog",
+            image: "Images/qstyle/enemy-mingzewumei-cut.webp",
+            tier: "mid",
+            flying: false
+        },
+        {
+            name: "幽冥灯魂",
+            id: "youmingdenghun",
+            baseHp: 600,
+            baseAttack: 100,
+            baseDefense: 10,
+            baseSpeed: 9,
+            baseAccuracy: 89,
+            baseDodge: 16,
+            expMultiplier: 2.5,
+            resourceMultiplier: 1.9,
+            icon: "fa-fire",
+            image: "Images/qstyle/enemy-youmingdenghun-cut.webp",
+            tier: "mid",
+            flying: false
+        },
+        {
+            name: "冥河魔蛟",
+            id: "minghemojiao",
+            baseHp: 820,
+            baseAttack: 122,
+            baseDefense: 18,
+            baseSpeed: 11,
+            baseAccuracy: 94,
+            baseDodge: 10,
+            expMultiplier: 3.0,
+            resourceMultiplier: 2.3,
+            icon: "fa-dragon",
+            image: "Images/qstyle/enemy-minghemojiao-cut.webp",
+            tier: "strong",
+            flying: false
+        },
+        {
+            name: "轮回守望者",
+            id: "lunhuishouwangzhe",
+            baseHp: 900,
+            baseAttack: 128,
+            baseDefense: 20,
+            baseSpeed: 9,
+            baseAccuracy: 95,
+            baseDodge: 8,
+            expMultiplier: 3.4,
+            resourceMultiplier: 2.6,
+            icon: "fa-eye",
+            image: "Images/qstyle/enemy-lunhuishouwangzhe-cut.webp",
+            flying: false
+        },
+        {
+            name: "九幽之主",
+            id: "jiuyouzhizhu",
+            baseHp: 1050,
+            baseAttack: 134,
+            baseDefense: 24,
+            baseSpeed: 11,
+            baseAccuracy: 96,
+            baseDodge: 10,
+            expMultiplier: 4.0,
+            resourceMultiplier: 3.0,
+            icon: "fa-crown",
+            image: "Images/qstyle/enemy-jiuyouzhizhu-cut.webp",
+            flying: false
+        },
+        {
+            name: "酆都鬼卒",
+            id: "fengduguizu",
+            baseHp: 780,
+            baseAttack: 136,
+            baseDefense: 10,
+            baseSpeed: 9,
+            baseAccuracy: 88,
+            baseDodge: 10,
+            expMultiplier: 3.0,
+            resourceMultiplier: 2.3,
+            icon: "fa-skull",
+            image: "Images/qstyle/enemy-fengduguizu-cut.webp",
+            flying: false
+        },
+        {
+            name: "纸钱童子",
+            id: "zhiqiantongzi",
+            baseHp: 740,
+            baseAttack: 136,
+            baseDefense: 8,
+            baseSpeed: 8,
+            baseAccuracy: 90,
+            baseDodge: 18,
+            expMultiplier: 2.9,
+            resourceMultiplier: 2.2,
+            icon: "fa-money-bill-1",
+            image: "Images/qstyle/enemy-zhiqiantongzi-cut.webp",
+            flying: false
+        },
+        {
+            name: "酆都判官",
+            id: "fengdupanguan",
+            baseHp: 820,
+            baseAttack: 140,
+            baseDefense: 14,
+            baseSpeed: 9,
+            baseAccuracy: 93,
+            baseDodge: 12,
+            expMultiplier: 3.0,
+            resourceMultiplier: 2.3,
+            icon: "fa-gavel",
+            image: "Images/qstyle/enemy-fengdupanguan-cut.webp",
+            tier: "mid",
+            flying: false
+        },
+        {
+            name: "酆都鬼将",
+            id: "fengdugujiang",
+            baseHp: 880,
+            baseAttack: 146,
+            baseDefense: 16,
+            baseSpeed: 10,
+            baseAccuracy: 92,
+            baseDodge: 10,
+            expMultiplier: 3.1,
+            resourceMultiplier: 2.4,
+            icon: "fa-skull-crossbones",
+            image: "Images/qstyle/enemy-fengdugujiang-cut.webp",
+            tier: "strong",
+            flying: false
+        },
+        {
+            name: "酆都鬼帝",
+            id: "fengdugudi",
+            baseHp: 1100,
+            baseAttack: 152,
+            baseDefense: 24,
+            baseSpeed: 10,
+            baseAccuracy: 95,
+            baseDodge: 8,
+            expMultiplier: 3.8,
+            resourceMultiplier: 2.9,
+            icon: "fa-crown",
+            image: "Images/qstyle/enemy-fengdugudi-cut.webp",
+            flying: false
+        },
+        {
+            name: "彼岸花妖",
+            id: "bianhuayao",
+            baseHp: 840,
+            baseAttack: 158,
+            baseDefense: 12,
+            baseSpeed: 10,
+            baseAccuracy: 92,
+            baseDodge: 14,
+            expMultiplier: 3.1,
+            resourceMultiplier: 2.4,
+            icon: "fa-fan",
+            image: "Images/qstyle/enemy-bianhuayao-cut.webp",
+            tier: "mid",
+            flying: false
+        },
+        {
+            name: "黄泉石俑",
+            id: "huangquanshiyong",
+            baseHp: 780,
+            baseAttack: 158,
+            baseDefense: 20,
+            baseSpeed: 6,
+            baseAccuracy: 84,
+            baseDodge: 3,
+            expMultiplier: 3.0,
+            resourceMultiplier: 2.3,
+            icon: "fa-monument",
+            image: "Images/qstyle/enemy-huangquanshiyong-cut.webp",
+            flying: false
+        },
+        {
+            name: "黄泉引路人",
+            id: "huangquanyinluren",
+            baseHp: 860,
+            baseAttack: 162,
+            baseDefense: 14,
+            baseSpeed: 10,
+            baseAccuracy: 94,
+            baseDodge: 16,
+            expMultiplier: 3.1,
+            resourceMultiplier: 2.4,
+            icon: "fa-fire",
+            image: "Images/qstyle/enemy-huangquanyinluren-cut.webp",
+            tier: "mid",
+            flying: false
+        },
+        {
+            name: "马面巡使",
+            id: "mamianxunshi",
+            baseHp: 900,
+            baseAttack: 166,
+            baseDefense: 16,
+            baseSpeed: 11,
+            baseAccuracy: 93,
+            baseDodge: 10,
+            expMultiplier: 3.2,
+            resourceMultiplier: 2.4,
+            icon: "fa-horse",
+            image: "Images/qstyle/enemy-mamianxunshi-cut.webp",
+            tier: "strong",
+            flying: false
+        },
+        {
+            name: "望乡台主",
+            id: "wangxiangtaizhu",
+            baseHp: 1120,
+            baseAttack: 172,
+            baseDefense: 22,
+            baseSpeed: 10,
+            baseAccuracy: 95,
+            baseDodge: 8,
+            expMultiplier: 3.8,
+            resourceMultiplier: 2.9,
+            icon: "fa-crown",
+            image: "Images/qstyle/enemy-wangxiangtaizhu-cut.webp",
+            flying: false
+        },
+        {
+            name: "星官傀儡",
+            id: "xingguankuilei",
+            baseHp: 900,
+            baseAttack: 178,
+            baseDefense: 18,
+            baseSpeed: 7,
+            baseAccuracy: 90,
+            baseDodge: 5,
+            expMultiplier: 3.3,
+            resourceMultiplier: 2.5,
+            icon: "fa-robot",
+            image: "Images/qstyle/enemy-xingguankuilei-cut.webp",
+            tier: "mid",
+            flying: false
+        },
+        {
+            name: "星砂妖",
+            id: "xingshayao",
+            baseHp: 840,
+            baseAttack: 178,
+            baseDefense: 10,
+            baseSpeed: 9,
+            baseAccuracy: 89,
+            baseDodge: 18,
+            expMultiplier: 3.2,
+            resourceMultiplier: 2.4,
+            icon: "fa-wand-magic-sparkles",
+            image: "Images/qstyle/enemy-xingshayao-cut.webp",
+            flying: false
+        },
+        {
+            name: "量天尺灵",
+            id: "liangtianchiling",
+            baseHp: 920,
+            baseAttack: 182,
+            baseDefense: 16,
+            baseSpeed: 9,
+            baseAccuracy: 92,
+            baseDodge: 10,
+            expMultiplier: 3.3,
+            resourceMultiplier: 2.5,
+            icon: "fa-ruler-vertical",
+            image: "Images/qstyle/enemy-liangtianchiling-cut.webp",
+            tier: "mid",
+            flying: false
+        },
+        {
+            name: "天狼崽",
+            id: "tianlangzai",
+            baseHp: 940,
+            baseAttack: 186,
+            baseDefense: 14,
+            baseSpeed: 12,
+            baseAccuracy: 94,
+            baseDodge: 16,
+            expMultiplier: 3.3,
+            resourceMultiplier: 2.5,
+            icon: "fa-dog",
+            image: "Images/qstyle/enemy-tianlangzai-cut.webp",
+            tier: "strong",
+            flying: false
+        },
+        {
+            name: "浑天仪妖",
+            id: "huntianyiyao",
+            baseHp: 960,
+            baseAttack: 190,
+            baseDefense: 16,
+            baseSpeed: 10,
+            baseAccuracy: 93,
+            baseDodge: 12,
+            expMultiplier: 3.4,
+            resourceMultiplier: 2.6,
+            icon: "fa-compass",
+            image: "Images/qstyle/enemy-huntianyiyao-cut.webp",
+            tier: "strong",
+            flying: false
+        },
+        {
+            name: "天枢星君",
+            id: "tianshuxingjun",
+            baseHp: 1200,
+            baseAttack: 196,
+            baseDefense: 26,
+            baseSpeed: 10,
+            baseAccuracy: 96,
+            baseDodge: 8,
+            expMultiplier: 4.0,
+            resourceMultiplier: 3.1,
+            icon: "fa-crown",
+            image: "Images/qstyle/enemy-tianshuxingjun-cut.webp",
+            flying: false
+        },
+        {
+            name: "星槎精灵",
+            id: "xingchajingling",
+            baseHp: 920,
+            baseAttack: 202,
+            baseDefense: 12,
+            baseSpeed: 10,
+            baseAccuracy: 90,
+            baseDodge: 16,
+            expMultiplier: 3.4,
+            resourceMultiplier: 2.6,
+            icon: "fa-ship",
+            image: "Images/qstyle/enemy-xingchajingling-cut.webp",
+            flying: false
+        },
+        {
+            name: "银河摆渡鸦",
+            id: "yinhebuduya",
+            baseHp: 960,
+            baseAttack: 204,
+            baseDefense: 14,
+            baseSpeed: 11,
+            baseAccuracy: 93,
+            baseDodge: 20,
+            expMultiplier: 3.4,
+            resourceMultiplier: 2.6,
+            icon: "fa-crow",
+            image: "Images/qstyle/enemy-yinhebuduya-cut.webp",
+            tier: "mid",
+            flying: false
+        },
+        {
+            name: "星鳌崽",
+            id: "xingaozai",
+            baseHp: 980,
+            baseAttack: 206,
+            baseDefense: 20,
+            baseSpeed: 8,
+            baseAccuracy: 88,
+            baseDodge: 5,
+            expMultiplier: 3.4,
+            resourceMultiplier: 2.6,
+            icon: "fa-shrimp",
+            image: "Images/qstyle/enemy-xingaozai-cut.webp",
+            flying: false
+        },
+        {
+            name: "星津都尉",
+            id: "xingjinduwei",
+            baseHp: 1000,
+            baseAttack: 210,
+            baseDefense: 18,
+            baseSpeed: 11,
+            baseAccuracy: 94,
+            baseDodge: 12,
+            expMultiplier: 3.5,
+            resourceMultiplier: 2.7,
+            icon: "fa-user-shield",
+            image: "Images/qstyle/enemy-xingjinduwei-cut.webp",
+            tier: "strong",
+            flying: false
+        },
+        {
+            name: "银涛夫人",
+            id: "yintaofuren",
+            baseHp: 1040,
+            baseAttack: 214,
+            baseDefense: 18,
+            baseSpeed: 12,
+            baseAccuracy: 94,
+            baseDodge: 14,
+            expMultiplier: 3.6,
+            resourceMultiplier: 2.8,
+            icon: "fa-water",
+            image: "Images/qstyle/enemy-yintaofuren-cut.webp",
+            flying: false
+        },
+        {
+            name: "银河龙伯",
+            id: "yinhelongbo",
+            baseHp: 1300,
+            baseAttack: 220,
+            baseDefense: 28,
+            baseSpeed: 10,
+            baseAccuracy: 96,
+            baseDodge: 8,
+            expMultiplier: 4.2,
+            resourceMultiplier: 3.2,
+            icon: "fa-dragon",
+            image: "Images/qstyle/enemy-yinhelongbo-cut.webp",
+            flying: false
         }
     ],
     
@@ -1791,7 +2525,27 @@ const gameMetadata = {
         "xianxia-forest": ["树精", "花妖", "狐仙", "鹿灵", "木怪", "藤蔓怪", "森林蜘蛛", "百花仙子", "妖狐王", "森林守护者"],
         "xianxia-volcano": ["火灵", "熔岩史莱姆", "火焰精", "熔岩巨兽", "火凤凰", "彩羽凰", "火山领主"],
         "xianxia-cave": ["洞穴蝙蝠", "蜘蛛精", "蚯蚓怪", "洞穴幽灵", "泥浆怪", "钟乳怪", "萤石精", "影魔仔", "钻地怪"],
-        "xianxia-heaven": ["天女", "仙鹤", "云兽", "雷兽", "风神", "天将", "仙人", "元始天尊"]
+        "xianxia-heaven": ["天女", "仙鹤", "云兽", "雷兽", "风神", "天将", "仙人", "元始天尊"],
+
+        /* ==================== 第四批：新世界 15 图（2026-12-27 接入） ====================
+         * 世界内共享怪（东海 6 图互相共享、九幽 6 图互相共享）是设计契约（§三 各表）；
+         * 波6 四图（fengdu/huangquan/tianshu/yinhe）保持零复用专属池。
+         */
+        "donghai-haiwu": ["海雾妖", "鱼精", "虾兵", "蟹将", "海马精", "贝壳精", "鲛人", "海妖", "螺岩妖", "海怪", "雾隐龙君"],
+        "donghai-shanhu": ["珊瑚精", "鱼精", "海雾妖", "虾兵", "蟹将", "贝壳精", "海马精", "鲛人", "海妖", "淡水鲛人", "海怪", "碧波蛟"],
+        "donghai-chenxing": ["星鲸幼崽", "海怪", "渊鳞鲛", "蛟蛇", "幽荧水母", "溟波蛟卫"],
+        "donghai-luogong": ["鲛人", "海马精", "溟波蛟卫", "海妖", "淡水鲛人", "螺宫守卫", "海怪", "螺宫老龙"],
+        "donghai-guixu": ["幽荧水母", "鲤鱼精", "渊鳞鲛", "海妖", "海怪", "蛟蛇", "淡水鲛人", "归墟噬魂兽", "归墟之主"],
+        "donghai-mingbo": ["溟波蛟卫", "海怪", "渊鳞鲛", "蛟蛇", "溟波龙裔", "海妖", "溟波老龙"],
+        "jiuyou-wangchuan": ["忘川溺魂", "洞穴幽灵", "冥泽雾魅", "蜘蛛精", "泥浆怪", "幽冥灯魂", "蚯蚓怪", "影魔仔", "井中寒魅"],
+        "jiuyou-mingze": ["冥泽雾魅", "泥浆怪", "洞穴幽灵", "影魔仔", "幽冥灯魂", "冥泽雾后"],
+        "jiuyou-youying": ["幽萤鬼火", "冥泽雾魅", "幽冥灯魂", "影魔仔", "洞穴幽灵", "忘川溺魂", "万萤之母"],
+        "jiuyou-fengdu": ["酆都鬼卒", "酆都判官", "纸钱童子", "酆都鬼将", "酆都鬼帝"],
+        "jiuyou-lunhui": ["水怪", "幽荧水母", "湖怪", "龟妖", "淡水鲛人", "湖妖", "水仙", "蛟蛇", "轮回守望者", "碧湖龙王"],
+        "jiuyou-jiuyou": ["冥泽雾魅", "幽冥灯魂", "冥河魔蛟", "洞穴幽灵", "轮回守望者", "九幽之主"],
+        "starry-huangquan": ["彼岸花妖", "黄泉石俑", "黄泉引路人", "马面巡使", "望乡台主"],
+        "starry-tianshu": ["星官傀儡", "天狼崽", "星砂妖", "量天尺灵", "浑天仪妖", "天枢星君"],
+        "starry-yinhe": ["星槎精灵", "银河摆渡鸦", "星津都尉", "星鳌崽", "银涛夫人", "银河龙伯"]
     },
     // 卷轴地图的种族分区（2026-12-20 重排）：第 1 章 = mapChapters[map][0]。每图 3 章各用一组不同的怪，
     // 互不重复；组内每种怪都在左/中（可当精英）+ 右（可当 BOSS），所以图鉴的普通 / 精英 / BOSS 三形态都可达。
@@ -1846,7 +2600,24 @@ const gameMetadata = {
             ["峡谷蜥蜴","秃鹫"],   // 左段
             ["秃鹫","岩蛇"],   // 中段
             ["峡谷蜥蜴","秃鹫","岩蛇"]   // 右段·BOSS（BOSS 级怪如峡谷领主 / 风魔不入此表——它们只活在 mapChapters 章池里）
-        ]
+        ],
+
+        /* ==================== 第四批：新世界 15 图（2026-12-27 接入，= 各图第 1 章 zones） ==================== */
+        "donghai-haiwu": [ ["海雾妖", "鱼精"], ["虾兵", "蟹将"], ["蟹将", "海雾妖", "鱼精", "虾兵"], ],
+        "donghai-shanhu": [ ["珊瑚精", "鱼精"], ["海雾妖", "虾兵", "蟹将"], ["虾兵", "蟹将", "珊瑚精", "鱼精", "海雾妖"], ],
+        "donghai-chenxing": [ ["星鲸幼崽", "海怪"], ["渊鳞鲛"], ["蛟蛇", "星鲸幼崽", "渊鳞鲛"], ],
+        "donghai-luogong": [ ["鲛人", "海马精"], ["溟波蛟卫", "淡水鲛人"], ["海妖", "淡水鲛人", "鲛人", "海马精", "溟波蛟卫"], ],
+        "donghai-guixu": [ ["幽荧水母", "鲤鱼精"], ["渊鳞鲛", "海妖"], ["海妖", "幽荧水母", "鲤鱼精", "渊鳞鲛"], ],
+        "donghai-mingbo": [ ["溟波蛟卫", "海怪"], ["渊鳞鲛"], ["蛟蛇", "溟波蛟卫", "海怪"], ],
+        "jiuyou-wangchuan": [ ["忘川溺魂", "洞穴幽灵"], ["冥泽雾魅", "蜘蛛精", "泥浆怪"], ["蜘蛛精", "泥浆怪", "忘川溺魂", "洞穴幽灵", "冥泽雾魅"], ],
+        "jiuyou-mingze": [ ["冥泽雾魅", "泥浆怪"], ["洞穴幽灵"], ["影魔仔", "冥泽雾魅", "泥浆怪", "洞穴幽灵"], ],
+        "jiuyou-youying": [ ["幽萤鬼火", "冥泽雾魅"], ["幽冥灯魂", "影魔仔", "洞穴幽灵"], ["影魔仔", "洞穴幽灵", "幽萤鬼火", "冥泽雾魅"], ],
+        "jiuyou-fengdu": [ ["酆都鬼卒", "酆都判官"], ["纸钱童子"], ["酆都鬼卒", "酆都判官", "纸钱童子"], ],
+        "jiuyou-lunhui": [ ["水怪", "幽荧水母"], ["湖怪", "龟妖"], ["龟妖", "水怪", "幽荧水母", "湖怪"], ],
+        "jiuyou-jiuyou": [ ["冥泽雾魅", "幽冥灯魂"], ["冥河魔蛟", "洞穴幽灵"], ["洞穴幽灵", "幽冥灯魂", "冥河魔蛟"], ],
+        "starry-huangquan": [ ["彼岸花妖", "黄泉石俑"], ["黄泉引路人"], ["黄泉引路人", "彼岸花妖", "黄泉石俑"], ],
+        "starry-tianshu": [ ["星官傀儡", "天狼崽"], ["星砂妖"], ["星官傀儡", "天狼崽", "星砂妖"], ],
+        "starry-yinhe": [ ["星槎精灵", "银河摆渡鸦"], ["星津都尉"], ["星津都尉", "星槎精灵", "银河摆渡鸦"], ]
     },
 
     // ==================== 地图章节（2026-12-19「一个地图一下就走完了」）====================
@@ -3888,8 +4659,673 @@ const gameMetadata = {
                         "desc": "法座空着，座前的香炉却是满的。"
                     }
                 ]
+            },
+/* ==================== 第四批：新世界 15 图 45 章（world-expansion-design.md §3 定稿，2026-12-27 接入） ====================
+ * 章池契约（全图层面）：每种怪都在某章左/中（精英格可达）+ 某章右（BOSS 格可达）→ 图鉴三格全可达。
+ * 章内分布按设计稿原表（章 Boss 加粗保持原位），只对不可达怪做最小补位。
+ * reqStage = 章下限 T 所在阶段（跨境界带 clamp 10 阶）；tint 为程序乘色（qchapter.js multiply）。
+ */
+        ],
+        "donghai-haiwu": [
+            {
+                "name": "外滩渔村",
+                "zones": [
+                    ["海雾妖", "鱼精"],
+                    ["虾兵", "蟹将"],
+                    ["蟹将", "海雾妖", "鱼精", "虾兵"],
+                ],
+                "level": [241, 283],
+                "reqStage": {"realm": 1, "stage": 4},
+                "landmarks": [
+                    { "x": 0.18, "name": "废渔码头", "icon": "fa-ship", "desc": "半沉的渔船斜在滩上，缆绳被雾浸得发白。" },
+                    { "x": 0.62, "name": "灯塔残基", "icon": "fa-tower-observation", "desc": "灯塔只剩底座，雾夜里曾为渔人指路。" },
+                ],
+            },
+            {
+                "name": "雾中林带",
+                "zones": [
+                    ["海马精", "贝壳精"],
+                    ["海雾妖", "鲛人", "海妖"],
+                    ["海妖", "海马精", "贝壳精", "鲛人"],
+                ],
+                "level": [284, 326],
+                "reqStage": {"realm": 1, "stage": 6},
+                "landmarks": [
+                    { "x": 0.18, "name": "雾中神龛", "icon": "fa-scroll", "desc": "渔民供着龙王牌位，香灰积了三指厚。" },
+                    { "x": 0.62, "name": "搁浅龙骨", "icon": "fa-dragon", "desc": "巨大的骨架陷在滩涂里，像是龙的遗骸。" },
+                ],
+            },
+            {
+                "name": "雾隐龙巢",
+                "zones": [
+                    ["螺岩妖", "虾兵"],
+                    ["海怪", "海雾妖", "雾隐龙君"],
+                    ["雾隐龙君", "螺岩妖", "海怪"],
+                ],
+                "level": [327, 370],
+                "reqStage": {"realm": 1, "stage": 9},
+                "landmarks": [
+                    { "x": 0.18, "name": "沉雾龙穴", "icon": "fa-dungeon", "desc": "雾气从洞口涌出，隐约听见龙吟。" },
+                    { "x": 0.62, "name": "龙宫旧阶", "icon": "fa-stairs", "desc": "残破的白玉阶伸进海雾深处，是龙宫的旧路。" },
+                ],
             }
-        ]
+        ],
+        "donghai-shanhu": [
+            {
+                "name": "珊瑚花园",
+                "zones": [
+                    ["珊瑚精", "鱼精"],
+                    ["海雾妖", "虾兵", "蟹将"],
+                    ["虾兵", "蟹将", "珊瑚精", "鱼精", "海雾妖"],
+                ],
+                "level": [311, 350],
+                "reqStage": {"realm": 1, "stage": 8},
+                "landmarks": [
+                    { "x": 0.18, "name": "珊瑚苗圃", "icon": "fa-seedling", "desc": "彩色珊瑚像花园一样排列，鱼群在枝间穿梭。" },
+                    { "x": 0.62, "name": "采珠人筏", "icon": "fa-ship", "desc": "废弃的采珠筏上还散落着空蚌壳。" },
+                ],
+            },
+            {
+                "name": "珠贝崖",
+                "zones": [
+                    ["贝壳精", "海马精"],
+                    ["珊瑚精", "鲛人", "海妖", "淡水鲛人"],
+                    ["海妖", "淡水鲛人", "贝壳精", "海马精", "鲛人"],
+                ],
+                "level": [351, 390],
+                "reqStage": {"realm": 1, "stage": 10},
+                "landmarks": [
+                    { "x": 0.18, "name": "珠蚌崖壁", "icon": "fa-gem", "desc": "崖壁上嵌满巨蚌，蚌壳开合吐着珍珠。" },
+                    { "x": 0.62, "name": "鲸落祭台", "icon": "fa-monument", "desc": "古人鲸祭的石头台座，刻满海纹。" },
+                ],
+            },
+            {
+                "name": "脊顶龙柱",
+                "zones": [
+                    ["珊瑚精", "海怪"],
+                    ["碧波蛟"],
+                    ["海妖", "海怪", "碧波蛟"],
+                ],
+                "level": [391, 430],
+                "reqStage": null,
+                "landmarks": [
+                    { "x": 0.18, "name": "脊顶龙柱", "icon": "fa-layer-group", "desc": "海脊顶端立着盘龙石柱，柱身缠满藤壶。" },
+                    { "x": 0.62, "name": "蛟巢风口", "icon": "fa-wind", "desc": "海脊裂口呼啸着穿海风，是蛟龙出入的巢道。" },
+                ],
+            }
+        ],
+        "donghai-chenxing": [
+            {
+                "name": "沟口沉星滩",
+                "zones": [
+                    ["星鲸幼崽", "海怪"],
+                    ["渊鳞鲛"],
+                    ["蛟蛇", "星鲸幼崽", "渊鳞鲛"],
+                ],
+                "level": [386, 424],
+                "reqStage": {"realm": 2, "stage": 1},
+                "landmarks": [
+                    { "x": 0.18, "name": "沉星滩", "icon": "fa-star", "desc": "深夜里海沟口漂浮着幽蓝的光，像落海的星星。" },
+                    { "x": 0.62, "name": "沟口石碑", "icon": "fa-scroll", "desc": "碑文被海水蚀平，只余「星沉」二字。" },
+                ],
+            },
+            {
+                "name": "幽光深带",
+                "zones": [
+                    ["渊鳞鲛", "幽荧水母"],
+                    ["星鲸幼崽"],
+                    ["海怪", "蛟蛇", "幽荧水母"],
+                ],
+                "level": [425, 462],
+                "reqStage": {"realm": 2, "stage": 3},
+                "landmarks": [
+                    { "x": 0.18, "name": "幽光藻林", "icon": "fa-lightbulb", "desc": "深水藻类发着幽光，照亮海沟的分层。" },
+                    { "x": 0.62, "name": "星鲸墓场", "icon": "fa-bone", "desc": "星鲸的骨架沉在沟底，幼崽绕着游弋。" },
+                ],
+            },
+            {
+                "name": "沉星古船",
+                "zones": [
+                    ["渊鳞鲛", "蛟蛇"],
+                    ["溟波蛟卫"],
+                    ["海怪", "溟波蛟卫"],
+                ],
+                "level": [463, 500],
+                "reqStage": {"realm": 2, "stage": 5},
+                "landmarks": [
+                    { "x": 0.18, "name": "古船残骸", "icon": "fa-ship", "desc": "巨大的古船倒扣在沟底，船身长满藤壶。" },
+                    { "x": 0.62, "name": "船心宝库", "icon": "fa-box", "desc": "古船核心舱的舱门半开，里面泛着微光。" },
+                ],
+            }
+        ],
+        "donghai-luogong": [
+            {
+                "name": "宫门螺道",
+                "zones": [
+                    ["鲛人", "海马精"],
+                    ["溟波蛟卫", "淡水鲛人"],
+                    ["海妖", "淡水鲛人", "鲛人", "海马精", "溟波蛟卫"],
+                ],
+                "level": [441, 480],
+                "reqStage": {"realm": 2, "stage": 4},
+                "landmarks": [
+                    { "x": 0.18, "name": "螺道宫门", "icon": "fa-door-open", "desc": "巨型海螺旋成的宫门，门后有守卫巡逻。" },
+                    { "x": 0.62, "name": "螺壳回廊", "icon": "fa-stairs", "desc": "回廊顺着螺壳纹理盘旋而上。" },
+                ],
+            },
+            {
+                "name": "明珠殿廊",
+                "zones": [
+                    ["溟波蛟卫", "鲛人"],
+                    ["螺宫守卫", "海怪"],
+                    ["海怪", "淡水鲛人", "螺宫守卫"],
+                ],
+                "level": [481, 520],
+                "reqStage": {"realm": 2, "stage": 6},
+                "landmarks": [
+                    { "x": 0.18, "name": "明珠殿廊", "icon": "fa-gem", "desc": "殿柱间悬着夜明珠，照得海水发亮。" },
+                    { "x": 0.62, "name": "珍珠帘幕", "icon": "fa-water", "desc": "成串珍珠垂成帘幕，隔开内外殿。" },
+                ],
+            },
+            {
+                "name": "螺宫王座",
+                "zones": [
+                    ["螺宫守卫", "海妖"],
+                    ["溟波蛟卫", "螺宫老龙"],
+                    ["螺宫老龙", "海怪"],
+                ],
+                "level": [521, 560],
+                "reqStage": {"realm": 2, "stage": 7},
+                "landmarks": [
+                    { "x": 0.18, "name": "王座大殿", "icon": "fa-crown", "desc": "老龙的王座由巨蚌托起，俯瞰整座螺宫。" },
+                    { "x": 0.62, "name": "觐见广场", "icon": "fa-chess-board", "desc": "广场铺着白玉砖，是群虾朝贺的地方。" },
+                ],
+            }
+        ],
+        "donghai-guixu": [
+            {
+                "name": "白骨珊瑚滩",
+                "zones": [
+                    ["幽荧水母", "鲤鱼精"],
+                    ["渊鳞鲛", "海妖"],
+                    ["海妖", "幽荧水母", "鲤鱼精", "渊鳞鲛"],
+                ],
+                "level": [756, 834],
+                "reqStage": {"realm": 3, "stage": 5},
+                "landmarks": [
+                    { "x": 0.18, "name": "白骨珊瑚滩", "icon": "fa-bone", "desc": "珊瑚长在白骨上，分不清哪是骨哪是花。" },
+                    { "x": 0.62, "name": "碎船带", "icon": "fa-ship", "desc": "千百沉船的碎片铺成一条通往海眼的道。" },
+                ],
+            },
+            {
+                "name": "沉船墓地",
+                "zones": [
+                    ["渊鳞鲛", "海怪"],
+                    ["蛟蛇", "淡水鲛人"],
+                    ["淡水鲛人", "海怪", "蛟蛇"],
+                ],
+                "level": [835, 912],
+                "reqStage": {"realm": 3, "stage": 7},
+                "landmarks": [
+                    { "x": 0.18, "name": "沉船墓地", "icon": "fa-skull", "desc": "船骸层层叠叠，是历代闯海者的葬地。" },
+                    { "x": 0.62, "name": "守墓灯柱", "icon": "fa-fire", "desc": "幽荧水母聚在灯柱周围，像守墓的灯。" },
+                ],
+            },
+            {
+                "name": "海眼之心",
+                "zones": [
+                    ["幽荧水母", "蛟蛇"],
+                    ["归墟噬魂兽", "渊鳞鲛", "归墟之主"],
+                    ["归墟之主", "归墟噬魂兽"],
+                ],
+                "level": [913, 990],
+                "reqStage": {"realm": 3, "stage": 9},
+                "landmarks": [
+                    { "x": 0.18, "name": "海眼漩涡", "icon": "fa-circle-notch", "desc": "旋转的深渊海眼，吞着周围的一切。" },
+                    { "x": 0.62, "name": "海眼之心", "icon": "fa-eye", "desc": "漩涡最深处有一只「眼睛」在缓缓转动。" },
+                ],
+            }
+        ],
+        "donghai-mingbo": [
+            {
+                "name": "墟市残骸",
+                "zones": [
+                    ["溟波蛟卫", "海怪"],
+                    ["渊鳞鲛"],
+                    ["蛟蛇", "溟波蛟卫", "海怪"],
+                ],
+                "level": [850, 910],
+                "reqStage": {"realm": 3, "stage": 7},
+                "landmarks": [
+                    { "x": 0.18, "name": "墟市残骸", "icon": "fa-store", "desc": "龙墟市集的残垣，还挂着褪色的幌子。" },
+                    { "x": 0.62, "name": "碎骨商道", "icon": "fa-road", "desc": "用龙骨铺成的商道，通向墟市深处。" },
+                ],
+            },
+            {
+                "name": "龙骨长廊",
+                "zones": [
+                    ["溟波蛟卫", "蛟蛇"],
+                    ["溟波龙裔", "渊鳞鲛", "海妖"],
+                    ["海妖", "溟波龙裔"],
+                ],
+                "level": [911, 970],
+                "reqStage": {"realm": 3, "stage": 9},
+                "landmarks": [
+                    { "x": 0.18, "name": "龙骨长廊", "icon": "fa-dragon", "desc": "完整龙骨架搭成的长廊，气势逼人。" },
+                    { "x": 0.62, "name": "龙鳞壁画", "icon": "fa-paintbrush", "desc": "壁上用龙鳞拼出溟波龙族的历史。" },
+                ],
+            },
+            {
+                "name": "龙墟深渊",
+                "zones": [
+                    ["溟波龙裔", "蛟蛇"],
+                    ["溟波蛟卫", "溟波老龙"],
+                    ["溟波老龙", "渊鳞鲛"],
+                ],
+                "level": [971, 1030],
+                "reqStage": {"realm": 3, "stage": 10},
+                "landmarks": [
+                    { "x": 0.18, "name": "龙墟深渊", "icon": "fa-dungeon", "desc": "墟市尽头的深渊，是老龙蛰居之地。" },
+                    { "x": 0.62, "name": "深渊龙吟", "icon": "fa-volume-high", "desc": "深渊里传出低沉龙吟，水波都跟着颤。" },
+                ],
+            }
+        ],
+        "jiuyou-wangchuan": [
+            {
+                "name": "忘川溪径",
+                "zones": [
+                    ["忘川溺魂", "洞穴幽灵"],
+                    ["冥泽雾魅", "蜘蛛精", "泥浆怪"],
+                    ["蜘蛛精", "泥浆怪", "忘川溺魂", "洞穴幽灵", "冥泽雾魅"],
+                ],
+                "level": [1060, 1120],
+                "reqStage": {"realm": 4, "stage": 2},
+                "landmarks": [
+                    { "x": 0.18, "name": "忘川溪径", "icon": "fa-water", "desc": "溪水灰白，据说喝了会忘掉前尘。" },
+                    { "x": 0.62, "name": "溺魂石", "icon": "fa-ghost", "desc": "溪边立石，缠着忘川溺魂的低语。" },
+                ],
+            },
+            {
+                "name": "落花潭",
+                "zones": [
+                    ["忘川溺魂", "幽冥灯魂"],
+                    ["蚯蚓怪"],
+                    ["影魔仔", "蚯蚓怪"],
+                ],
+                "level": [1121, 1180],
+                "reqStage": {"realm": 4, "stage": 4},
+                "landmarks": [
+                    { "x": 0.18, "name": "落花潭", "icon": "fa-fan", "desc": "潭面浮着不谢的花瓣，花瓣下有影涌动。" },
+                    { "x": 0.62, "name": "花影渡口", "icon": "fa-ship", "desc": "渡口的船没有船夫，船票是一朵花。" },
+                ],
+            },
+            {
+                "name": "川源古井",
+                "zones": [
+                    ["忘川溺魂", "影魔仔"],
+                    ["井中寒魅"],
+                    ["幽冥灯魂", "井中寒魅"],
+                ],
+                "level": [1181, 1240],
+                "reqStage": {"realm": 4, "stage": 5},
+                "landmarks": [
+                    { "x": 0.18, "name": "川源古井", "icon": "fa-circle-notch", "desc": "忘川的源头是一口古井，井水深不见底。" },
+                    { "x": 0.62, "name": "井畔碑亭", "icon": "fa-scroll", "desc": "亭中石碑记着忘川的来历。" },
+                ],
+            }
+        ],
+        "jiuyou-mingze": [
+            {
+                "name": "泽缘栈道",
+                "zones": [
+                    ["冥泽雾魅", "泥浆怪"],
+                    ["洞穴幽灵"],
+                    ["影魔仔", "冥泽雾魅", "泥浆怪", "洞穴幽灵"],
+                ],
+                "level": [1201, 1284],
+                "reqStage": {"realm": 4, "stage": 6},
+                "landmarks": [
+                    { "x": 0.18, "name": "泽缘栈道", "icon": "fa-road", "desc": "沼泽边缘的木栈道，每一步都在下沉。" },
+                    { "x": 0.62, "name": "引路灯笼", "icon": "fa-lightbulb", "desc": "幽灵灯笼飘在雾里，引人走向泽心。" },
+                ],
+            },
+            {
+                "name": "冥林深处",
+                "zones": [
+                    ["幽冥灯魂", "洞穴幽灵"],
+                    ["冥泽雾魅", "影魔仔"],
+                    ["幽冥灯魂"],
+                ],
+                "level": [1285, 1367],
+                "reqStage": {"realm": 4, "stage": 7},
+                "landmarks": [
+                    { "x": 0.18, "name": "冥林深处", "icon": "fa-tree", "desc": "冥泽的枯林，枝上挂着雾凝成的茧。" },
+                    { "x": 0.62, "name": "祭坛遗址", "icon": "fa-monument", "desc": "荒废的祭坛，供品是发光的冥花。" },
+                ],
+            },
+            {
+                "name": "祭坛遗址",
+                "zones": [
+                    ["幽冥灯魂", "影魔仔"],
+                    ["冥泽雾魅", "冥泽雾后"],
+                    ["冥泽雾后"],
+                ],
+                "level": [1368, 1450],
+                "reqStage": {"realm": 4, "stage": 9},
+                "landmarks": [
+                    { "x": 0.18, "name": "雾后巢穴", "icon": "fa-smog", "desc": "雾气最浓处，冥泽雾后的领地。" },
+                    { "x": 0.62, "name": "沼心孤岛", "icon": "fa-mountain", "desc": "沼泽中心的孤岛，岛上有旧的王座。" },
+                ],
+            }
+        ],
+        "jiuyou-youying": [
+            {
+                "name": "萤火滩",
+                "zones": [
+                    ["幽萤鬼火", "冥泽雾魅"],
+                    ["幽冥灯魂", "影魔仔", "洞穴幽灵"],
+                    ["影魔仔", "洞穴幽灵", "幽萤鬼火", "冥泽雾魅"],
+                ],
+                "level": [1330, 1406],
+                "reqStage": {"realm": 4, "stage": 8},
+                "landmarks": [
+                    { "x": 0.18, "name": "萤火滩", "icon": "fa-star", "desc": "滩涂上萤火聚散，像另一种星空。" },
+                    { "x": 0.62, "name": "萤市遗墟", "icon": "fa-store", "desc": "曾经交易萤火的市集，现在只剩鬼火。" },
+                ],
+            },
+            {
+                "name": "萤竹林",
+                "zones": [
+                    ["幽萤鬼火", "幽冥灯魂"],
+                    ["忘川溺魂"],
+                    ["影魔仔", "忘川溺魂"],
+                ],
+                "level": [1407, 1483],
+                "reqStage": {"realm": 4, "stage": 10},
+                "landmarks": [
+                    { "x": 0.18, "name": "萤竹林", "icon": "fa-leaf", "desc": "竹叶间飞舞着萤火，竹林深处有目光。" },
+                    { "x": 0.62, "name": "萤泉", "icon": "fa-droplet", "desc": "泉水带着萤光，饮之通冥。" },
+                ],
+            },
+            {
+                "name": "谷底萤渊",
+                "zones": [
+                    ["幽萤鬼火", "忘川溺魂"],
+                    ["万萤之母"],
+                    ["幽冥灯魂", "万萤之母"],
+                ],
+                "level": [1484, 1560],
+                "reqStage": null,
+                "landmarks": [
+                    { "x": 0.18, "name": "谷底萤渊", "icon": "fa-eye", "desc": "谷底萤火汇成漩涡，万萤之母居其中。" },
+                    { "x": 0.62, "name": "萤母王台", "icon": "fa-crown", "desc": "萤光凝成的王台，万萤环绕。" },
+                ],
+            }
+        ],
+        "jiuyou-fengdu": [
+            {
+                "name": "鬼门关道",
+                "zones": [
+                    ["酆都鬼卒", "酆都判官"],
+                    ["纸钱童子"],
+                    ["酆都鬼卒", "酆都判官", "纸钱童子"],
+                ],
+                "level": [1500, 1550],
+                "reqStage": {"realm": 5, "stage": 1},
+                "landmarks": [
+                    { "x": 0.18, "name": "鬼门关道", "icon": "fa-door-closed", "desc": "通往酆都的关道，门内门外两世。" },
+                    { "x": 0.62, "name": "关吏小屋", "icon": "fa-house", "desc": "把关鬼差的哨所，名册摊在桌上。" },
+                ],
+            },
+            {
+                "name": "黄泉街市",
+                "zones": [
+                    ["酆都鬼卒", "酆都判官"],
+                    ["酆都鬼将", "纸钱童子"],
+                    ["酆都鬼将"],
+                ],
+                "level": [1551, 1600],
+                "reqStage": {"realm": 5, "stage": 3},
+                "landmarks": [
+                    { "x": 0.18, "name": "黄泉街市", "icon": "fa-store", "desc": "鬼市的街道，铺面卖的都是回忆。" },
+                    { "x": 0.62, "name": "纸钱铺", "icon": "fa-money-bill-1", "desc": "童子在铺子里折纸钱，折好的堆成山。" },
+                ],
+            },
+            {
+                "name": "天子殿墟",
+                "zones": [
+                    ["酆都鬼将", "酆都判官"],
+                    ["酆都鬼帝"],
+                    ["酆都鬼帝"],
+                ],
+                "level": [1601, 1650],
+                "reqStage": {"realm": 5, "stage": 4},
+                "landmarks": [
+                    { "x": 0.18, "name": "天子殿墟", "icon": "fa-crown", "desc": "酆都天子的旧殿，殿基仍在。" },
+                    { "x": 0.62, "name": "鬼帝宝座", "icon": "fa-chair", "desc": "殿墟深处的宝座，坐着就不想走。" },
+                ],
+            }
+        ],
+        "jiuyou-lunhui": [
+            {
+                "name": "渡台码头",
+                "zones": [
+                    ["水怪", "幽荧水母"],
+                    ["湖怪", "龟妖"],
+                    ["龟妖", "水怪", "幽荧水母", "湖怪"],
+                ],
+                "level": [1551, 1627],
+                "reqStage": {"realm": 5, "stage": 3},
+                "landmarks": [
+                    { "x": 0.18, "name": "渡台码头", "icon": "fa-ship", "desc": "轮回海的渡台，亡魂排队等渡。" },
+                    { "x": 0.62, "name": "经幡柱", "icon": "fa-flag", "desc": "幡柱上挂满超度的经幡。" },
+                ],
+            },
+            {
+                "name": "经幡海径",
+                "zones": [
+                    ["淡水鲛人", "湖妖"],
+                    ["水仙"],
+                    ["蛟蛇", "淡水鲛人", "水仙"],
+                ],
+                "level": [1628, 1704],
+                "reqStage": {"realm": 5, "stage": 4},
+                "landmarks": [
+                    { "x": 0.18, "name": "经幡海径", "icon": "fa-road", "desc": "海面上的经幡长径，走过去不湿鞋。" },
+                    { "x": 0.62, "name": "镜台遗构", "icon": "fa-monument", "desc": "前朝镜台的残骸，镜面早已碎裂。" },
+                ],
+            },
+            {
+                "name": "轮回镜湖",
+                "zones": [
+                    ["轮回守望者", "蛟蛇"],
+                    ["碧湖龙王"],
+                    ["湖妖", "轮回守望者", "碧湖龙王"],
+                ],
+                "level": [1705, 1780],
+                "reqStage": {"realm": 5, "stage": 5},
+                "landmarks": [
+                    { "x": 0.18, "name": "轮回镜湖", "icon": "fa-circle-notch", "desc": "湖面是一面镜子，照出来世的样子。" },
+                    { "x": 0.62, "name": "守望者高台", "icon": "fa-eye", "desc": "守望者站过高台，俯瞰整个湖面。" },
+                ],
+            }
+        ],
+        "jiuyou-jiuyou": [
+            {
+                "name": "冥河滩",
+                "zones": [
+                    ["冥泽雾魅", "幽冥灯魂"],
+                    ["冥河魔蛟", "洞穴幽灵"],
+                    ["洞穴幽灵", "幽冥灯魂", "冥河魔蛟"],
+                ],
+                "level": [1711, 1810],
+                "reqStage": {"realm": 5, "stage": 6},
+                "landmarks": [
+                    { "x": 0.18, "name": "冥河滩", "icon": "fa-water", "desc": "冥河最下游的滩涂，河水黑得发亮。" },
+                    { "x": 0.62, "name": "渡魂篝火", "icon": "fa-fire", "desc": "滩上的鬼火堆，引渡迷路的魂。" },
+                ],
+            },
+            {
+                "name": "冥骨回廊",
+                "zones": [
+                    ["冥河魔蛟", "轮回守望者"],
+                    ["幽冥灯魂"],
+                    ["冥泽雾魅", "轮回守望者"],
+                ],
+                "level": [1811, 1910],
+                "reqStage": {"realm": 5, "stage": 7},
+                "landmarks": [
+                    { "x": 0.18, "name": "冥骨回廊", "icon": "fa-bone", "desc": "巨大冥骨搭成的回廊，通向王庭。" },
+                    { "x": 0.62, "name": "回廊壁画", "icon": "fa-paintbrush", "desc": "壁画上画着九幽的历代君王。" },
+                ],
+            },
+            {
+                "name": "九幽王庭",
+                "zones": [
+                    ["九幽之主", "冥河魔蛟"],
+                    ["轮回守望者"],
+                    ["九幽之主"],
+                ],
+                "level": [1911, 2009],
+                "reqStage": {"realm": 5, "stage": 9},
+                "landmarks": [
+                    { "x": 0.18, "name": "九幽王庭", "icon": "fa-crown", "desc": "九幽之主的王庭，黑玉砌成。" },
+                    { "x": 0.62, "name": "幽冥王座", "icon": "fa-chair", "desc": "王庭深处的王座，寒气逼人。" },
+                ],
+            }
+        ],
+        "starry-huangquan": [
+            {
+                "name": "落魂坡",
+                "zones": [
+                    ["彼岸花妖", "黄泉石俑"],
+                    ["黄泉引路人"],
+                    ["黄泉引路人", "彼岸花妖", "黄泉石俑"],
+                ],
+                "level": [1650, 1716],
+                "reqStage": {"realm": 5, "stage": 4},
+                "landmarks": [
+                    { "x": 0.18, "name": "落魂坡", "icon": "fa-road", "desc": "星辰坠落之地，坡上开着彼岸花。" },
+                    { "x": 0.62, "name": "花海小径", "icon": "fa-fan", "desc": "彼岸花海中的小径，花下有俑影。" },
+                ],
+            },
+            {
+                "name": "望乡崖",
+                "zones": [
+                    ["马面巡使", "彼岸花妖"],
+                    ["黄泉石俑"],
+                    ["黄泉引路人", "马面巡使"],
+                ],
+                "level": [1717, 1783],
+                "reqStage": {"realm": 5, "stage": 6},
+                "landmarks": [
+                    { "x": 0.18, "name": "望乡崖", "icon": "fa-mountain", "desc": "崖边能望见故乡的星，是留给亡魂的慰藉。" },
+                    { "x": 0.62, "name": "石俑军阵", "icon": "fa-users", "desc": "黄泉石俑列成的军阵，千年不动。" },
+                ],
+            },
+            {
+                "name": "天门古渡",
+                "zones": [
+                    ["黄泉石俑", "望乡台主"],
+                    ["马面巡使"],
+                    ["望乡台主"],
+                ],
+                "level": [1784, 1850],
+                "reqStage": {"realm": 5, "stage": 7},
+                "landmarks": [
+                    { "x": 0.18, "name": "天门古渡", "icon": "fa-door-open", "desc": "通往星穹的古渡，门后是天穹。" },
+                    { "x": 0.62, "name": "引路灯龛", "icon": "fa-fire", "desc": "路旁灯龛里燃着幽幽的引路火。" },
+                ],
+            }
+        ],
+        "starry-tianshu": [
+            {
+                "name": "星砧广场",
+                "zones": [
+                    ["星官傀儡", "天狼崽"],
+                    ["星砂妖"],
+                    ["星官傀儡", "天狼崽", "星砂妖"],
+                ],
+                "level": [1780, 1830],
+                "reqStage": {"realm": 5, "stage": 7},
+                "landmarks": [
+                    { "x": 0.18, "name": "星砧广场", "icon": "fa-hammer", "desc": "锻造星器的广场，砧上还留着星砂。" },
+                    { "x": 0.62, "name": "星砂炉", "icon": "fa-fire", "desc": "熔炼星砂的炉子，炉火是蓝色的。" },
+                ],
+            },
+            {
+                "name": "浑天回廊",
+                "zones": [
+                    ["量天尺灵", "星官傀儡"],
+                    ["浑天仪妖"],
+                    ["量天尺灵", "浑天仪妖"],
+                ],
+                "level": [1831, 1880],
+                "reqStage": {"realm": 5, "stage": 8},
+                "landmarks": [
+                    { "x": 0.18, "name": "浑天回廊", "icon": "fa-compass", "desc": "回廊壁上镶着浑天仪的残盘。" },
+                    { "x": 0.62, "name": "观星台阶", "icon": "fa-stairs", "desc": "通往台顶的石阶，每级刻一个星官名。" },
+                ],
+            },
+            {
+                "name": "天枢殿顶",
+                "zones": [
+                    ["天狼崽", "星砂妖"],
+                    ["量天尺灵", "天枢星君"],
+                    ["天枢星君"],
+                ],
+                "level": [1881, 1930],
+                "reqStage": null,
+                "landmarks": [
+                    { "x": 0.18, "name": "天枢殿顶", "icon": "fa-crown", "desc": "观星台最顶的大殿，天枢星君在此观天。" },
+                    { "x": 0.62, "name": "浑天大仪", "icon": "fa-globe", "desc": "殿顶的巨型浑天仪，缓缓转动不停。" },
+                ],
+            }
+        ],
+        "starry-yinhe": [
+            {
+                "name": "星槎码头",
+                "zones": [
+                    ["星槎精灵", "银河摆渡鸦"],
+                    ["星津都尉"],
+                    ["星津都尉", "星槎精灵", "银河摆渡鸦"],
+                ],
+                "level": [1880, 1923],
+                "reqStage": {"realm": 5, "stage": 8},
+                "landmarks": [
+                    { "x": 0.18, "name": "星槎码头", "icon": "fa-ship", "desc": "停靠星槎的码头，槎船泊在银河边。" },
+                    { "x": 0.62, "name": "系槎桩", "icon": "fa-anchor", "desc": "系住星槎的巨桩，桩身缠着星光。" },
+                ],
+            },
+            {
+                "name": "银涛栈桥",
+                "zones": [
+                    ["星鳌崽", "星槎精灵"],
+                    ["银涛夫人"],
+                    ["星鳌崽", "银涛夫人"],
+                ],
+                "level": [1924, 1966],
+                "reqStage": {"realm": 5, "stage": 9},
+                "landmarks": [
+                    { "x": 0.18, "name": "银涛栈桥", "icon": "fa-water", "desc": "架在银色波涛上的栈桥，桥下有鱼跃。" },
+                    { "x": 0.62, "name": "渡鸦哨塔", "icon": "fa-tower-observation", "desc": "摆渡鸦栖息的哨塔，塔灯不灭。" },
+                ],
+            },
+            {
+                "name": "龙伯钓台",
+                "zones": [
+                    ["星鳌崽", "银河龙伯"],
+                    ["银河摆渡鸦"],
+                    ["银河龙伯"],
+                ],
+                "level": [1967, 2009],
+                "reqStage": {"realm": 5, "stage": 10},
+                "landmarks": [
+                    { "x": 0.18, "name": "龙伯钓台", "icon": "fa-fish", "desc": "龙伯钓鱼的钓台，钓的是星辰。" },
+                    { "x": 0.62, "name": "钓竿石影", "icon": "fa-wand-sparkles", "desc": "巨大的钓竿插在石中，竿线没入银河。" },
+                ],
+            }
+        ],
     },
 
     // 地图门槛（realm + stage）：2026-12-20 从「大境界」细化到「阶段」。
@@ -3910,7 +5346,27 @@ const gameMetadata = {
         "xianxia-forest":    { realm: 3, stage: 5, name: "金丹" },   // 金丹中期（T756）
         "xianxia-cave":      { realm: 4, stage: 1, name: "元婴" },
         "xianxia-volcano":   { realm: 4, stage: 5, name: "元婴" },   // 元婴中期（T1126）
-        "xianxia-heaven":    { realm: 5, stage: 1, name: "化神" }    // 终局
+        "xianxia-heaven":    { realm: 5, stage: 1, name: "化神" },   // 终局
+
+        /* ==================== 第四批：新世界 15 图门槛（world-expansion-design.md §2.2~2.4 定稿） ====================
+         * 世界入口按 §2：东海 = 海滩（波1 设定「渔翁授航路」）；九幽 = 洞穴（「洞穴最深处裂隙」）；
+         * 星穹 = 九幽之底通关后开启的天门。realm 0~5 对应 武者/炼气/筑基/金丹/元婴/化神。
+         */
+        "donghai-haiwu":    { realm: 1, stage: 2, name: "炼气" },   // 海雾列岛（波1，东海入口图）
+        "donghai-shanhu":   { realm: 1, stage: 7, name: "炼气" },   // 珊瑚海脊
+        "donghai-chenxing": { realm: 2, stage: 2, name: "筑基" },   // 沉星海沟
+        "donghai-luogong":  { realm: 2, stage: 6, name: "筑基" },   // 螺宫遗境
+        "donghai-guixu":    { realm: 3, stage: 5, name: "金丹" },   // 归墟之眼
+        "donghai-mingbo":   { realm: 3, stage: 8, name: "金丹" },   // 溟波龙墟
+        "jiuyou-wangchuan": { realm: 4, stage: 3, name: "元婴" },   // 忘川源（九幽入口图）
+        "jiuyou-mingze":    { realm: 4, stage: 6, name: "元婴" },   // 冥泽外围
+        "jiuyou-youying":   { realm: 4, stage: 8, name: "元婴" },   // 幽萤谷
+        "jiuyou-fengdu":    { realm: 5, stage: 1, name: "化神" },   // 酆都遗址（波6）
+        "jiuyou-lunhui":    { realm: 5, stage: 3, name: "化神" },   // 轮回海
+        "jiuyou-jiuyou":    { realm: 5, stage: 6, name: "化神" },   // 九幽之底（幽冥线终局）
+        "starry-huangquan": { realm: 5, stage: 4, name: "化神" },   // 黄泉古道（星穹入口图，波6）
+        "starry-tianshu":   { realm: 5, stage: 7, name: "化神" },   // 天枢观星台
+        "starry-yinhe":     { realm: 5, stage: 9, name: "化神" }    // 银河渡（全游戏终局）
     },
 
     // 地图连接关系（2026-12-20 重排：按底图地理）。
@@ -3919,15 +5375,35 @@ const gameMetadata = {
     // 火山(右上) 挨着仙境(浮空岛)。山峰不再邻森林（隔着一整块大陆）。
     mapConnections: {
         "xianxia-mountain": ["xianxia-beach"],
-        "xianxia-beach": ["xianxia-mountain", "xianxia-plains"],
+        "xianxia-beach": ["xianxia-mountain", "xianxia-plains", "donghai-haiwu"],
         "xianxia-plains": ["xianxia-beach", "xianxia-canyon", "xianxia-lake"],
         "xianxia-canyon": ["xianxia-plains", "xianxia-desert", "xianxia-lake"],
         "xianxia-desert": ["xianxia-canyon", "xianxia-lake", "xianxia-forest", "xianxia-cave"],
         "xianxia-lake": ["xianxia-plains", "xianxia-canyon", "xianxia-desert", "xianxia-forest"],
         "xianxia-forest": ["xianxia-lake", "xianxia-desert", "xianxia-cave"],
-        "xianxia-cave": ["xianxia-desert", "xianxia-forest", "xianxia-volcano", "xianxia-heaven"],
+        "xianxia-cave": ["xianxia-desert", "xianxia-forest", "xianxia-volcano", "xianxia-heaven", "jiuyou-wangchuan"],
         "xianxia-volcano": ["xianxia-cave", "xianxia-heaven"],
-        "xianxia-heaven": ["xianxia-cave", "xianxia-volcano"]
+        "xianxia-heaven": ["xianxia-cave", "xianxia-volcano"],
+
+        /* ==================== 第四批：跨世界连接（2026-12-27） ====================
+         * §2 世界入口：东海从海滩坐船（渔翁授航路）、九幽从洞穴裂隙、星穹从九幽之底的天门。
+         * 世界内按 §2 各表的节点推进顺序连线；传送计价（BFS 步数）与迷雾「听说」发现都走这张表。
+         */
+        "donghai-haiwu": ["xianxia-beach", "donghai-shanhu"],
+        "donghai-shanhu": ["donghai-haiwu", "donghai-chenxing"],
+        "donghai-chenxing": ["donghai-shanhu", "donghai-luogong"],
+        "donghai-luogong": ["donghai-chenxing", "donghai-guixu"],
+        "donghai-guixu": ["donghai-luogong", "donghai-mingbo"],
+        "donghai-mingbo": ["donghai-guixu"],
+        "jiuyou-wangchuan": ["xianxia-cave", "jiuyou-mingze"],
+        "jiuyou-mingze": ["jiuyou-wangchuan", "jiuyou-youying"],
+        "jiuyou-youying": ["jiuyou-mingze", "jiuyou-fengdu"],
+        "jiuyou-fengdu": ["jiuyou-youying", "jiuyou-lunhui"],
+        "jiuyou-lunhui": ["jiuyou-fengdu", "jiuyou-jiuyou", "starry-huangquan"],
+        "jiuyou-jiuyou": ["jiuyou-lunhui", "starry-tianshu"],
+        "starry-huangquan": ["jiuyou-lunhui", "starry-tianshu"],
+        "starry-tianshu": ["starry-huangquan", "jiuyou-jiuyou", "starry-yinhe"],
+        "starry-yinhe": ["starry-tianshu"]
     },
 
     // ========== 世界地图地标（2026-12-20 迷雾版） ==========
@@ -3945,7 +5421,27 @@ const gameMetadata = {
         "xianxia-forest":   { x: 73, y: 63, name: "森林", icon: "tree",           radius: 12, label: "down" },
         "xianxia-volcano":  { x: 73, y: 25, name: "火山", icon: "fire",           radius: 12, label: "up" },
         "xianxia-cave":     { x: 85, y: 42, name: "洞穴", icon: "dungeon",        radius: 10, label: "down" },
-        "xianxia-heaven":   { x: 92, y: 12, name: "仙境", icon: "cloud",          radius: 11, label: "down" }
+        "xianxia-heaven":   { x: 92, y: 12, name: "仙境", icon: "cloud",          radius: 11, label: "down" },
+
+        /* ==================== 第四批：新世界节点（2026-12-27，坐标按各世界底图第 2 轮打点定稿） ====================
+         * 每个新世界一张底图（world-map-east/nether/starry.webp），节点百分比坐标相对【各自底图】，
+         * 由世界图页签（worldMapPages）选择底图后按页内坐标渲染。
+         */
+        "donghai-haiwu":    { x: 38, y: 45, name: "海雾列岛", icon: "water",          radius: 12, label: "down" },
+        "donghai-shanhu":   { x: 53, y: 62, name: "珊瑚海脊", icon: "seedling",       radius: 10, label: "down" },
+        "donghai-chenxing": { x: 74, y: 56, name: "沉星海沟", icon: "star",           radius: 10, label: "down" },
+        "donghai-luogong":  { x: 75, y: 30, name: "螺宫遗境", icon: "gem",            radius: 10, label: "up" },
+        "donghai-guixu":    { x: 23, y: 68, name: "归墟之眼", icon: "eye",            radius: 10, label: "down" },
+        "donghai-mingbo":   { x: 55, y: 22, name: "溟波龙墟", icon: "dragon",         radius: 11, label: "up" },
+        "jiuyou-mingze":    { x: 32, y: 31, name: "冥泽外围", icon: "smog",           radius: 12, label: "up" },
+        "jiuyou-wangchuan": { x: 26, y: 64, name: "忘川源", icon: "ghost",            radius: 10, label: "down" },
+        "jiuyou-youying":   { x: 58, y: 44, name: "幽萤谷", icon: "leaf",             radius: 10, label: "up" },
+        "jiuyou-fengdu":    { x: 74, y: 24, name: "酆都遗址", icon: "skull",           radius: 11, label: "up" },
+        "jiuyou-lunhui":    { x: 85, y: 52, name: "轮回海", icon: "circle-notch",     radius: 10, label: "down" },
+        "jiuyou-jiuyou":    { x: 70, y: 74, name: "九幽之底", icon: "crown",          radius: 12, label: "down" },
+        "starry-huangquan": { x: 23, y: 63, name: "黄泉古道", icon: "fan",            radius: 12, label: "down" },
+        "starry-tianshu":   { x: 50, y: 30, name: "天枢观星台", icon: "compass",      radius: 14, label: "up" },
+        "starry-yinhe":     { x: 78, y: 32, name: "银河渡", icon: "ship",             radius: 11, label: "up" }
     },
     // 迷雾规则：一张图「被发现」= 玩家到过它 / 境界达到门槛 / 到过它的任一相邻图（听说了那里）。
     // 发现后永不回迷雾。未发现的图在地图上只是迷雾里的暗轮廓，不显示名字。
@@ -3955,6 +5451,17 @@ const gameMetadata = {
         // 「到过相邻图就听说」是否开启（关掉 = 只靠到访 / 境界发现）
         discoverFromNeighbors: true
     },
+
+    // ========== 世界图页签（2026-12-27 第四批：一世界一页） ==========
+    // 主岛页永远解锁；新世界页签在玩家发现该世界任一节点后显示（isMapDiscovered 同规则）。
+    // bg：Images/qstyle/{bg}.webp（2720×1536，节点坐标相对本页底图）；fog 同底图。
+    // entry：跨世界入口节点（主岛页的传送门提示用它）。
+    worldMapPages: [
+        { id: "main", label: "九州主岛", bg: "world-map", alwaysUnlocked: true, maps: ["xianxia-mountain", "xianxia-beach", "xianxia-plains", "xianxia-canyon", "xianxia-desert", "xianxia-lake", "xianxia-forest", "xianxia-cave", "xianxia-volcano", "xianxia-heaven"] },
+        { id: "east", label: "东海烟波", bg: "world-map-east", entry: "donghai-haiwu", maps: ["donghai-haiwu", "donghai-shanhu", "donghai-chenxing", "donghai-luogong", "donghai-guixu", "donghai-mingbo"] },
+        { id: "nether", label: "九幽冥泽", bg: "world-map-nether", entry: "jiuyou-wangchuan", maps: ["jiuyou-wangchuan", "jiuyou-mingze", "jiuyou-youying", "jiuyou-fengdu", "jiuyou-lunhui", "jiuyou-jiuyou"] },
+        { id: "starry", label: "星穹天域", bg: "world-map-starry", entry: "starry-huangquan", maps: ["starry-huangquan", "starry-tianshu", "starry-yinhe"] }
+    ],
 
     // （2026-12-20 删掉了 mapRewardMultipliers：从未有代码读它。经验按「怪等级 = 玩家总等级 × 20」给，若再按图乘 1.2~4× 会破坏刚修好的曲线；
     //   掉率想分地图再单独设计。见 TODO「地图章节化」区）
@@ -5596,7 +7103,26 @@ const gameMetadata = {
         {
             "type": "xianxia-canyon",
             "name": "仙侠峡谷"
-        }
+        },
+
+        /* ==================== 第四批：新世界 15 图（2026-12-27 接入） ====================
+         * 顺序 = 世界内推进序。type 同时是 MAP_ART（qart.js）与段图文件名（map-{主题}-{1..3}.webp）的 key。
+         */
+        { "type": "donghai-haiwu", "name": "海雾列岛" },
+        { "type": "donghai-shanhu", "name": "珊瑚海脊" },
+        { "type": "donghai-chenxing", "name": "沉星海沟" },
+        { "type": "donghai-luogong", "name": "螺宫遗境" },
+        { "type": "donghai-guixu", "name": "归墟之眼" },
+        { "type": "donghai-mingbo", "name": "溟波龙墟" },
+        { "type": "jiuyou-wangchuan", "name": "忘川源" },
+        { "type": "jiuyou-mingze", "name": "冥泽外围" },
+        { "type": "jiuyou-youying", "name": "幽萤谷" },
+        { "type": "jiuyou-fengdu", "name": "酆都遗址" },
+        { "type": "jiuyou-lunhui", "name": "轮回海" },
+        { "type": "jiuyou-jiuyou", "name": "九幽之底" },
+        { "type": "starry-huangquan", "name": "黄泉古道" },
+        { "type": "starry-tianshu", "name": "天枢观星台" },
+        { "type": "starry-yinhe", "name": "银河渡" }
     ],
 
     // ========== 每日任务系统配置 ==========

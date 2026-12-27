@@ -165,8 +165,9 @@ describe('图鉴 key ⊆ 实际可生成集合（真实 game-metadata.js）', ()
         const expected = categories.reduce((s, c) => s + c.enemyKeys.length, 0);
         expect(total, breakdown).toBe(expected);
         const mapTotal = categories.filter(c => c.realmName !== '副本').reduce((s, c) => s + c.enemyKeys.length, 0);
-        expect(mapTotal, breakdown).toBe(270);   // 90 种地图怪 × 3（2026-12-26 风魔收编 +1 种）
-        expect(total, breakdown).toBe(300);      // 地图 270 + 副本 30（副本不受章节化影响）
+        // 2026-12-27 第四批：+45 种新世界怪（15 图 mapping 长度和 = 113 引用），(90+45)×3 = 405 种 × 3 格 = 609
+        expect(mapTotal, breakdown).toBe(609);
+        expect(total, breakdown).toBe(639);      // 地图 609 + 副本 30（副本不受章节化影响）
     });
 
     it('章节化前不可达的 BOSS 格现在可达：洞穴「BOSS钻地怪」、仙境「BOSS天将」都在图鉴里（洞穴 / 仙境原来右段只有 1 种）', () => {

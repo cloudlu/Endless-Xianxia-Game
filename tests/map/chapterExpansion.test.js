@@ -41,16 +41,19 @@ function realmStageAt(totalLevel) {
 }
 
 describe('主岛扩章（§6 表：48 章终局）', () => {
+    // 第四批 15 张新世界图有自己的章池契约（tests/map/worldExpansion.test.js），本文件只锁主岛 xianxia-*
+    const isMainIsland = mapId => mapId.startsWith('xianxia-');
     it('每图章数 = §6 形状（10 图 48 章）', () => {
         for (const [mapId, want] of Object.entries(SHAPE)) {
             expect(md.mapChapters[mapId]?.length, `${mapId} 应为 ${want} 章`).toBe(want);
         }
-        expect(Object.keys(md.mapChapters).length).toBe(10);
+        expect(Object.keys(md.mapChapters).filter(k => k.startsWith('xianxia-')).length).toBe(10);
     });
 
     it('每章 level 区间连续递增，并集覆盖全图带（首章下限=1 或接上一图）', () => {
         let prevHi = 0;
         for (const [mapId, chapters] of Object.entries(md.mapChapters)) {
+            if (!isMainIsland(mapId)) continue;   // 新世界图带不接主岛 T 链（worldExpansion.test.js 另锁）
             for (let ci = 0; ci < chapters.length; ci++) {
                 const [lo, hi] = chapters[ci].level;
                 expect(lo, `${mapId} 章${ci + 1} 下限应 = 上一章上限 + 1`).toBe(prevHi + 1);
@@ -63,6 +66,7 @@ describe('主岛扩章（§6 表：48 章终局）', () => {
 
     it('reqStage：同图内阶段单调不回退；数值 = 章下限 T 所在阶段（或其后第一个未占用阶段）', () => {
         for (const [mapId, chapters] of Object.entries(SHAPE ? md.mapChapters : {})) {
+            if (!isMainIsland(mapId)) continue;   // 新世界图 reqStage 契约在 worldExpansion.test.js
             let prev = 0;
             chapters.forEach((c, ci) => {
                 if (!c.reqStage) return;
@@ -84,6 +88,7 @@ describe('主岛扩章（§6 表：48 章终局）', () => {
 
     it('每章右段非空（BOSS 池）、landmarks 2 个、怪名都在该图 mapping 里', () => {
         for (const [mapId, chapters] of Object.entries(md.mapChapters)) {
+            if (!isMainIsland(mapId)) continue;   // 新世界图结构同规则，worldExpansion.test.js 已锁
             const mapping = md.mapEnemyMapping[mapId];
             chapters.forEach((c, ci) => {
                 expect(c.zones.length).toBe(3);

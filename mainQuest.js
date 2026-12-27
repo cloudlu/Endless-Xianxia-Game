@@ -480,6 +480,8 @@ class MainQuestSystem {
      * 统一进度追踪入口 — 被各钩子调用
      */
     trackMainQuestProgress(eventType, eventData) {
+        // 第四批：幕制外传同走这条事件流（独立于主线任务状态，互不干扰）
+        this.trackActProgress(eventType, eventData);
         const questState = this.getCurrentQuestState();
         if (!questState || questState.completed) {
             console.log('[主线任务] 无当前任务或任务已完成，跳过进度追踪');
@@ -921,6 +923,35 @@ class MainQuestSystem {
             const storyId = `side_${story.id}`;
             const isViewed = viewed.includes(storyId) || viewed.includes(story.id);
 
+            // 幕制外传（第四批）：按幕渲染——当前幕 = 可点（播开卷），链环进度条，已完成幕打勾
+            if (unlocked && Array.isArray(story.acts) && story.acts.length) {
+                const st = this._actState(story);
+                html += `<div class="q-list-row q-list-row-story"><div class="text-sm font-bold text-ink mb-1">${story.title}</div>`;
+                story.acts.forEach((act, i) => {
+                    const idx = i + 1;
+                    const done = st.doneActs.includes(idx);
+                    const isCur = idx === Math.min(st.act, story.acts.length) && !done;
+                    const actUnlocked = this._isActUnlocked(story, idx);
+                    const steps = (st.chain || []).map((c, j) => {
+                        const step = (act.chain || [])[j];
+                        if (!step) return '';
+                        const full = c.current === true || c.current >= (step.target || 1);
+                        const label = step.type === 'visit_map' ? '抵达'
+                            : step.type === 'kill_boss' ? `胜 ${step.targetBoss}`
+                            : step.type === 'dungeon' ? '通关副本'
+                            : `${step.species} ${c.current || 0}/${step.target}`;
+                        return `<span class="${full ? 'text-life' : 'text-ink-soft'}">${full ? '✓ ' : ''}${label}</span>`;
+                    }).filter(Boolean).join('<span class="text-ink-soft/40 mx-1">·</span>');
+                    html += `<div class="text-xs mt-1 ${done ? 'text-ink-soft' : ''}">
+                        ${done ? '<span class="text-life">✓</span>' : (isCur && actUnlocked ? `<button class="text-primary underline" onclick="game.mainQuestSystem.playSideStory('${story.id}')">▶</button>` : '<i class="fa fa-lock text-ink-soft text-[10px] mr-1"></i>')}
+                        第${idx}幕「${act.title}」${done ? '（完成）' : ''}
+                        ${isCur && actUnlocked ? `<div class="text-[11px] mt-0.5 flex flex-wrap gap-x-2">${steps}</div>` : ''}
+                    </div>`;
+                });
+                html += '</div>';
+                continue;
+            }
+
             if (unlocked) {
                 html += `
                     <button class="q-list-row" onclick="game.mainQuestSystem.playSideStory('${story.id}')">
@@ -985,6 +1016,13 @@ class MainQuestSystem {
             return;
         }
 
+        // 第四批幕制外传（story.acts 存在 = 任务链驱动）：播「当前应推进的幕」的开卷场景，
+        // 链环由 trackMainQuestProgress 同一套 objective 机制推进（act 进度存 persistentState.mainStory.sideActs）
+        if (Array.isArray(story.acts) && story.acts.length) {
+            this._playActStory(story);
+            return;
+        }
+
         // 将外传所有章节合并为一个连续故事场景
         const sceneId = `side_${storyId}`;
         const allPages = [];
@@ -1023,6 +1061,138 @@ class MainQuestSystem {
         setTimeout(() => {
             this.triggerStory(sceneId);
         }, 300);
+    }
+
+    // ========== 幕制外传（第四批 §5：东海三幕 / 幽冥两幕）==========
+
+    /**
+     * 幕进度存取：persistentState.mainStory.sideActs = { [storyId]: { act: 当前幕(1-based), chain: [{current,...}], done: [] } }
+     * 结构从 story.acts 惰性初始化（chain 的 current 全 0），存档兼容：老档没有 sideActs 字段 → 自动补。
+     */
+    _actState(story) {
+        const ms = this.game.persistentState.mainStory;
+        if (!ms.sideActs) ms.sideActs = {};
+        let st = ms.sideActs[story.id];
+        if (!st) {
+            st = { act: 1, chain: (story.acts[0].chain || []).map(s => ({ current: s.type === 'visit_map' || s.type === 'kill_boss' || s.type === 'dungeon' ? false : 0 })), doneActs: [] };
+            ms.sideActs[story.id] = st;
+        }
+        return st;
+    }
+
+    /** 当前幕是否解锁：境界阶段 + 前幕完成（act 1 只看境界） */
+    _isActUnlocked(story, actIndex) {
+        const act = story.acts[actIndex - 1];
+        if (!act) return false;
+        const p = this.game.persistentState.player;
+        const realm = p?.realm?.currentRealm || 0;
+        const stage = p?.realm?.currentStage || 1;
+        if (realm < (act.unlock?.realmMin ?? 0)) return false;
+        if (stage < (act.unlock?.stageMin ?? 1)) return false;
+        if (act.prevAct) {
+            const st = this._actState(story);
+            if (!st.doneActs.includes(act.prevAct)) return false;
+        }
+        return true;
+    }
+
+    /**
+     * 播当前幕的开卷场景（side_donghai_N / side_jiuyou_N），然后注册幕任务链进 sideActs。
+     * 幕剧情 = 幕间叙事；链环进度在战斗 / 探图中静默推进（同 mainQuest 的 objective 机制）。
+     */
+    _playActStory(story) {
+        const st = this._actState(story);
+        // 幕已全部完成 → 重播终幕场景（纯回味，不再发奖）
+        const actIndex = Math.min(st.act, story.acts.length);
+        const act = story.acts[actIndex - 1];
+        if (!this._isActUnlocked(story, actIndex)) {
+            console.warn('[外传] 幕未解锁:', story.id, actIndex);
+            return;
+        }
+        // 开卷场景 id 约定：side_{story 前缀}_{幕序}（donghai_legacy → side_donghai_N；jiuyou_lantern → side_jiuyou_N）
+        const prefix = story.id.startsWith('donghai') ? 'donghai' : (story.id.startsWith('jiuyou') ? 'jiuyou' : story.id);
+        const sceneId = `side_${prefix}_${actIndex}`;
+        const scenes = (typeof window !== 'undefined' && window.StoryData?.mainStoryScenes) || {};
+        const scene = scenes[sceneId];
+        if (!scene) { console.warn('[外传] 缺场景:', sceneId); return; }
+
+        // 关任务面板再播（和 playSideStory 同路径）
+        const modal = document.getElementById('main-quest-modal');
+        if (modal) modal.classList.add('hidden');
+        setTimeout(() => this.triggerStory(sceneId), 300);
+    }
+
+    /**
+     * 幕任务链进度推进（由 trackMainQuestProgress 的同一事件流调用；objective 匹配规则与主线同语义）。
+     * @returns {boolean} 本幕链环是否有变化
+     */
+    trackActProgress(eventType, eventData) {
+        let changed = false;
+        const sideActs = this.game.persistentState.mainStory?.sideActs;
+        if (!sideActs) return false;
+        const sideStories = (typeof window !== 'undefined' && window.StoryData?.sideStories) || [];
+        for (const story of sideStories) {
+            if (!Array.isArray(story.acts)) continue;
+            const st = sideActs[story.id];
+            if (!st) continue;
+            const actIndex = Math.min(st.act || 1, story.acts.length);
+            const act = story.acts[actIndex - 1];
+            if (!act || st.doneActs.includes(actIndex)) continue;
+            const chain = st.chain || [];
+            (act.chain || []).forEach((step, i) => {
+                const cur = chain[i];
+                if (!cur || cur.current === true || (typeof cur.current === 'number' && cur.current >= (step.target || 1))) return;
+                if (step.type === 'kill') {
+                    if (eventType === 'enemy_killed'
+                        && (!step.subType || eventData.type === step.subType)
+                        && eventData.name && eventData.name.includes(step.species)) {
+                        cur.current = (cur.current || 0) + 1;
+                        changed = true;
+                    }
+                } else if (step.type === 'visit_map') {
+                    if (eventType === 'map_visited' && eventData.mapType === step.targetMap) {
+                        cur.current = true;
+                        changed = true;
+                    }
+                } else if (step.type === 'kill_boss') {
+                    if (eventType === 'enemy_killed' && eventData.isBoss && eventData.name && eventData.name.includes(step.targetBoss)) {
+                        cur.current = true;
+                        changed = true;
+                    }
+                } else if (step.type === 'dungeon') {
+                    if (eventType === 'dungeon_completed' && eventData.dungeonId === step.dungeonId) {
+                        cur.current = true;
+                        changed = true;
+                    }
+                }
+            });
+            // 链环全满 → 幕完成：发奖 + 指向下一幕
+            if (!changed) continue;
+            const complete = (act.chain || []).every((step, i) => {
+                const cur = chain[i];
+                return cur && (cur.current === true || cur.current >= (step.target || 1));
+            });
+            if (complete) {
+                st.doneActs.push(actIndex);
+                this._grantActReward(act);
+                this.game.addBattleLog?.(`【外传·${story.title}】第 ${actIndex} 幕「${act.title}」完成！`);
+                if (actIndex < story.acts.length) {
+                    st.act = actIndex + 1;
+                    // 链环状态按新幕重置（visit/kill_boss/dungeon = 布尔环，kill = 计数环）
+                    st.chain = story.acts[actIndex].chain.map(s => ({ current: (s.type === 'visit_map' || s.type === 'kill_boss' || s.type === 'dungeon') ? false : 0 }));
+                }
+                this._syncActUI?.();
+            }
+        }
+        return changed;
+    }
+
+    /** 幕终点奖励：突破石 / 灵石直接进资源（F2P 闭环：外传是突破石的确定性来源之一） */
+    _grantActReward(act) {
+        const res = this.game.persistentState.resources;
+        if (!res) return;
+        if (act.reward?.breakthroughStones) res.breakthroughStones = (res.breakthroughStones || 0) + act.reward.breakthroughStones;
+        if (act.reward?.spiritStones) res.spiritStones = (res.spiritStones || 0) + act.reward.spiritStones;
     }
 
     // ========== UI 辅助方法 ==========

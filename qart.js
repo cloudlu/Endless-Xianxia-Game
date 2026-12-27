@@ -135,6 +135,116 @@
             heroH: { far: 0.13, near: 0.24 },
             minimap: ['#6a311f', '#793723', '#753524'],
             fx: { kind: 'sand',   colors: [0xffcc80, 0xffab91, 0xe6ee9c], size: [2.5, 4] }   // 沙尘/红叶屑
+        },
+
+        /* ==================== 第四批：新世界 15 图（2026-12-27 接入） ====================
+         * 主题文件名 = map-{主题}-1/2/3.webp（全部在库）；minimap 色 = 段图行走带（y 0.58~0.96）
+         * 实测均色压暗 78%（与主岛同法）；fx 缺省（dust），后续按图补充。
+         */
+        'donghai-haiwu': {
+            // 外滩渔村 → 雾中林带 → 雾隐龙巢（青灰雾基调）
+            segments: ['Images/qstyle/map-haiwu-1.webp', 'Images/qstyle/map-haiwu-2.webp', 'Images/qstyle/map-haiwu-3.webp'],
+            walk: { yMin: 0.58, yMax: 0.96 },
+            heroH: { far: 0.13, near: 0.24 },
+            minimap: ['#76938a', '#789790', '#7a938f']
+        },
+        'donghai-shanhu': {
+            // 珊瑚花园 → 珠贝崖 → 脊顶龙柱（暖橙基调）
+            segments: ['Images/qstyle/map-shanhu-1.webp', 'Images/qstyle/map-shanhu-2.webp', 'Images/qstyle/map-shanhu-3.webp'],
+            walk: { yMin: 0.58, yMax: 0.96 },
+            heroH: { far: 0.13, near: 0.24 },
+            minimap: ['#b1a38d', '#bba895', '#bbac9a']
+        },
+        'donghai-chenxing': {
+            // 沟口沉星滩 → 幽光深带 → 沉星古船（幽蓝基调）
+            segments: ['Images/qstyle/map-chenxing-1.webp', 'Images/qstyle/map-chenxing-2.webp', 'Images/qstyle/map-chenxing-3.webp'],
+            walk: { yMin: 0.58, yMax: 0.96 },
+            heroH: { far: 0.13, near: 0.24 },
+            minimap: ['#203347', '#1f3041', '#21303e']
+        },
+        'donghai-luogong': {
+            // 宫门螺道 → 明珠殿廊 → 螺宫王座（银白基调）
+            segments: ['Images/qstyle/map-luogong-1.webp', 'Images/qstyle/map-luogong-2.webp', 'Images/qstyle/map-luogong-3.webp'],
+            walk: { yMin: 0.58, yMax: 0.96 },
+            heroH: { far: 0.13, near: 0.24 },
+            minimap: ['#b4b19d', '#b4b0a1', '#b5b4a4']
+        },
+        'donghai-guixu': {
+            // 白骨珊瑚滩 → 沉船墓地 → 海眼之心（墨绿基调）
+            segments: ['Images/qstyle/map-guixu-1.webp', 'Images/qstyle/map-guixu-2.webp', 'Images/qstyle/map-guixu-3.webp'],
+            walk: { yMin: 0.58, yMax: 0.96 },
+            heroH: { far: 0.13, near: 0.24 },
+            minimap: ['#4b554d', '#4c544f', '#4f5b53']
+        },
+        'donghai-mingbo': {
+            // 墟市残骸 → 龙骨长廊 → 龙墟深渊（墨蓝基调）
+            segments: ['Images/qstyle/map-mingbo-1.webp', 'Images/qstyle/map-mingbo-2.webp', 'Images/qstyle/map-mingbo-3.webp'],
+            walk: { yMin: 0.58, yMax: 0.96 },
+            heroH: { far: 0.13, near: 0.24 },
+            minimap: ['#645c63', '#60555c', '#61585c']
+        },
+        'jiuyou-wangchuan': {
+            // 忘川溪径 → 落花潭 → 川源古井（黛青基调）
+            segments: ['Images/qstyle/map-wangchuan-1.webp', 'Images/qstyle/map-wangchuan-2.webp', 'Images/qstyle/map-wangchuan-3.webp'],
+            walk: { yMin: 0.58, yMax: 0.96 },
+            heroH: { far: 0.13, near: 0.24 },
+            minimap: ['#8aa281', '#86a58a', '#89a083']
+        },
+        'jiuyou-mingze': {
+            // 泽缘栈道 → 冥林深处 → 祭坛遗址（紫灰基调）
+            segments: ['Images/qstyle/map-mingze-1.webp', 'Images/qstyle/map-mingze-2.webp', 'Images/qstyle/map-mingze-3.webp'],
+            walk: { yMin: 0.58, yMax: 0.96 },
+            heroH: { far: 0.13, near: 0.24 },
+            minimap: ['#373b3d', '#363d3e', '#43484b']
+        },
+        'jiuyou-youying': {
+            // 萤火滩 → 萤竹林 → 谷底萤渊（萤绿基调）
+            segments: ['Images/qstyle/map-youying-1.webp', 'Images/qstyle/map-youying-2.webp', 'Images/qstyle/map-youying-3.webp'],
+            walk: { yMin: 0.58, yMax: 0.96 },
+            heroH: { far: 0.13, near: 0.24 },
+            minimap: ['#8e9f7d', '#849d74', '#819772']
+        },
+        'jiuyou-fengdu': {
+            // 鬼门关道 → 黄泉街市 → 天子殿墟（暗金基调）
+            segments: ['Images/qstyle/map-fengdu-1.webp', 'Images/qstyle/map-fengdu-2.webp', 'Images/qstyle/map-fengdu-3.webp'],
+            walk: { yMin: 0.58, yMax: 0.96 },
+            heroH: { far: 0.13, near: 0.24 },
+            minimap: ['#5a5860', '#56555f', '#4f505c']
+        },
+        'jiuyou-lunhui': {
+            // 渡台码头 → 经幡海径 → 轮回镜湖（静蓝基调）
+            segments: ['Images/qstyle/map-lunhui-1.webp', 'Images/qstyle/map-lunhui-2.webp', 'Images/qstyle/map-lunhui-3.webp'],
+            walk: { yMin: 0.58, yMax: 0.96 },
+            heroH: { far: 0.13, near: 0.24 },
+            minimap: ['#9db2b2', '#9db5b9', '#9cb7b9']
+        },
+        'jiuyou-jiuyou': {
+            // 冥河滩 → 冥骨回廊 → 九幽王庭（紫金基调）
+            segments: ['Images/qstyle/map-jiuyou-1.webp', 'Images/qstyle/map-jiuyou-2.webp', 'Images/qstyle/map-jiuyou-3.webp'],
+            walk: { yMin: 0.58, yMax: 0.96 },
+            heroH: { far: 0.13, near: 0.24 },
+            minimap: ['#857474', '#897676', '#8f7a71']
+        },
+        'starry-huangquan': {
+            // 落魂坡 → 望乡崖 → 天门古渡（金青基调）
+            segments: ['Images/qstyle/map-huangquan-1.webp', 'Images/qstyle/map-huangquan-2.webp', 'Images/qstyle/map-huangquan-3.webp'],
+            walk: { yMin: 0.58, yMax: 0.96 },
+            heroH: { far: 0.13, near: 0.24 },
+            minimap: ['#8d9381', '#8f9180', '#929384']
+        },
+        'starry-tianshu': {
+            // 星砧广场 → 浑天回廊 → 天枢殿顶（银蓝基调）
+            segments: ['Images/qstyle/map-tianshu-1.webp', 'Images/qstyle/map-tianshu-2.webp', 'Images/qstyle/map-tianshu-3.webp'],
+            walk: { yMin: 0.58, yMax: 0.96 },
+            heroH: { far: 0.13, near: 0.24 },
+            minimap: ['#93a09e', '#91a1a0', '#889c9d']
+        },
+        'starry-yinhe': {
+            // 星槎码头 → 银涛栈桥 → 龙伯钓台（银白基调）
+            segments: ['Images/qstyle/map-yinhe-1.webp', 'Images/qstyle/map-yinhe-2.webp', 'Images/qstyle/map-yinhe-3.webp'],
+            walk: { yMin: 0.58, yMax: 0.96 },
+            heroH: { far: 0.13, near: 0.24 },
+            minimap: ['#b1b6ad', '#afb3aa', '#acb3ac']
         }
     };
 
@@ -234,6 +344,53 @@
         heavenly_general: 'Images/qstyle/enemy-tianjiang-cut.webp',
         immortal: 'Images/qstyle/enemy-xianren-cut.webp',
         yuanshi_tianzun: 'Images/qstyle/enemy-yuanshitianzun-cut.webp',
+        haiwuyao: 'Images/qstyle/enemy-haiwuyao-cut.webp',
+        luoyanyao: 'Images/qstyle/enemy-luoyanyao-cut.webp',
+        wuyinlongjun: 'Images/qstyle/enemy-wuyinlongjun-cut.webp',
+        shanhujing: 'Images/qstyle/enemy-shanhujing-cut.webp',
+        bibojiao: 'Images/qstyle/enemy-bibojiao-cut.webp',
+        xingjingyouzai: 'Images/qstyle/enemy-xingjingyouzai-cut.webp',
+        yuanlinjiao: 'Images/qstyle/enemy-yuanlinjiao-cut.webp',
+        youyingshuimu: 'Images/qstyle/enemy-youyingshuimu-cut.webp',
+        mingbojiaowei: 'Images/qstyle/enemy-mingbojiaowei-cut.webp',
+        luogongshouwei: 'Images/qstyle/enemy-luogongshouwei-cut.webp',
+        luogonglaolong: 'Images/qstyle/enemy-luogonglaolong-cut.webp',
+        guixushihunshou: 'Images/qstyle/enemy-guixushihunshou-cut.webp',
+        guixuzhizhu: 'Images/qstyle/enemy-guixuzhizhu-cut.webp',
+        mingbolongyi: 'Images/qstyle/enemy-mingbolongyi-cut.webp',
+        mingbolaolong: 'Images/qstyle/enemy-mingbolaolong-cut.webp',
+        wangchuannihun: 'Images/qstyle/enemy-wangchuannihun-cut.webp',
+        mingzewumei: 'Images/qstyle/enemy-mingzewumei-cut.webp',
+        youmingdenghun: 'Images/qstyle/enemy-youmingdenghun-cut.webp',
+        jingzhonghanmei: 'Images/qstyle/enemy-jingzhonghanmei-cut.webp',
+        mingzewuhou: 'Images/qstyle/enemy-mingzewuhou-cut.webp',
+        youyingguihuo: 'Images/qstyle/enemy-youyingguihuo-cut.webp',
+        wanyingzhimu: 'Images/qstyle/enemy-wanyingzhimu-cut.webp',
+        fengduguizu: 'Images/qstyle/enemy-fengduguizu-cut.webp',
+        fengdupanguan: 'Images/qstyle/enemy-fengdupanguan-cut.webp',
+        zhiqiantongzi: 'Images/qstyle/enemy-zhiqiantongzi-cut.webp',
+        fengdugujiang: 'Images/qstyle/enemy-fengdugujiang-cut.webp',
+        fengdugudi: 'Images/qstyle/enemy-fengdugudi-cut.webp',
+        lunhuishouwangzhe: 'Images/qstyle/enemy-lunhuishouwangzhe-cut.webp',
+        minghemojiao: 'Images/qstyle/enemy-minghemojiao-cut.webp',
+        jiuyouzhizhu: 'Images/qstyle/enemy-jiuyouzhizhu-cut.webp',
+        bianhuayao: 'Images/qstyle/enemy-bianhuayao-cut.webp',
+        huangquanshiyong: 'Images/qstyle/enemy-huangquanshiyong-cut.webp',
+        huangquanyinluren: 'Images/qstyle/enemy-huangquanyinluren-cut.webp',
+        mamianxunshi: 'Images/qstyle/enemy-mamianxunshi-cut.webp',
+        wangxiangtaizhu: 'Images/qstyle/enemy-wangxiangtaizhu-cut.webp',
+        xingguankuilei: 'Images/qstyle/enemy-xingguankuilei-cut.webp',
+        tianlangzai: 'Images/qstyle/enemy-tianlangzai-cut.webp',
+        xingshayao: 'Images/qstyle/enemy-xingshayao-cut.webp',
+        liangtianchiling: 'Images/qstyle/enemy-liangtianchiling-cut.webp',
+        huntianyiyao: 'Images/qstyle/enemy-huntianyiyao-cut.webp',
+        tianshuxingjun: 'Images/qstyle/enemy-tianshuxingjun-cut.webp',
+        xingchajingling: 'Images/qstyle/enemy-xingchajingling-cut.webp',
+        yinhebuduya: 'Images/qstyle/enemy-yinhebuduya-cut.webp',
+        xingjinduwei: 'Images/qstyle/enemy-xingjinduwei-cut.webp',
+        xingaozai: 'Images/qstyle/enemy-xingaozai-cut.webp',
+        yintaofuren: 'Images/qstyle/enemy-yintaofuren-cut.webp',
+        yinhelongbo: 'Images/qstyle/enemy-yinhelongbo-cut.webp',
         ore_monster: 'Images/qstyle/enemy-kuangshiguai-cut.webp',
         miner_ghost: 'Images/qstyle/enemy-kuanggongyouling-cut.webp',
         flower_fairy: 'Images/qstyle/enemy-huaxianzi-cut.webp',

@@ -326,9 +326,9 @@ describe('卷轴地图 · generateMiniMap 布局', () => {
 
 describe('卷轴地图 · mapEnemyZones（真实 metadata）', () => {
     const P = loadMap();
-    it('10 张地图都配了 3 段分区（= 第 1 章）；每段是 mapEnemyMapping 的子集，各章并集 = mapping；名字都在 enemyTypes 里', async () => {
+    it('主岛 10 张地图都配了 3 段分区（= 第 1 章）；每段是 mapEnemyMapping 的子集，各章并集 = mapping；名字都在 enemyTypes 里', async () => {
         const md = (await import('../../game-metadata.js')).default;
-        const maps = Object.keys(md.mapEnemyMapping);
+        const maps = Object.keys(md.mapEnemyMapping).filter(k => k.startsWith('xianxia-'));
         expect(maps.length).toBe(10);
         const typeNames = new Set(md.enemyTypes.map(e => e.name));
         for (const key of maps) {
@@ -346,11 +346,12 @@ describe('卷轴地图 · mapEnemyZones（真实 metadata）', () => {
         }
     });
 
-    it('没有任何怪跨地图共用（90 只，每张地图独有）', async () => {
+    it('主岛内没有任何怪跨地图共用（90 只，每张地图独有）；新世界图的世界内共享是设计契约，worldExpansion.test.js 另锁', async () => {
         const md = (await import('../../game-metadata.js')).default;
         const seen = new Map();
         const dup = [];
         for (const [key, all] of Object.entries(md.mapEnemyMapping)) {
+            if (!key.startsWith('xianxia-')) continue;   // 只锁主岛
             for (const n of all) {
                 if (seen.has(n)) dup.push(`${n}: ${seen.get(n)} / ${key}`);
                 else seen.set(n, key);
@@ -1924,8 +1925,9 @@ describe('createEnemy · 怪物属性走 EnemyScaling 标尺（玩家 report：�
         expect(strong.baseName).toBe('海妖');
         expect(strong.hp / weak.hp).toBeCloseTo(1.1 / 0.9, 0);
         expect(strong.attack).toBeGreaterThan(weak.attack);
-        // 全局分位下海妖（25）在 104 个种族里只是 p50 → mid；地图内分位才有 strong
-        expect(E.raceTier(haiyao, meta.enemyTypes)).toBe(1.0);
+        // 全局分位下海妖（25）绝不是 strong（第四批后全表 151 只、baseAttack 编码地图进度 21~220，
+        // 海妖落前 1/3 → weak；本地图分位才有 strong）——锁「全局分位 ≠ 地图内分位」这个不变式
+        expect(E.raceTier(haiyao, meta.enemyTypes)).not.toBe(1.1);
     });
 
     it('投诉现场不复现：海妖 Lv80 的防 < T80 裸装玩家的攻（旧：271 > 243 → 每击 1 点）', () => {

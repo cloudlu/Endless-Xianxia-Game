@@ -157,11 +157,11 @@ describe('宗门 · game.js 规则（真实方法）', () => {
         expect(body).toMatch(/\$\{inSect \? 'current' : 'sect-home'\}/);
         expect(body).toMatch(/onclick="\$\{inSect \? "[^"]*temp-map-modal[^"]*" : "game\.travelToMap\('sect'\)"\}"/);
         expect(body).toContain('宗门 = 回家（免费）');
-        expect(GAME_SRC).toMatch(/game\.travelToMap\('\$\{mapType\}'\$\{portalOpts\(mapType\)\}\)/);
-        // metadata：宗门 + 10 张野外图都有坐标，百分比在图内，都有图标 / 挖洞半径
+        expect(GAME_SRC).toMatch(/game\.travelToMap\('\$\{t\}'\$\{portalOpts\(t\)\}\)/);
+        // metadata：宗门 + 25 张野外图都有坐标（第四批 +15 新世界节点，坐标相对各世界页签底图，仍在 0~100 内），百分比在图内，都有图标 / 挖洞半径
         const lm = gameMetadata.worldMapLandmarks;
         expect(Object.keys(lm)).toEqual(expect.arrayContaining(['sect', ...Object.keys(gameMetadata.mapRealmRequirements)]));
-        expect(Object.keys(lm)).toHaveLength(11);
+        expect(Object.keys(lm)).toHaveLength(26);
         for (const [t, v] of Object.entries(lm)) {
             expect(v.x, t).toBeGreaterThanOrEqual(0); expect(v.x, t).toBeLessThanOrEqual(100);
             expect(v.y, t).toBeGreaterThanOrEqual(0); expect(v.y, t).toBeLessThanOrEqual(100);
@@ -169,15 +169,17 @@ describe('宗门 · game.js 规则（真实方法）', () => {
             expect(v.radius, t).toBeGreaterThan(5); expect(v.radius, t).toBeLessThan(15);
             expect(['up', 'down'], v.label).toContain(v.label);
         }
-        // 任意两个地标的 pin 图标不叠：中心距（按容器比例折算）≥ 7% 宽（≈ 84px @ 1200px；pin 图标 38px），标签靠 label 上/下分流
-        const pts = Object.values(lm);
+        // 主岛内地标的 pin 图标不叠：中心距（按容器比例折算）≥ 7% 宽（≈ 84px @ 1200px；pin 图标 38px），标签靠 label 上/下分流。
+        // 新世界节点画在各自世界页签的底图上（worldMapPages），和主岛不在同一张图，不参与主岛内两两距离
+        const mainLm = Object.entries(lm).filter(([t]) => t === 'sect' || t.startsWith('xianxia-'));
+        const pts = mainLm.map(([, v]) => v);
         for (let i = 0; i < pts.length; i++) for (let j = i + 1; j < pts.length; j++) {
             const d = Math.hypot(pts[i].x - pts[j].x, (pts[i].y - pts[j].y) * 0.5625);
-            expect(d, `${Object.keys(lm)[i]} vs ${Object.keys(lm)[j]}`).toBeGreaterThanOrEqual(7);
+            expect(d, `${mainLm[i][0]} vs ${mainLm[j][0]}`).toBeGreaterThanOrEqual(7);
         }
     });
 
-    it('世界地图宗门 pin（真实方法）：野外打开 → travelToMap(sect) 0 灵力成功并关弹窗；宗门里打开 → pin 是 current；11 个 pin（野外 10 张图全在迷雾里也有星点）', () => {
+    it('世界地图宗门 pin（真实方法）：野外打开 → travelToMap(sect) 0 灵力成功并关弹窗；宗门里打开 → pin 是 current；主岛页 11 个 pin（野外 10 张图全在迷雾里也有星点）', () => {
         const g = mkGame(env);
         g.showSimpleMapModal = vi.fn();
         g.isSectMap = vi.fn(() => false);                 // 在野外
@@ -190,9 +192,9 @@ describe('宗门 · game.js 规则（真实方法）', () => {
         const html2 = g.showSimpleMapModal.mock.calls[1][0];
         expect(html2).toMatch(/map-pin current[^>]*onclick="document\.getElementById\('temp-map-modal'\)\?\.remove\(\)"/);
         expect(html2).toMatch(/<span class="pin-name">📍 宗门<\/span>/);
-        // 10 个野外 pin + 1 宗门 = 11 个 .map-pin（迷雾里的也是 pin，只是 undiscovered）
+        // 主岛页 10 个野外 pin + 1 宗门 = 11 个 .map-pin（迷雾里的也是 pin，只是 undiscovered；新世界 15 节点在各自页签）
         expect((html.match(/class="map-pin /g) || []).length).toBe(11);
-        // mkGame 的 waypoints 只有山峰 → 海滩听说（山峰现在只邻海滩）；其余 8 张在迷雾里
+        // mkGame 的 waypoints 只有山峰 → 海滩听说（山峰现在只邻海滩）；主岛其余 8 张在迷雾里
         expect((html.match(/class="map-pin undiscovered"/g) || []).length).toBe(8);
     });
 

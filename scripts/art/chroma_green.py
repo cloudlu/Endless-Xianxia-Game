@@ -61,6 +61,14 @@ def chroma_key(src, dst, tol=60, soft=50):
     # ---- 4. 杂点清理：去掉 alpha 很低的孤立噪点 ----
     alpha[alpha < 0.04] = 0
 
+    # ---- 4b. 残绿清扫（2026-12-27 灯魂验收加）：解混合后仍"强绿"的像素 = 绿幕从半透明
+    #      特效（魂火/雾丝）尖端渗进来的角残（alpha≤0.05 的 (0,255,0)/(63,127,63) 点）。
+    #      despill 只压 G 不删像素，这类点会以近乎全透明的绿点留进 -cut.png。
+    #      判据用 despill 前的原始 g（despill 后 g2≤max(r,b)，恒不可能超 1.6×），与验收脚本同口径：
+    #      G>120 且 G>1.6×max(R,B) → 直接清零（真前景 Q 版平涂不含纯绿）。
+    strong_green = (g > 120) & (g > mx * 1.6)
+    alpha[strong_green] = 0
+
     rgba = np.dstack([np.clip(a, 0, 255), alpha * 255]).astype(np.uint8)
     out = Image.fromarray(rgba, "RGBA")
     bbox = out.getchannel("A").point(lambda v: 255 if v > 8 else 0).getbbox()

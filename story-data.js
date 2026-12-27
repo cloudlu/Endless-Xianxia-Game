@@ -501,7 +501,49 @@ window.StoryData = {
         'realm5_Q2': { chapter: 5, title: '探索收集', pages: [{ text: '在化神境的修炼中，每一份资源都至关重要。', speaker: '旁白', speakerImage: 'assets/characters/character_01_narrator.jpg' }] },
         'realm5_Q5': { chapter: 5, title: '战斗提升', pages: [{ text: '化神境的战斗已经接近神级。', speaker: '旁白', speakerImage: 'assets/characters/character_01_narrator.jpg' }] },
         'realm5_Q8': { chapter: 5, title: '修炼巅峰', pages: [{ text: '你已达到化神境的修炼巅峰。', speaker: '旁白', speakerImage: 'assets/characters/character_01_narrator.jpg' }] },
-        'realm5_Q9': { chapter: 5, title: '突破枷锁', pages: [{ text: '你击败了元始天尊，永恒寒冬的封印出现了裂痕！', speaker: '旁白', speakerImage: 'assets/characters/character_01_narrator.jpg' }] }
+        'realm5_Q9': { chapter: 5, title: '突破枷锁', pages: [{ text: '你击败了元始天尊，永恒寒冬的封印出现了裂痕！', speaker: '旁白', speakerImage: 'assets/characters/character_01_narrator.jpg' }] },
+
+        // ===== 第四批新世界剧情场景（world-expansion-design.md §5.4）=====
+        // 东海线（外传「龙宫遗诏」的幕间叙事）+ 幽冥线（外传「幽冥灯影」）。全部复用现有立绘。
+        'side_donghai_1': {
+            chapter: 5, title: '龙宫遗诏 · 雾隐列岛', pages: [
+                { text: '青灰色的群岛在镜面般的海面上若隐若现，灯塔的光晕穿过海雾，落在码头的石碑上。', speaker: '旁白', speakerImage: 'assets/characters/character_01_narrator.jpg' },
+                { text: '「小友来得正好。」石碑刻纹亮起，一位白衣文士的虚影凭雾而立，「老夫乃东海龙王座前掌诏之官，龙王陨落，遗诏未宣——归墟封印将破，龙宫不能没有新主。」', speaker: '遗诏之灵', speakerImage: 'assets/characters/character_03_mysterious_traveler.jpg' },
+                { text: '「列岛的海雾妖吞了诏书的三个字，蟹将们又把残页拖进了礁洞。取回来，老夫便传你东海的航路。」', speaker: '遗诏之灵', speakerImage: 'assets/characters/character_03_mysterious_traveler.jpg', mood: 'solemn' },
+                { text: '海雾散尽时，石碑上浮现出第一道航路纹。你记下了它——这是东海给你的第一份信任。', speaker: '旁白', speakerImage: 'assets/characters/character_01_narrator.jpg', mood: 'warm' }
+            ]
+        },
+        'side_donghai_2': {
+            chapter: 5, title: '龙宫遗诏 · 归墟之眼', pages: [
+                { text: '归墟之眼，海面上一口缓缓旋转的深渊。漩涡里的水色是深海才有的墨绿，隐约能看见白骨般的珊瑚枝。', speaker: '旁白', speakerImage: 'assets/characters/character_01_narrator.jpg' },
+                { text: '「渊鳞鲛本是封印守卫。」遗诏之灵的声音从漩涡深处传来，比先前微弱，「如今它们被归墟戾气所噬，见了活物便撕——制服它们，算你替龙宫尽的一份力。」', speaker: '遗诏之灵', speakerImage: 'assets/characters/character_03_mysterious_traveler.jpg', mood: 'dark' },
+                { text: '「老夫的魂灯快燃尽了。去灵草园采一株定魂草做药引——最后一次，替老夫跑这一趟。」', speaker: '遗诏之灵', speakerImage: 'assets/characters/character_03_mysterious_traveler.jpg', mood: 'solemn' }
+            ]
+        },
+        'side_donghai_3': {
+            chapter: 5, title: '龙宫遗诏 · 海眼之心', pages: [
+                { text: '溟波龙墟。巨龙的残骸横陈在倒悬的海水之下，归墟的戾气在龙骨之间凝成实体——归墟之主。', speaker: '旁白', speakerImage: 'assets/characters/character_01_narrator.jpg' },
+                { text: '「老夫的灯，燃到今晚了。」遗诏之灵的虚影淡得几乎看不见，「悟道秘境里借一方道韵护住你的心神，然后——替老夫，把封印合上。」', speaker: '遗诏之灵', speakerImage: 'assets/characters/character_03_mysterious_traveler.jpg', mood: 'dark' },
+                { text: '一战功成。归墟之主沉入海眼，漩涡缓缓合拢，倒悬的海水落回海面。', speaker: '旁白', speakerImage: 'assets/characters/character_01_narrator.jpg' },
+                { text: '遗诏之灵化作一尾白龙，绕岛三匝，长啸一声，没入东方的晨光。「东海的航路，以后就托付给你了。」——龙宫遗诏，至此功成。', speaker: '旁白', speakerImage: 'assets/characters/character_01_narrator.jpg', mood: 'warm' }
+            ]
+        },
+        'side_jiuyou_1': {
+            chapter: 5, title: '幽冥灯影 · 冥泽异动', pages: [
+                { text: '主岛洞穴最深处的裂隙彻底显现。紫黑色的云雾从裂隙里漫出来，隐约有灯火在其中明明灭灭。', speaker: '旁白', speakerImage: 'assets/characters/character_01_narrator.jpg' },
+                { text: '「生人止步——」一盏纸灯笼飘到你面前，灯影里浮出一张温和的笑脸，「别怕。我是幽冥灯魂，九幽的引路者。这盏灯，照过每一个去轮回的魂。」', speaker: '幽冥灯魂', speakerImage: 'assets/characters/character_08_old_friend.jpg' },
+                { text: '「冥泽的雾魅最近躁动得厉害——它们是被戾气惊扰的迷路者，撞乱了冥泽的雾，也撞乱了轮回的秩序。若你愿意，替九幽安抚它们。」', speaker: '幽冥灯魂', speakerImage: 'assets/characters/character_08_old_friend.jpg', mood: 'solemn' },
+                { text: '雾霭渐定时，灯魂的火光轻轻晃了晃，像在点头。「九幽记住每一双帮过它的手。」', speaker: '旁白', speakerImage: 'assets/characters/character_01_narrator.jpg', mood: 'warm' }
+            ]
+        },
+        'side_jiuyou_2': {
+            chapter: 5, title: '幽冥灯影 · 九幽之底', pages: [
+                { text: '轮回海。紫云之下的巨大水体静静旋转，每一朵浪花里都映着一段别人的人生。', speaker: '旁白', speakerImage: 'assets/characters/character_01_narrator.jpg' },
+                { text: '「轮回守望者会拦下每一个靠近九幽之底的生人——不是恶意，是职责。」灯魂的火光暗了下去，「真正麻烦的是九幽之底的九幽之主：它被戾气侵蚀了。忘川的水位在涨，再涨，两界的门就要开了。」', speaker: '幽冥灯魂', speakerImage: 'assets/characters/character_08_old_friend.jpg', mood: 'dark' },
+                { text: '「冥河魔蛟是戾气的爪牙。斩它，然后直面九幽之主——记住，它曾经也是守序者。用雷霆斩爪牙，用道义还本主。」', speaker: '幽冥灯魂', speakerImage: 'assets/characters/character_08_old_friend.jpg', mood: 'solemn' },
+                { text: '九幽之主眼中的红光褪去时，轮回海重归澄澈。灯魂的火光重新亮起，比以往任何时候都亮：「谢谢你的火。从今往后，它也是九幽的灯。」', speaker: '旁白', speakerImage: 'assets/characters/character_01_narrator.jpg', mood: 'warm' }
+            ]
+        }
     },
 
     // ========== 任务间叙事节拍（环境叙事）==========
@@ -799,6 +841,95 @@ window.StoryData = {
                         { text: '我曾经和邪修做过交易，被他们抓住了把柄。但现在，在师弟你的帮助下，我想做个了断。', speaker: '师兄', speakerImage: 'assets/characters/character_05_senior_brother.jpg', mood: 'intense' }
                     ]
                 }
+            ]
+        },
+        {
+            // 第四批 §5.2：东海线「龙宫遗诏」三幕（炼气→金丹）。acts 的 chain 用 mainQuest objective 同构的 step：
+            // visit = { type:'visit_map', targetMap } / kill = { type:'kill', species, target } /
+            // kill_boss = { type:'kill_boss', targetBoss } / dungeon = { type:'dungeon', dungeonId }。
+            // 播放入口 = 外传面板（realmMin 解锁）；幕推进度 = playSideStory 按 acts 解析（下一幕在前幕看完后解锁）。
+            id: 'donghai_legacy',
+            title: '龙宫遗诏',
+            unlock: { realmMin: 1 },
+            reward: { loreEntry: 'donghai_pact' },
+            chapters: [
+                { title: '第一幕 · 雾隐列岛', pages: [
+                    { text: '海雾散开，青灰色的群岛悬在镜面般的海上——东海烟波，到了。码头的灯塔下立着一块爬满藤壶的石碑。', speaker: '旁白', speakerImage: 'assets/characters/character_01_narrator.jpg' },
+                    { text: '「武者巅峰斩龙王的那一击，老龙残念记得。」石碑上的刻纹亮起，「老夫是东海龙宫的遗诏之灵。归墟封印将破，龙宫新主未立——小友，此诏托付于你。」', speaker: '遗诏之灵' },
+                    { text: '「先替老夫清一清列岛上的海雾妖与蟹将——雾散了，航路才通。」', speaker: '遗诏之灵', mood: 'solemn' }
+                ]},
+                { title: '第二幕 · 归墟之眼', pages: [
+                    { text: '归墟之眼，海面上一口缓缓旋转的深渊。遗诏之灵的声音从漩涡深处传来，比上次微弱许多。', speaker: '旁白', speakerImage: 'assets/characters/character_01_narrator.jpg' },
+                    { text: '「渊鳞鲛是封印的守卫，如今被归墟戾气所噬。制服它们，再到灵草园采一株定魂草——老夫的魂灯需要药引。」', speaker: '遗诏之灵' },
+                    { text: '「封印的第二道锁，在等你。」', speaker: '遗诏之灵', mood: 'solemn' }
+                ]},
+                { title: '第三幕 · 海眼之心', pages: [
+                    { text: '溟波龙墟。龙骨残骸之间，海水倒悬成穹。归墟的戾气在这里凝成了实体——归墟之主。', speaker: '旁白', speakerImage: 'assets/characters/character_01_narrator.jpg' },
+                    { text: '「老夫的魂灯燃到今晚。」遗诏之灵的声音已细若游丝，「悟道秘境里借一方道韵，然后——替老夫，把封印合上。」', speaker: '遗诏之灵', mood: 'dark' },
+                    { text: '一战功成。归墟之主沉入海眼，漩涡缓缓合拢。遗诏之灵化作一尾白龙，绕岛三匝，没入东方的晨光。「东海的航路，以后就托付给你了。」', speaker: '旁白', speakerImage: 'assets/characters/character_01_narrator.jpg', mood: 'warm' }
+                ]}
+            ],
+            acts: [
+                { title: '雾隐列岛', unlock: { realmMin: 1, stageMin: 2 }, prevAct: null,
+                  chain: [
+                    { type: 'visit_map', targetMap: 'donghai-haiwu' },
+                    { type: 'kill', species: '海雾妖', target: 15 },
+                    { type: 'kill', species: '蟹将', target: 10 },
+                    { type: 'kill_boss', targetBoss: '雾隐龙君' }
+                  ],
+                  reward: { breakthroughStones: 10, spiritStones: 2000 } },
+                { title: '归墟之眼', unlock: { realmMin: 3, stageMin: 5 }, prevAct: 1,
+                  chain: [
+                    { type: 'visit_map', targetMap: 'donghai-guixu' },
+                    { type: 'kill', species: '渊鳞鲛', target: 15 },
+                    { type: 'dungeon', dungeonId: 'herb_garden' },
+                    { type: 'kill_boss', targetBoss: '归墟噬魂兽' }
+                  ],
+                  reward: { breakthroughStones: 30 } },
+                { title: '海眼之心', unlock: { realmMin: 3, stageMin: 8 }, prevAct: 2,
+                  chain: [
+                    { type: 'visit_map', targetMap: 'donghai-mingbo' },
+                    { type: 'kill', species: '幽荧水母', target: 20 },
+                    { type: 'dungeon', dungeonId: 'exp_dungeon' },
+                    { type: 'kill_boss', targetBoss: '归墟之主' }
+                  ],
+                  reward: { breakthroughStones: 80 } }
+            ]
+        },
+        {
+            // 第四批 §5.3：幽冥线「幽冥灯影」两幕（元婴→化神）。基调仍是正面（给小孩玩），灯魂 = 引路的善灵
+            id: 'jiuyou_lantern',
+            title: '幽冥灯影',
+            unlock: { realmMin: 4 },
+            reward: { loreEntry: 'jiuyou_lamp' },
+            chapters: [
+                { title: '第一幕 · 冥泽异动', pages: [
+                    { text: '主岛洞穴最深处的裂隙，在元婴境的气压下彻底显现。紫黑色的云雾从裂隙里漫出来，隐约有灯火在其中明明灭灭。', speaker: '旁白', speakerImage: 'assets/characters/character_01_narrator.jpg' },
+                    { text: '「生人止步——」一盏纸灯笼飘到你面前，灯影里浮出一张温和的笑脸，「别怕，我是幽冥灯魂，九幽的引路者。」', speaker: '幽冥灯魂' },
+                    { text: '「冥泽的雾魅最近躁动得厉害，轮回的秩序要乱了。若你愿意，替九幽走一趟——冥泽外围的雾魅，需要有人安抚。」', speaker: '幽冥灯魂', mood: 'solemn' }
+                ]},
+                { title: '第二幕 · 九幽之底', pages: [
+                    { text: '轮回海。紫云之下的巨大水体静静旋转，每一朵浪花里都映着一段别人的人生。', speaker: '旁白', speakerImage: 'assets/characters/character_01_narrator.jpg' },
+                    { text: '「轮回守望者已经等了你很久。」幽冥灯魂的火光暗了下去，「九幽之底的九幽之主被戾气侵蚀，忘川的水位在涨——再涨，两界的门就要开了。」', speaker: '幽冥灯魂', mood: 'dark' },
+                    { text: '斩落魔蛟，安抚九幽之主。海面重归澄澈时，灯魂的火光重新亮起：「谢谢你的火，借你的道义一用——现在，它是九幽的灯。」', speaker: '幽冥灯魂', mood: 'warm' }
+                ]}
+            ],
+            acts: [
+                               { title: '冥泽异动', unlock: { realmMin: 4, stageMin: 6 }, prevAct: null,
+                  chain: [
+                    { type: 'visit_map', targetMap: 'jiuyou-mingze' },
+                    { type: 'kill', species: '冥泽雾魅', target: 15 },
+                    { type: 'kill', species: '泥浆怪', target: 10 }
+                  ],
+                  reward: { breakthroughStones: 50 } },
+                { title: '九幽之底', unlock: { realmMin: 5, stageMin: 6 }, prevAct: 1,
+                  chain: [
+                    { type: 'visit_map', targetMap: 'jiuyou-lunhui' },
+                    { type: 'kill', species: '轮回守望者', target: 1 },
+                    { type: 'kill', species: '冥河魔蛟', target: 10 },
+                    { type: 'kill_boss', targetBoss: '九幽之主' }
+                  ],
+                  reward: { breakthroughStones: 120, spiritStones: 50000 } }
             ]
         }
     ],

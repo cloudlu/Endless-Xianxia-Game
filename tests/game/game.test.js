@@ -410,9 +410,9 @@ describe('世界地图解锁条件可见（真实 game.js 行为）', () => {
         return g;
     }
 
-    test('门槛配置（2026-12-20 地图重排）：10 张野外图按地理一线排 —— 山峰→海滩→平原→峡谷→沙漠→湖泊→森林→洞穴→火山→仙境；每境界 2 张（化神只有仙境 = 终局）', () => {
+    test('门槛配置（2026-12-20 地图重排；第四批加新世界 15 图）：主岛 10 张野外图按地理一线排 —— 山峰→海滩→平原→峡谷→沙漠→湖泊→森林→洞穴→火山→仙境；每境界 2 张（化神只有仙境 = 终局）；新世界门槛单调递增', () => {
         const wild = Object.keys(REQ);
-        expect(wild).toHaveLength(10);
+        expect(wild).toHaveLength(25);
         for (const t of wild) {
             expect(REQ[t].stage, t).toBeGreaterThanOrEqual(1);
             expect(REQ[t].stage, t).toBeLessThanOrEqual(10);
@@ -422,13 +422,22 @@ describe('世界地图解锁条件可见（真实 game.js 行为）', () => {
         expect(REQ['xianxia-beach']).toMatchObject({ realm: 0, stage: 7 });
         expect(REQ['xianxia-forest']).toMatchObject({ realm: 3, stage: 5 });     // 森林不再在武者
         expect(REQ['xianxia-heaven']).toMatchObject({ realm: 5, stage: 1 });     // 仙境 = 终局
-        // 门槛严格递增（按 realm × 10 + stage 排）= 顺序和 mapChapters 怪等级顺序一致
+        // 主岛门槛严格递增（按 realm × 10 + stage 排）= 顺序和 mapChapters 怪等级顺序一致
+        const MAIN = ['xianxia-mountain', 'xianxia-beach', 'xianxia-plains', 'xianxia-canyon', 'xianxia-desert', 'xianxia-lake', 'xianxia-forest', 'xianxia-cave', 'xianxia-volcano', 'xianxia-heaven'];
         const rank = t => REQ[t].realm * 10 + REQ[t].stage;
         const sorted = Object.fromEntries(Object.entries(REQ).sort((a, b) => rank(a[0]) - rank(b[0])));
-        const ranks = Object.keys(sorted).map(rank);
-        for (let i = 1; i < ranks.length; i++) expect(ranks[i], `${Object.keys(sorted)[i - 1]} → ${Object.keys(sorted)[i]}`).toBeGreaterThan(ranks[i - 1]);
+        const mainRanks = MAIN.map(rank);
+        for (let i = 1; i < mainRanks.length; i++) expect(mainRanks[i], `${MAIN[i - 1]} → ${MAIN[i]}`).toBeGreaterThan(mainRanks[i - 1]);
         // 每境界两张图的门槛在同一境界内对半切（初期 / 中后期），化神只有一张
-        expect(Object.keys(sorted)).toEqual(['xianxia-mountain', 'xianxia-beach', 'xianxia-plains', 'xianxia-canyon', 'xianxia-desert', 'xianxia-lake', 'xianxia-forest', 'xianxia-cave', 'xianxia-volcano', 'xianxia-heaven']);
+        expect(MAIN).toEqual(['xianxia-mountain', 'xianxia-beach', 'xianxia-plains', 'xianxia-canyon', 'xianxia-desert', 'xianxia-lake', 'xianxia-forest', 'xianxia-cave', 'xianxia-volcano', 'xianxia-heaven']);
+        // 新世界图门槛按世界内严格递增（东海 → 九幽 → 星穹推进序；星穹入口 huangquan 比 jiuyou 终局早是设计：
+        // 天门从轮回海 / 九幽之底通向星穹，不必打穿九幽之底才能进星穹第一图）
+        const NEW_WORLD = ['donghai', 'jiuyou', 'starry'];
+        for (const w of NEW_WORLD) {
+            const maps = wild.filter(t => t.startsWith(w + '-')).sort((a, b) => rank(a) - rank(b));
+            const rs = maps.map(rank);
+            for (let i = 1; i < rs.length; i++) expect(rs[i], `${maps[i - 1]} → ${maps[i]}`).toBeGreaterThan(rs[i - 1]);
+        }
     });
 
     test('门槛节奏（新经验曲线下）：海滩 ≤ 700 杀、平原 ≤ 2,200；仙境 = 化神初期开，≤ 满级的 70%', () => {
@@ -517,9 +526,9 @@ describe('世界地图解锁条件可见（真实 game.js 行为）', () => {
         expect(beachPin).toMatch(/<span class="pin-req">需武者后期<\/span>/);
         expect(beachPin).not.toContain('🔒');                       // 不再是「🔒名字」前缀
         expect(beachPin).not.toContain('onclick');                   // 锁定不可点
-        // 迷雾里的图：只有星点，不暴露名字也不暴露条件
+        // 迷雾里的图：只有星点，不暴露名字也不暴露条件（第四批页签化：迷雾 pin 只在各自世界页里 = 主岛页 8 张）
         const fogPins = html.match(/<div class="map-pin undiscovered"[^>]*>[\s\S]*?<\/div>/g) || [];
-        expect(fogPins.length).toBe(8);                               // 平原 峡谷 沙漠 湖泊 森林 洞穴 火山 仙境（山峰现在只邻海滩）
+        expect(fogPins.length).toBe(8);                               // 平原 峡谷 沙漠 湖泊 森林 洞穴 火山 仙境（新世界 15 在锁定页 = 整页迷雾剪影，没有星点）
         for (const p of fogPins) { expect(p).not.toMatch(/pin-name|pin-req/); }
         expect(html).not.toContain('需化神前期');                     // 仙境还在迷雾里，条件不可见
         // 已解锁 / 当前节点不带条件
@@ -529,6 +538,49 @@ describe('世界地图解锁条件可见（真实 game.js 行为）', () => {
         // 不再有圆圈节点和连线
         expect(html).not.toContain('map-node-abs');
         expect(html).not.toContain('map-connection');
+    });
+
+    test('世界地图页签（第四批 worldMapPages）：4 页（主岛 alwaysUnlocked；新世界页 = 页内任一图已发现才解锁）→ 每页自己的底图 + 迷雾 + pin，pin 只画本页 maps', () => {
+        // 武者初期：主岛只发现山峰/海滩 → 东海/九幽/星穹页签整页锁着（迷雾里的世界不露名字）
+        const g = mkMapGame(0, 1);
+        g.showMapSelectionPanel();
+        const html = g.showSimpleMapModal.mock.calls[0][0];
+        // 页签栏：4 个页签按钮（主岛可点；其余 3 个 locked 无 onclick）
+        expect(html).toMatch(/class="wm-tab wm-tab-main[^"]*"[^>]*onclick/);
+        expect(html).toMatch(/wm-tab wm-tab-east[^"]*locked/);
+        expect(html).toMatch(/wm-tab wm-tab-nether[^"]*locked/);
+        expect(html).toMatch(/wm-tab wm-tab-starry[^"]*locked/);
+        expect((html.match(/wm-tab wm-tab-(?:east|nether|starry)[^"]*onclick/g) || [])).toEqual([]);   // 锁定页签不可点
+        expect(html).toContain('>九州主岛</span>');
+        expect(html).toContain('>东海烟波</span>');   // 锁定页签也显示名（页签不藏，藏的是底图和节点）
+        // 锁定页签上标解锁引导（入口图名）
+        expect(html).toMatch(/wm-tab wm-tab-east[\s\S]{0,400}?找到「海雾列岛」/);
+        // 锁定页 = 迷雾剪影：底图压暗 + 提示语，没有 pin
+        expect(html).toMatch(/wm-page-east wm-page-locked/);
+        const lockedSeg = html.slice(html.indexOf('wm-page-east wm-page-locked'));
+        const lockedEnd = lockedSeg.indexOf('wm-page-nether');
+        expect((lockedSeg.slice(0, lockedEnd).match(/map-pin /g) || []).length).toBe(0);
+        expect(lockedSeg.slice(0, lockedEnd)).toContain('尚未发现这片天地');
+        // 主岛页：底图 world-map.webp + 主岛 10 pin + 宗门；15 新世界节点不在主岛页
+        expect(html).toContain('Images/qstyle/world-map.webp');
+        const mainSeg = html.slice(html.indexOf('wm-page wm-page-main'), html.indexOf('wm-page-east wm-page-locked'));
+        expect((mainSeg.match(/<div class="map-pin /g) || []).length).toBe(11);   // 宗门 + 主岛 10（15 新世界节点在各自页）
+        expect(mainSeg).not.toMatch(/travelToMap\('donghai/);
+    });
+
+    test('发现东海入口图（海雾列岛）→ 东海页签解锁：底图 east + 页内 6 pin + 迷雾挖洞', () => {
+        const g = mkMapGame(0, 1);
+        g.persistentState.player.waypoints = ['xianxia-mountain', 'donghai-haiwu'];   // 去过海雾列岛（听说不连锁：只有它自己亮）
+        g.showMapSelectionPanel();
+        const html = g.showSimpleMapModal.mock.calls[0][0];
+        expect(html).toMatch(/wm-tab wm-tab-east[^"]*"[^>]*onclick/);         // 已解锁可点
+        expect(html).not.toMatch(/wm-tab wm-tab-east[^"]*locked/);
+        expect(html).toContain('Images/qstyle/world-map-east.webp');          // 东海底图渲染
+        const eastSeg = html.slice(html.indexOf('wm-page-east'));
+        expect((eastSeg.match(/<div class="map-pin /g) || []).length).toBe(6);   // 页内 6 图（宗门 pin 只在主岛页）
+        // 页内迷雾：挖已发现图 = 海雾列岛（到访）+ 珊瑚海脊（它的相邻图，听说不连锁但一跳是亮的）
+        const eastMask = eastSeg.match(/<mask id="fog-mask-[\w-]+"[\s\S]*?<\/mask>/)?.[0] || '';
+        expect((eastMask.match(/<ellipse/g) || []).length).toBe(2);
     });
 
     test('迷雾遮罩：只给已发现的地标挖洞（SVG mask 里有海滩的椭圆、没有仙境的）', () => {
@@ -557,6 +609,10 @@ describe('世界地图解锁条件可见（真实 game.js 行为）', () => {
         expect(disc['xianxia-forest']).toBe(false);      // 森林在金丹，和山峰隔着一整块大陆
         expect(disc['xianxia-plains']).toBe(false);      // 平原邻海滩/峡谷/湖泊——都没去过
         expect(disc['xianxia-heaven']).toBe(false);
+        // 第四批跨世界入口：听说不连锁——海滩 / 洞穴没去过，东海 / 九幽入口仍在迷雾里
+        expect(disc['donghai-haiwu']).toBe(false);
+        expect(disc['jiuyou-wangchuan']).toBe(false);
+        expect(disc['starry-huangquan']).toBe(false);    // 星穹要经九幽，隔着两个世界
     });
 
     test('发现规则：境界到门槛 → 自动发现（不用去过）；到访一张图后它的相邻图也亮；refresh 幂等', () => {
@@ -568,13 +624,15 @@ describe('世界地图解锁条件可见（真实 game.js 行为）', () => {
         // 第一次 refresh：把按规则该发现的固化下来（海滩 = 山峰相邻 + 境界），只报这一次
         expect(g7.refreshMapDiscovery().sort()).toEqual(['xianxia-beach']);
         expect(g7.refreshMapDiscovery()).toEqual([]);       // 幂等：没有新发现
-        // 去一趟海滩 → 平原（海滩的相邻）听说
+        // 去一趟海滩 → 平原（海滩的相邻）+ 东海入口海雾列岛（海滩的跨世界相邻）听说
         g7.onMapVisit('xianxia-beach');
         const d8 = Object.fromEntries(g7.getAvailableMaps().map(m => [m.type, m.isDiscovered]));
         expect(d8['xianxia-plains']).toBe(true);
+        expect(d8['donghai-haiwu']).toBe(true);           // 第四批：海滩 → 海雾列岛跨世界入口边
         expect(d8['xianxia-canyon']).toBe(false);         // 峡谷邻平原/沙漠/湖泊——都没去过
-        expect(g7.addBattleLog.mock.calls.map(c => c[0]).filter(s => /听闻远方/.test(s)).length).toBe(1);
+        expect(g7.addBattleLog.mock.calls.map(c => c[0]).filter(s => /听闻远方/.test(s)).length).toBe(2);
         expect(g7.addBattleLog.mock.calls.map(c => c[0]).filter(s => /听闻远方/.test(s)).join('|')).toContain('仙侠平原');
+        expect(g7.addBattleLog.mock.calls.map(c => c[0]).filter(s => /听闻远方/.test(s)).join('|')).toContain('海雾列岛');
     });
 
     test('发现态持久化在 player.discoveredMaps；老存档（没有该字段）按 waypoints 回填，幂等', () => {
@@ -657,8 +715,9 @@ describe('世界地图解锁条件可见（真实 game.js 行为）', () => {
             expect(story, `r${realm}_boss_${boss} 剧情`).toContain(`'r${realm}_boss_${boss}'`);
         }
         expect(mk(5, 10).generateBossName(5, 10, REALMS[5].stages[9].levelCap)).toBe('元始天尊');   // 终局
-        // 门槛表顺序 = 底图地理顺序（宗门 → … → 仙境）
-        expect(Object.keys(REQ).sort((a, b) => rank(a) - rank(b))).toEqual([
+        // 主岛门槛表顺序 = 底图地理顺序（宗门 → … → 仙境）；新世界图门槛排在新世界对应境界带内（不进主岛地理链）
+        const mainOrder = Object.keys(REQ).filter(t => t.startsWith('xianxia-')).sort((a, b) => rank(a) - rank(b));
+        expect(mainOrder).toEqual([
             'xianxia-mountain', 'xianxia-beach', 'xianxia-plains', 'xianxia-canyon', 'xianxia-desert',
             'xianxia-lake', 'xianxia-forest', 'xianxia-cave', 'xianxia-volcano', 'xianxia-heaven'
         ]);

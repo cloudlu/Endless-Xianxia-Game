@@ -1237,40 +1237,53 @@ class EndlessCultivationGame {
             // start 门 → 落上一张图的尽头；end 门 → 落下一张图的村口（默认，不用标）
             return portalEntry.which === 'start' ? ", { entry: 'end' }" : '';
         };
-        // SVG mask / filter 的 id 按弹窗实例唯一化（旧弹窗没关再开一个 → 两个同 id 的 <mask> 会串）
+        // SVG mask / filter 的 id 按弹窗实例唯一化（旧弹窗没关再开一个 → 两个同 id 的 <mask> 会串）；
+        // 第四批页签：每页一套 mask / filter（id 加页后缀），互不串扰
         const maskId = `fog-mask-${Date.now().toString(36)}`, softId = `fog-soft-${Date.now().toString(36)}`;
 
-        // 迷雾遮罩：整个迷雾层是一个 SVG（viewBox 100×56.25 = 容器 16:9）。
+        // 迷雾遮罩（每页一套）：整个迷雾层是一个 SVG（viewBox 100×56.25 = 容器 16:9）。
         //   <mask> 里：白 rect = 全遮；每个已发现地标一个黑色椭圆（高斯模糊柔边）= 洞。SVG 内部引用 mask，兼容性 100%
         //   （试过 CSS mask: url(#mask-element) —— Chrome 把 <mask> 当图像处理，maskUnits 不生效，整张图变成全露）
         // 迷雾本体 = 两层噪声纹理 <image>（stitchTiles 无缝）叠在深蓝底色上，全部套同一个 mask；纹理用 CSS transform 缓慢飘动
-        // 没发现的地标不挖洞；发现但锁定 / 已解锁都挖（看得见地方，只是去不去的问题）
-        const holes = Object.entries(landmarks)
-            .filter(([type]) => type === 'sect' || this.isMapDiscovered(type))
-            .map(([, lm]) => {
+        // 没发现的地标不挖洞；发现但锁定 / 已解锁都挖（看得见地方，只是去不去的问题）。
+        // 页签解锁口径：已固化集合 + 到访传送点（和 isMapDiscovered 的「visited/realm/neighbor」三源等价）。
+        // 页内任一图已发现 → 该世界页签解锁；迷雾挖洞另走 isMapDiscovered（见 holesFor）
+        const discoveredSet = new Set([]
+            .concat(this.persistentState.player?.discoveredMaps || [])
+            .concat(this.persistentState.player?.waypoints || []));
+        const holesFor = (types) => types
+            .filter(t => t === 'sect' || this.isMapDiscovered(t))
+            .map(t => {
+                const lm = landmarks[t];
+                if (!lm) return '';
                 const rx = lm.radius * 1.15, ry = lm.radius * 1.15 * 0.5625 * 0.95;     // 容器 16:9 → 纵向乘 0.5625 才是屏幕上的正圆；×1.15 让地标周围多露一圈景
                 return `<ellipse cx="${lm.x}" cy="${lm.y * 0.5625}" rx="${rx}" ry="${ry}" filter="url(#${softId})"/>`;
             })
             .join('');
         const noise = (seed, freq, oct, color) => `data:image/svg+xml;utf8,${encodeURIComponent(
             `<svg xmlns='http://www.w3.org/2000/svg' width='600' height='600'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='${freq}' numOctaves='${oct}' seed='${seed}' stitchTiles='stitch'/><feColorMatrix values='${color}'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>`)}`;
-        const fogSvg = `
+        const fogFor = (pageId, holes) => `
             <svg class="world-map-fog" viewBox="0 0 100 56.25" preserveAspectRatio="none" aria-hidden="true">
                 <defs>
-                    <filter id="${softId}" x="-50%" y="-50%" width="200%" height="200%">
+                    <filter id="${softId}-${pageId}" x="-50%" y="-50%" width="200%" height="200%">
                         <feGaussianBlur stdDeviation="2.2"/>
                     </filter>
-                    <mask id="${maskId}" maskUnits="userSpaceOnUse" x="0" y="0" width="100" height="56.25">
+                    <mask id="${maskId}-${pageId}" maskUnits="userSpaceOnUse" x="0" y="0" width="100" height="56.25">
                         <rect x="0" y="0" width="100" height="56.25" fill="white"/>
                         ${holes}
                     </mask>
                 </defs>
-                <g mask="url(#${maskId})">
+                <g mask="url(#${maskId}-${pageId})">
                     <rect x="0" y="0" width="100" height="56.25" fill="#0d1533" opacity="0.86"/>
                     <image class="fog-tex fog-tex-a" href="${noise(7, 0.008, 3, '0 0 0 0 0.55  0 0 0 0 0.62  0 0 0 0 0.85  0 0 0 0.55 0')}" x="0" y="0" width="100" height="56.25" preserveAspectRatio="xMidYMid slice" opacity="0.4"/>
                     <image class="fog-tex fog-tex-b" href="${noise(21, 0.016, 2, '0 0 0 0 0.35  0 0 0 0 0.42  0 0 0 0 0.7  0 0 0 0.5 0')}" x="0" y="0" width="100" height="56.25" preserveAspectRatio="xMidYMid slice" opacity="0.3"/>
                 </g>
             </svg>`;
+
+        // 第四批页签：世界分页渲染（worldMapPages 4 页）。默认激活 = 玩家当前所在图的那一页
+        const pages = this.metadata.worldMapPages || [{ id: 'main', label: '九州主岛', bg: 'world-map', alwaysUnlocked: true, maps: Object.keys(landmarks).filter(t => t !== 'sect') }];
+        const currentMapType = this.metadata.mapBackgrounds?.[this.persistentState.currentBackgroundIndex]?.type;
+        const activePage = pages.find(p => p.maps.includes(currentMapType))?.id || 'main';
 
         let html = `
         <style>
@@ -1492,71 +1505,129 @@ class EndlessCultivationGame {
                 background: rgba(10, 14, 30, 0.78);
                 border-color: rgba(110, 231, 183, 0.4);
             }
-        </style>
-        <div class="world-map-container">
-            <!-- 背景图：A2 Q 版世界地图（Images/qstyle/world-map.webp 2048×1152）——迷雾版让它全亮，地基本身就是地图 -->
-            <div class="world-map-bg">
-                <img src="Images/qstyle/world-map.webp" alt="世界地图" onerror="this.parentElement.style.opacity=0">
-            </div>
-            <!-- 迷雾（SVG：<mask> 挖洞 + 噪声纹理）：见上方 fogSvg -->
-            ${fogSvg}
-            <div class="world-map-fog-glow"></div>`;
 
-        // 宗门节点：不在 maps 里，单独画。当前在宗门 → current（📍），否则 sect-home（🏠）；都能点。
-        // 已在宗门时点它 = 只关弹窗（travelToMap 没有同图守卫，会白白重建场景）
-        const sectLm = landmarks.sect || { x: 20, y: 60, name: '宗门', icon: 'home', label: 'down' };
-        const sectTag = inSect ? '' : `<span class="pin-req pin-cost-free">免费</span>`;
-        html += `<div class="map-pin ${inSect ? 'current' : 'sect-home'} label-${sectLm.label}"
-            style="left: ${sectLm.x}%; top: ${sectLm.y}%;"
-            onclick="${inSect ? "document.getElementById('temp-map-modal')?.remove()" : "game.travelToMap('sect')"}">
-            <span class="pin-icon"><i class="fa fa-${sectLm.icon}"></i></span>
-            <span class="pin-name">${inSect ? '📍 ' : ''}${sectLm.name}</span>
-            ${sectTag}
-        </div>`;
-
-        // 野外地标：按 metadata.worldMapLandmarks 的顺序画（没有配置的图不画——坐标不明不该乱放）
-        for (const [mapType, lm] of Object.entries(landmarks)) {
-            if (mapType === 'sect') continue;
-            const map = maps.find(m => m.type === mapType);
-            if (!map) continue;
-
-            if (!map.isDiscovered) {
-                // 迷雾里：只有星点，没有名字 / 条件
-                html += `<div class="map-pin undiscovered" style="left: ${lm.x}%; top: ${lm.y}%;"><span class="pin-dot"></span></div>`;
-                continue;
+            /* ---------- 世界页签（第四批 worldMapPages）：页签栏 + 每页底图/迷雾/pin ---------- */
+            .wm-tabbar {
+                display: flex;
+                gap: 8px;
+                margin-bottom: 10px;
+                flex-wrap: wrap;
             }
-
-            const labelCls = `label-${lm.label || 'down'}`;
-            if (map.isCurrent) {
-                html += `<div class="map-pin current ${labelCls}" style="left: ${lm.x}%; top: ${lm.y}%;">
-                    <span class="pin-icon"><i class="fa fa-${lm.icon}"></i></span>
-                    <span class="pin-name">📍 ${lm.name}</span>
+            .wm-tab {
+                padding: 7px 18px;
+                border-radius: 999px;
+                font-size: 13px;
+                font-weight: 700;
+                color: #cbd5f5;
+                background: rgba(30, 41, 69, 0.65);
+                border: 1px solid rgba(96, 165, 250, 0.25);
+                cursor: pointer;
+                transition: all 0.2s ease;
+            }
+            .wm-tab:hover { background: rgba(45, 62, 100, 0.85); color: #fff; }
+            .wm-tab.locked {
+                cursor: not-allowed;
+                color: #64748b;
+                border-style: dashed;
+                background: rgba(18, 24, 40, 0.55);
+            }
+            .wm-tab.locked:hover { background: rgba(18, 24, 40, 0.55); color: #64748b; }
+            /* 默认只显示当前页；JS 开面板时给当前世界的页加 wm-page-active */
+            .wm-page { display: none; }
+            .wm-page-active { display: block; }
+            .wm-page-locked .wm-locked-hint {
+                position: absolute;
+                inset: 0;
+                display: flex;
+                align-items: center;
+                justify-content: center;
+                gap: 8px;
+                color: #94a3b8;
+                font-size: 14px;
+                letter-spacing: 1px;
+                text-shadow: 0 2px 6px rgba(0,0,0,0.8);
+            }
+        </style>
+        <div class="wm-tabbar">
+            ${pages.map(p => {
+                const locked = !p.alwaysUnlocked && !p.maps.some(t => discoveredSet.has(t));
+                const entryName = (landmarks[p.entry] || {}).name || p.entry;
+                const hint = p.alwaysUnlocked ? '' : (locked ? `<span class="wm-tab-hint">（找到「${entryName}」解锁）</span>` : '');
+                return `<div class="wm-tab wm-tab-${p.id}${locked ? ' locked' : ''}"
+                    ${locked ? '' : `onclick="game._wmSwitchTab('${p.id}')"`}>
+                    <span>${p.label}</span>${hint}
                 </div>`;
-            } else if (map.isUnlocked) {
-                // 去过但境界没到门槛（重排后老玩家的传送点）：可点，但名字旁挂「险」；pin 上标传送灵石价
-                const danger = map.dangerText ? ` danger ${labelCls}` : ` ${labelCls}`;
-                const cost = this.getTeleportCost(mapType, { fromSect: inSect });
-                const costTag = cost > 0
-                    ? `<span class="pin-req pin-cost">${cost} 灵石</span>`
-                    : `<span class="pin-req pin-cost-free">免费</span>`;
-                html += `<div class="map-pin unlocked${danger}" style="left: ${lm.x}%; top: ${lm.y}%;"
-                    onclick="game.travelToMap('${mapType}'${portalOpts(mapType)})">
-                    <span class="pin-icon"><i class="fa fa-${lm.icon}"></i></span>
-                    <span class="pin-name">${lm.name}</span>
-                    ${costTag}
-                    ${map.dangerText ? `<span class="pin-req pin-danger">${map.dangerText}</span>` : ''}
+            }).join('')}
+        </div>
+        ${pages.map(p => {
+            // 页解锁 = alwaysUnlocked 或页内任一图已发现；锁定页 = 整页迷雾剪影（底图压暗 + 提示语），不露任何节点
+            const pageUnlocked = p.alwaysUnlocked || p.maps.some(t => discoveredSet.has(t));
+            if (!pageUnlocked) {
+                return `<div class="world-map-container wm-page wm-page-${p.id} wm-page-locked">
+                    <div class="world-map-bg" style="opacity:0.16"><img src="Images/qstyle/${p.bg}.webp" alt="" onerror="this.parentElement.style.opacity=0"></div>
+                    <div class="wm-locked-hint"><i class="fa fa-lock"></i> 尚未发现这片天地——「${p.label}」的入口还在迷雾深处。</div>
                 </div>`;
-            } else {
+            }
+            // 本页地标：按页内 maps 顺序取坐标（坐标相对本页底图；没有坐标的图不画）
+            const pageMaps = p.maps.map(t => ({ t, lm: landmarks[t] })).filter(x => x.lm);
+            // 迷雾挖洞：只挖本页已发现的图（宗门洞只在主岛页——holesFor 里 sect 常挖，非主岛页剔除）
+            const holes = holesFor(p.id === 'main' ? ['sect', ...p.maps] : p.maps);
+            const pinsHtml = pageMaps.map(({ t, lm }) => {
+                const map = maps.find(m => m.type === t);
+                if (!map) return '';
+                if (!map.isDiscovered) {
+                    // 迷雾里：只有星点，没有名字 / 条件
+                    return `<div class="map-pin undiscovered" style="left: ${lm.x}%; top: ${lm.y}%;"><span class="pin-dot"></span></div>`;
+                }
+                const labelCls = `label-${lm.label || 'down'}`;
+                if (map.isCurrent) {
+                    return `<div class="map-pin current ${labelCls}" style="left: ${lm.x}%; top: ${lm.y}%;">
+                        <span class="pin-icon"><i class="fa fa-${lm.icon}"></i></span>
+                        <span class="pin-name">📍 ${lm.name}</span>
+                    </div>`;
+                }
+                if (map.isUnlocked) {
+                    // 去过但境界没到门槛（传送点老玩家）：可点，挂「险」；pin 上标传送灵石价
+                    const danger = map.dangerText ? ` danger ${labelCls}` : ` ${labelCls}`;
+                    const cost = this.getTeleportCost(t, { fromSect: inSect });
+                    const costTag = cost > 0
+                        ? `<span class="pin-req pin-cost">${cost} 灵石</span>`
+                        : `<span class="pin-req pin-cost-free">免费</span>`;
+                    return `<div class="map-pin unlocked${danger}" style="left: ${lm.x}%; top: ${lm.y}%;"
+                        onclick="game.travelToMap('${t}'${portalOpts(t)})">
+                        <span class="pin-icon"><i class="fa fa-${lm.icon}"></i></span>
+                        <span class="pin-name">${lm.name}</span>
+                        ${costTag}
+                        ${map.dangerText ? `<span class="pin-req pin-danger">${map.dangerText}</span>` : ''}
+                    </div>`;
+                }
                 // 已发现·锁定：写明条件（「需武者中期」）
-                html += `<div class="map-pin locked ${labelCls}" style="left: ${lm.x}%; top: ${lm.y}%;">
+                return `<div class="map-pin locked ${labelCls}" style="left: ${lm.x}%; top: ${lm.y}%;">
                     <span class="pin-icon"><i class="fa fa-${lm.icon}"></i></span>
                     <span class="pin-name">${lm.name}</span>
                     ${map.unlockText ? `<span class="pin-req">${map.unlockText}</span>` : ''}
                 </div>`;
-            }
-        }
-
-        html += '</div>';
+            }).join('');
+            // 宗门 pin：主岛页才有（家）
+            const sectPin = p.id === 'main' ? (() => {
+                const sectLm = landmarks.sect || { x: 20, y: 60, name: '宗门', icon: 'home', label: 'down' };
+                const sectTag = inSect ? '' : `<span class="pin-req pin-cost-free">免费</span>`;
+                return `<div class="map-pin ${inSect ? 'current' : 'sect-home'} label-${sectLm.label}"
+                    style="left: ${sectLm.x}%; top: ${sectLm.y}%;"
+                    onclick="${inSect ? "document.getElementById('temp-map-modal')?.remove()" : "game.travelToMap('sect')"}">
+                    <span class="pin-icon"><i class="fa fa-${sectLm.icon}"></i></span>
+                    <span class="pin-name">${inSect ? '📍 ' : ''}${sectLm.name}</span>
+                    ${sectTag}
+                </div>`;
+            })() : '';
+            return `<div class="world-map-container wm-page wm-page-${p.id}">
+                <div class="world-map-bg"><img src="Images/qstyle/${p.bg}.webp" alt="${p.label}地图" onerror="this.parentElement.style.opacity=0"></div>
+                ${fogFor(p.id, holes)}
+                <div class="world-map-fog-glow"></div>
+                ${sectPin}
+                ${pinsHtml}
+            </div>`;
+        }).join('')}`;
 
         const discoveredCount = maps.filter(m => m.isDiscovered).length;
         html += `
@@ -1590,8 +1661,29 @@ class EndlessCultivationGame {
             <p class="text-xs text-light/40 mt-2">迷雾深处尚有未知之地——提升境界、去未知的地方走走，会打听到它们的位置。</p>
         </div>`;
 
+        // 默认激活页：当前所在世界（打开面板直接看到脚下这张图）；锁定页不激活
+        html += `<script>
+            (function () {
+                const modal = document.getElementById('temp-map-modal');
+                if (!modal) return;
+                window.game && game._wmSwitchTab('${activePage}');
+            })();
+        </script>`;
+
         // 显示在模态框中
         this.showSimpleMapModal(html);
+    }
+
+    /**
+     * 世界图页签切换（第四批 worldMapPages）：只切 CSS 类，不重建面板（迷雾/坐标都是静态渲染好的）。
+     * 锁定页签没有 onclick，到不了这里。
+     * @param {string} pageId worldMapPages[].id
+     */
+    _wmSwitchTab(pageId) {
+        const modal = typeof document !== 'undefined' ? document.getElementById('temp-map-modal') : null;
+        if (!modal) return;
+        modal.querySelectorAll('.wm-page').forEach(el => el.classList.toggle('wm-page-active', el.classList.contains(`wm-page-${pageId}`)));
+        modal.querySelectorAll('.wm-tab').forEach(el => el.classList.toggle('wm-tab-active', el.classList.contains(`wm-tab-${pageId}`)));
     }
 
     // 简单地图选择弹窗
