@@ -73,6 +73,8 @@
 
 共 **7 种模板**：`kill_normal` / `kill_elite` / `kill_boss` / `visit_map` / `dungeon_stone` / `dungeon_herb` / `dungeon_iron`。旧的 `collect_*`（资源采集）已被副本任务替代，由 `selectDungeonTemplate(levelInStage)` 按 `levelInStage % 3` 轮换三个资源副本。
 
+> **2026-12-27 bug 修复**：① `kill_boss` 的 Boss 可达性过滤升级为**按章节门槛**（`_reachableBossPool` 查 Boss 所在章节 reqStage，不再只查图门槛——草原之王 r1s8 才刷，炼气前期接到它=卡死）；全不可达时该等级点**降级为精英猎杀**（milestone 奖励保留），8 阶起草原之王合法回归。② 单挑副本胜利事件补 `isBoss/isElite` 字段（原与波次副本口径不一致）；③ mainQuest 监听器兼容 `battle:victory` 的 `enemy` 对象/字符串两种形状（原对象形状 `.includes` 抛 TypeError 被吞 → 野外杀 Boss 任务永不计数）。回归测试 `tests/regression/questBossReachability.test.js`（11 条）。
+
 ### 数值（`questTemplateConfig`）
 
 ```

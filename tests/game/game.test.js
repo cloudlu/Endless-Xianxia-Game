@@ -702,14 +702,17 @@ describe('世界地图解锁条件可见（真实 game.js 行为）', () => {
                 }
             }
         }
-        // 新号：武者初期 → visit_map 只会是山峰（海滩要武者后期）；Boss 只会是冰霜巨人（龙王在海滩）
+        // 新号：武者初期 → visit_map 只会是山峰（海滩要武者后期）
         const mq0 = mk(0, 1);
         const first = mq0.generateQuestForLevel(0, 1, 1).find(q => q.objectives[0].type === 'visit_map');
         expect(first.objectives[0].targetMap).toBe('xianxia-mountain');
-        expect(mq0.generateBossName(0, 1, 5)).toBe('冰霜巨人');
-        expect(mq0.generateBossName(0, 1, 10)).toBe('冰霜巨人');     // 未过滤时 10 级会抽到 pool[1] = 龙王（海滩，进不去）
-        // 武者后期：海滩开了 → 龙王也能抽到
-        expect(mk(0, 7).generateBossName(0, 8, 10)).toBe('龙王');
+        // 2026-12-27 升级为章节门槛过滤：武者 1 阶两只 boss 都没刷（冰霜巨人 r0s6 / 龙王 r0s9）→ 返回 null，
+        // generateQuestFromTemplate 把该等级点的 kill_boss 槽位降级为 kill_elite（宁降级不卡死）
+        expect(mq0.generateBossName(0, 1, 5)).toBeNull();
+        // 武者 6 阶：冰霜巨人章节（寒极山门 r0s6）达标 → 合法回归；龙王仍不可达（r0s9）
+        expect(mk(0, 6).generateBossName(0, 1, 5)).toBe('冰霜巨人');
+        // 武者 9 阶：珊瑚龙宫 r0s9 开 → 龙王入池
+        expect(mk(0, 9).generateBossName(0, 8, 10)).toBe('龙王');
         // 境界最终 Boss（stage 10 最后一级）= 该境界最后一张图的 BOSS，story-data 里有对应剧情
         const story = readFileSync(new URL('../../story-data.js', import.meta.url), 'utf8');
         for (let realm = 0; realm < 6; realm++) {

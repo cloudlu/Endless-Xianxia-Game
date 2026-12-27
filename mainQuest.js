@@ -125,7 +125,16 @@ class MainQuestSystem {
                 break;
             }
             case 'kill_boss': {
+                // 2026-12-27：全 boss 不可达（前期）→ 降级为精英猎杀（宁降级不卡死）；保留 milestone 奖励
                 const bossName = this.generateBossName(realmIndex, stageNum, levelInStage);
+                if (!bossName) {
+                    const target = Math.max(1, Math.floor(2 * stageMult * (1 + levelInStage * 0.05)));
+                    objectives = [{ type: 'kill', subType: 'elite', target }];
+                    name = `${stageDisplay}·精英猎杀`;
+                    description = `击败${target}只精英妖兽（更强的敌人即将出现，先证明自己）`;
+                    isMilestone = true;   // boss 槽位本来就是 milestone（5/10 级），奖励保住
+                    break;
+                }
                 objectives = [{ type: 'kill_boss', targetBoss: bossName }];
                 name = `${stageDisplay}·Boss挑战`;
                 description = `击败${bossName}`;
@@ -229,38 +238,53 @@ class MainQuestSystem {
     }
 
     /**
-     * 按境界阶段选取 Boss 名
+     * 按境界阶段选取 Boss 名；无可达 boss 时返回 null（调用方降级 kill_boss 槽位为 kill_elite）。
      */
     generateBossName(realmIndex, stageNum, levelInStage) {
         const theme = this.game.metadata.questTemplateConfig.realmThemes[realmIndex];
         const fullPool = theme.bossPool;
 
-        // 2026-12-20 地图重排：Boss 必须是玩家「现在能进的图」里的。realmThemes 每境界 2 张图，后期图（海滩 / 沙漠 / 森林 / 火山）
-        // 的 Boss 在同境界初期还进不去 → 抽到就杀不到，主线卡死。按 mapEnemyMapping 找 Boss 所在图 → 看门槛。
+        // 2026-12-20 地图重排：Boss 必须是玩家「现在能进的图」里的。2026-12-27 升级为按章节门槛判定
+        // （见 _reachableBossPool）：草原之王 r1s8 才刷，炼气前期抽到 = 卡死。全不可达 → null → 调用方降级。
         const pool = this._reachableBossPool(fullPool, realmIndex);
-        const usePool = pool.length ? pool : fullPool;
+        if (!pool.length) return null;
 
         if (stageNum === 10) {
             const realmStages = this.game.metadata.realmConfig[realmIndex].stages;
             const levelCap = realmStages[9].levelCap;
             if (levelInStage === levelCap) {
-                return fullPool[fullPool.length - 1];   // 境界最终 Boss：化神/元婴巅峰时所有图都已开
+                return fullPool[fullPool.length - 1];   // 境界最终 Boss：到该格时全图已开（主岛终局格必可达）
             }
         }
 
-        const bossIndex = Math.floor((levelInStage - 1) / 5) % usePool.length;
-        return usePool[bossIndex];
+        const bossIndex = Math.floor((levelInStage - 1) / 5) % pool.length;
+        return pool[bossIndex];
     }
 
-    /** bossPool 里玩家当前境界能进其所在图的 Boss（找不到所在图的 Boss 原样保留） */
+    /**
+     * bossPool 里玩家当前境界能打到的 Boss。2026-12-27 升级：不只查「图门槛」——每张图首章无门槛
+     * （平原 r1s1 就能进），但 boss 只在右段章节刷（草原之王 = 兽骨王庭 r1s8），图门槛过滤等于没查。
+     * 现在按 boss 所在「章节」的 reqStage（mapChapters 右段）判定；boss 不在任何章节右段时回退图门槛。
+     * 全部不可达 → 返回空池（generateQuestFromTemplate 降级 kill_boss 槽位为 kill_elite，宁降级不卡死）。
+     */
     _reachableBossPool(bossPool, realmIndex) {
         const realm = this.game.persistentState.player.realm;
         const reqTable = this.game.metadata.mapRealmRequirements || {};
         const enemies = this.game.metadata.mapEnemyMapping || {};
+        const chaptersByMap = this.game.metadata.mapChapters || {};
         const maps = this.game.metadata.questTemplateConfig.realmThemes[realmIndex].maps;
         return bossPool.filter(name => {
             const mapType = maps.find(m => (enemies[m] || []).includes(name));
-            const req = mapType ? reqTable[mapType] : null;
+            if (!mapType) return true;                                  // 不在主题图里：原样保留（外传图 boss 等）
+            // 章节 reqStage 优先：boss 所在章节（右段含它的章节里门槛最低的）才是真门槛——
+            // 草原之王在兽骨王庭(r1s8)和风语原(r1s10)都刷，8 阶就能打到，不该按 10 阶判定
+            const chapters = chaptersByMap[mapType] || [];
+            const candidates = chapters.filter(c => ((c.zones && c.zones[2]) || []).includes(name));
+            const chapter = candidates
+                .filter(c => c.reqStage)
+                .sort((a, b) => (a.reqStage.realm - b.reqStage.realm) || (a.reqStage.stage - b.reqStage.stage))
+                [0] || candidates[candidates.length - 1];
+            const req = (chapter && chapter.reqStage) || reqTable[mapType];
             if (!req) return true;
             return realm.currentRealm > req.realm || (realm.currentRealm === req.realm && (realm.currentStage ?? 1) >= (req.stage ?? 1));
         });
@@ -433,6 +457,11 @@ class MainQuestSystem {
         window.eventManager.on('battle:victory', (event) => {
             console.log('[主线任务] 收到战斗胜利事件:', event);
             if (event && event.data) {
+                // 2026-12-27 修复：enemy 可能是整个敌人对象（combatlogic 单敌路径 emit 整个对象）
+                // 或名字字符串（旧形状）。原实现把对象直接当 name 用 → .includes 对对象调用抛
+                // TypeError 被 EventManager 吞掉 → 野外杀 BOSS 的 kill_boss 任务永不计数。
+                const enemy = event.data.enemy;
+                const enemyName = (enemy && typeof enemy === 'object') ? (enemy.name || '') : (enemy || '');
                 // 确定敌人类型
                 let enemyType = 'normal';  // 默认是普通怪
                 if (event.data.isBoss) {
@@ -442,14 +471,14 @@ class MainQuestSystem {
                 }
 
                 console.log('[主线任务] 敌人类型判定:', {
-                    enemyName: event.data.enemy,
+                    enemyName: enemyName,
                     isBoss: event.data.isBoss,
                     isElite: event.data.isElite,
                     enemyType: enemyType
                 });
 
                 this.trackMainQuestProgress('enemy_killed', {
-                    name: event.data.enemy,
+                    name: enemyName,
                     type: enemyType,
                     isBoss: event.data.isBoss || false,
                     isElite: event.data.isElite || false

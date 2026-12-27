@@ -624,6 +624,8 @@ class DungeonSystem {
         if (enemy && typeof window !== 'undefined' && window.eventManager) {
             window.eventManager.emit('battle:victory', {
                 enemy: enemy,
+                isBoss: enemy.isBoss || false,
+                isElite: enemy.isElite || false,
                 dungeonId: this.currentDungeon,
                 difficulty: this.currentDifficulty,
                 timestamp: Date.now()
