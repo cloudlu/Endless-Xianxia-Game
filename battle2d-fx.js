@@ -270,6 +270,10 @@
         st.shake = { t0: Date.now(), dur: duration, amp };
     };
 
+    // v3.9 语义修正（用户「所有技能都会先黑屏一次，就是屏幕颜色不一样」）：lightFlash 从「盖色矩形」改「加色发光」——
+    // 旧版 alpha 0.5 深色矩形直接蒙在画面上，深色元素（dark/earth/metal）= 黑屏一下；3D 原版这函数是调光照强度（照亮），
+    // 2D 直译成了蒙暗，方向反了。改 blendMode 'add'（加色 ONLY）：元素色提亮画面而不是蒙住画面，深色元素不再变黑屏；
+    // 白闪（color null）语义不变。生命期契约不动（st.flash 加层 → tick 淡出 → 时长后移除，battle2d-fx.test.js L50）
     P.lightFlash = function (intensity = 3.0, duration = 200, color = null) {
         const st = B2D.state(this);
         if (!st || !st.flashLayer) return;
@@ -278,7 +282,8 @@
         const g = new PIXI.Graphics();
         const W = st.G ? st.G.W : 800, H = st.G ? st.G.H : 600;
         g.rect(-400, -400, W + 800, H + 800).fill({ color: col, alpha: 1 });
-        g.alpha = Math.min(0.85, intensity / 5);
+        g.blendMode = 'add';
+        g.alpha = Math.min(0.5, intensity / 8);        // add 混合下 0.5 已是很强的提亮；旧 0.85 盖色语义不再适用
         st.flashLayer.addChild(g);
         st.flash = { t0: Date.now(), dur: duration, g, a0: g.alpha };
     };

@@ -63,6 +63,8 @@ class SkillFx {
 ```
 
 > **P0 修（2026-12-23）**：逻辑层（`combatlogic.js::useSkill`）的元素 / 颜色单一来源改为 `fx.element`（`skillElement`、蓄力 `createSkillChargeEffect`、释放 `lightFlash`、命中爆点 `createSkillBurstEffect` 四处）。此前读 `skill.effectColor`——数值表（`realmSkills[].levels[]`）里没有这个字段，四个消费点恒 fallback 蓝、`getSkillElementType` 恒 `'wind'`（命中爆点恒绿、横幅描边恒绿）。`SkillFx.ELEMENT_HEX`（新）与 `battle2d-fx.js::ELEMENT_COLORS` 是同一套色，`battle2d-fx.test.js` 锁两表不漂移。`fx` 未加载 / 无 `element` 时回落旧链路（`getSkillElementType(skill)`），旧表现层沙箱行为不变。
+>
+> **v3.9 修（2026-12-28，用户「所有技能都会先黑屏一次，就是屏幕颜色不一样」）**：`lightFlash` 的 2D 实现（`battle2d-fx.js`）从**盖色矩形**（alpha 0.5 纯色蒙屏）改**加色发光**（`blendMode 'add'`，alpha ≤ 0.5 提亮）。根因 = 3D 原版语义是「调光照强度（照亮）」，2D 直译成「盖色矩形（蒙暗）」方向反了——每次技能前摇 `useSkill` 无条件 `lightFlash(2.5, 150, 元素色)`，深色元素（dark 深紫 / earth 灰褐 / metal 灰）就是黑屏一下，紫技能蒙紫屏、雷技能蒙紫屏、全都「先变色一下」。add 混合下元素色只会提亮画面：fire 橙光涌起、thunder 紫光泛起，白闪（color null）语义不变。生命期契约不动（`st.flash` 加层 → tick 淡出 → 时长后移除）。
 
 字段说明：
 

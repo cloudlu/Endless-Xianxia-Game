@@ -55,6 +55,9 @@ describe('battle2d-fx · 特效与屏幕效果', () => {
         for (let i = 0; i < 3; i++) { game._b2dTick(b3d); if (st.root.x !== 0 || st.root.y !== 0) moved = true; }
         expect(moved).toBe(true);
         expect(st.flash).toBeTruthy();
+        // v3.9 契约：加色发光（blendMode 'add'）而非盖色矩形——旧版深色元素（dark/earth）= 全屏黑一下（用户复验）
+        expect(st.flash.g.blendMode).toBe('add');
+        expect(st.flash.a0).toBeLessThanOrEqual(0.5);
         for (let i = 0; i < 12; i++) game._b2dTick(b3d);
         expect(st.flash).toBe(null);
         expect(st.shake).toBe(null);
