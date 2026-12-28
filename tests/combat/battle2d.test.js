@@ -308,6 +308,67 @@ describe('battle2d · 攻击动画时序（与原 battle3d 一致）', () => {
 
 
 
+    // ==================== S8.1 通用命中包（battle-presentation.md §十六） ====================
+    // 命中那 70ms 全场定格（hit-stop：B2D.now 战斗时钟在冻结窗内不走）+ 火花 / 尘环 / 抖屏 / 双层光圈。
+    // 统一打击语言第一步：近战链路（单敌 / 多敌普攻 / 技能冲刺）+ projectile + sword-rain 三口接线；
+    // hitFx（受击方：灵宠 slash / 敌人 burst / BOSS 抖屏）语义已由 S4a 锁定，独立一步接入，S8.1 不动它。
+
+    it('S8.1 _b2dImpactPack：默认 8 火花 + 尘土 + 抖屏 + 双层光圈 + 定格；big=11 火花；opts 可裁剪', async () => {
+        const r = await s3Setup({}, { frameMs: 0 });
+        const { game, b3d, st } = r;
+        const eA = st.actors.get(b3d.enemy);
+        const x = eA.container.x, y = eA.baseY - eA.height * 0.55;
+        game._b2dImpactPack(b3d, x, y, { col: 0x42a5f5, groundY: eA.baseY });
+        const count = (t) => st.effects.filter(e => e[t] === true).length;
+        expect(count('spark')).toBe(8);
+        expect(count('dust')).toBe(1);
+        expect(count('ring')).toBe(1);
+        expect(st.shake).toBeTruthy();
+        st.effects.length = 0; st.shake = null; st.freezeWin = null;
+        game._b2dImpactPack(b3d, x, y, { col: 0x42a5f5, big: true });
+        expect(st.effects.filter(e => e.spark === true).length).toBe(11);
+        expect(st.shake).toBeTruthy();
+        st.effects.length = 0; st.shake = null; st.freezeWin = null;
+        game._b2dImpactPack(b3d, x, y, { sparks: false, dust: false, shake: false });
+        expect(st.effects.filter(e => e.spark === true).length).toBe(0);
+        expect(st.effects.filter(e => e.dust === true).length).toBe(0);
+        expect(st.shake).toBeFalsy();
+        expect(st.effects.filter(e => e.ring === true).length).toBe(1);
+        s3Run(r, 30);
+        expect(st.effects.length).toBe(0);
+    });
+
+    it('S8.1 _b2dHitStop：战斗时钟冻结——冻结窗内特效不推进不过期，解冻后整体顺延 70ms', async () => {
+        const r = await s3Setup({}, { frameMs: 0 });
+        const { game, b3d, st, sandbox } = r;
+        game._b2dHitStop(b3d, 70);
+        const T0 = r.clock.now;
+        const g = new sandbox.PIXI.Graphics();
+        const e = sandbox.B2D.pushFx(b3d, g, 150, () => {}, 'fx');
+        s3Run(r, 1);                                  // 墙钟 +50ms：仍在 70ms 冻结窗内
+        expect(sandbox.B2D.now(b3d)).toBe(T0);        // 战斗时钟钉在冻结起点
+        expect(st.effects.includes(e)).toBe(true);
+        s3Run(r, 1);                                  // 墙钟 +100ms > 70ms → 已解冻
+        expect(sandbox.B2D.now(b3d)).toBe(T0 + 30);   // 战斗时钟 = 墙钟 - 70
+        s3Run(r, 4);                                  // 战斗时间到 T0+170 ≥ 150ms → 过期销毁
+        expect(st.effects.includes(e)).toBe(false);
+        expect(g.destroyed).toBe(true);
+    });
+
+    it('S8.1 接线：近战普攻命中帧必须调命中包（撤接线 → 本条红，成分断言 = RV 的永久等价物）', async () => {
+        const r = await s3Setup({}, { frameMs: 0 });
+        const { game, b3d, st } = r;
+        const hit = vi.fn(), end = vi.fn();
+        game.playAttackAnimation(hit, end);
+        let sparkSeen = false;
+        s3Run(r, 10, () => { if (st.effects.some(e => e.spark === true)) sparkSeen = true; });
+        expect(hit).toHaveBeenCalledTimes(1);
+        expect(end).toHaveBeenCalledTimes(1);
+        expect(sparkSeen, '普攻命中帧有火花').toBe(true);
+        expect(st.freezeWin).toBeTruthy();             // 命中定格已登记
+        expect(b3d.player.position.x).toBe(st.actors.get(b3d.player).homeX);
+    });
+
     it('playPetAttackAnimation：无灵宠 → 同步回调一次（伤害结算不能被吞）', async () => {
         const { game } = await setup();
         const onHit = vi.fn();
@@ -1662,7 +1723,9 @@ describe('battle2d · S4b 技能光效贴图 · motion 默认层 + fxKey 专属�
         // 只放一次（光圈 step.burst 同一帧；后面几帧不再放）
         const seen = runCollect(r, 20, () => end.mock.calls.length > 0);
         expect(seen.get('fx-burst').n).toBe(1);
-        // 暴击 → 金
+        // 暴击 → 金。S8.1 hit-stop 会把第一轮特效的存活顺延 70ms（定格 = 特效也定格），
+        // 先把战斗时钟推过第一轮特效的过期点，再开第二轮（否则旧 fx-burst 混进 seen2 → n=2）
+        s3Run(r, 2);
         const end2 = vi.fn();
         game.playSkillAnimationByMotion('projectile', { fxKey: null }, true, null, vi.fn(), end2, 13);
         const seen2 = runCollect(r, 40, () => end2.mock.calls.length > 0);

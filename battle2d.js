@@ -134,7 +134,8 @@
                 actors: new Map(), effects: [], rafId: 0, running: false, disposed: false, lastT: 0,
                 playerHome: null, enemyHome: null, petHome: null, enemySlots: [], G: null,
                 shake: null, flash: null, disposer: [], bgSprite: null, bgSeg: 1, bgDim: null, bgFill: null, onReady: null,
-                ground: null, particles: [], particleKind: null, particleRect: null, lastFrame: 0
+                ground: null, particles: [], particleKind: null, particleRect: null, lastFrame: 0,
+                freezeWin: null   // S8.1 hit-stop 冻结窗 { t0, dur }——战斗时钟 B2D.now 在窗内不走
             }
         };
         const st = b3d._b2dState;
@@ -547,10 +548,11 @@
 
     // ==================== 帧循环 ====================
 
-    P._b2dTick = function (b3d) {
+    P._b2dTick = function (b3d, nowArg) {
         const st = b3d._b2dState;
         if (!st.running) return;
-        const now = Date.now();
+        // S8.1 hit-stop：战斗时钟 = 墙钟，冻结窗内钉在冻结起点（时间不走），出窗后从墙钟扣掉冻结量——单调不回退
+        const now = nowArg === undefined ? B2D.now(b3d) : nowArg;
         const dt = st.lastFrame ? Math.min(64, now - st.lastFrame) : 16.67;
         st.lastT = now; st.lastFrame = now;
         const t = now * 0.001;
@@ -721,6 +723,8 @@
                     const tp = B2D.torso(ea);
                     this.spawnFx(b3d, 'fx-slash', tp.x, tp.y, { tint: B2D.ATTACK_FX_TINT, scale: Math.max(0.7, (ea.width || 60) / 180), rot: (Math.random() - 0.5) * 1.2, dur: 260, grow: 1.35 });
                     if (o.crit === true) this.spawnFx(b3d, 'fx-ring', tp.x, tp.y, { tint: 0xffd54f, scale: 0.9, dur: 320, grow: 1.8, alpha: 0.95 });
+                    // S8.1：命中包（火花 + 尘环 + 抖屏 + 定格 + 双层光圈）；暴击 big 档
+                    this._b2dImpactPack(b3d, tp.x, tp.y, { col: B2D.ATTACK_FX_TINT, big: o.crit === true, groundY: ea.baseY });
                 }
                 this._b2dFireHit(b3d, hitCallback);
             }
@@ -751,7 +755,15 @@
                 trailT = Date.now();
                 this._b2dTrail(b3d, player.position.x, { r: skillColor.r, g: skillColor.g, b: skillColor.b }, isLuckyStrike);
             }
-            if (!hitFired && progress >= 0.45) { hitFired = true; this._b2dFireHit(b3d, hitCallback); }
+            if (!hitFired && progress >= 0.45) {
+                hitFired = true;
+                const ea = b3d._b2dState && b3d._b2dState.actors.get(enemy);
+                if (ea) {
+                    const tp = B2D.torso(ea);
+                    this._b2dImpactPack(b3d, tp.x, tp.y, { col: B2D.rgbToInt(skillColor, 0x42a5f5), big: isLuckyStrike === true, groundY: ea.baseY });
+                }
+                this._b2dFireHit(b3d, hitCallback);
+            }
             if (progress < 1) requestAnimationFrame(step);
             else { player.position.x = originalX; player.rotation.z = 0; b3d.isAttacking = false; if (endCallback) endCallback(); }
         };
@@ -766,12 +778,83 @@
     //   cast-*      玩家不出手，脚下 / 头顶起光效（playCastAnimation，18 个非伤害技能）
     // 回调契约不变：hit（结算）/ end（反击），combatlogic.js 只换调用名。没贴图时全部 Graphics（S4 叠贴图）。
 
+    // ==================== S8.1 通用命中包（battle-presentation.md §十六） ====================
+    // 打击感三件套：① B2D.now 战斗时钟（hit-stop 的实现底座）② _b2dHitStop 定格 ③ _b2dImpactPack 命中包。
+    // 「统一打击语言」：近战普攻 / projectile / sword-rain / hitFx（灵宠 + 敌人）五条命中链路全部改调它。
+
+    // 战斗时钟：冻结窗内钉在冻结起点（hit-stop 定格），出窗后 = 起点之后正常走墙钟——时间单调不回退。
+    // 演出层读时间统一走它（effects 进度 / 动画 elapsed / 拖尾节拍）；墙钟仍用于登记 t0 / freeze 窗本身。
+    B2D.now = function (b3d) {
+        const st = b3d && b3d._b2dState;
+        if (!st) return Date.now();
+        const w = st.freezeWin;
+        if (!w) return Date.now();
+        return w.t0 + Math.max(0, Date.now() - (w.t0 + w.dur));
+    };
+    // hit-stop：登记一个冻结窗（多次命中顺延窗口），hit 回调在冻结**前**已发（伤害数字先出，画面再定格）
+    P._b2dHitStop = function (b3d, dur) {
+        const st = b3d && b3d._b2dState;
+        if (!st || st.disposed) return;
+        st.freezeWin = { t0: Date.now(), dur: dur || 70 };
+    };
+
+    // 命中包 = hit-stop 定格 70ms（`freeze:false` 可关）+ 火花（白线）+ 地面尘环 + 抖屏 + 双层光圈（外技能色 + 内白）。
+    // opts: { col, big, groundY, sparks, dust, shake, freeze }。big = 暴击/重击档（11 火花 + 更大半径）；
+    // groundY 提供时尘环贴地（否则以 y 为中心）；裁剪档供多落点场景（sword-rain 每敌一包，定格只登记一次窗口）。
+    P._b2dImpactPack = function (b3d, x, y, opts) {
+        const st = b3d && b3d._b2dState;
+        if (!st) return;
+        const o = opts || {};
+        const col = o.col === undefined ? 0xffffff : o.col;
+        const big = o.big === true;
+        if (o.freeze !== false) this._b2dHitStop(b3d, 70);
+        if (o.shake !== false) this.cameraShake(big ? 0.1 : 0.08, 160);
+        if (o.sparks !== false) {
+            const n = big ? 11 : 8;
+            for (let i = 0; i < n; i++) {
+                const ang = Math.random() * Math.PI * 2, len = (big ? 26 : 18) + Math.random() * 10;
+                const g = new PIXI.Graphics();
+                g.moveTo(0, 0).lineTo(len, 0).stroke({ width: big ? 3 : 2, color: 0xffffff, alpha: 0.95 });
+                g.position.set(x, y);
+                g.rotation = ang;
+                const d = 240 + Math.random() * 120;
+                const dx = Math.cos(ang), dy = Math.sin(ang), R = big ? 46 : 30;
+                B2D.pushFx(b3d, g, d, (p) => {
+                    g.alpha = 1 - p;
+                    g.position.set(x + dx * p * R, y + dy * p * R + p * p * 24);   // + p²·24 = 火花受重力下坠
+                    g.scale.set(1, 1 - p * 0.6);
+                }, 'spark');
+            }
+        }
+        if (o.dust !== false) {
+            const gy = o.groundY === undefined ? y : o.groundY;
+            const g = new PIXI.Graphics();
+            g.position.set(x, gy);
+            B2D.pushFx(b3d, g, 320, (p) => {
+                g.clear();
+                g.ellipse(0, 0, 8 + p * (big ? 36 : 24), (8 + p * (big ? 36 : 24)) * 0.32)
+                 .stroke({ width: 2, color: 0xd7ccc8, alpha: 0.5 * (1 - p) });
+                g.ellipse(0, 0, (8 + p * (big ? 36 : 24)) * 0.55, (8 + p * (big ? 36 : 24)) * 0.18)
+                 .stroke({ width: 1, color: 0xffffff, alpha: 0.35 * (1 - p) });
+            }, 'dust');
+        }
+        // 双层光圈：外层技能色 + 内层白——命中点的「能量释放」读感
+        const rg = new PIXI.Graphics();
+        rg.position.set(x, y);
+        B2D.pushFx(b3d, rg, 300, (p) => {
+            rg.clear();
+            rg.circle(0, 0, 14 + p * (big ? 44 : 30)).stroke({ width: 3 * (1 - p) + 1, color: col, alpha: 0.85 * (1 - p) });
+            rg.circle(0, 0, 7 + p * (big ? 24 : 16)).stroke({ width: 2 * (1 - p) + 1, color: 0xffffff, alpha: 0.9 * (1 - p) });
+        }, 'ring');
+    };
+
     // 往场景里放一个带标签的特效：g 进 fxLayer，update(progress) 每帧调，结束 destroy。标签供测试 / 调试识别
+    // t0 用战斗时钟（B2D.now）登记：冻结窗内新放的特效进度从解冻才开始走（t0 与进度时钟同源，否则 p<0）
     B2D.pushFx = function (b3d, g, dur, update, tag) {
         const st = b3d && b3d._b2dState;
         if (!st || !g) return null;
         st.fxLayer.addChild(g);
-        const e = { g, t0: Date.now(), dur, update };
+        const e = { g, t0: B2D.now(b3d), dur, update };
         if (tag) e[tag] = true;
         st.effects.push(e);
         return e;
@@ -1042,7 +1125,14 @@
         let trailT = 0, hitFired = false;
         const fireHit = () => { if (!hitFired) { hitFired = true; game._b2dFireHit(b3d, onHit); } };
         // 落点：投射物贴到敌人躯干再销毁（掉帧时飞行段可能被整段跳过，不能在半路消失）
-        const landProjectile = () => { if (proj) { proj.position.set(toX, toY); proj.destroy(); proj = null; } fireHit(); };
+        const landProjectile = () => {
+            if (proj) {
+                proj.position.set(toX, toY); proj.destroy(); proj = null;
+                // S8.1：命中包只在投射物落地那一刻放一次（收尾段每帧都会调 landProjectile，不能重复放）
+                this._b2dImpactPack(b3d, toX, toY, { col: lucky ? 0xffd54f : col, big: lucky, groundY: eA.baseY });
+            }
+            fireHit();
+        };
         const t0 = Date.now();
         const step = () => {
             if (game.battleScene !== b3d) return;
@@ -1243,7 +1333,10 @@
             for (const ta of tAs) {
                 game._b2dSkillFx(b3d, B2D.MOTION_FX['sword-rain'], ta, 'torso', { tint: lucky ? 0xffd54f : col, dur: 420, grow: 1.6 });
                 game._b2dSkillFxOwn(b3d, fx, ta, { dur: 500 });
+                const tp2 = B2D.torso(ta);   // S8.1：每敌命中包（big 档，尘环贴地）
+                game._b2dImpactPack(b3d, tp2.x, tp2.y, { col: lucky ? 0xffd54f : col, big: true, groundY: ta.baseY });
             }
+            game._b2dHitStop(b3d, 70);   // S8.1：万剑落完全场定格（每敌命中包已含定格，此处显式再登记一次同刻窗口 = 无害重设）
             const t1 = Date.now();
             const settle = () => {
                 if (game.battleScene !== b3d) return;
@@ -1462,6 +1555,8 @@
                 if (ta) {
                     const tp = B2D.torso(ta);
                     this.spawnFx(b3d, 'fx-slash', tp.x, tp.y, { tint: B2D.ATTACK_FX_TINT, scale: Math.max(0.7, (ta.width || 60) / 180), rot: (Math.random() - 0.5) * 1.2, dur: 260, grow: 1.35 });
+                    // S8.1：命中包（多敌普攻与单敌同一语言）
+                    this._b2dImpactPack(b3d, tp.x, tp.y, { col: B2D.ATTACK_FX_TINT, groundY: ta.baseY });
                 }
                 this._b2dFireHit(b3d, onHit);
             }

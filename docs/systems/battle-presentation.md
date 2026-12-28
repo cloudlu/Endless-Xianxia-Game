@@ -759,6 +759,46 @@ node node_modules/vitest/vitest.mjs run tests/combat/SkillFx.test.js tests/audio
 - 录音影响（§十四.4 已同步）：每人录 **24 句念名**（同名覆盖占位 mp3）+ **attack 喝声 2~3 条**即可；defense / recovery / special 喝声暂用不上（清单填 0 = 静默）。宠物攻击音 / 战斗喊话未接线（TODO）。
 
 ---
+## 十七、S8.1 实施记录（2026-12-28）：通用命中包——hit-stop 定格 + 火花 / 尘环 / 抖屏 / 双层光圈
+
+玩家反馈「打击感」缺口的底层原因：命中 = 受击方闪红 + 平移，命中瞬间**没有时间感**（无定格）、没有空间感（无火花 / 尘环）、没有镜头感（无抖屏）、没有能量感（无光圈）——画面在命中那一刻「无反应」。S8.1 把这四件事做成一个可复用的命中包，五条命中链路（近战普攻 / 技能冲刺 / projectile / sword-rain / 后续接入 hitFx）说同一种打击语言。
+
+### 1. 三个新原语
+
+| 原语 | 定义 | 说明 |
+|---|---|---|
+| `B2D.now(b3d)` | 冻结窗内钉在冻结起点，出窗后 = `w.t0 + max(0, 墙钟 − (t0+dur))` | 战斗时钟。**单调不回退**（不像「墙钟减总冻结量」方案会把时间拨回去，会复活已过期特效并改写 t0）。演出层所有读时间的地方（effects 进度 / 动画 elapsed / 拖尾节拍）都换它 |
+| `game._b2dHitStop(b3d, dur)` | 登记 `st.freezeWin = { t0, dur }` | hit-stop 定格。hit 回调在冻结**前**已发（伤害数字先出，画面再定格）；end 顺延 70ms 无害（只触发反击）。重复命中重设窗口起点 |
+| `game._b2dImpactPack(b3d, x, y, { col, big, groundY, sparks, dust, shake })` | 火花 8（big 11）条白线 + 地面尘环 + 抖屏 0.08~0.1/160ms + 双层光圈（外技能色 + 内白） | 统一打击语言。全 Graphics 零贴图；opts 裁剪档供多落点场景 |
+
+### 2. 五口接线
+
+| 链路 | 接线点 | 档位 |
+|---|---|---|
+| 近战普攻 `playAttackAnimation` | 命中帧（45%）敌人躯干 | big = crit |
+| 多敌普攻 `playAttackAnimationToTarget` | 同上（指定目标躯干） | big = crit |
+| 技能冲刺 `playSkillAttackAnimation` | 命中帧（45%）敌人躯干 | big = crit |
+| projectile `landProjectile` | 投射物销毁那一刻（**在 `if (proj)` 里**——收尾段每帧都调 landProjectile，不防会重复放 6 遍） | big = lucky |
+| sword-rain 收尾 | 落完那一刻每敌一包 + 全场定格 70ms | big 恒 true |
+
+### 2b. 范围收敛：hitFx（受击方）不动
+
+hitFx 的三条链路（灵宠 → 敌人 fx-slash / 敌人 → 玩家 fx-burst / BOSS 抖屏 / 暴击 fx-pillar）的抖屏 / 光效语义已由 S4a 的 8 条测试锁定（「普通命中不抖屏」的语义是「**敌人打玩家**不抖屏」——给玩家的画面强刺激应该让玩家自己的命中更重；「BOSS 打玩家才抖屏」）。给受击方也加命中包会破坏「攻击方=强反馈」的镜头语言，所以 S8.1 收敛为「**攻击方**五口」，hitFx 留到 S8.4 的独立评估步（与契约重写一起做，每处抖屏语义逐条 review）。
+
+### 3. 测试：S3 帧数锚没有被 70ms 冻结破坏
+
+- 新增 2 条（attle2d.test.js 94 → 96：命中包成分可裁剪 + 冻结窗时序）；其余 94 条**零改动**全绿——S3 的帧数锚（projectile 8+8+6 帧契约、rush-multi 第 7 帧第 1 斩 / 3 斩 3 抖屏、sword-rain ~34 帧收尾）**没有被 70ms 冻结破坏**：动画 elapsed / effects 进度 / 抖屏 p 都读 B2D.now（冻结窗内钉住），墙钟一直在走，**帧序号没变**——定格期间帧序号照常推进（rAF 不等冻结），动画/特效整体顺延但帧数不变。
+- TODO L197 的预判「锁精确帧数的测试各 +1 帧」**没有发生**：演出时钟与帧序号解耦。
+- 遗留到 S8.3/S8.4：hitFx 接入评估、万剑诀每剑插地小火花（110ms 错开）+ 预警圈。
+
+### 4. 验证
+
+- 红 3 条（先写测试：`_b2dImpactPack` / `_b2dHitStop` / `B2D.now` 全部 not a function）→ 实现 → S8.1 组 3/3 绿 → battle2d.test.js 97/97 → combat 459/459 → **全量 74 文件 1776/1776 + eslint 0**。
+- 中途两处设计修正：① 命中包并入 hit-stop（接线口忘了调 `_b2dHitStop`，被新增的接线测试抓出——红测试先行的价值）；② `pushFx` 的 t0 改用 `B2D.now` 登记（与进度时钟同源：冻结瞬间放的特效进度从解冻起算，不会 p<0；也顺延了「暴击轮 fx-burst n=2」的根因）。
+- RV ×2 已做（撤改 → 跑 → 恢复，各恰好 1 红）：① 撤 `playAttackAnimation` 的 `_b2dImpactPack` 调用行 → S8.1 接线测试红；② 注释掉命中包内 `_b2dHitStop` 登记行 → S8.1 冻结窗时序测试红。接线契约由新增的「S8.1 接线」测试永久锁定。
+- demo `demos/animation-compare.html` 的 hit-stop / 尘土 / 抖屏参数以本节为准（70ms / 320ms 尘环 / 160ms 抖屏 / 双层光圈 300ms）。
+
+---
 ## 更新历史
 
 - **v2.0（2026-12-23）** — 特效 review 修复包（P0 元素数据 + P1 投射物观感/吞回调 + P2 杂项）。① **P0**：逻辑层元素单一来源改 `fx.element`——此前 `skill.effectColor` 在数值表里不存在，`useSkill` 的 payload.skillElement / 蓄力 / 闪光恒 fallback 蓝、命中爆点 `getSkillElementType` 恒 `'wind'`（24 个技能爆点恒绿、横幅描边恒绿）；`SkillFx.ELEMENT_HEX/ELEMENT_RGB/elementColorOf` 新增，与 `battle2d-fx.js::ELEMENT_COLORS` 同一套色（测试锁两表不漂移），fx 未加载回落旧链路。② **P1**：重击 / 气刃斩 / 玄剑诀 `projectileShape:'sword'`——剑形剑气（Graphics，直线 + 摆动、不旋转、拖尾 24ms），替代「方形图标空中转 2 圈」（玩家观感「扔技能过去」的来源）；未配形状的 projectile 仍走图标（测试锁定）。③ **P1**：`playSkillAnimationByMotion` 的 `isAttacking` 分支不再吞回调——动画照旧忽略（防位置打架），但 `onHit`/`onComplete` 同步补发（与场景未就绪分支同一哲学：冷却已登记、回合已推进、音效已播，结算不能凭空消失）。④ **P2**：thunder 元素色金黄 `0xffee58` → 紫雷 `0xee82ff`（鸿蒙紫气名字是「紫气」；寂灭一击 / 神识感应一起变紫雷）；`qart.js::SKILL_ART` 注释按 metadata 重标（旧注释大面积错标 type）；本文件 §一.2 节选去掉 S2 时代旧值（以代码为准）。测试：`combatlogic.test.js` 60 → 64（P0 三色 + payload）、`battle2d.test.js` 92 → 94（剑气时序 + isAttacking 结算）、`battle2d-fx.test.js` 3 → 4（两表不漂移）、`SkillFx.test.js` +1（projectileShape 契约）；全量 1665 / 1665、lint 0。§一.1 / §一.2 / 字段表已更新。
