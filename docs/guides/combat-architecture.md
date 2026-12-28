@@ -91,10 +91,11 @@
 ### 🟢 自动战斗已拆出（2026-12-18）
 以前 `combatlogic.js` 末尾用 `EndlessCultivationGame.prototype.toggle/start/stopAutoBattle` 覆盖了 `game.js` 的 class 方法，且旧版读写已废弃的 `settings.autoBattle`、非战斗时 `startAutoBattle` 直接 return、不看 `enabled` / 目标颜色 / 灵力门槛。现在：
 - `src/combat/AutoBattlePolicy.js`：纯决策（不持有状态、不碰计时器 / DOM）
-  - 战斗内 `decide({ inBattle, enemy, playerStats, energy, settings })` → `{ shouldAttack, enemyColor, reason }`；敌人颜色 Boss `purple` / 精英 `yellow` / 普通按战力比 `green` / `yellow` / `red`；每次普攻最低灵力 `MIN_ENERGY = 10`；弹窗勾选「Boss（紫色）」把 `purple` 加进 `targetColors` 后自动战斗也会打 Boss（默认不含 `purple`）
+  - 战斗内 `decide({ inBattle, enemy, playerStats, energy, settings, skills?, playerHpRatio? })` → `{ shouldAttack, enemyColor, reason, action?, skillType? }`；敌人颜色 Boss `purple` / 精英 `yellow` / 普通按战力比 `green` / `yellow` / `red`；每次普攻最低灵力 `MIN_ENERGY = 10`；弹窗勾选「Boss（紫色）」把 `purple` 加进 `targetColors` 后自动战斗也会打 Boss（默认不含 `purple`）
+  - **技能档位（2026-12-28「智能技能选择 AI」收口）**：颜色匹配成功后先 `pickSkill({ skills, energy, playerHpRatio })` 按优先级 `attack > defense > recovery > special` 挑「可用且值得放」的（槽位有技能 + 冷却归零（`cooldownLeft` 缺失视为 0 兼容旧数据）+ 灵力够 + recovery 需 hp < 70%——满血放治疗 = 浪费回合）；命中 → `action:'skill'` + `skillType`（槽位名），没有 → fallback 普攻（`action:'attack'`，缺省值，旧调用方零迁移）。开关 `settings.useSkills` 缺省 true
   - 地图侧（2026-12-20）`decideHunt({ monsters, playerPos, playerStats, energy, settings, canAdvanceChapter })` → `{ action: 'hunt' | 'advance' | 'idle', reason, target, enemyColor }`：`enabled && energy >= 10 && playerPos` 时，从 `sceneMonsters` 选颜色在 `targetColors` 内、坐标合法且存活的最近怪（`hp` 未定义或 `> 0`）；无目标且 `canAdvanceChapter` → `advance`，否则 `idle`
 - `src/combat/AutoBattleController.js`：只持有定时器，`start/stop/isRunning` + `tick()`（每秒一拍）：
-  - 战斗中：调 `decide` → `game.attackEnemy()`
+  - 战斗中：调 `decide`（先经 `game._autoBattleSkillSnapshot()` 拿装备技能快照 + 血量比，game 没有该辅助时不传 → Policy 走旧路径）→ `action:'skill'` 时 `game.useSkill(skillType, { manual:false })`（**`manual:false` = 程序化调用不朗读技能名**，每秒一拍 TTS 会刷屏）→ 否则 `game.attackEnemy()`
   - 地图上：调 `decideHunt` → `hunt` 时 `game._attackTarget(target)`（离得近直接开战，远则走过去到了自动开战）；`advance` 时 `game.advanceAutoHuntChapter()`（走到当前章右边界触发切章，`mapChapter.js::canAutoHuntAdvanceChapter` 判非宗门 / 非最后一章）；`idle` 时 `game.onAutoHuntIdle(reason)`（同一 reason 只写一次日志）
   - 战斗结束回到地图后调度器仍在跑：清完本章可打怪 → 自动接着找下一只 / 下一章，形成完整循环
 - `mapChapter.js`：`canAutoHuntAdvanceChapter()` / `advanceAutoHuntChapter()`（`_autoAdvanceWalking` 走路期间不重复发起；`switchChapter` / 手动移动复位）

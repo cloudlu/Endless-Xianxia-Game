@@ -961,6 +961,55 @@ EndlessCultivationGame.prototype.processSkillEffects = function(effects) {
     }
 };
 
+// 自动战斗技能快照（2026-12-28「智能技能选择 AI」）：把「装备了什么技能 / 冷却还剩几回合 /
+// 灵力够不够 / 血量比」打包给 AutoBattlePolicy——策略层只做判定，不直接摸 game 内部结构
+// （§架构分层：Policy 无状态不碰 game，Controller 只转发快照）。
+// 槽位名与 equipped 技能槽一一对应：attack / defense / recovery / special。
+// 灵力快照用「当前灵力」（Controller tick 时传入的 energy 同源）；冷却读 transientState.battle.skillCooldowns
+EndlessCultivationGame.prototype._autoBattleSkillSnapshot = function () {
+    const player = this.persistentState?.player;
+    const equipped = player?.skills?.equipped;
+    if (!equipped) return null;                              // 没有装备槽结构（旧档/桩）→ 不启用技能档位
+
+    const cds = this.transientState?.battle?.skillCooldowns || {};
+    const hpRatio = (() => {
+        try {
+            const st = this.getActualStats();
+            return st?.maxHp > 0 ? Math.max(0, Math.min(1, player.hp / st.maxHp)) : 1;
+        } catch { return 1; }
+    })();
+
+    const readSlot = (type) => {
+        const id = equipped[type];
+        if (!id) return null;                                // 槽位没装技能
+        const level = player.skills.levels?.[id] || 0;
+        if (level === 0) return null;                        // 未学习（装备了但没升级）
+        const tree = this.metadata?.realmSkills?.find(t => t.id === id);
+        if (!tree) return null;
+        const data = tree.levels?.[level - 1];
+        if (!data) return null;
+        return {
+            id,
+            name: tree.baseDisplayName || data.name || id,
+            damageMultiplier: data.damageMultiplier,
+            criticalMultiplier: data.criticalMultiplier,
+            energyCost: data.energyCost || 0,
+            cooldown: data.cooldown || 0,
+            cooldownLeft: cds[id] || 0,
+        };
+    };
+
+    return {
+        skills: {
+            attack: readSlot('attack'),
+            defense: readSlot('defense'),
+            recovery: readSlot('recovery'),
+            special: readSlot('special'),
+        },
+        playerHpRatio: hpRatio,
+    };
+};
+
 // 技能消耗减免（只读预览，不推进回合）：取所有 skillCostReduce buff 的最大值，封顶 90%
 EndlessCultivationGame.prototype.getSkillCostReduce = function() {
     const buffs = this.persistentState?.player?.buffs;

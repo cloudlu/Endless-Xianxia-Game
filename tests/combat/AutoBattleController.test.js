@@ -51,7 +51,8 @@ describe('AutoBattleController（真实源码 + 假定时器）', () => {
     it('tick：命中目标颜色时调用 game.attackEnemy()，并返回决策', () => {
         const g = mkGame(env);
         const decision = g.autoBattleController.tick();
-        expect(decision).toEqual({ shouldAttack: true, enemyColor: 'green', reason: 'target-matched' });
+        // 2026-12-28 契约更新：成功路径新增 action:'attack'（智能技能 AI 向后兼容扩展）
+        expect(decision).toEqual({ shouldAttack: true, enemyColor: 'green', reason: 'target-matched', action: 'attack' });
         expect(g.attackEnemy).toHaveBeenCalledTimes(1);
     });
 

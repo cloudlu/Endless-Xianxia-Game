@@ -62,11 +62,25 @@ class AutoBattleController {
                 playerStats,
                 energy: game?.persistentState?.player?.energy,
                 settings,
-                enemyDefeated
+                enemyDefeated,
+                // 技能档位输入（2026-12-28）：从 game 读装备技能快照 + 血量比；
+                // game 侧没有该辅助时保持 undefined（Policy 走旧路径，零迁移）
+                ...(() => {
+                    const s = typeof game?._autoBattleSkillSnapshot === 'function'
+                        ? game._autoBattleSkillSnapshot() : null;
+                    return s ? { skills: s.skills, playerHpRatio: s.playerHpRatio } : {};
+                })()
             });
 
             if (decision.shouldAttack) {
-                game.attackEnemy();
+                // 技能档位（2026-12-28「智能技能选择 AI」）：action:'skill' → 放对应槽位技能；
+                // manual:false（S2 语音设计）= 程序化调用不朗读技能名——自动战斗每秒一拍，
+                // 朗读会连续 TTS 刷屏。action 缺省 'attack' → 照旧普攻（旧调用方零迁移）。
+                if (decision.action === 'skill' && decision.skillType && typeof game.useSkill === 'function') {
+                    game.useSkill(decision.skillType, { manual: false });
+                } else {
+                    game.attackEnemy();
+                }
             }
             return decision;
         }

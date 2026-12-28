@@ -253,7 +253,7 @@
 - [ ] **活跃度 / 好感度**（`建议.md` §1.2.1）：`dailyQuest.js` 只累加 `activityPoints` 无兑换出口（假奖励）；`affinitySystem.js` 只写 `affinity` 解锁 34 个支线，对战斗零反馈（设计选择不是 bug）。建议：活跃度先隐藏数字（半天），商店留到有策划案；好感度不动
 
 ### 自动战斗
-- [ ] ~~智能技能选择 AI~~ **2026-12-28 核实：策略层重构已落地**（`src/combat/AutoBattlePolicy.js` 140 行纯决策 + `AutoBattleController.js` + 438 行测试，架构见 `docs/guides/combat-architecture.md` §AutoBattle），但战斗内 `decide()` **仍只普攻不放技能**——「智能选技能」本体未做，本条保留；剩余 = 在 Policy.decide 里加技能档位（灵力足够 + 冷却归零 + 敌人颜色阈值时放技能），设计照 §8.2 冷却/连发约束。
+- [x] ~~智能技能选择 AI~~ **2026-12-28 全部完成**：策略层重构（`src/combat/AutoBattlePolicy.js` 纯决策 + `AutoBattleController.js` 调度，架构见 `docs/guides/combat-architecture.md` §AutoBattle）+ 本轮补齐「技能档位」：`decide()` 颜色匹配后先挑「值得放」的技能（`pickSkill`：冷却归零 + 灵力够 + recovery 需 hp<70%），返回 `action:'skill'` + 槽位名，Controller 分发 `game.useSkill(type, {manual:false})`（不朗读——每秒一拍 TTS 会刷屏），没有可用技能 fallback 普攻逐位不变。**接线**：`combatlogic::_autoBattleSkillSnapshot()` 把装备槽位/冷却表/血量比打包给策略层（策略层不摸 game 内部结构，§分层）。开关 `autoBattleSettings.useSkills` 缺省 true（老档零迁移，行为升级 = 技能优先普攻兜底，正是本条 TODO 本意）；没装技能/没学习的槽位快照为 null 不参与。契约兼容：`decide()` 三旧字段不变、`action` 缺省 `'attack'`，旧调用方零迁移。测试 `tests/combat/AutoBattleSkillAI.test.js` 10 条（档位选择 8 + 真实源码接线 2），全量 77 文件 **1843 绿**。
 - [ ] 自动战斗速度调节
 
 ### 新手引导

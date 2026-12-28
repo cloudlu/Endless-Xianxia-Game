@@ -53,7 +53,10 @@ describe('AutoBattlePolicy.computeEnemyColor', () => {
 describe('AutoBattlePolicy.decide', () => {
     it('满足全部条件 → shouldAttack=true 且返回命中颜色', () => {
         const r = decide();
-        expect(r).toEqual({ shouldAttack: true, enemyColor: 'green', reason: 'target-matched' });
+        // 2026-12-28 契约更新：decide 成功路径新增 action 字段（'attack'|'skill'，向后兼容扩展，
+        // 「智能技能选择 AI」——颜色匹配后技能档位优先、普攻兜底）。toEqual 严格断言跟着收下
+        // 这个字段；三旧字段语义不变，见 AutoBattleSkillAI.test.js
+        expect(r).toEqual({ shouldAttack: true, enemyColor: 'green', reason: 'target-matched', action: 'attack' });
     });
 
     it('开关关闭 → disabled，不出手', () => {
@@ -95,7 +98,7 @@ describe('AutoBattlePolicy.decide', () => {
             settings: { enabled: true, targetColors: ['green', 'yellow', 'red', 'purple'] },
             enemy: { isBoss: true }
         });
-        expect(r).toEqual({ shouldAttack: true, enemyColor: 'purple', reason: 'target-matched' });
+        expect(r).toEqual({ shouldAttack: true, enemyColor: 'purple', reason: 'target-matched', action: 'attack' });
     });
 
     // 2026-12-20 玩家 report：开自动战斗后敌人倒地了还继续攻击。

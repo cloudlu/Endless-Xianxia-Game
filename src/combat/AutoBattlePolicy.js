@@ -77,9 +77,15 @@ class AutoBattlePolicy {
      * @param {number} input.energy                persistentState.player.energy
      * @param {object|null} input.settings         settings.autoBattleSettings
      * @param {boolean} [input.enemyDefeated]      单敌人已倒地（等关窗）→ 不再出手
-     * @returns {{ shouldAttack: boolean, enemyColor: string|null, reason: string }}
+     * @param {object|null} [input.skills]         装备技能快照（技能档位输入，缺省 = 不启用技能档位）：
+     *   { attack: { id, name, damageMultiplier, energyCost, cooldown, cooldownLeft } | null, defense: …, recovery: …, special: … }
+     *   由 Controller 从 game 读取（equipped 槽位 → metadata 技能数据 → 冷却表 / 灵力快照）。
+     * @param {number} [input.playerHpRatio]       当前血量比（0~1，recovery 技「值得放」判据；缺省 1 = 满血）
+     * @returns {{ shouldAttack: boolean, enemyColor: string|null, reason: string,
+     *              action?: 'attack'|'skill', skillType?: string }}
+     *   action 缺省 'attack'（旧调用方零迁移）；'skill' 时带 skillType（四槽位之一）
      */
-    static decide({ inBattle, enemy, playerStats, energy, settings, enemyDefeated = false }) {
+    static decide({ inBattle, enemy, playerStats, energy, settings, enemyDefeated = false, skills = null, playerHpRatio = 1 }) {
         if (!settings || !settings.enabled) {
             return { shouldAttack: false, enemyColor: null, reason: 'disabled' };
         }
@@ -100,7 +106,24 @@ class AutoBattlePolicy {
             return { shouldAttack: false, enemyColor, reason: 'color-not-targeted' };
         }
 
-        return { shouldAttack: true, enemyColor, reason: 'target-matched' };
+        // 技能档位（2026-12-28「智能技能选择 AI」剩余部分）：颜色匹配成功后，先看有没有
+        // 「值得放」的技能；没有才 fallback 普攻。开关 useSkills 缺省 true（老档零迁移——
+        // 行为变化 = 自动战斗从「只普攻」升级为「技能优先、普攻兜底」，这是本条 TODO 的本意）。
+        // 未传 skills（旧调用方 / 桩）→ 直接普攻，逐位兼容。
+        if (settings.useSkills !== false && skills) {
+            const pick = AutoBattlePolicy.pickSkill({ skills, energy, playerHpRatio });
+            if (pick) {
+                return {
+                    shouldAttack: true,
+                    enemyColor,
+                    reason: 'skill-ready',
+                    action: 'skill',
+                    skillType: pick,
+                };
+            }
+        }
+
+        return { shouldAttack: true, enemyColor, reason: 'target-matched', action: 'attack' };
     }
 
     /**
@@ -164,6 +187,36 @@ class AutoBattlePolicy {
             return { action: 'advance', reason: 'no-target-advance', target: null, enemyColor: null };
         }
         return { action: 'idle', reason: 'no-target', target: null, enemyColor: null };
+    }
+
+    /**
+     * 技能档位（2026-12-28「智能技能选择 AI」）：从装备技能里选一个「值得放」的。
+     *
+     * 优先级：伤害技（attack）> 防御 buff（defense）> 治疗（recovery，只在掉血时）> special。
+     * 「可用」判定：槽位有技能 + 冷却归零（cooldownLeft 缺失视为 0，旧数据兼容）
+     *   + 灵力够（energyCost <= 当前灵力）。
+     * 「值得放」附加判据：recovery 只在 hp 比例 < 0.7 时（满血放治疗 = 浪费回合）。
+     *
+     * @param {object} input.skills    四槽位快照（见 decide 的 JSDoc）
+     * @param {number} input.energy    当前灵力
+     * @param {number} input.playerHpRatio  血量比 0~1
+     * @returns {string|null} 槽位名（'attack'|'defense'|'recovery'|'special'）或 null（没有值得放的 → 普攻兜底）
+     */
+    static pickSkill({ skills, energy, playerHpRatio = 1 }) {
+        if (!skills || typeof skills !== 'object') return null;
+        // 特殊技没有通用「值得放」判据（效果各异），最后考虑；当前数据表里 special 槽
+        // 全是伤害/控制技，等有真实 special 技能数据时再细化
+        for (const type of ['attack', 'defense', 'recovery', 'special']) {
+            const sk = skills[type];
+            if (!sk) continue;
+            const cdLeft = Number(sk.cooldownLeft) || 0;
+            if (cdLeft > 0) continue;                                   // 冷却中
+            const cost = Number(sk.energyCost) || 0;
+            if (cost > energy) continue;                                // 灵力不够
+            if (type === 'recovery' && !(playerHpRatio < 0.7)) continue; // 满血不放治疗
+            return type;
+        }
+        return null;
     }
 }
 
