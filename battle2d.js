@@ -675,8 +675,11 @@
     };
 
     // 受击：后退 / 晃动 / 闪白。类型由 _b2dHit 决定
-    P._b2dHit = function (a, kind) {
-        a.hitAnim = { t0: Date.now(), dur: 380, kind, dx: (kind === 'enemy' ? 1 : -1) * 22, tilt: (kind === 'enemy' ? 1 : -1) * 0.18 };
+    P._b2dHit = function (a, kind, opts) {
+        // S8.4d quick 短版受击晃动（140ms / 半幅）：连斩第 2/3 刀用——380ms 全幅晃动三次完全重叠，拍与拍糊成一团；
+        // 缺省（结算链 / 玩家受击）走旧 380ms 全幅，行为不变
+        const quick = !!(opts && opts.quick);
+        a.hitAnim = { t0: Date.now(), dur: quick ? 140 : 380, kind, dx: (kind === 'enemy' ? 1 : -1) * (quick ? 11 : 22), tilt: (kind === 'enemy' ? 1 : -1) * (quick ? 0.09 : 0.18) };
         if (a.sprite) a.sprite.tint = 0xffffff;
         if (a.kind === 'player') this._b2dHeroPose(this.battleScene, 'hit');   // S8-B：玩家受击切 hit 姿势（_b2dStepHit 结束还原）
         if (a.kind === 'enemy') this.battleScene.isEnemyHitAnimating = true; else this.battleScene.isPlayerHitAnimating = true;
@@ -1211,6 +1214,17 @@
         const pA = st.actors.get(b3d.player), eA = st.actors.get(b3d.enemy);
         const col = B2D.rgbToInt(B2D.skillColor(color, fx), 0x42a5f5);
         const lucky = isCrit === true;
+        // S8.4d 身份分化（用户「所有的攻击技能特效都很雷同」）：时序骨架 CHARGE/FLY/SETTLE 是契约（S3 测试锁 8/8/10 帧），不动；
+        // 分化走弹体行为 + 命中反馈——按 fx.idiom 给三个剑气各自的「性格」：
+        //   heavy 重击：蓄力更沉（后仰更深）、飞行低平直线、命中重锤（光圈大 / 抖屏重 / 击退远）
+        //   blade 气刃斩：波动刃——正弦游走 + 冰青双色尾，读出「薄刃切过去」
+        //   quick 玄剑诀：迅捷——拖尾更密更淡、命中干脆（光圈小而快），减少蓄力余韵的存在感
+        const idiom = (fx && fx.idiom) || 'heavy';
+        const IDIOM = {
+            heavy: { arcY: 0, wave: 0, trailMs: 26, trailR: 13, settle: 1.25, knock: 20, shake: 0.10 },
+            blade: { arcY: -26, wave: 1, trailMs: 18, trailR: 16, settle: 1.0, knock: 12, shake: 0.06 },
+            quick: { arcY: -10, wave: 0, trailMs: 14, trailR: 9, settle: 0.8, knock: 10, shake: 0.05 },
+        }[idiom] || { arcY: 0, wave: 0, trailMs: 26, trailR: 13, settle: 1.25, knock: 20, shake: 0.10 };
         const CHARGE = 400, FLY = 400, SETTLE = 300;
         const fromX = b3d.player.position.x, toX = b3d.enemy.position.x;
         const torso = (a) => (a.baseY || 0) - (a.height || 100) * 0.55;
@@ -1286,8 +1300,8 @@
                 kg.position.set(0, 0);
                 B2D.pushFx(b3d, kg, 240, () => { }, 'knock');
                 const last = st.effects[st.effects.length - 1];
-                last.homeX = eA.homeX; last.actor = eA; last.dir = pA.container.x < eA.container.x ? 1 : -1;
-                last.update = (p) => { eA.shell.position.x = eA.homeX + last.dir * 12 * Math.sin(p * Math.PI); };
+                                last.homeX = eA.homeX; last.actor = eA; last.dir = pA.container.x < eA.container.x ? 1 : -1;
+                last.update = (p) => { eA.shell.position.x = eA.homeX + last.dir * IDIOM.knock * Math.sin(p * Math.PI); };
             }
             fireHit();
         };
@@ -1302,7 +1316,8 @@
                 const k = 0.2 + p * 0.8;
                 if (proj.scale && proj.baseScale === undefined) proj.baseScale = proj.scale.x;
                 if (proj.scale) proj.scale.set((proj.baseScale || 1) * k, (baseScaleY0) * k);
-                if (pPose) pPose.pose.rot = 0.1 * Math.sin(p * Math.PI) * -1;   // 后仰（负 = 逆时针，远离敌人）
+                // S8.4d：蓄力深度按身份——重锤后仰深（沉），薄刃/迅捷浅（快节奏流派）
+                if (pPose) pPose.pose.rot = (idiom === 'heavy' ? 0.14 : 0.08) * Math.sin(p * Math.PI) * -1;   // 后仰（负 = 逆时针，远离敌人）
             } else if (elapsed < CHARGE + FLY) {
                 // 飞行：easeIn 加速逼近；玩家前倾送招（朝敌人 +0.08 rad 单拱回正）
                 if (!poseCastDone) { poseCastDone = true; this._b2dHeroPose(b3d, 'attack'); }   // S8-B：出手瞬间 cast → attack
@@ -1310,15 +1325,20 @@
                 const e = p * p;
                 if (pPose) pPose.pose.rot = 0.08 * Math.sin(Math.min(1, p * 1.4) * Math.PI) * (pA.container.x < eA.container.x ? 1 : -1);
                 if (isSword) {
-                    // 剑气：直线 + 微幅正弦摆动，不旋转（剑尖始终朝敌人）；每 24ms 一个拖尾（更密，读出「斩击」而非「投掷」）
-                    proj.position.set(fromX + (toX - fromX) * e, fromY + (toY - fromY) * e + Math.sin(p * Math.PI) * -18);
-                    if (elapsed - trailT > 24) {
+                    // 剑气：直线 + 微幅正弦摆动，不旋转（剑尖始终朝敌人）；拖尾密度按身份（quick 14ms 密尾 / blade 18ms 波动刃 / heavy 26ms 重尾）
+                    proj.position.set(fromX + (toX - fromX) * e, fromY + (toY - fromY) * e + Math.sin(p * Math.PI) * IDIOM.arcY + (IDIOM.wave ? Math.sin(p * Math.PI * 6) * 10 : 0));
+                    if (elapsed - trailT > IDIOM.trailMs) {
                         trailT = elapsed;
-                        // S8.3 拖尾：三层 additive（和图标分支同一语言，只密度不同）
+                        // S8.3 拖尾：三层 additive（S8.4d：blade 是细长双段「刃尾」——白芯细刃 + 外晕；heavy/quick 圆晕）
                         const tg = new PIXI.Graphics();
-                        tg.circle(0, 0, 12).fill({ color: lucky ? 0xffd54f : col, alpha: 0.16 });
-                        tg.circle(0, 0, 6).fill({ color: lucky ? 0xffd54f : col, alpha: 0.32 });
-                        tg.circle(0, 0, 3).fill({ color: 0xffffff, alpha: 0.5 });
+                        if (idiom === 'blade') {
+                            tg.moveTo(-IDIOM.trailR, 0).lineTo(0, 2).lineTo(IDIOM.trailR, 0).lineTo(0, -2).closePath().fill({ color: 0xffffff, alpha: 0.4 });
+                            tg.moveTo(-IDIOM.trailR * 0.6, 0).lineTo(0, 5).lineTo(IDIOM.trailR * 0.6, 0).lineTo(0, -5).closePath().fill({ color: lucky ? 0xffd54f : col, alpha: 0.28 });
+                        } else {
+                            tg.circle(0, 0, IDIOM.trailR).fill({ color: lucky ? 0xffd54f : col, alpha: 0.16 });
+                            tg.circle(0, 0, Math.ceil(IDIOM.trailR / 2)).fill({ color: lucky ? 0xffd54f : col, alpha: 0.32 });
+                            tg.circle(0, 0, 3).fill({ color: 0xffffff, alpha: 0.5 });
+                        }
                         tg.blendMode = 'add';
                         tg.position.set(proj.position.x, proj.position.y);
                         B2D.pushFx(b3d, tg, 260, (q) => { tg.alpha = (1 - q) * 0.7; tg.scale.set(1 + q * 0.8); }, 'trail');
@@ -1358,13 +1378,15 @@
                     step.burst = true;
                     const bg = new PIXI.Graphics();
                     bg.position.set(toX, toY);
+                    // S8.4d：命中光圈按身份缩放（heavy 大而沉 / quick 小而快）；heavy 命中那下带抖屏（重锤落地感）
                     B2D.pushFx(b3d, bg, SETTLE, (q) => {
                         bg.clear();
-                        bg.circle(0, 0, 20 + q * (eA.width || 60) * 1.2).stroke({ width: Math.max(1, 8 * (1 - q)), color: lucky ? 0xffd54f : col, alpha: 1 - q });
-                        bg.circle(0, 0, 10 + q * 30).stroke({ width: 2, color: 0xffffff, alpha: (1 - q) * 0.8 });
+                        bg.circle(0, 0, 20 * IDIOM.settle + q * (eA.width || 60) * 1.2 * IDIOM.settle).stroke({ width: Math.max(1, 8 * (1 - q)), color: lucky ? 0xffd54f : col, alpha: 1 - q });
+                        bg.circle(0, 0, 10 * IDIOM.settle + q * 30 * IDIOM.settle).stroke({ width: 2, color: 0xffffff, alpha: (1 - q) * 0.8 });
                     });
+                    if (idiom === 'heavy' && game.cameraShake) game.cameraShake(IDIOM.shake, 180);
                     // S4b 默认层：fx-burst 盖在光圈上（暴击金 / 技能色）
-                    game._b2dSkillFx(b3d, B2D.MOTION_FX.projectile, eA, 'torso', { tint: lucky ? 0xffd54f : col, dur: SETTLE, grow: 1.4 });
+                    game._b2dSkillFx(b3d, B2D.MOTION_FX.projectile, eA, 'torso', { tint: lucky ? 0xffd54f : col, dur: SETTLE, grow: 1.4 * IDIOM.settle });
                 }
                 if (elapsed >= CHARGE + FLY + SETTLE) {
                     b3d.isAttacking = false;
@@ -1380,24 +1402,39 @@
         return true;
     };
 
-    // 斜切线：一条从左上到右下的月牙光刃（Graphics），短时长淡出。放在敌人躯干，角度每次不同
+    // 斜切线：S8.4d 三刀三个样（用户「看不出来三连斩节奏」→ 每刀形状可辨）：
+    //   斩 1 横扫大弧：宽月牙（横扫感）/ 斩 2 纵劈竖切：窄高弧（下劈感）/ 斩 3 终拍：致密多层月牙（收招重击感）
+    //   共同点：都带白芯描边、落在敌人躯干、寿命 90ms（不跨拍——上一刀的线在下刀前消干净，节奏才能数出来）
     P._b2dSlash = function (b3d, eA, col, index, lucky) {
         const g = new PIXI.Graphics();
-        const w = (eA.width || 60) * 1.4, h = (eA.height || 100) * 0.9;
-        const tilt = (index % 2 === 0 ? 1 : -1) * (Math.PI / 4) + (index - 1) * 0.25;
+        const w = (eA.width || 60) * (index === 1 ? 0.55 : 1.4);      // 斩 2 窄（竖切），斩 1/3 宽（横扫）
+        const h = (eA.height || 100) * (index === 1 ? 1.15 : 0.9);
+        const tilt = index === 0 ? Math.PI / 8 : index === 1 ? Math.PI / 2 - Math.PI / 12 : (Math.PI / 4);
+        const life = 90;
+        // 月牙 = 两段 quadratic 拼的弧带 + 白芯描边；斩 3 终拍再叠两层致密弧（密度读出「最后一刀最重」）
         g.moveTo(-w / 2, -h / 2).quadraticCurveTo(0, 0, w / 2, h / 2)
          .moveTo(-w / 2, -h / 2 + 10).quadraticCurveTo(0, 10, w / 2, h / 2 + 10)
          .stroke({ width: 6, color: lucky ? 0xffd54f : col, alpha: 0.95 });
         g.moveTo(-w / 2, -h / 2).quadraticCurveTo(0, 0, w / 2, h / 2).stroke({ width: 2, color: 0xffffff, alpha: 0.9 });
+        if (index === 2) {
+            g.moveTo(-w / 2, -h / 2 + 22).quadraticCurveTo(0, 22, w / 2, h / 2 + 22)
+             .moveTo(-w / 2, -h / 2 - 12).quadraticCurveTo(0, -12, w / 2, h / 2 - 12)
+             .stroke({ width: 4, color: lucky ? 0xffd54f : col, alpha: 0.7 });
+        }
         g.position.set(eA.container.x, (eA.baseY || 0) - (eA.height || 100) * 0.55);
         g.rotation = tilt;
-        return B2D.pushFx(b3d, g, 160, (p) => { g.alpha = 1 - p; g.scale.set(1 + p * 0.15, 1 + p * 0.15); }, 'slash');
+        return B2D.pushFx(b3d, g, life, (p) => { g.alpha = 1 - p; g.scale.set(1 + p * 0.15, 1 + p * 0.15); }, 'slash');
     };
 
-    // ---- rush-multi：冲到敌人身前（300ms）→ 三连斩（每次 120ms）→ 停 60ms → 回位（300ms）→ end ----
+    // ---- rush-multi：冲到敌人身前（300ms）→ 三连斩 → 停 60ms → 回位（300ms）→ end ----
     // S8.4a（用户「三连斩还是直接过去直接回来」）：每斩 = 突进 10px + 斩击线 + 敌人受击晃动 + 抖屏——
     // 旧版玩家停在 rushX 只做 ±6px 微颤、斩击线 160ms 即逝、敌人只有第 1 斩有结算反馈 → 读不出「连击」。
-    // 时序契约不动：RUSH 300 / SLASH 120×3 / HOLD 60 / BACK 300，hit 第 1 斩、end 回位后（既有测试全锁）
+    // S8.4d（用户「基本看不出来三连斩节奏」）：三拍清晰化——
+    //   ① 斩间隔 120→170ms（人眼数拍下限 ≈150ms，一拍一刀能数出来）；斩击线寿命 160→90ms（不跨拍，上一刀的线在下刀前消干净）
+    //   ② 敌人受击晃动走短版（140ms / 半幅，_b2dHit 加 opts）——380ms 全幅晃动三次完全重叠成一团糊
+    //   ③ 拍点形状分化：斩 1 横扫大弧 / 斩 2 纵劈竖切 / 斩 3 十字闪爆收尾（「三刀三个样」）；
+    //      收尾按 fx.idiom 换色换震幅：blaze（13 紫焰掌）火焰色小震 / bolt（17 寂灭一击）雷白闪 + 大震
+    // 时序契约更新：RUSH 300 / SLASH 170×3 / HOLD 60 / BACK 300，hit 第 1 斩、end 回位后（测试同步更新）
     P._b2dMotionRushMulti = function (b3d, fx, isCrit, color, onHit, onComplete) {
         const st = b3d._b2dState, game = this;
         b3d.isAttacking = true;
@@ -1406,9 +1443,10 @@
         const eA = st.actors.get(enemy);
         const col = B2D.rgbToInt(B2D.skillColor(color, fx), 0x42a5f5);
         const lucky = isCrit === true;
+        const idiom = (fx && fx.idiom) || 'blaze';
         const originalX = player.position.x;
         const rushX = originalX + (enemy.position.x - originalX) * 0.72;
-        const RUSH = 300, SLASH = 120, SLASHES = 3, HOLD = 60, BACK = 300;
+        const RUSH = 300, SLASH = 170, SLASHES = 3, HOLD = 60, BACK = 300;
         let hitFired = false, slashesDone = 0;
         const fireHit = () => { if (!hitFired) { hitFired = true; game._b2dFireHit(b3d, onHit); } };
         const t0 = Date.now();
@@ -1424,13 +1462,28 @@
                 const idx = Math.floor((elapsed - RUSH) / SLASH);
                 const inSlash = (elapsed - RUSH) % SLASH;          // 本斩进行到多少 ms
                 while (slashesDone <= idx) {
-                    // 每一斩：斜切线 + 抖屏 + 敌人受击晃动 + 玩家突进；S4b 默认层 fx-slash 盖在斜切线上
+                    // 每一斩：拍点形状分化 + 抖屏 + 敌人短晃 + 玩家突进；S4b 默认层 fx-slash 盖在斩击图形上
+                    // S8.4d 三刀三个样：斩 1 横扫大弧（月牙）/ 斩 2 纵劈竖切（窄高弧）/ 斩 3 十字闪爆（终拍，按身份换色震）
                     game._b2dSlash(b3d, eA, col, slashesDone, lucky);
                     game._b2dSkillFx(b3d, B2D.MOTION_FX['rush-multi'], eA, 'torso', { tint: lucky ? 0xffd54f : col, rot: (slashesDone % 2 === 0 ? 1 : -1) * Math.PI / 4, dur: 220, grow: 1.35 });
-                    if (slashesDone === 0) game._b2dSkillFxOwn(b3d, fx, eA);      // 专属层只放一次（第 1 斩 = 命中帧）
-                    if (game.cameraShake) game.cameraShake(0.08, 160);
-                    if (slashesDone > 0) game._b2dHit(eA, 'enemy');   // 斩 2/3 敌人受击晃动（斩 1 的反应由结算链触发，重复登记会互相覆盖 hitAnim）
+                    if (slashesDone === 0) game._b2dSkillFxOwn(b3d, fx, eA);      // 专属层只放一次（第 1 斩 = 命中帧；13 紫焰掌 fx-thunder）
+                    if (game.cameraShake) game.cameraShake(slashesDone === SLASHES - 1 ? (idiom === 'bolt' ? 0.16 : 0.12) : 0.08, slashesDone === SLASHES - 1 ? 220 : 160);
+                    if (slashesDone > 0) game._b2dHit(eA, 'enemy', { quick: true });   // 斩 2/3 敌人受击短晃（斩 1 由结算链触发；quick=140ms 半幅，不与下一拍糊）
                     if (slashesDone === 0) fireHit();
+                    if (slashesDone === SLASHES - 1) {
+                        // 终拍闪爆：十字白闪 + 身份色环（blaze 火色 / bolt 雷白，加色 ONLY——白十字在环之上）
+                        const fin = new PIXI.Graphics();
+                        fin.position.set(eA.container.x, (eA.baseY || 0) - (eA.height || 100) * 0.55);
+                        fin.blendMode = 'add';
+                        B2D.pushFx(b3d, fin, 220, (q) => {
+                            fin.clear();
+                            const L = (eA.width || 60) * (2.2 - q * 0.8);
+                            fin.moveTo(-L, 0).lineTo(L, 0).stroke({ width: 6 * (1 - q) + 1, color: 0xffffff, alpha: (1 - q) * 0.9 });
+                            fin.moveTo(0, -L).lineTo(0, L).stroke({ width: 6 * (1 - q) + 1, color: 0xffffff, alpha: (1 - q) * 0.9 });
+                            fin.circle(0, 0, L * 0.55).stroke({ width: 3, color: idiom === 'bolt' ? 0xee82ff : (lucky ? 0xffd54f : col), alpha: (1 - q) * 0.8 });
+                        }, 'finalBurst');
+                        if (idiom === 'bolt' && game.lightFlash) game.lightFlash(2.2, 140, null);   // 寂灭一击终拍全屏雷白闪
+                    }
                     slashesDone++;
                 }
                 // 突进曲线：每斩前半程向敌人突 10px（sin 单拱形），后半程收回——「每一刀都在发力」而不是原地微颤
@@ -1578,6 +1631,9 @@
         const headY = baseY - h;
         const kind = (motion === 'cast-aura' || motion === 'cast-heal') ? motion : 'cast-self';
         const DUR = 600;
+        // S8.4d 全技能系身份分化（测试反馈「其他技能特效雷同程度也很高」）：同 motion 的 6 个技能按 idiom 换
+        // 形状语言——防御系护罩形状、恢复系头顶光核、特殊系符咒形态；**公共段（法阵/汇聚/闪光）与时序 DUR 不动**（契约锁）
+        const idiom = (fx && fx.idiom) || null;
         this._b2dHeroPose(b3d, 'cast');   // S8-B：施法切 cast 姿势（法阵光效结束时经 onEnd 回 idle）
 
         // S8.3 汇聚光点：3 颗光点从身侧螺旋收进脚下法阵中心（施法「聚气」读感；零贴图）
@@ -1643,21 +1699,76 @@
                 aura.ellipse(0, cy, rx * 0.92, ry * 0.92).stroke({ width: 1, color: 0xffffff, alpha: 0.6 * alpha });
                 aura.y = cy;                                  // 测试观察：护罩 y 从 0（脚底）升到 -h/2
             }, 'aura');
-            // 光点上升
+            // 光点上升（S8.4d：vortex 漩涡反向内旋，wheel 五色轮切向旋转，其余向上飘）
             for (let i = 0; i < 8; i++) {
                 const s = new PIXI.Graphics();
                 const ang = (i * 2.399) % (Math.PI * 2);
                 const sx = px + Math.cos(ang) * w * 0.7, sy = baseY - ((i * 37) % 40);
                 s.position.set(sx, sy);
                 s.circle(0, 0, 3 + (i % 3)).fill({ color: 0xffffff, alpha: 0.9 });
-                B2D.pushFx(b3d, s, DUR, (p) => { s.position.y = sy - p * h * 0.8; s.alpha = 1 - p; });
+                B2D.pushFx(b3d, s, DUR, (p) => {
+                    if (idiom === 'vortex') { const rr = w * 0.7 * (1 - p); s.position.set(px + Math.cos(ang + p * 5) * rr, baseY - h * 0.55 * p); }
+                    else if (idiom === 'wheel') { s.position.set(px + Math.cos(ang + p * Math.PI * 2) * w * 0.95, sy - p * h * 0.5); }
+                    else { s.position.y = sy - p * h * 0.8; }
+                    s.alpha = 1 - p;
+                });
+            }
+            // S8.4d 护罩形状语言（叠在护罩主体上，同 DUR；不碰护罩 y/呼吸 → 既有契约零破坏）
+            //   dome 铁布衫：顶部圆顶弧（穹顶）/ bubble 真气护盾：2 圈呼吸圆泡 / plates 灵甲术：6 片环绕甲片
+            //   flash 金光护体：p≈0.45 金白爆闪 + 光柱 / wheel 五行神护：5 色同心环轮转 / vortex 混沌神盾：反向双漩涡弧
+            if (idiom) {
+                const shape = new PIXI.Graphics();
+                shape.position.set(px, baseY);
+                const WHEEL = [0xff5722, 0x4fc3f7, 0x81c784, 0xfff59d, 0xbcaaa4];
+                B2D.pushFx(b3d, shape, DUR, (p) => {
+                    shape.clear();
+                    const alpha = p > 0.65 ? (1 - p) / 0.35 : 1;
+                    if (idiom === 'dome') {
+                        const rr = w * (0.9 + Math.sin(p * Math.PI * 3) * 0.05);
+                        shape.moveTo(-rr, -h * 0.5).quadraticCurveTo(0, -h * 0.5 - rr * 0.75, rr, -h * 0.5).stroke({ width: 3, color: col, alpha: 0.85 * alpha });
+                        shape.moveTo(-rr * 0.8, -h * 0.5).quadraticCurveTo(0, -h * 0.5 - rr * 0.55, rr * 0.8, -h * 0.5).stroke({ width: 1, color: 0xffffff, alpha: 0.5 * alpha });
+                    } else if (idiom === 'bubble') {
+                        for (let k = 0; k < 2; k++) {
+                            const rr = w * (0.95 + k * 0.18) * (1 + Math.sin(p * Math.PI * 4 + k) * 0.05);
+                            shape.circle(0, -h * 0.52, rr).stroke({ width: k ? 1 : 2.5, color: k ? 0xffffff : col, alpha: (k ? 0.5 : 0.8) * alpha });
+                        }
+                    } else if (idiom === 'plates') {
+                        for (let k = 0; k < 6; k++) {
+                            const ang = k * Math.PI / 3 + p * 0.8;
+                            const ox = Math.cos(ang) * w * 1.05, oy = -h * 0.5 + Math.sin(ang) * h * 0.42;
+                            shape.moveTo(ox - 10, oy).lineTo(ox, oy - 16).lineTo(ox + 10, oy).lineTo(ox, oy + 8).closePath().stroke({ width: 2, color: col, alpha: 0.85 * alpha });
+                        }
+                    } else if (idiom === 'flash') {
+                        if (p > 0.4 && p < 0.62) {
+                            const q = (p - 0.4) / 0.22;
+                            shape.moveTo(0, -h).lineTo(0, -h * 1.5).stroke({ width: 10 * (1 - q), color: 0xfff59d, alpha: (1 - q) * 0.9 });
+                            shape.circle(0, -h * 0.55, w * (0.3 + q * 1.2)).stroke({ width: 4 * (1 - q) + 1, color: 0xffffff, alpha: (1 - q) * 0.85 });
+                        }
+                    } else if (idiom === 'wheel') {
+                        for (let k = 0; k < 5; k++) {
+                            const rr = w * (0.35 + k * 0.16) * (1 + Math.sin(p * Math.PI * 2) * 0.04);
+                            shape.circle(0, -h * 0.52, rr).stroke({ width: 2.5, color: WHEEL[k], alpha: 0.7 * alpha });
+                        }
+                        shape.circle(0, -h * 0.52, w * 0.28).fill({ color: 0xffffff, alpha: 0.25 * alpha });
+                    } else if (idiom === 'vortex') {
+                        for (let k = 0; k < 2; k++) {
+                            // 反向双漩涡弧：quadratic 近似弧段（假 PIXI 无 arc；真 PIXI 两边一致）
+                            const a0 = p * 5 + k * Math.PI;
+                            const rr = w * (0.55 + k * 0.3);
+                            const mid = a0 + 0.8;
+                            shape.moveTo(Math.cos(a0) * rr, -h * 0.5 + Math.sin(a0) * rr * 0.5)
+                                 .quadraticCurveTo(Math.cos(mid) * rr * 1.15, -h * 0.5 + Math.sin(mid) * rr * 0.58, Math.cos(a0 + 1.6) * rr, -h * 0.5 + Math.sin(a0 + 1.6) * rr * 0.5)
+                                 .stroke({ width: 3, color: k ? 0xffffff : col, alpha: 0.8 * alpha });
+                        }
+                    }
+                }, 'auraShape');
             }
             own({ dur: DUR });
             return true;
         }
 
         if (kind === 'cast-heal') {
-            // 头顶光环：一颗亮核在头顶浮现、放大、淡出
+            // 头顶光环：一颗亮核在头顶浮现、放大、淡出（S8.4d：光核形状按 idiom 分化，halo 主体契约不动）
             const halo = new PIXI.Graphics();
             halo.position.set(px, headY);
             B2D.pushFx(b3d, halo, DUR, (p) => {
@@ -1668,18 +1779,55 @@
                 halo.circle(0, 0, r * 1.6).stroke({ width: 1.5, color: col, alpha: 0.5 * alpha });
             }, 'halo');
             own({ dur: DUR });                                              // 春风化雨 / 彩羽凰涅槃：fx-lotus 头顶
-            // 光点从头顶洒落到脚
-            for (let i = 0; i < 12; i++) {
+            // S8.4d 头顶光核形状语言（叠在 halo 上，同 DUR）
+            //   stream 耐力恢复：光柱细流 / sprout 回春术：头顶双叶新芽 / pillar 涅槃之光：高光柱
+            //   phoenix 彩羽凰涅槃：双翼弧光 / haloRing 天道神佑：头顶大光环；rain 用云阵（下面单独）
+            if (idiom && idiom !== 'rain') {
+                const crown = new PIXI.Graphics();
+                crown.position.set(px, headY);
+                B2D.pushFx(b3d, crown, DUR, (p) => {
+                    crown.clear();
+                    const alpha = p > 0.6 ? (1 - p) / 0.4 : 1;
+                    if (idiom === 'stream') {
+                        crown.moveTo(-3, 0).lineTo(-3, h * 0.55).lineTo(3, h * 0.55).lineTo(3, 0).closePath().fill({ color: col, alpha: 0.3 * alpha });
+                        crown.circle(0, 0, w * 0.3 * (1 - p * 0.3)).stroke({ width: 1.5, color: 0xffffff, alpha: 0.6 * alpha });
+                    } else if (idiom === 'sprout') {
+                        for (const dir of [-1, 1]) {
+                            crown.moveTo(0, 2).quadraticCurveTo(dir * w * 0.3, -w * 0.3, dir * w * 0.5, -w * 0.42).stroke({ width: 3, color: 0x66bb6a, alpha: 0.9 * alpha });
+                        }
+                        crown.moveTo(0, 2).lineTo(0, -w * 0.15).stroke({ width: 2, color: 0x3e8e41, alpha: 0.9 * alpha });
+                    } else if (idiom === 'pillar') {
+                        crown.rect(-w * 0.16, -h * 0.9, w * 0.32, h * 0.9).fill({ color: 0xfff59d, alpha: 0.28 * alpha });
+                        crown.rect(-w * 0.16, -h * 0.9, w * 0.32, h * 0.9).stroke({ width: 2, color: col, alpha: 0.7 * alpha });
+                    } else if (idiom === 'phoenix') {
+                        for (const dir of [-1, 1]) {
+                            crown.moveTo(0, 0).quadraticCurveTo(dir * w * 0.9, -h * 0.18, dir * w * 1.5, h * 0.12).stroke({ width: 4 * (1 - p * 0.5), color: 0xff5722, alpha: 0.85 * alpha });
+                            crown.moveTo(0, 0).quadraticCurveTo(dir * w * 0.6, -h * 0.3, dir * w * 1.1, -h * 0.05).stroke({ width: 2, color: 0xffd54f, alpha: 0.7 * alpha });
+                        }
+                    } else if (idiom === 'haloRing') {
+                        const rr = w * (0.7 + p * 0.5);
+                        crown.ellipse(0, -w * 0.1, rr, rr * 0.3).stroke({ width: 3.5, color: 0xfff59d, alpha: 0.85 * alpha });
+                        crown.ellipse(0, -w * 0.1, rr * 0.85, rr * 0.3 * 0.85).stroke({ width: 1.5, color: 0xffffff, alpha: 0.6 * alpha });
+                    }
+                }, 'haloCrown');
+            }
+            // 光点从头顶洒落到脚（S8.4d：rain 春风化雨 = 顶部云阵横排 + 密雨直落；phoenix 羽火余烬上飘；其余直落）
+            const rainRows = idiom === 'rain' ? 2 : 0;
+            const dropsN = 12 + rainRows * 6;
+            for (let i = 0; i < dropsN; i++) {
                 const d = new PIXI.Graphics();
-                const dx = px + (((i * 613) % 100) / 100 - 0.5) * w * 1.1;
-                const dy = headY + ((i * 29) % 25) - 10;
+                const dx = px + (((i * 613) % 100) / 100 - 0.5) * w * (idiom === 'rain' ? 1.5 : 1.1);
+                const dy = idiom === 'rain'
+                    ? headY - 12 - (i % rainRows) * 10                          // 云阵：头顶上方两排
+                    : headY + ((i * 29) % 25) - 10;
                 d.position.set(dx, dy);
                 d.circle(0, 0, 2.5 + (i % 3)).fill({ color: i % 2 ? 0xffffff : col, alpha: 0.95 });
                 B2D.pushFx(b3d, d, DUR, (p) => {
                     // 速度略有差异（i%4），但都在 ~85% 进度前落到底；落底后按超出量淡出（qRaw 从 1 到 rate≈1.15~1.39 → alpha 1 → 0）
                     const rate = 1.15 + (i % 4) * 0.08;
                     const qRaw = p * rate, q = Math.min(1, qRaw);
-                    d.position.y = dy + (baseY - dy) * q;
+                    if (idiom === 'phoenix') { d.position.y = dy - p * h * 0.5; }   // 余烬上飘
+                    else { d.position.y = dy + (baseY - dy) * q; }
                     d.alpha = q < 1 ? 0.95 : Math.max(0, 0.95 - (qRaw - 1) / (rate - 1) * 0.95);
                 }, 'drop');
             }
@@ -1687,6 +1835,50 @@
         }
 
         // cast-self：脚下符咒（旋转的方框 + 十字）升起 + 环绕光带 + 全身闪技能色
+        // S8.4d 符咒形态语言（公共方框/十字主体不动 → 既有测试零破坏；按 idiom 叠形）：
+        //   eye 武者直觉：符顶「瞳」环 + 波纹 / gale 追风步：水平流线 3 条（速度感）/ mirror 分身术：两侧镜像小方框
+        //   eruption 丹火焚天：上升火苗 3 缕 / pulse 神识感应：同心波纹外扩 / condense 万象归一：内敛小太极圈
+        if (idiom) {
+            const glyph = new PIXI.Graphics();
+            glyph.position.set(px, baseY);
+            B2D.pushFx(b3d, glyph, DUR, (p) => {
+                glyph.clear();
+                const alpha = p > 0.7 ? (1 - p) / 0.3 : 1;
+                const rise = Math.min(1, p * 1.5);
+                const gy = -h * 0.9 * rise;
+                glyph.position.y = baseY + gy;
+                if (idiom === 'eye') {
+                    glyph.circle(0, -6, w * 0.3).stroke({ width: 2, color: col, alpha: 0.9 * alpha });
+                    glyph.circle(0, -6, w * 0.12).fill({ color: 0xffffff, alpha: 0.8 * alpha });
+                    glyph.moveTo(-w * 0.45, -6).lineTo(w * 0.45, -6).stroke({ width: 1, color: col, alpha: 0.6 * alpha });
+                } else if (idiom === 'gale') {
+                    for (let k = 0; k < 3; k++) {
+                        const yy = -h * (0.2 + k * 0.22);
+                        glyph.moveTo(-w * 0.7, yy).lineTo(w * 0.7, yy - 6).stroke({ width: 2, color: k === 1 ? 0xffffff : col, alpha: 0.8 * alpha });
+                    }
+                } else if (idiom === 'mirror') {
+                    for (const dir of [-1, 1]) {
+                        const rr = w * 0.3;
+                        glyph.rect(dir * w * 1.15 - rr, -rr - 8, rr * 2, rr * 2).stroke({ width: 2, color: dir < 0 ? 0xffffff : col, alpha: 0.75 * alpha });
+                    }
+                } else if (idiom === 'eruption') {
+                    for (let k = 0; k < 3; k++) {
+                        const ox = (k - 1) * w * 0.35;
+                        glyph.moveTo(ox, 0).quadraticCurveTo(ox + 6, -h * 0.2 - k * 8, ox, -h * (0.3 + k * 0.08)).stroke({ width: 3.5, color: k === 1 ? 0xffd54f : col, alpha: 0.85 * alpha });
+                    }
+                } else if (idiom === 'pulse') {
+                    for (let k = 0; k < 3; k++) {
+                        const rr = w * (0.2 + ((p * 1.2 + k * 0.33) % 1) * 1.1);
+                        glyph.circle(0, -6, rr).stroke({ width: 2, color: k ? 0xffffff : col, alpha: 0.7 * alpha * (1 - ((p * 1.2 + k * 0.33) % 1)) });
+                    }
+                } else if (idiom === 'condense') {
+                    const rr = w * 0.5 * (1 - p * 0.72);
+                    glyph.circle(0, -6, rr).stroke({ width: 2.5, color: 0x7e57c2, alpha: 0.85 * alpha });
+                    glyph.moveTo(-rr, -6).lineTo(rr, -6).stroke({ width: 1.5, color: 0xffffff, alpha: 0.6 * alpha });
+                }
+            }, 'runeGlyph');
+        }
+        // 环绕光带：两条椭圆弧绕身体转（S8.4d：gale 追风步光带拉平拉宽 = 掠过感；其余不变）
         const rune = new PIXI.Graphics();
         rune.position.set(px, baseY);
         B2D.pushFx(b3d, rune, DUR, (p) => {
@@ -1707,7 +1899,9 @@
             B2D.pushFx(b3d, band, DUR, (p) => {
                 band.clear();
                 const alpha = p > 0.7 ? (1 - p) / 0.3 : 1;
-                const ry = h * (0.35 + k * 0.15), rx = w * (0.9 + k * 0.3);
+                // S8.4d：gale 追风步光带拉平拉宽（ry×0.55 / rx×1.35）= 水平掠过感
+                const flat = idiom === 'gale';
+                const ry = h * (0.35 + k * 0.15) * (flat ? 0.55 : 1), rx = w * ((0.9 + k * 0.3) * (flat ? 1.35 : 1));
                 band.ellipse(0, 0, rx, ry * 0.35).stroke({ width: 2.5, color: k ? 0xffffff : col, alpha: 0.75 * alpha });
             }, 'band');
         }

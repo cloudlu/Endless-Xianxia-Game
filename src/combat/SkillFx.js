@@ -33,6 +33,12 @@ class SkillFx {
      *  - voiceLine 念白文本 = TTS 韵律文本（！重读 / ……拖尾 / 。平收）= 横幅文字（battle2d-ui 显示时去标点）。
      *             男女同文异演（横幅单一来源）。缺省回退 baseDisplayName
      *  - fxKey    光效贴图键（S4b：专属层，值不带 fx- 前缀 = qart.js::FX_ART 的 fx-<key>；null = 只放 motion 默认层）
+     *  - idiom    技能「身份」字段（S8.4d 雷同治理，2026-12-28；**全技能系**——测试反馈攻击/防御/恢复/特殊同样雷同）：
+     *             projectile 1 重击 heavy（直线重锤）/ 5 气刃斩 blade（波动刃）/ 9 玄剑诀 quick（迅捷）；rush-multi 13 blaze / 17 bolt；
+     *             sword-rain 21 storm；cast-aura 2 dome / 6 bubble / 10 plates / 14 flash / 18 wheel / 22 vortex（护罩形状语言）；
+     *             cast-heal 3 stream / 7 sprout / 11 rain / 15 pillar / 19 phoenix / 23 haloRing（头顶光核与洒落语言）；
+     *             cast-self 4 eye / 8 gale / 12 mirror / 16 eruption / 20 pulse / 24 condense（符咒与光带语言）。
+     *             表现层按它分化演出（形状/方向/节奏/附加件），**缺省（表外 fx）走旧行为**——既有契约零破坏
      *             挂点见 battle2d.js::B2D.FX_ANCHORS（torso / head / feet）；专属层不 tint（C 层画的是专属主体）
      *  - elementColorOf(fx)  元素 → {r,g,b} 0~1（P0 修，2026-12-23）：逻辑层（combatlogic.js::useSkill）的蓄力 / 闪光 / 爆点着色单一来源。
      *             之前逻辑层读 skill.effectColor——数值表（realmSkills[].levels[]）里根本没有这个字段，24 个技能恒落 fallback 蓝、
@@ -54,36 +60,36 @@ class SkillFx {
         // ---- 攻击系（imageId 1 / 5 / 9 / 13 / 17 / 21）：全念模式起 6 个全 voice=true ----
         // voiceKey → 表现层 SkillVoicePlayer.clipUrlFor(voiceKey, gender) 拼 assets/audio/voice/skills/{m|f}/<key>.mp3（S6a）
         // voiceLine → TTS 韵律文本 + 横幅（横幅显示时去标点）；男女同文异演（横幅单一来源）
-        1:  { motion: 'projectile',  projectileShape: 'sword', element: 'fire',    soundId: 'skill-sfx-1',  voice: true , voiceKey: 'skill-1',  voiceLine: '重击！',       fxKey: null },      // 重击 · 剑气（P1：剑形剑气，不再是图标旋转）
-        5:  { motion: 'projectile',  projectileShape: 'sword', element: 'ice',     soundId: 'skill-sfx-5',  voice: true , voiceKey: 'skill-5',  voiceLine: '气刃斩！',     fxKey: null },      // 气刃斩 · 青蓝刀气（P1：剑形）
-        9:  { motion: 'projectile',  projectileShape: 'sword', element: 'wind',    soundId: 'skill-sfx-9',  voice: true , voiceKey: 'skill-9',  voiceLine: '玄剑诀！',     fxKey: null },      // 玄剑诀 · 飞剑（P1：剑形）
-        13: { motion: 'rush-multi',  element: 'fire',    soundId: 'skill-sfx-13', voice: true,  voiceKey: 'skill-13', voiceLine: '紫焰掌！',     fxKey: 'thunder' }, // 紫焰掌 · 大招念名；显式 fire（金色曾被判雷）；专属层 fx-thunder 第 1 斩叠一次
-        17: { motion: 'rush-multi',  element: 'thunder', soundId: 'skill-sfx-17', voice: true,  voiceKey: 'skill-17', voiceLine: '寂灭一击！',   fxKey: null },      // 寂灭一击 · 大招念名 · 雷电长剑
-        21: { motion: 'sword-rain',  element: 'thunder', soundId: 'skill-sfx-21', voice: true,  voiceKey: 'skill-21', voiceLine: '鸿蒙紫气！',   fxKey: 'pillar' },  // 鸿蒙紫气 · 大招念名 · 万剑归宗；专属层 fx-pillar 每个落点一根
+        1:  { motion: 'projectile',  projectileShape: 'sword', element: 'fire',    soundId: 'skill-sfx-1',  voice: true , voiceKey: 'skill-1',  voiceLine: '重击！',       fxKey: null, idiom: 'heavy' },      // 重击 · 剑气（P1：剑形剑气，不再是图标旋转）
+        5:  { motion: 'projectile',  projectileShape: 'sword', element: 'ice',     soundId: 'skill-sfx-5',  voice: true , voiceKey: 'skill-5',  voiceLine: '气刃斩！',     fxKey: null, idiom: 'blade' },      // 气刃斩 · 青蓝刀气（P1：剑形）
+        9:  { motion: 'projectile',  projectileShape: 'sword', element: 'wind',    soundId: 'skill-sfx-9',  voice: true , voiceKey: 'skill-9',  voiceLine: '玄剑诀！',     fxKey: null, idiom: 'quick' },      // 玄剑诀 · 飞剑（P1：剑形）
+        13: { motion: 'rush-multi',  element: 'fire',    soundId: 'skill-sfx-13', voice: true,  voiceKey: 'skill-13', voiceLine: '紫焰掌！',     fxKey: 'thunder', idiom: 'blaze' }, // 紫焰掌 · 大招念名；显式 fire（金色曾被判雷）；专属层 fx-thunder 第 1 斩叠一次
+        17: { motion: 'rush-multi',  element: 'thunder', soundId: 'skill-sfx-17', voice: true,  voiceKey: 'skill-17', voiceLine: '寂灭一击！',   fxKey: null, idiom: 'bolt' },      // 寂灭一击 · 大招念名 · 雷电长剑
+        21: { motion: 'sword-rain',  element: 'thunder', soundId: 'skill-sfx-21', voice: true,  voiceKey: 'skill-21', voiceLine: '鸿蒙紫气！',   fxKey: 'pillar', idiom: 'storm' },  // 鸿蒙紫气 · 大招念名 · 万剑归宗；专属层 fx-pillar 每个落点一根
 
         // ---- 防御系（2 / 6 / 10 / 14 / 18 / 22）：玩家不出手，脚下法阵 + 护罩 ----
-        2:  { motion: 'cast-aura',   element: 'metal',   soundId: 'skill-sfx-2',  voice: true , voiceKey: 'skill-2',  voiceLine: '铁布衫。',     fxKey: null },      // 铁布衫
-        6:  { motion: 'cast-aura',   element: 'metal',   soundId: 'skill-sfx-6',  voice: true , voiceKey: 'skill-6',  voiceLine: '真气护盾。',   fxKey: null },      // 真气护盾
-        10: { motion: 'cast-aura',   element: 'metal',   soundId: 'skill-sfx-10', voice: true , voiceKey: 'skill-10', voiceLine: '灵甲术。',     fxKey: null },      // 灵甲术
-        14: { motion: 'cast-aura',   element: 'light',   soundId: 'skill-sfx-14', voice: true , voiceKey: 'skill-14', voiceLine: '金光护体！',   fxKey: null },      // 金光护体
-        18: { motion: 'cast-aura',   element: 'wood',    soundId: 'skill-sfx-18', voice: true , voiceKey: 'skill-18', voiceLine: '五行神护！',   fxKey: null },      // 五行神护
-        22: { motion: 'cast-aura',   element: 'dark',    soundId: 'skill-sfx-22', voice: true,  voiceKey: 'skill-22', voiceLine: '混沌神盾！',   fxKey: null },      // 混沌神盾 · 大招念名（防御系唯一）
+        2:  { motion: 'cast-aura',   element: 'metal',   soundId: 'skill-sfx-2',  voice: true , voiceKey: 'skill-2',  voiceLine: '铁布衫。',     fxKey: null, idiom: 'dome' },      // 铁布衫
+        6:  { motion: 'cast-aura',   element: 'metal',   soundId: 'skill-sfx-6',  voice: true , voiceKey: 'skill-6',  voiceLine: '真气护盾。',   fxKey: null, idiom: 'bubble' },      // 真气护盾
+        10: { motion: 'cast-aura',   element: 'metal',   soundId: 'skill-sfx-10', voice: true , voiceKey: 'skill-10', voiceLine: '灵甲术。',     fxKey: null, idiom: 'plates' },      // 灵甲术
+        14: { motion: 'cast-aura',   element: 'light',   soundId: 'skill-sfx-14', voice: true , voiceKey: 'skill-14', voiceLine: '金光护体！',   fxKey: null, idiom: 'flash' },      // 金光护体
+        18: { motion: 'cast-aura',   element: 'wood',    soundId: 'skill-sfx-18', voice: true , voiceKey: 'skill-18', voiceLine: '五行神护！',   fxKey: null, idiom: 'wheel' },      // 五行神护
+        22: { motion: 'cast-aura',   element: 'dark',    soundId: 'skill-sfx-22', voice: true,  voiceKey: 'skill-22', voiceLine: '混沌神盾！',   fxKey: null, idiom: 'vortex' },      // 混沌神盾 · 大招念名（防御系唯一）
 
         // ---- 恢复系（3 / 7 / 11 / 15 / 19 / 23）：玩家不出手，头顶贴图 + 光点洒落 ----
-        3:  { motion: 'cast-heal',   element: 'wood',    soundId: 'skill-sfx-3',  voice: true , voiceKey: 'skill-3',  voiceLine: '耐力恢复……',   fxKey: null },      // 耐力恢复
-        7:  { motion: 'cast-heal',   element: 'wood',    soundId: 'skill-sfx-7',  voice: true , voiceKey: 'skill-7',  voiceLine: '回春术……',     fxKey: null },      // 回春术
-        11: { motion: 'cast-heal',   element: 'wood',    soundId: 'skill-sfx-11', voice: true , voiceKey: 'skill-11', voiceLine: '春风化雨。',   fxKey: 'lotus' },   // 春风化雨；专属层 fx-lotus 头顶
-        15: { motion: 'cast-heal',   element: 'light',   soundId: 'skill-sfx-15', voice: true , voiceKey: 'skill-15', voiceLine: '涅槃之光！',   fxKey: null },      // 涅槃之光
-        19: { motion: 'cast-heal',   element: 'fire',    soundId: 'skill-sfx-19', voice: true,  voiceKey: 'skill-19', voiceLine: '彩羽凰涅槃！', fxKey: 'lotus' },   // 彩羽凰涅槃 · 大招念名；专属层 fx-lotus 头顶
-        23: { motion: 'cast-heal',   element: 'light',   soundId: 'skill-sfx-23', voice: true , voiceKey: 'skill-23', voiceLine: '天道神佑！',   fxKey: null },      // 天道神佑
+        3:  { motion: 'cast-heal',   element: 'wood',    soundId: 'skill-sfx-3',  voice: true , voiceKey: 'skill-3',  voiceLine: '耐力恢复……',   fxKey: null, idiom: 'stream' },      // 耐力恢复
+        7:  { motion: 'cast-heal',   element: 'wood',    soundId: 'skill-sfx-7',  voice: true , voiceKey: 'skill-7',  voiceLine: '回春术……',     fxKey: null, idiom: 'sprout' },      // 回春术
+        11: { motion: 'cast-heal',   element: 'wood',    soundId: 'skill-sfx-11', voice: true , voiceKey: 'skill-11', voiceLine: '春风化雨。',   fxKey: 'lotus', idiom: 'rain' },   // 春风化雨；专属层 fx-lotus 头顶
+        15: { motion: 'cast-heal',   element: 'light',   soundId: 'skill-sfx-15', voice: true , voiceKey: 'skill-15', voiceLine: '涅槃之光！',   fxKey: null, idiom: 'pillar' },      // 涅槃之光
+        19: { motion: 'cast-heal',   element: 'fire',    soundId: 'skill-sfx-19', voice: true,  voiceKey: 'skill-19', voiceLine: '彩羽凰涅槃！', fxKey: 'lotus', idiom: 'phoenix' },   // 彩羽凰涅槃 · 大招念名；专属层 fx-lotus 头顶
+        23: { motion: 'cast-heal',   element: 'light',   soundId: 'skill-sfx-23', voice: true , voiceKey: 'skill-23', voiceLine: '天道神佑！',   fxKey: null, idiom: 'haloRing' },      // 天道神佑
 
         // ---- 特殊系（4 / 8 / 12 / 16 / 20 / 24）：玩家不出手，脚下符咒 + 环绕光带 ----
-        4:  { motion: 'cast-self',   element: 'wind',    soundId: 'skill-sfx-4',  voice: true , voiceKey: 'skill-4',  voiceLine: '武者直觉。',   fxKey: null },      // 武者直觉
-        8:  { motion: 'cast-self',   element: 'wind',    soundId: 'skill-sfx-8',  voice: true , voiceKey: 'skill-8',  voiceLine: '追风步！',     fxKey: 'wing' },    // 追风步；专属层 fx-wing 背后
-        12: { motion: 'cast-self',   element: 'light',   soundId: 'skill-sfx-12', voice: true , voiceKey: 'skill-12', voiceLine: '分身术！',     fxKey: 'clone' },   // 分身术；专属层 fx-clone 身侧
-        16: { motion: 'cast-self',   element: 'fire',    soundId: 'skill-sfx-16', voice: true,  voiceKey: 'skill-16', voiceLine: '丹火焚天！',   fxKey: 'fire-pillar' }, // 丹火焚天 · 大招念名；专属层 fx-fire-pillar 脚下
-        20: { motion: 'cast-self',   element: 'thunder', soundId: 'skill-sfx-20', voice: true , voiceKey: 'skill-20', voiceLine: '神识感应。',   fxKey: 'thunder' }, // 神识感应；专属层 fx-thunder 躯干
-        24: { motion: 'cast-self',   element: 'dark',    soundId: 'skill-sfx-24', voice: true,  voiceKey: 'skill-24', voiceLine: '万象归一！',   fxKey: 'taiji' },   // 万象归一 · 大招念名；专属层 fx-taiji 脚下
+        4:  { motion: 'cast-self',   element: 'wind',    soundId: 'skill-sfx-4',  voice: true , voiceKey: 'skill-4',  voiceLine: '武者直觉。',   fxKey: null, idiom: 'eye' },      // 武者直觉
+        8:  { motion: 'cast-self',   element: 'wind',    soundId: 'skill-sfx-8',  voice: true , voiceKey: 'skill-8',  voiceLine: '追风步！',     fxKey: 'wing', idiom: 'gale' },    // 追风步；专属层 fx-wing 背后
+        12: { motion: 'cast-self',   element: 'light',   soundId: 'skill-sfx-12', voice: true , voiceKey: 'skill-12', voiceLine: '分身术！',     fxKey: 'clone', idiom: 'mirror' },   // 分身术；专属层 fx-clone 身侧
+        16: { motion: 'cast-self',   element: 'fire',    soundId: 'skill-sfx-16', voice: true,  voiceKey: 'skill-16', voiceLine: '丹火焚天！',   fxKey: 'fire-pillar', idiom: 'eruption' }, // 丹火焚天 · 大招念名；专属层 fx-fire-pillar 脚下
+        20: { motion: 'cast-self',   element: 'thunder', soundId: 'skill-sfx-20', voice: true , voiceKey: 'skill-20', voiceLine: '神识感应。',   fxKey: 'thunder', idiom: 'pulse' }, // 神识感应；专属层 fx-thunder 躯干
+        24: { motion: 'cast-self',   element: 'dark',    soundId: 'skill-sfx-24', voice: true,  voiceKey: 'skill-24', voiceLine: '万象归一！',   fxKey: 'taiji', idiom: 'condense' },   // 万象归一 · 大招念名；专属层 fx-taiji 脚下
     };
 
     /**
