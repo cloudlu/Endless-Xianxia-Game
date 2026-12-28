@@ -1618,32 +1618,19 @@
                 wg.ellipse(0, 0, wr * 0.62 * k, wr * 0.62 * 0.35 * k).stroke({ width: 2, color: 0xffffff, alpha: 0.4 });
             }, 'warnRing');
         }
-        // 举剑蓄力：脚下光环（v3.5 加粗）+ 玩家身后蓄力光柱（用户「蓄力光柱也太细了」——原版只有细环）
+        // 举剑蓄力：脚下双环（v3.7：外环随蓄力扩张 0.6→1.8×身宽 + 内环白——原单环太弱；玩家光柱已移除）
         const ring = new PIXI.Graphics();
         ring.position.set(pA.container.x, pA.baseY || 0);
         B2D.pushFx(b3d, ring, RISE + totalSwords * STAGGER + FALL, (p) => {
             ring.clear();
-            const r = (pA.width || 60) * (0.6 + p * 1.2);
+            const riseP = Math.min(1, p * (RISE + totalSwords * STAGGER) / RISE / 1.25);   // 蓄力段内完成扩张
+            const r = (pA.width || 60) * (0.6 + riseP * 1.2);
             ring.ellipse(0, 0, r, r * 0.35).stroke({ width: 4.5, color: lucky ? 0xffd54f : col, alpha: 0.7 * (1 - p) });
+            ring.ellipse(0, 0, r * 0.6, r * 0.6 * 0.35).stroke({ width: 2, color: 0xffffff, alpha: 0.45 * (1 - p) });
         });
-        // 蓄力光柱（v3.5）：玩家身后一道窄柱从地面升起变亮（300ms 蓄力段渐强，随后随总时长淡出）——
-        // 与收尾紫柱同一形状语言（底宽上收 + 白芯），「紫气贯体」的起手铺垫
-        const chargeBeam = new PIXI.Graphics();
-        chargeBeam.position.set(pA.container.x, pA.baseY || 0);
-        chargeBeam.zIndex = -1;                        // 放角色层后面
-        {
-            const beamH = (pA.height || 100) * 2.6, beamW = (pA.width || 60) * 0.4;
-            B2D.pushFx(b3d, chargeBeam, RISE + totalSwords * STAGGER + FALL, (p) => {
-                chargeBeam.clear();
-                const rise = Math.min(1, p * (RISE + totalSwords * STAGGER) / RISE / 1.2);   // 蓄力段升满
-                const fade = p > 0.75 ? (1 - p) / 0.25 : 1;
-                const hh = beamH * rise, wk = 0.6 + rise * 0.4;
-                chargeBeam.moveTo(-beamW * wk, 0).lineTo(-beamW * 0.3 * wk, -hh).lineTo(beamW * 0.3 * wk, -hh).lineTo(beamW * wk, 0).closePath()
-                          .fill({ color: lucky ? 0xffd54f : col, alpha: 0.2 * fade });
-                chargeBeam.moveTo(-beamW * 0.14 * wk, 0).lineTo(-beamW * 0.05 * wk, -hh).lineTo(beamW * 0.05 * wk, -hh).lineTo(beamW * 0.14 * wk, 0).closePath()
-                          .fill({ color: 0xffffff, alpha: 0.6 * fade * rise });
-            }, 'chargeBeam');
-        }
+        // v3.7：玩家身上的蓄力光柱移除（用户「玩家身上也有紫色光柱有意义吗」——光柱的语言 = 打击落点，
+        // 套在施法者身上语义混乱）。蓄力段反馈回到地面语言：加粗双环（外环随蓄力扩到 1.8×、内环白），
+        // 「蓄」读感由环的扩张 + 剑雨本体承担
         const t0 = Date.now();
         const swords = [];
         this._b2dHeroPose(b3d, 'cast');   // S8-B：举剑蓄力切 cast 姿势（收尾 settle 里还原）
