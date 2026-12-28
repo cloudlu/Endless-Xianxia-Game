@@ -677,9 +677,10 @@
     // 受击：后退 / 晃动 / 闪白。类型由 _b2dHit 决定
     P._b2dHit = function (a, kind, opts) {
         // S8.4d quick 短版受击晃动（140ms / 半幅）：连斩第 2/3 刀用——380ms 全幅晃动三次完全重叠，拍与拍糊成一团；
+        // v3.8 分级顿帧后 quick 升 220ms 中幅（90ms 冻结窗内画面停住、出窗后还要读得出反应——140ms 太短）；
         // 缺省（结算链 / 玩家受击）走旧 380ms 全幅，行为不变
         const quick = !!(opts && opts.quick);
-        a.hitAnim = { t0: Date.now(), dur: quick ? 140 : 380, kind, dx: (kind === 'enemy' ? 1 : -1) * (quick ? 11 : 22), tilt: (kind === 'enemy' ? 1 : -1) * (quick ? 0.09 : 0.18) };
+        a.hitAnim = { t0: Date.now(), dur: quick ? 220 : 380, kind, dx: (kind === 'enemy' ? 1 : -1) * (quick ? 13 : 22), tilt: (kind === 'enemy' ? 1 : -1) * (quick ? 0.11 : 0.18) };
         if (a.sprite) a.sprite.tint = 0xffffff;
         if (a.kind === 'player') this._b2dHeroPose(this.battleScene, 'hit');   // S8-B：玩家受击切 hit 姿势（_b2dStepHit 结束还原）
         if (a.kind === 'enemy') this.battleScene.isEnemyHitAnimating = true; else this.battleScene.isPlayerHitAnimating = true;
@@ -902,19 +903,21 @@
     // 「统一打击语言」：近战普攻 / projectile / sword-rain / hitFx（灵宠 + 敌人）五条命中链路全部改调它。
 
     // 战斗时钟：冻结窗内钉在冻结起点（hit-stop 定格），出窗后 = 起点之后正常走墙钟——时间单调不回退。
-    // 演出层读时间统一走它（effects 进度 / 动画 elapsed / 拖尾节拍）；墙钟仍用于登记 t0 / freeze 窗本身。
+    // 演出层读时间统一走它（effects 进度 / 动画 elapsed / 拖尾节拍）；墙钟仍用于登记 freeze 窗本身。
+    // v3.8：窗记 { t0=登记时的战斗时刻, wall0=登记墙钟 }——连斩逐拍登记窗时战斗钟已落后墙钟，
+    // 旧公式（t0=墙钟）会把战斗钟向前跳 = 上一拍刚生成的特效瞬间过期（三连斩分级顿帧实测踩中）
     B2D.now = function (b3d) {
         const st = b3d && b3d._b2dState;
         if (!st) return Date.now();
         const w = st.freezeWin;
         if (!w) return Date.now();
-        return w.t0 + Math.max(0, Date.now() - (w.t0 + w.dur));
+        return w.t0 + Math.max(0, Date.now() - (w.wall0 + w.dur));
     };
     // hit-stop：登记一个冻结窗（多次命中顺延窗口），hit 回调在冻结**前**已发（伤害数字先出，画面再定格）
     P._b2dHitStop = function (b3d, dur) {
         const st = b3d && b3d._b2dState;
         if (!st || st.disposed) return;
-        st.freezeWin = { t0: Date.now(), dur: dur || 70 };
+        st.freezeWin = { t0: B2D.now(b3d), wall0: Date.now(), dur: dur || 70 };
     };
 
     // 命中包 = hit-stop 定格 70ms（`freeze:false` 可关）+ 火花（白线）+ 地面尘环 + 抖屏 + 双层光圈（外技能色 + 内白）。
@@ -1529,28 +1532,37 @@
         const originalX = player.position.x;
         const rushX = originalX + (enemy.position.x - originalX) * 0.72;
         const RUSH = 300, SLASH = 170, SLASHES = 3, HOLD = 60, BACK = 300;
+        // v3.8 分级顿帧（用户「分段攻击还是太快了，击中的时候停顿多一些」）：动画本体改读战斗时钟 B2D.now——
+        // 每斩命中登记冻结窗（斩 1/2 = 90ms、终拍 160ms），「撞上 → 世界停一下（玩家也停）→ 下一拍」。
+        // 墙钟版在停顿时动画照跑，停顿只在特效上，读不出。slashesDone 推进用斩起点战斗时刻比较，
+        // 冻结窗内战斗钟不走 → 进度自然踏步；总时长相应加长（3×90 + 160 = 430ms 顿帧预算）
+        const FREEZE = 90, FREEZE_FIN = 160;
+        const slashStart = [RUSH, RUSH + SLASH, RUSH + SLASH * 2];
+        const slashEnd = slashStart.map(v => v + SLASH);
+        const tHold0 = slashEnd[SLASHES - 1];
+        const tBack0 = tHold0 + HOLD;
         let hitFired = false, slashesDone = 0;
         const fireHit = () => { if (!hitFired) { hitFired = true; game._b2dFireHit(b3d, onHit); } };
         const t0 = Date.now();
         const step = () => {
             if (game.battleScene !== b3d) return;
-            const elapsed = Date.now() - t0;
+            const elapsed = B2D.now(b3d) - t0;                       // 战斗时钟：冻结窗内不走 → 全场真停
             if (elapsed < RUSH) {
                 const p = elapsed / RUSH;
                 player.position.x = originalX + Math.sin(p * Math.PI / 2) * (rushX - originalX);
                 player.rotation.z = -Math.sin(p * Math.PI) * 0.35;
-            } else if (elapsed < RUSH + SLASH * SLASHES) {
+            } else if (elapsed < slashEnd[SLASHES - 1]) {
                 player.rotation.z = 0;
-                const idx = Math.floor((elapsed - RUSH) / SLASH);
-                const inSlash = (elapsed - RUSH) % SLASH;          // 本斩进行到多少 ms
-                while (slashesDone <= idx) {
-                    // 每一斩：拍点形状分化 + 抖屏 + 敌人短晃 + 玩家突进；S4b 默认层 fx-slash 盖在斩击图形上
+                while (slashesDone < SLASHES && elapsed >= slashStart[slashesDone]) {
+                    // 每一斩：拍点形状分化 + 分级顿帧 + 抖屏 + 敌人晃动；S4b 默认层 fx-slash 盖在斩击图形上
                     // S8.4d 三刀三个样：斩 1 横扫大弧（月牙）/ 斩 2 纵劈竖切（窄高弧）/ 斩 3 十字闪爆（终拍，按身份换色震）
                     game._b2dSlash(b3d, eA, col, slashesDone, lucky);
                     game._b2dSkillFx(b3d, B2D.MOTION_FX['rush-multi'], eA, 'torso', { tint: lucky ? 0xffd54f : col, rot: (slashesDone % 2 === 0 ? 1 : -1) * Math.PI / 4, dur: 220, grow: 1.35 });
                     if (slashesDone === 0) game._b2dSkillFxOwn(b3d, fx, eA);      // 专属层只放一次（第 1 斩 = 命中帧；13 紫焰掌 fx-thunder）
                     if (game.cameraShake) game.cameraShake(slashesDone === SLASHES - 1 ? (idiom === 'bolt' ? 0.16 : 0.12) : 0.08, slashesDone === SLASHES - 1 ? 220 : 160);
-                    if (slashesDone > 0) game._b2dHit(eA, 'enemy', { quick: true });   // 斩 2/3 敌人受击短晃（斩 1 由结算链触发；quick=140ms 半幅，不与下一拍糊）
+                    // 分级顿帧：斩 1/2 = 90ms、终拍 160ms——hit 回调在冻结前已发（伤害数字先出，画面再停）
+                    game._b2dHitStop(b3d, slashesDone === SLASHES - 1 ? FREEZE_FIN : FREEZE);
+                    if (slashesDone > 0) game._b2dHit(eA, 'enemy', { quick: true });   // 斩 2/3 敌人受击晃动（220ms 中幅，顿帧出窗后仍可读）
                     if (slashesDone === 0) fireHit();
                     if (slashesDone === SLASHES - 1) {
                         // 终拍闪爆：十字白闪 + 身份色环（blaze 火色 / bolt 雷白，加色 ONLY——白十字在环之上）
@@ -1569,11 +1581,13 @@
                     slashesDone++;
                 }
                 // 突进曲线：每斩前半程向敌人突 10px（sin 单拱形），后半程收回——「每一刀都在发力」而不是原地微颤
+                const cur = Math.min(slashesDone, SLASHES - 1);
+                const inSlash = Math.max(0, Math.min(SLASH, elapsed - slashStart[cur]));
                 player.position.x = rushX + Math.sin(Math.min(1, inSlash / (SLASH * 0.5)) * Math.PI) * 10;
-            } else if (elapsed < RUSH + SLASH * SLASHES + HOLD) {
+            } else if (elapsed < tHold0 + HOLD) {
                 player.position.x = rushX;
-            } else if (elapsed < RUSH + SLASH * SLASHES + HOLD + BACK) {
-                const p = (elapsed - RUSH - SLASH * SLASHES - HOLD) / BACK;
+            } else if (elapsed < tBack0 + BACK) {
+                const p = (elapsed - tBack0) / BACK;
                 player.position.x = rushX - Math.sin(p * Math.PI / 2) * (rushX - originalX);
                 player.rotation.z = Math.sin(p * Math.PI) * 0.12;
             } else {

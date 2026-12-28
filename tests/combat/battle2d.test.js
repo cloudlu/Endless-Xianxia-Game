@@ -1116,9 +1116,10 @@ describe('battle2d · S3 rush-multi（紫焰掌 / 寂灭一击）：冲到身前
         expect(shakes.length).toBe(1);
         const xAtHit = b3d.player.position.x;
         expect(Math.abs(xAtHit - (x0 + (ex - x0) * 0.72))).toBeLessThan(15);   // 停在身前（不穿过；连斩每刀突进 10px）
-        // 连斩段：玩家停住（相对 rushX ±10px 突进顿挫），斩击 2、3 依次出现（S8.4d 拍距 170ms = 3.4 帧 → 8 帧覆盖斩 2+3）
+        // 连斩段：玩家停住（相对 rushX ±10px 突进顿挫），斩击 2、3 依次出现（S8.4d v3.8 分级顿帧：
+        // 斩 1/2 命中后各停 90ms、终拍 160ms → 拍点战斗时刻 470/640ms，墙钟帧 ~13/~18 才到 → 14 帧覆盖斩 2+3）
         const rushX = x0 + (ex - x0) * 0.72;
-        s3Run(r, 8, (f) => { maxSlash = Math.max(maxSlash, slashCount()); expect(Math.abs(b3d.player.position.x - rushX)).toBeLessThan(12); });
+        s3Run(r, 14, (f) => { maxSlash = Math.max(maxSlash, slashCount()); expect(Math.abs(b3d.player.position.x - rushX)).toBeLessThan(12); });
         expect(shakes.length).toBe(3);
         // S8.4d 反转：斩击线寿命 90ms < 拍距 170ms → 同屏至多 1 条线（旧契约「同屏 ≥2 条」正是「节奏糊成一团」的原因，废除）
         expect(maxSlash).toBeLessThanOrEqual(1);
@@ -1201,6 +1202,31 @@ describe('battle2d · S3 rush-multi（紫焰掌 / 寂灭一击）：冲到身前
         s3Run(r, 24);
         expect(r.flashes.length).toBe(1);                        // bolt 身份：终拍雷白闪一次
         expect(r.flashes[0][0]).toBe(2.2);
+    });
+
+    it('S8.4d v3.8 分级顿帧：每斩命中登记冻结窗（斩 1/2 = 90ms、终拍 160ms），动画本体吃战斗钟（冻结窗内玩家位移踏步）', async () => {
+        const r = await setupRush();
+        const { game, b3d, st } = r;
+        const hit = vi.fn(), end = vi.fn();
+        const pA = st.actors.get(b3d.player), eA = st.actors.get(b3d.enemy);
+        const x0 = b3d.player.position.x;
+        game.playSkillAnimationByMotion('rush-multi', { imageId: 13, element: 'fire' }, false, null, hit, end, 13);
+        // 斩 1（350ms 帧命中）→ 冻结窗 { dur: 90 }：战斗钟停 300，窗内玩家 x 不再推进（真停）
+        s3Run(r, 7);
+        expect(hit).toHaveBeenCalledTimes(1);
+        expect(st.freezeWin).toBeTruthy();
+        const win1 = st.freezeWin.dur;
+        expect(win1, '斩 1 冻结 90ms').toBe(90);
+        const bx = b3d.player.position.x, bNow = st.freezeWin.t0;
+        s3Run(r, 1);                                                          // 冻结窗内：墙钟 +50ms，战斗钟不动
+        expect(st.freezeWin.t0, '战斗钟在冻结窗内不走').toBe(bNow);
+        // 终拍冻结更深（160 > 90）：跑到终拍验证
+        s3Run(r, 16);
+        expect(st.freezeWin.dur, '终拍冻结 160ms（分级）').toBe(160);
+        s3Run(r, 14);                                                         // 出冻结 → HOLD/BACK → end
+        expect(end).toHaveBeenCalledTimes(1);
+        expect(b3d.player.position.x).toBe(x0);
+        expect(st.effects.length).toBe(0);
     });
 });
 
@@ -1879,7 +1905,7 @@ describe('battle2d · S4b 技能光效贴图 · motion 默认层 + fxKey 专属�
         expect(thE.dur).toBe(450);
         expect(th[0].g.scale.x).toBeCloseTo(Math.max(0.6, (eA.width || 60) / 160), 5);
         const s0 = th[0].g.scale.x;
-        s3Frame(r);                                                                  // 350ms：thunder 还在（dur 450），已放大
+        s3Run(r, 3);                                                                 // 350→500ms：斩 1 后 90ms 顿帧（战斗钟停 300）→ 出窗后 thunder 放大可见（v3.8）
         expect(th[0].g.scale.x).toBeGreaterThan(s0);                                 // grow 缺省 1.15
         s3Run(r, 1);
         // 三斩打完：fx-slash 共 3（dur 220 比斩间隔 120 短，前两斩会过期——按累计数），fx-thunder 仍只 1
