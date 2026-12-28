@@ -577,12 +577,19 @@
             pointer-events: none;
         }
         .q-slot.q-slot-doll {
-            position: static;           /* 相对 .equip-doll-slots 定位，不相对自身文档流 */
+            position: relative;         /* 槽内 img / 境界角标 / tooltip 伪元素全是 absolute，必须以槽位为定位基准：
+                                           static 会把它们锚到外层相框——装备图标全堆在立绘中轴、角标叠在相框右上角（2026-12-28 玩家报告）。
+                                           grid 周围布局不受影响（relative 偏移 0，仍占自己的格子；当年「槽位堆左侧」是 absolute 的锅，不是 relative）。 */
             pointer-events: auto;
         }
         .equip-doll-slots .q-slot-doll { width: 100%; }
         .equip-doll-slots .q-slot-doll:nth-child(odd)  { grid-column: 1; }  /* 左列：武器/灵宝/法器/护符 */
         .equip-doll-slots .q-slot-doll:nth-child(even) { grid-column: 3; }  /* 右列：头盔/护甲/下裳/靴子 */
+        /* doll 槽位 tooltip 弹出方向（2026-12-28 修复回归）：相框 overflow-hidden 会裁掉弹出相框的 tooltip——
+           顶行（第1/2格 武器/头盔）默认向上弹正好顶出相框 = 整条被裁（玩家：悬停看不见任何提示）→ 改向下弹；
+           底行（第7/8格）向下弹同理会被裁、默认向上弹正好落在相框内；中间行两向都可见，不另写规则。 */
+        .equip-doll-slots .q-slot-doll:nth-child(-n+2)[data-tooltip]::after  { top: auto; bottom: -40px; }
+        .equip-doll-slots .q-slot-doll:nth-child(-n+2)[data-tooltip]::before { top: auto; bottom: -14px; transform: translateX(-50%) rotate(180deg); }
         /* 境界角标（装备槽 / 背包格子右上角；文案 + class 由 equipment.getRealmBadge 给）：玩家「怎么知道现在是什么阶段的装备」。
            和品质色（白 / 蓝 / 紫 / 金 / 彩 = 描边 + 字色）在维度上错开：境界是圆角小方块 + 递进色阶（墨 → 青 → 绿 → 橙 → 紫 → 赤金），品质仍是描边。 */
         .q-realm-badge {
