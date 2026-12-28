@@ -1277,6 +1277,24 @@ describe('battle2d · S3 sword-rain（鸿蒙紫气 · 万剑归宗）：满屏�
         expect(hit).toHaveBeenCalledTimes(1);
         expect(end).toHaveBeenCalledTimes(1);
     });
+
+    it('S8.4d v3.4：剑体是解剖小剑（swordArt：rect 护手/柄 + circle 剑首，非旧 4 点菱形）+ 金/紫拖尾光点随元素色', async () => {
+        const r = await setupRain();
+        const { game, st } = r;
+        game.playSkillAnimationByMotion('sword-rain', { imageId: 21, element: 'thunder' }, false, null, vi.fn(), vi.fn(), 21);
+        const swords = st.effects.filter(e => e.sword === true);
+        expect(swords.length).toBeGreaterThanOrEqual(8);
+        const sig = swords[0].g.ops.map(o => o[0]).join(',');
+        expect(sig.includes('rect'), '解剖形制：护手/剑柄横条').toBe(true);
+        expect(sig.includes('circle'), '解剖形制：剑首圆扣').toBe(true);
+        s3Run(r, 8);                                                       // 进入下落段（含蓄力 6 帧）
+        const trails = st.effects.filter(e => e.trail === true);
+        expect(trails.length, '下落段有拖尾光点').toBeGreaterThan(0);
+        const tr = trails[0].g.ops.find(o => o[0] === 'fill');
+        expect(tr, '拖尾是 fill 圆点').toBeTruthy();
+        s3Run(r, 40);                                                      // 清场
+        expect(st.effects.length).toBe(0);
+    });
 });
 
 describe('battle2d · S3 cast-*（18 个非伤害技能）：玩家不出手，脚下 / 头顶起光效', () => {
@@ -1947,7 +1965,7 @@ describe('battle2d · S4b 技能光效贴图 · motion 默认层 + fxKey 专属�
         expect(seen.get('fx-pillar').n).toBe(1);
         const rg = seen.get('fx-ring').g, pl = seen.get('fx-pillar').g;
         expect(rg.tint).toBe(0xffee58);                                     // sword-rain 默认 thunder 黄
-        expect(pl.tint).toBe(0xffffff);
+        expect(pl.tint).toBe(0xffee58);                                     // S8.4d v3.4 契约更新：pillar 染元素色（原名不 tint → 「紫气」收尾金柱违和，用户反馈光柱随元素）
         expect(rg.x).toBeCloseTo(eA.container.x, 0);
         expect(rg.y).toBeCloseTo(torsoY(eA), 0);                            // 默认层挂敌人躯干（不是脚下）
         expect(pl.x).toBeCloseTo(eA.container.x, 0);

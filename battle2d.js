@@ -1124,7 +1124,8 @@
         if (e && o.behind) e.g.zIndex = -1;
         return e;
     };
-    // 专属层：fx.fxKey → 按挂点表放一次（不 tint）。key 未登记 / 没挂点 → 不放
+    // 专属层：fx.fxKey → 按挂点表放一次。opts.tint 可选（S8.4d v3.4：鸿蒙紫气 pillar 染紫——贴图本色金、技能是紫雷）。
+    // key 未登记 / 没挂点 → 不放
     P._b2dSkillFxOwn = function (b3d, fx, a, opts) {
         const key = B2D.fxKeyOf(fx);
         if (!key || !B2D.FX_ANCHORS[fx.fxKey]) return null;
@@ -1616,8 +1617,10 @@
         };
         for (let i = 0; i < totalSwords; i++) {
             const ta = tAs[i % tAs.length];
+            // S8.4d v3.4：剑体从 44×14 菱形 swordShape（实机读感 =「点点」）换 swordArt 解剖小剑（54 长），
+            // 色随元素（鸿蒙紫气 = 紫雷 0xee82ff；暴击金是全局惯例）——「紫气」名实一致，点点变紫剑
             const g = new PIXI.Graphics();
-            B2D.swordShape(g, 44, 14, lucky ? 0xffd54f : col);
+            B2D.swordArt(g, 64, 'quick', lucky ? 0xffd54f : col, lucky);   // 64 长：菱形点点 → 清晰小剑（用户「紫色菱形小点不够清楚」）
             const spread = spreadOf(ta);
             const tx = ta.container.x + (((i * 7919) % 100) / 100 - 0.5) * spread;   // 确定性伪随机：同一敌人周围散开
             const startY = -(st.G ? st.G.H : 600) * 0.6;
@@ -1625,11 +1628,22 @@
             g.position.set(tx, startY);
             g.rotation = Math.PI / 2;              // 剑尖朝下
             g.visible = false;
+            let tailT = 0;                                        // 拖尾节流
             const e = B2D.pushFx(b3d, g, FALL, (p) => {
                 g.visible = true;
                 const q = p * p;
                 g.position.y = startY + (endY - startY) * q;
                 g.alpha = p > 0.85 ? (1 - p) / 0.15 : 1;
+                // 紫色光点尾（v3.4）：每 60ms 一枚元素色小光点沿剑的轨迹落下——小剑拖同色尾，连贯
+                if (Date.now() - tailT > 60) {
+                    tailT = Date.now();
+                    const tg = new PIXI.Graphics();
+                    tg.circle(0, 0, 4 + (i % 3)).fill({ color: lucky ? 0xffd54f : col, alpha: 0.35 })
+                      .circle(0, 0, 2).fill({ color: 0xffffff, alpha: 0.6 });
+                    tg.blendMode = 'add';
+                    tg.position.set(tx, g.position.y);
+                    B2D.pushFx(b3d, tg, 300, (q2) => { tg.alpha = (1 - q2) * 0.6; tg.scale.set(1 + q2 * 0.6); }, 'trail');
+                }
                 // S8.3 插地反馈（只触发一次，q≥0.94 ≈ 剑尖触地）：小火花 + 尘土 + 微光圈（freeze:false——每把剑都定格就糊了）
                 if (!e.stuck && q >= 0.94) {
                     e.stuck = true;
@@ -1654,11 +1668,12 @@
             fireHit();
             if (game.lightFlash) game.lightFlash(3.0, FLASH, null);
             if (game.cameraShake) game.cameraShake(0.12, 240);   // S8.3：收尾闪白同步一次抖屏（大档）——落完全场「压秤」
-            // S4b：落完那一刻每个敌人 fx-ring（thunder 黄 / 暴击金）+ 专属层（鸿蒙紫气 fx-pillar 每个落点一根）
+            // S4b：落完那一刻每个敌人 fx-ring（元素色 / 暴击金）+ 专属层（鸿蒙紫气 fx-pillar 每个落点一根）
+            // v3.4：pillar 染元素色（tint 乘法）——贴图本色金、技能名「紫气」→ 紫光柱；暴击仍金（惯例）
             for (const ta of tAs) {
                 game._b2dSkillFx(b3d, B2D.MOTION_FX['sword-rain'], ta, 'torso', { tint: lucky ? 0xffd54f : col, dur: 420, grow: 1.6 });
-                game._b2dSkillFxOwn(b3d, fx, ta, { dur: 500 });
-                const tp2 = B2D.torso(ta);   // S8.1：每敌命中包（big 档，尘环贴地）
+                game._b2dSkillFxOwn(b3d, fx, ta, { dur: 500, tint: lucky ? 0xffd54f : col });
+                const tp2 = B2D.torso(ta);   // S8.1：每敌命中包（big 档，尘环贴地）——v3.4 色随元素（暴击金惯例不变）
                 game._b2dImpactPack(b3d, tp2.x, tp2.y, { col: lucky ? 0xffd54f : col, big: true, groundY: ta.baseY });
             }
             game._b2dHitStop(b3d, 70);   // S8.1：万剑落完全场定格（每敌命中包已含定格，此处显式再登记一次同刻窗口 = 无害重设）
