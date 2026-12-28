@@ -81,7 +81,7 @@
 - [x] ~~**地图 · 「一个地图一下就走完了」→ 章节化**（用户追加要求：「保证每一章节都有对应的普通，精英和 boss 怪物」）~~ 2026-12-19 晚：分析——卷轴 2.77 屏 / 24 只 / 8.2s 走完，问题不是「太短」而是**走完一遍什么都没变**（段级刷新循环、怪等级 = 玩家 ±1、`mapRewardMultipliers` 死配置）。方案：每张野外图 **3 章**（`metadata.mapChapters`），每章自己的三段种族池 + `levelOffset` 0/2/4；第 1 章 = 原 `mapEnemyZones` 原样（老玩家无感）；走到右边界 → 首通 + 进下一章，左边界 → 退回。逻辑层新文件 `mapChapter.js`（章节表 / 分布（保底 ≥ 1 普通 / 精英 / BOSS）/ 切章 / 边界触发（冷却）/ 首通），表现层新文件 `qchapter.js`（色调叠层 / 标题卡 / 出口标 / 章节点），`map.js` 只加 `poolOf` 透传 + 委托（1533 行不再膨胀），`qmap.js` 只加 3 处钩子。存档 `mapChapter { [mapType]: 章 }` / `clearedChapters { [mapType]: [] }`（`SaveMigration` 幂等）。图鉴 key 改并集所有章的池（洞穴 / 仙境 BOSS 格 1 → 4~5，总数 208 → 235）。`ConfigValidator` 校验 `mapChapters`（每章 3 段非空、右段 = BOSS 区、名字在本图 mapping、第 1 章 = `mapEnemyZones`）。测试 `mapChapter.test.js` 29 条 + SaveMigration 3 + ConfigValidator 6 + 图鉴 2 + sectMap 行为锁定；反向验证 6 处全红（**抓到一个缺口**：去掉 `Math.max(1, …)` BOSS 保底测试仍绿——当前配比 `ceil(24 × 0.08) = 2` 恰好掩盖，补「负境界保底」用例锁死）。实机 `ch-check.mjs` **12/12**（第 1 章 24 只 chapter=0 + BOSS 在右段池 → 小地图 3 节点当前 ① → 右边界切第 2 章：存档 / cleared=[0] / 标题卡 / 返回标 / tint / 怪重摆 chapter=1 / `player.exp` 真加 / x=−108 → 第 3 章「尽头」+ 再走「最深处」不切 → 左边界退回不发奖 → 刷新持久化 → 宗门不画 → 零 JS 错误）。**实机前抓到的 bug**：首通奖励第一版写 `this.addExp()`——游戏里根本没这个方法，单测 mock 了它才绿，实机一分经验没发；改成项目惯例 `player.exp += …; checkLevelUp()`。**教训**：单测不要 mock 不存在的封装——`typeof this.xxx === 'function'` 守卫 + mock 会让「没发奖」看起来像「发了」。
 - [x] ~~**地图 · 「一直开不了第二张地图」→ 门槛细化到阶段**~~ 2026-12-20（经验曲线改总等级后的连锁）：海滩 = 炼气从 ~250 杀变成 **2,127 杀 / 5.9h**，10 张图挤在 6 个境界点上（最后一张 1451 级 / 78h）。修法：`mapRealmRequirements` 加 `stage`，10 张图按击杀节奏重排（海滩武者中期 163 杀 / 0.5h → 森林武者后期 → 平原炼气前期 → 湖泊炼气中期 → 峡谷筑基前期 → 沙漠筑基后期 → 洞穴金丹前期 → 仙境金丹后期 → 火山元婴中期 ≈ 54% 进度）；`getMapUnlockHint` 比较「realm 高 → 开；同 realm 看 stage」，文案「需武者中期」；配比 / 图鉴分类跟 realm 走。测试 `game.test.js` describe 重写（+2 节奏契约）；反向验证 2 处；实机 `gate-check.mjs` 8/8。**没动**：`mapRewardMultipliers` 死配置、敌人等级固定区间（见「地图章节化」区）
 - [x] ~~**敌人等级固定区间**~~ 2026-12-20：怪等级不再 = 玩家 ±1——每章配 `level: [lo, hi]`（10 张图 30 章按门槛表推导，山峰 1–10 … 火山 1710–2009），`mapChapter.js::rollEnemyLevel` 区间随机 + 软上限「玩家 + 5」、不低于下限。经验 / 掉落公式不动（按怪等级算，回旧图自然递减）。测试 +5；反向验证 3 处；实机 `lv-check.mjs` 9/9。**待观察**：深入第 3 章在玩家练上去之前被软上限压成「玩家 + 5」，是否有「深入没意义」的体感
-- [ ] **地图 · 「刚解锁就能打」体感**：~~门槛前移后海滩怪配比按武者算（BOSS 8% / 精英 25%），但怪等级仍 = 玩家 ±1，和山峰一样难——「换图」只换皮不换难度~~ 2026-12-20 和「敌人等级固定区间」一起解决了：海滩怪 = 31–50 固定，刚解锁时第 1 章同级、第 3 章更强
+- [x] ~~**地图 · 「刚解锁就能打」体感**~~ 2026-12-20 和「敌人等级固定区间」一起解决了（当时漏勾）：海滩怪 = 31–50 固定，刚解锁时第 1 章同级、第 3 章更强——「换图只换皮不换难度」不再成立
 - [x] ~~**等级 · 「打一两个怪就能升级」→ 经验曲线按总等级算**（用户定「业界标准 / 中档」）~~ 2026-12-20：**根因**是升级需求按阶段内等级（突破归 1）算、杀怪经验按总等级（×20）给——两头不是同一个数，每次突破后暴涨：炼气 1 级一杀升 6 级，炼气 10 阶段共 55 杀 vs 武者 407。12-19 只统一了显示层，当时文档还写「重置不改变击杀数」（认知错误，已改）。修法：`Progression.expRequiredForLevel(总等级) = 40 × T^1.35`，`game.js` 四调用点全传 `calculateTotalLevel()`；满级 43,683 杀（≈ 100 小时），`EXP_BASE` 唯一旋钮 + 平衡契约锁形状。**实机抓到两个单测 mock 掩盖的 bug**：① `loadGame` 在 `fetchGameMetadata` 之前调 `_migratePlayerProgress` → 读 `realmConfig` 崩，**所有老玩家登录即「加载游戏失败」**；② 无 metadata 时按近似曲线夹 exp，4220 → 40。修法：无 metadata 只做防御性清理，metadata 到了再调一次。实机 `exp-check.mjs` 6/6。**教训**：① 单测 fixture 一开始就给 `metadata`，掩盖了「加载顺序」这一类 bug——老存档路径一定要实机 reload 一次；② `rv-edit.mjs` 不能并行（共用 `.bak`），已加锁。
 - [x] ~~**战斗 · 人物太死板、没有动作，战斗真实感不行 + 跑动走动都是飘**~~ 2026-12-28 **C 包全部落地**（用户「先看 demo → 先 C 后 B」路线的 C 部分）：S8.1 通用命中包（hit-stop 定帧 + 火花/尘环）、S8.2 近战程序动画 + squash & stretch、S8.3 远程技能蓄力/拖尾增强、**S8.4c 两帧跑动循环**（run/idle 姿势图按步频相位交替 + bob 起伏 + 落步尘土，`qmap.js::posePhase`）——「飘」= 贴图滑行、「死板」= 无形变的两个根源都处理了。后续深化（可选）→「表现层功能 · B 主角多姿势立绘」（等 C 效果评估）。设计定案与各轮迭代见 `docs/systems/battle-presentation.md` §十九 + CHANGELOG。
 
@@ -172,7 +172,7 @@
 ## 💰 VIP / 仙玉商店
 
 - [x] ~~`jadeShop.js::reforgeEquipment` 先扣重铸石再查模板，模板缺失时 `return` 失败——**石头被吞**。先校验再扣~~ 2026-12-16 修复；同日 `buyItem('equipment_box')` 的同类问题（先扣仙玉再生成装备）一起修：`checkEquipmentBoxReady()` 只读守卫。`tests/shop/jadeShop.test.js`（18 条：购买 / 仙玉不足 / 突破石 / 经验升级 / 重铸石合成石入 consumables / 装备箱等级品质 / 守卫失败不扣仙玉 / 重铸走统一公式）
-- [ ] `vipSystem.js` 等级计算、`applyBonuses`、扣款发货仍**零单元测试**；`jadeShop.js` 的 `buyItem` 已有覆盖，`getItems` 展示 / 仙玉余额同步未测
+- [x] ~~`vipSystem.js` 等级计算、`applyBonuses`、扣款发货仍**零单元测试**~~ **2026-12-28 完成**：`tests/vipSystem.test.js` 13 条（getLevel 档位边界 / addJade 累计+升级+降级防御 / applyBonuses 公式 / recharge 三路径），顺带修 applyBonuses 的 critBonus 单位漂移（详见测试节同日条目）。剩余小项：`jadeShop.js` 的 `getItems` 展示 / 仙玉余额同步未测
 - [x] `dungeon.js::getMaxAttempts` 只列到 VIP 10，VIP 11–12 回退到 3 次/天（2026-12-16 补齐 25/30 并改为取最高档，`tests/regression/dungeonVipAttempts.test.js`）
 - [ ] `dungeon.js::generateDungeonEnemy` 的 HP/攻防公式里 `(1 + bonus) × … / (1 + bonus)` 互相抵消，等价于不乘；速度/幸运又真的乘了 `(1 + bonus)`——注释与公式不一致，确认设计意图后删掉冗余
 
@@ -247,7 +247,6 @@
 - [ ] **突破石对照表**（用户 2026-12-20：先观察不改）：`breakthroughStoneRequirementScale` 已把炼气 125 → 13、全境 ~49；等级变慢 25 倍后石头不再是瓶颈。把「每阶段升级击杀 vs 攒够石头击杀」的对照写进 `balance.md` 作调参基线
 
 ### 减法项（`建议.md` §1 / §7，用户 2026-12-20：**本轮不做，留 TODO**）
-- [ ] **VIP 12 → 6 档**（`vipSystem.js` L40-52：13 档累计仙玉 0~30,000，attack 3→40 / def 0→30 / hp 0→30 / crit 0→12；零单测）。压缩后老玩家 `vip.level` 按 `totalRecharged` 重算（存档有字段，幂等）。单机 + 卡密没有 PvP，12 档是页游模板
 - [ ] **技能分支 + 灵力百分比消耗**（`建议.md` §1.2.2）：24 棵「树」实际是线性升级无分支；`maxEnergy` 每级 +10（武者）~ +80（化神）、初始 100 → 化神满级数万，技能耗能固定几十 → 后期「耗蓝」策略消失。加内容不是修 bug：24 棵 × 2 路线设计 + 技能等级迁移。灵力百分比可以单独立项（`energyCost` → `ceil(maxEnergy × ratio)`）
 - [ ] **装备 8 槽 → 6 槽**（`equipmentSlotConfig`：weapon / helmet / armor / spiritTreasure / pants / boots / magicArtifact / amulet，建议.md 说三个饰品定位重叠）。合并意味着老玩家身上 2/3 饰品要处理，槽位 / 背包 / 图鉴 / 精炼 / UI 全改——风险收益比差；要做先从「新饰品不再掉落」软着陆
 - [ ] **活跃度 / 好感度**（`建议.md` §1.2.1）：`dailyQuest.js` 只累加 `activityPoints` 无兑换出口（假奖励）；`affinitySystem.js` 只写 `affinity` 解锁 34 个支线，对战斗零反馈（设计选择不是 bug）。建议：活跃度先隐藏数字（半天），商店留到有策划案；好感度不动
@@ -267,7 +266,7 @@
 - [ ] 技能组合（连招）系统
 - [ ] **后续境界扩展（炼虚 → 合体 → 大乘 → 渡劫）**——设计已定稿存档（2026-12-26 用户定案，照《凡人修仙传》仙界序列），见 [docs/archive/world-expansion-后续境界路线图.md](docs/archive/world-expansion-后续境界路线图.md)。设计锚点：**每图 ≈ 80 级**（27 图形状摊级收敛值）外推四境界 **27 + 38 = 65 图**终局；境界总表 6 → 10 境界（数值带 / 世界划分 / 剧情卷 / 机制钩子均已锚定）；接入法 = 每境界一个独立批次（数据 + 美术 + 剧情），纯数据接入。**只设计不实现**，启动前先按 docs/开发流程.md 出批次设计稿。
 
-> 评估后暂不做：速度条（ATB）——已决策保持回合制；AI 队友系统——工程量大，等 `game.js` 拆分后再评估。
+> 评估后暂不做：速度条（ATB）——已决策保持回合制；AI 队友系统——工程量大，等 `game.js` 拆分后再评估；**VIP 12 → 6 档压缩**——用户 2026-12-28 明确不做，条目已删（13 档现状保留；`tests/vipSystem.test.js` 13 条已兜底，`getLevel` 按 `totalRecharged` 幂等重算的特性使将来若要压缩仍是低风险操作）
 
 ---
 
