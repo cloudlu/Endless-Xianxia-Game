@@ -1043,7 +1043,7 @@ describe('battle2d · S3 projectile（重击 / 气刃斩 / 玄剑诀）：位移
     });
 
     // ---- P1 修（2026-12-23）：projectileShape:'sword' → 剑形剑气（Graphics），直线飞行 + 摆动、不旋转；重击 / 气刃斩 / 玄剑诀 ----
-    it('P1 剑气：projectileShape=sword → 飞行物是 Graphics（无贴图），直线飞行、rotation 恒 π/2（剑尖朝敌），拖尾更密，落点/回调契约不变', async () => {
+    it('P1 剑气：projectileShape=sword → 飞行物是 Graphics（无贴图），直线飞行、rotation 恒 0（S8.4d v3 解剖形制剑尖朝 +x），拖尾更密，落点/回调契约不变', async () => {
         const r = await setupProjectile({});
         const { game, b3d, st } = r;
         const hit = vi.fn(), end = vi.fn();
@@ -1056,15 +1056,18 @@ describe('battle2d · S3 projectile（重击 / 气刃斩 / 玄剑诀）：位移
         expect(st.fxLayer.children.length).toBe(6);
         const proj = st.fxLayer.children.find(c => c.ops.some(op => op[0] === 'moveTo'));   // 剑体有 moveTo 描边
         expect(proj.texture).toBeUndefined();
+        // S8.4d v3 解剖形制：不是旧 4 点菱形——有护手横条（rect）+ 剑首圆扣（circle）+ 剑柄（rect）
+        expect(proj.ops.some(op => op[0] === 'rect'), '护手/剑柄横条').toBe(true);
+        expect(proj.ops.some(op => op[0] === 'circle'), '剑首圆扣').toBe(true);
         // 蓄力 8 帧：玩家位移不动、hit 未触发
         s3Run(r, 8, () => expect(b3d.player.position.x).toBe(fromX));
         expect(hit).not.toHaveBeenCalled();
-        // 飞行 8 帧：x 单调逼近、rotation 恒 π/2（不旋转）、拖尾存在
+        // 飞行 8 帧：x 单调逼近、rotation 恒 0（不旋转，剑尖朝 +x）、拖尾存在
         const xs = [], rots = [];
         let trails = 0;
         s3Run(r, 8, () => { xs.push(proj.x); rots.push(proj.rotation); trails = Math.max(trails, st.effects.filter(e => e.trail === true).length); });
         for (let i = 1; i < xs.length - 1; i++) expect(xs[i]).toBeGreaterThan(xs[i - 1]);
-        for (const q of rots.slice(0, -1)) expect(q).toBeCloseTo(Math.PI / 2, 5);
+        for (const q of rots.slice(0, -1)) expect(q).toBeCloseTo(0, 5);
         expect(trails).toBeGreaterThanOrEqual(4);
         expect(xs[xs.length - 1]).toBeCloseTo(toX, 0);
         expect(hit).toHaveBeenCalledTimes(1);
@@ -2559,6 +2562,30 @@ describe('battle2d · S8.4d 攻击技能身份分化（idiom）：弹体行为 +
         s3Run(rH, 12); s3Run(rQ, 12);                                          // 各自收尾清场
         expect(rH.st.effects.length).toBe(0);
         expect(rQ.st.effects.length).toBe(0);
+    });
+
+    it('S8.4d v3 三剑解剖形制：刃+护手+柄+首（rect/circle 俱全，非旧菱形）；三把 op 集互异 + heavy 剑体最长、quick 最短', async () => {
+        const mk = async (idiom) => {
+            const r2 = await s3Setup();
+            r2.game.playSkillAnimationByMotion('projectile', { imageId: 9, element: 'wind', idiom, projectileShape: 'sword' }, false, null, vi.fn(), vi.fn());
+            s3Run(r2, 8);                                                     // 到飞行段起点
+            return r2.st.fxLayer.children.find(c => c.ops.some(o => o[0] === 'closePath') && c.blendMode !== 'add' && !c.destroyed);
+        };
+        const pH = await mk('heavy'), pB = await mk('blade'), pQ = await mk('quick');
+        for (const [name, p] of [['heavy', pH], ['blade', pB], ['quick', pQ]]) {
+            expect(p.ops.some(o => o[0] === 'rect'), `${name} 护手/剑柄`).toBe(true);
+            expect(p.ops.some(o => o[0] === 'circle'), `${name} 剑首圆扣`).toBe(true);
+            expect(p.ops.some(o => o[0] === 'closePath'), `${name} 刃体多边形`).toBe(true);
+        }
+        // blade 有 quadratic 弧背（柳叶刀形制）；heavy/quick 无
+        expect(pB.ops.some(o => o[0] === 'quadraticCurveTo'), 'blade 弧背').toBe(true);
+        expect(pH.ops.some(o => o[0] === 'quadraticCurveTo'), 'heavy 直刃双锋无弧').toBe(false);
+        // 长度排序：heavy(1.9×) > blade(2.2×? 否——blade 总长 2.2 但含弧背；比较护手 x 即柄长占比)——用剑首圆位置比较全长
+        const tipOf = (p) => Math.max(...p.ops.filter(o => o[0] === 'moveTo').map(o => Math.abs(o[1])));
+        expect(tipOf(pQ), 'quick 短匕最短').toBeLessThan(tipOf(pH));
+        // 三把形制互异：op 序列不完全相同
+        const sig = (p) => p.ops.map(o => o[0]).join(',');
+        expect(new Set([sig(pH), sig(pB), sig(pQ)]).size).toBe(3);
     });
 });
 

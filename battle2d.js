@@ -1178,6 +1178,52 @@
         return g;
     };
 
+    // S8.4d v3 飞剑解剖形制（用户「都是大小不同的菱形」——旧 swordShape 是无柄无护手的对称菱形，读不出「剑」）。
+    // 剑 = 剑刃 + 护手（横条）+ 剑柄（短粗条）+ 剑首（圆扣）四件套；按 idiom 换形制——三把三种武器：
+    //   heavy 巨剑：直刃双锋（细长六边形刃 + 白芯剑脊）+ 宽护手 + 长柄——「重剑」
+    //   blade 柳叶刀：细长 leaf（背缘拱 + 腹缘弧，厚/长 ≈ 1:9）——「斩」的弧线语言（v3.1：控制点降_weights，v3.0 肥成鱼）
+    //   quick 短匕：直脊 + 弧刃（下缘 belly curve 单刃刀读感）+ 宽护手 + 大圆剑首
+    // 剑尖一律朝 +x（飞行方向）；剑柄**向 -x 延伸**（v3.1 修：柄矩形原本从护手向 +x 画、插进刃根）
+    // 注意：假 PIXI 无 arc——弧线一律 quadraticCurveTo 近似
+    B2D.swordArt = function (g, L, idiom, col, lucky) {
+        const main = lucky ? 0xffd54f : col;
+        const bladeFrac = idiom === 'quick' ? 0.6 : idiom === 'blade' ? 0.82 : 0.74;
+        const blade = L * bladeFrac, tipX = L / 2, guardX = tipX - blade;
+        const wb = L * (idiom === 'quick' ? 0.13 : idiom === 'blade' ? 0.07 : 0.12);   // 刃宽基准
+        if (idiom === 'blade') {
+            // 柳叶刀：背缘 quadratic 拱起（峰值 ≈ -0.85wb）+ 腹缘微弧回尖——细长 leaf（厚/长 ≈ 1:9）
+            g.moveTo(tipX, 0)
+             .quadraticCurveTo(tipX - blade * 0.45, -wb * 1.5, guardX, -wb * 0.35)
+             .lineTo(guardX, wb * 0.45)
+             .quadraticCurveTo(tipX - blade * 0.5, wb * 0.55, tipX, 0)
+             .closePath().fill({ color: main, alpha: 0.92 });
+            // 芯线：沿叶身中轴
+            g.moveTo(tipX - blade * 0.06, -wb * 0.04).lineTo(guardX + blade * 0.1, 0).stroke({ width: 1.5, color: 0xffffff, alpha: 0.8 });
+        } else if (idiom === 'quick') {
+            // 短匕：直脊（上缘直线）+ 弧刃（下缘 belly curve）——单刃刀读感
+            g.moveTo(guardX, -wb / 2).lineTo(tipX, 0)
+             .quadraticCurveTo(guardX + blade * 0.35, wb * 0.55, guardX, wb / 2)
+             .closePath().fill({ color: main, alpha: 0.92 });
+            g.moveTo(tipX, 0).lineTo(guardX + blade * 0.12, -wb * 0.18).stroke({ width: 2, color: 0xffffff, alpha: 0.8 });
+        } else {
+            // 巨剑：直刃双锋（六边形刃）+ 白芯剑脊
+            g.moveTo(tipX, 0)
+             .lineTo(tipX - blade * 0.32, -wb / 2)
+             .lineTo(guardX, -wb / 2).lineTo(guardX, wb / 2)
+             .lineTo(tipX - blade * 0.32, wb / 2)
+             .closePath().fill({ color: main, alpha: 0.92 });
+            g.moveTo(tipX, 0).lineTo(guardX, 0).stroke({ width: Math.max(2, wb * 0.16), color: 0xffffff, alpha: 0.75 });
+        }
+        // 护手：垂直于刃的横条（越宽越「重」）
+        const gw = wb * (idiom === 'heavy' ? 2.0 : idiom === 'blade' ? 1.4 : 1.6), gh = Math.max(4, wb * 0.28);
+        g.rect(guardX - gh / 2, -gw / 2, gh, gw).fill({ color: lucky ? 0xffe082 : 0xd7e3ea, alpha: 0.95 });
+        // 剑柄：从护手向 -x（柄在护手后面，不插进刃根）+ 剑首圆扣（柄末端）
+        const handleLen = (L - blade) * 0.9, hw = Math.max(3, wb * 0.3);
+        g.rect(guardX - gh / 2 - handleLen, -hw / 2, handleLen, hw).fill({ color: 0x6d4c41, alpha: 0.95 });
+        g.circle(guardX - gh / 2 - handleLen, 0, Math.max(3, wb * (idiom === 'quick' ? 0.55 : idiom === 'blade' ? 0.5 : 0.4))).fill({ color: lucky ? 0xffd54f : 0xb0bec5, alpha: 0.95 });
+        return g;
+    };
+
     // 技能图标贴图：已到 → Sprite（锚点居中，缩放后见 _b2dMotionProjectile）；没加载 / 没到 / 失败 → null（调用方放 Graphics 替身）。
     // 图标在 createBattleScene 里预热（B2D.equippedSkillIconUrls），正常情况下第一次放技能就有
     P._b2dIconSprite = function (imageId) {
@@ -1233,18 +1279,12 @@
         const isSword = !!(fx && fx.projectileShape === 'sword');
         let proj = null;
         if (isSword) {
-            // S8.4d v2：剑形剑气本体按身份分化（巨剑 / 薄刃 / 短匕），尺寸按敌身宽比例——「三剑三形」
-            const sw = eA.width || 60, sh = eA.height || 100;
-            const L = Math.max(64, sw * IDIOM.len), Wd = Math.max(14, sw * IDIOM.wid);
+            // S8.4d v3：飞剑用解剖形制（刃+护手+柄+首，B2D.swordArt）——「三剑三形」可辨；
+            // 尺寸按敌身宽比例，剑尖朝 +x（飞行方向）、rotation 置 0（解剖形制横竖不对称，旧 π/2 会把剑尖转朝上）
+            const sw = eA.width || 60;
             proj = new PIXI.Graphics();
-            if (idiom === 'blade') {
-                // 薄刃：中段收腰的柳叶形（两点 quadratic 上下对称）+ 白芯；与菱形 swordShape 区分形制
-                proj.moveTo(-L / 2, 0).quadraticCurveTo(0, -Wd * 0.55, L / 2, 0).quadraticCurveTo(0, Wd * 0.55, -L / 2, 0).closePath().fill({ color: lucky ? 0xffd54f : col, alpha: 0.9 });
-                proj.moveTo(-L / 2 + L * 0.1, 0).quadraticCurveTo(0, -Wd * 0.28, L / 2 - L * 0.1, 0).quadraticCurveTo(0, Wd * 0.28, -L / 2 + L * 0.1, 0).closePath().fill({ color: 0xffffff, alpha: 0.85 });
-            } else {
-                B2D.swordShape(proj, L, Wd, lucky ? 0xffd54f : col);
-            }
-            proj.rotation = Math.PI / 2;                       // 剑尖朝右（朝敌人）
+            B2D.swordArt(proj, Math.max(64, sw * IDIOM.len), idiom, lucky ? 0xffd54f : col, lucky);
+            proj.rotation = 0;
         } else {
             proj = this._b2dIconSprite(imageId);
             if (proj) {
@@ -1254,7 +1294,7 @@
                 proj.tint = lucky ? 0xffd54f : 0xffffff;
             } else {
                 proj = new PIXI.Graphics();
-                B2D.swordShape(proj, 64, 18, lucky ? 0xffd54f : col);
+                B2D.swordArt(proj, 72, idiom, lucky ? 0xffd54f : col, lucky);
             }
         }
         // S8.3 姿态通道：蓄力后仰 → 出手前倾 → 回正（rAF step 只写 a.pose.rot 数据，_b2dTick 统一应用）
@@ -1333,8 +1373,8 @@
                 const e = p * p;
                 if (pPose) pPose.pose.rot = 0.08 * Math.sin(Math.min(1, p * 1.4) * Math.PI) * (pA.container.x < eA.container.x ? 1 : -1);
                 if (isSword) {
-                    // S8.4d v2：弹道按身份——heavy 低平直线 / blade 大幅波动（±0.16×身高，正弦 3 拱）/ quick 微弧快飞；
-                    // 拖尾半径按身宽比例。blade 波动幅度 = 身高 16%——实机 ≈49px，肉眼可辨
+                    // S8.4d v3：弹道按身份——heavy 低平直线 / blade 大幅波动（±0.08×身高正弦 3 拱 + 弧顶俯冲）/ quick 微弧快飞；
+                    // 拖尾半径按身宽比例。blade 波动幅度 = 身高 16% 合计——实机 ≈49px，肉眼可辨
                     proj.position.set(
                         fromX + (toX - fromX) * e,
                         fromY + (toY - fromY) * e + Math.sin(p * Math.PI) * -(IDIOM.arcY * (eA.height || 100)) + (IDIOM.wave ? Math.sin(p * Math.PI * 6) * 0.08 * (eA.height || 100) : 0)
