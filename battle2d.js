@@ -1229,6 +1229,27 @@
         const handleLen = (L - blade) * 0.9, hw = Math.max(3, wb * 0.3);
         g.rect(guardX - (idiom === 'blade' ? wb * 0.95 : Math.max(4, wb * 0.28) / 2) - handleLen, -hw / 2, handleLen, hw).fill({ color: 0x6d4c41, alpha: 0.95 });
         g.circle(guardX - (idiom === 'blade' ? wb * 0.95 : Math.max(4, wb * 0.28) / 2) - handleLen, 0, Math.max(3, wb * (idiom === 'quick' ? 0.55 : idiom === 'blade' ? 0.5 : 0.4))).fill({ color: lucky ? 0xffd54f : 0xb0bec5, alpha: 0.95 });
+        // v3.5 可选白描边（g._outline）：小尺寸弹体靠亮边读形（剑雨 96px 小剑用户「基本看不清楚」）
+        if (g._outline) {
+            const oc = g._outline;
+            if (idiom === 'blade') {
+                const tipY = wb * 0.35;
+                g.moveTo(guardX, -wb * 0.5)
+                 .quadraticCurveTo(tipX - blade * 0.35, -wb * 1.6, tipX, tipY)
+                 .quadraticCurveTo(tipX - blade * 0.5, wb * 0.9, guardX, wb * 0.5)
+                 .closePath().stroke({ width: 1.5, color: oc, alpha: 0.9 });
+            } else if (idiom === 'quick') {
+                g.moveTo(guardX, -wb / 2).lineTo(tipX, 0)
+                 .quadraticCurveTo(guardX + blade * 0.35, wb * 0.55, guardX, wb / 2)
+                 .closePath().stroke({ width: 1.5, color: oc, alpha: 0.9 });
+            } else {
+                g.moveTo(tipX, 0)
+                 .lineTo(tipX - blade * 0.32, -wb / 2)
+                 .lineTo(guardX, -wb / 2).lineTo(guardX, wb / 2)
+                 .lineTo(tipX - blade * 0.32, wb / 2)
+                 .closePath().stroke({ width: 1.5, color: oc, alpha: 0.9 });
+            }
+        }
         return g;
     };
 
@@ -1593,18 +1614,36 @@
             B2D.pushFx(b3d, wg, RISE + (totalSwords - 1) * STAGGER + FALL, (p) => {
                 wg.clear();
                 const k = 0.85 + 0.15 * Math.sin(p * Math.PI * 2 * ((RISE + (totalSwords - 1) * STAGGER + FALL) / WARN));
-                wg.ellipse(0, 0, wr * k, wr * 0.35 * k).stroke({ width: 2.5, color: lucky ? 0xffd54f : col, alpha: 0.45 });
-                wg.ellipse(0, 0, wr * 0.62 * k, wr * 0.62 * 0.35 * k).stroke({ width: 1, color: 0xffffff, alpha: 0.3 });
+                wg.ellipse(0, 0, wr * k, wr * 0.35 * k).stroke({ width: 4, color: lucky ? 0xffd54f : col, alpha: 0.6 });
+                wg.ellipse(0, 0, wr * 0.62 * k, wr * 0.62 * 0.35 * k).stroke({ width: 2, color: 0xffffff, alpha: 0.4 });
             }, 'warnRing');
         }
-        // 举剑蓄力：脚下光环 + 身体微光
+        // 举剑蓄力：脚下光环（v3.5 加粗）+ 玩家身后蓄力光柱（用户「蓄力光柱也太细了」——原版只有细环）
         const ring = new PIXI.Graphics();
         ring.position.set(pA.container.x, pA.baseY || 0);
         B2D.pushFx(b3d, ring, RISE + totalSwords * STAGGER + FALL, (p) => {
             ring.clear();
             const r = (pA.width || 60) * (0.6 + p * 1.2);
-            ring.ellipse(0, 0, r, r * 0.35).stroke({ width: 3, color: lucky ? 0xffd54f : col, alpha: 0.7 * (1 - p) });
+            ring.ellipse(0, 0, r, r * 0.35).stroke({ width: 4.5, color: lucky ? 0xffd54f : col, alpha: 0.7 * (1 - p) });
         });
+        // 蓄力光柱（v3.5）：玩家身后一道窄柱从地面升起变亮（300ms 蓄力段渐强，随后随总时长淡出）——
+        // 与收尾紫柱同一形状语言（底宽上收 + 白芯），「紫气贯体」的起手铺垫
+        const chargeBeam = new PIXI.Graphics();
+        chargeBeam.position.set(pA.container.x, pA.baseY || 0);
+        chargeBeam.zIndex = -1;                        // 放角色层后面
+        {
+            const beamH = (pA.height || 100) * 2.6, beamW = (pA.width || 60) * 0.4;
+            B2D.pushFx(b3d, chargeBeam, RISE + totalSwords * STAGGER + FALL, (p) => {
+                chargeBeam.clear();
+                const rise = Math.min(1, p * (RISE + totalSwords * STAGGER) / RISE / 1.2);   // 蓄力段升满
+                const fade = p > 0.75 ? (1 - p) / 0.25 : 1;
+                const hh = beamH * rise, wk = 0.6 + rise * 0.4;
+                chargeBeam.moveTo(-beamW * wk, 0).lineTo(-beamW * 0.3 * wk, -hh).lineTo(beamW * 0.3 * wk, -hh).lineTo(beamW * wk, 0).closePath()
+                          .fill({ color: lucky ? 0xffd54f : col, alpha: 0.2 * fade });
+                chargeBeam.moveTo(-beamW * 0.14 * wk, 0).lineTo(-beamW * 0.05 * wk, -hh).lineTo(beamW * 0.05 * wk, -hh).lineTo(beamW * 0.14 * wk, 0).closePath()
+                          .fill({ color: 0xffffff, alpha: 0.6 * fade * rise });
+            }, 'chargeBeam');
+        }
         const t0 = Date.now();
         const swords = [];
         this._b2dHeroPose(b3d, 'cast');   // S8-B：举剑蓄力切 cast 姿势（收尾 settle 里还原）
@@ -1617,10 +1656,11 @@
         };
         for (let i = 0; i < totalSwords; i++) {
             const ta = tAs[i % tAs.length];
-            // S8.4d v3.4：剑体从 44×14 菱形 swordShape（实机读感 =「点点」）换 swordArt 解剖小剑（54 长），
-            // 色随元素（鸿蒙紫气 = 紫雷 0xee82ff；暴击金是全局惯例）——「紫气」名实一致，点点变紫剑
+            // S8.4d v3.5：剑体 64→96px + 白描边（用户「小剑基本看不清楚」）——96 ≈ 敌身宽 0.31，下落 400ms 里可辨；
+            // 色随元素（鸿蒙紫气 = 紫雷 0xee82ff，暴击金惯例）
             const g = new PIXI.Graphics();
-            B2D.swordArt(g, 64, 'quick', lucky ? 0xffd54f : col, lucky);   // 64 长：菱形点点 → 清晰小剑（用户「紫色菱形小点不够清楚」）
+            B2D.swordArt(g, 96, 'quick', lucky ? 0xffd54f : col, lucky);
+            g._outline = 0xffffff;                                 // swordArt 白描边（假 PIXI 记 op、真 PIXI 画线）——小而快的目标靠亮边读形
             const spread = spreadOf(ta);
             const tx = ta.container.x + (((i * 7919) % 100) / 100 - 0.5) * spread;   // 确定性伪随机：同一敌人周围散开
             const startY = -(st.G ? st.G.H : 600) * 0.6;
@@ -1668,11 +1708,29 @@
             fireHit();
             if (game.lightFlash) game.lightFlash(3.0, FLASH, null);
             if (game.cameraShake) game.cameraShake(0.12, 240);   // S8.3：收尾闪白同步一次抖屏（大档）——落完全场「压秤」
-            // S4b：落完那一刻每个敌人 fx-ring（元素色 / 暴击金）+ 专属层（鸿蒙紫气 fx-pillar 每个落点一根）
-            // v3.4：pillar 染元素色（tint 乘法）——贴图本色金、技能名「紫气」→ 紫光柱；暴击仍金（惯例）
+            // S4b：落完那一刻每个敌人 fx-ring（元素色 / 暴击金）+ 收尾光柱
+            // v3.5：pillar 弃贴图（本色金、紫 tint 乘法救不动 → 用户「看起来还是淡金色」），改手绘紫柱——
+            // 宽柱身（0.55×身宽）+ 白芯 + 地面环，随元素色；既有的 fx-pillar 贴图层照放（真图到了更厚）
             for (const ta of tAs) {
                 game._b2dSkillFx(b3d, B2D.MOTION_FX['sword-rain'], ta, 'torso', { tint: lucky ? 0xffd54f : col, dur: 420, grow: 1.6 });
                 game._b2dSkillFxOwn(b3d, fx, ta, { dur: 500, tint: lucky ? 0xffd54f : col });
+                // 手绘紫光柱（v3.5）：底宽上收、白芯贯穿、地面椭圆环——360px 高，肉眼可辨
+                const pc = new PIXI.Graphics();
+                const px0 = ta.container.x, pBase = ta.baseY || 0, pH = (ta.height || 100) * 3.6, pw0 = (ta.width || 60) * 0.55;
+                pc.position.set(px0, pBase);
+                B2D.pushFx(b3d, pc, 500, (p) => {
+                    pc.clear();
+                    const fade = p > 0.55 ? (1 - p) / 0.45 : 1;
+                    const wk = 1 - p * 0.55;                       // 柱身上收
+                    // 外晕柱身（宽）
+                    pc.moveTo(-pw0 * wk, 0).lineTo(-pw0 * 0.35 * wk, -pH).lineTo(pw0 * 0.35 * wk, -pH).lineTo(pw0 * wk, 0).closePath()
+                      .fill({ color: lucky ? 0xffd54f : col, alpha: 0.22 * fade });
+                    // 白芯（细，贯穿全高）
+                    pc.moveTo(-pw0 * 0.18 * wk, 0).lineTo(-pw0 * 0.07 * wk, -pH).lineTo(pw0 * 0.07 * wk, -pH).lineTo(pw0 * 0.18 * wk, 0).closePath()
+                      .fill({ color: 0xffffff, alpha: 0.75 * fade });
+                    // 地面环
+                    pc.ellipse(0, 0, pw0 * (1.1 + p * 0.8), pw0 * 0.3 * (1.1 + p * 0.8)).stroke({ width: 3, color: lucky ? 0xffd54f : col, alpha: 0.8 * fade });
+                }, 'pillar');
                 const tp2 = B2D.torso(ta);   // S8.1：每敌命中包（big 档，尘环贴地）——v3.4 色随元素（暴击金惯例不变）
                 game._b2dImpactPack(b3d, tp2.x, tp2.y, { col: lucky ? 0xffd54f : col, big: true, groundY: ta.baseY });
             }

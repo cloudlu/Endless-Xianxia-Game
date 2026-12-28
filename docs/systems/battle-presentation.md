@@ -567,7 +567,7 @@ worktree 上先跑出 55 个红，`ReferenceError: playCast is not defined`—�
 | 9 玄剑诀 | quick | 拖尾 14ms 密尾、光圈 0.8×、击退 10px（干脆） |
 | 13 紫焰掌 | blaze | 终拍十字闪爆火色小震 |
 | 17 寂灭一击 | bolt | 终拍十字闪爆 + **全屏雷白闪**（lightFlash 2.2）+ 大震 |
-| 21 鸿蒙紫气 | storm | sword-rain v3.4：剑体 44×14 菱形 → 64px 紫色解剖小剑（swordArt quick 形制，剑尖朝下）+ 同色光点尾 + 插地/命中包随元素色；收尾 **fx-pillar 染元素色**（贴图本色金 →「紫气」紫柱，暴击仍金）；蓄力环/预警圈保持元素色。「点点」感根因 = 菱形 swordShape 无解剖结构 |
+| 21 鸿蒙紫气 | storm | sword-rain v3.5：剑体 96px 紫色解剖小剑（swordArt quick 形制 + **白描边**，剑尖朝下）+ 同色光点尾 + 插地/命中包随元素色；**蓄力光柱**（玩家身后窄柱升起 + 白芯，v3.5 新增——原版只有细环「太细」）；收尾**手绘紫柱**（宽柱身 0.55×身宽 + 白芯 + 地面环）——fx-pillar 贴图本色金、紫 tint 乘法救不动（用户「还是淡金色」），弃贴图改 Graphics；贴图层照放做加厚 |
 | 2/6/10/14/18/22 防御系 | dome/bubble/plates/flash/wheel/vortex | 护罩形状层：穹顶弧/呼吸圆泡/环绕甲片/金光爆闪+光柱/五色环轮/漩涡弧；vortex 光点内旋、wheel 切向旋转 |
 | 3/7/11/15/19/23 恢复系 | stream/sprout/rain/pillar/phoenix/haloRing | 头顶光核：细流柱/双叶新芽/顶部云阵+密雨（18 滴）/高光柱/双翼弧光+余烬上飘/大光环 |
 | 4/8/12/16/20/24 特殊系 | eye/gale/mirror/eruption/pulse/condense | 符纹层：瞳环/水平流线+光带拉平/镜像方框/上升火苗/同心波纹/内敛太极圈 |
