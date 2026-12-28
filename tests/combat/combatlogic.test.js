@@ -1153,3 +1153,135 @@ describe('enemyDefeated / playerDefeated 事件（真实源码）', () => {
         expect(g.logs.length).toBe(before + 1);
     });
 });
+
+// ==================== useSkill 结算字段直接覆盖（L278 测试缺口收口） ====================
+// 此前这些字段只有 tests/regression/combatRng.test.js 的快速失败用例间接覆盖——
+// 改坏 shield / dodgeActive / debuffs / buffs / energyRecover / immuneNextAttack 的写回，
+// 全量测试照样绿。本块用真实 CombatEngine + 真实 combatlogic.useSkill，只桩表现层。
+describe('useSkill 结算字段写回（真实源码 + 真实引擎）', () => {
+    let env, g;
+
+    /** 真实原型 + 单敌战斗 + 真实引擎；技能数据按用例覆写 realmSkills */
+    function mkSettleGame() {
+        const g = createGameInstance(env.Game);
+        g.transientState = {
+            battle: { inBattle: true, battleMode: 'single', skillCooldowns: {} },
+            enemy: { name: '怪', hp: 100, maxHp: 100, debuffs: [] },
+            pets: [],
+        };
+        g.persistentState = {
+            player: {
+                hp: 50, maxHp: 100, energy: 50, maxEnergy: 100, shieldValue: 0,
+                skills: { equipped: {}, levels: {} }, buffs: [],
+            },
+        };
+        g.logs = []; g.addBattleLog = (s) => g.logs.push(s);
+        g.metadata = { realmSkills: [] };
+        g.getSkillCostReduce = () => 0;
+        g.getSkillElementType = () => 'metal';
+        g._beginCombatTurn = vi.fn();
+        g.combatEngine = CombatEngine;                        // 真实引擎（import 的同一个）
+        g.combatContextBuilder = {};
+        g.buildCombatContext = vi.fn(() => ({
+            player: { ...g.persistentState.player, dodgeRate: 0, defense: 10, tenacity: 0 },
+            enemy: { ...g.transientState.enemy, accuracy: 1, criticalRate: 0.05, attack: 20, energy: 0 },
+        }));
+        g.battleScene = { player: { position: { clone() { return { x: 0, y: 0 }; } } } };
+        g.playDefenseAnimation = (cb) => cb();
+        g.playEnemyAttackAnimation = (cb) => cb();            // 反击动画：同步执行碰撞回调
+        g.showDamage = vi.fn(); g.showEnergyChange = vi.fn(); g.showDodge = vi.fn();
+        g.updateHealthBars = vi.fn(); g.removeDefenseEffect = vi.fn();
+        g.createHealEffect = vi.fn(); g.createDodgeEffect = vi.fn(); g.createDefenseEffect = vi.fn();
+        return g;
+    }
+
+    beforeEach(() => {
+        eventManager.clear();
+        env = loadRealGame({ files: ['combatlogic.js'] });
+        env.sandbox.eventManager = eventManager;
+        g = mkSettleGame();
+    });
+    afterEach(() => eventManager.clear());
+
+    it('护盾技（skill.shield）：shieldValue 累加 + 日志 + createDefenseEffect', () => {
+        g.metadata.realmSkills = [{ id: 'shield_wall', type: 'defense', baseDisplayName: '护体罡气', levels: [{ name: '护体罡气', energyCost: 12, shield: 30 }] }];
+        g.persistentState.player.skills.equipped = { defense: 'shield_wall' };
+        g.persistentState.player.skills.levels = { shield_wall: 1 };
+        g.useSkill('defense');
+        expect(g.persistentState.player.shieldValue).toBe(30);
+        expect(g.logs.some(l => /护盾/.test(l))).toBe(true);
+        expect(g.createDefenseEffect).toHaveBeenCalledTimes(1);
+    });
+
+    it('护盾技叠加：已有 shieldValue 15 → 再放 30 = 45（累加语义，不是覆盖）', () => {
+        g.metadata.realmSkills = [{ id: 'shield_wall', type: 'defense', baseDisplayName: '护体罡气', levels: [{ name: '护体罡气', energyCost: 12, shield: 30 }] }];
+        g.persistentState.player.skills.equipped = { defense: 'shield_wall' };
+        g.persistentState.player.skills.levels = { shield_wall: 1 };
+        g.persistentState.player.shieldValue = 15;
+        g.useSkill('defense');
+        expect(g.persistentState.player.shieldValue).toBe(45);
+    });
+
+    it('免疫技（skill.immuneNextAttack）：置位 + 日志；反击时消耗（immune → 不掉血）', () => {
+        g.metadata.realmSkills = [{ id: 'aegis', type: 'special', baseDisplayName: '金钟罩', levels: [{ name: '金钟罩', energyCost: 15, immuneNextAttack: true }] }];
+        g.persistentState.player.skills.equipped = { special: 'aegis' };
+        g.persistentState.player.skills.levels = { aegis: 1 };
+        g.useSkill('special');
+        expect(g.persistentState.player.immuneNextAttack).toBe(true);
+        expect(g.logs.some(l => /免疫/.test(l))).toBe(true);
+
+    // 敌人反击：immune 消耗——掉血 0（用真实引擎算敌人攻击。注入确定性 rng 保证命中：
+    // 命中判定 rand()*100 < hitChance（上限 95），0.9×100=90 必命中（不进 !enemyHit 分支），immune 才会被消耗
+    g.transientState.enemy.isBoss = false;
+    g.persistentState.player.immuneNextAttack = true;
+    const hpBefore = g.persistentState.player.hp;
+    const origRng = CombatEngine.rng;
+    CombatEngine.rng = () => 0.9;
+    try {
+        g.triggerEnemyCounterattack();
+    } finally {
+        CombatEngine.rng = origRng;
+    }
+    expect(g.persistentState.player.immuneNextAttack).toBe(false);   // 消耗掉
+    expect(g.persistentState.player.hp).toBe(hpBefore);              // 完全免疫 → 不掉血
+});
+
+    it('debuff 技（skill.debuffs）：写入 enemy.debuffs（type/value/turns 保真）+ 日志', () => {
+        g.metadata.realmSkills = [{ id: 'poison_blade', type: 'attack', baseDisplayName: '毒刃', levels: [{ name: '毒刃', energyCost: 10, damageMultiplier: 1.2, debuffs: [{ type: 'poison', value: 5, turns: 3 }] }] }];
+        g.persistentState.player.skills.equipped = { attack: 'poison_blade' };
+        g.persistentState.player.skills.levels = { poison_blade: 1 };
+        // 伤害路径结算在动画回调里：同步执行两个回调（碰撞 → 结束）
+        g.playSkillAnimationByMotion = (motion, fx, lucky, color, onHit, onEnd) => { onHit(); onEnd(); };
+        g.playSkillAttackAnimation = vi.fn();
+        g.lightFlash = vi.fn(); g.cameraShake = vi.fn(); g.playEnemyHitAnimation = vi.fn();
+        g.createSkillChargeEffect = vi.fn(); g.createCriticalHitEffect = vi.fn(); g.createKillEffect = vi.fn(); g.createDodgeEffect = vi.fn();
+        g.triggerEnemyCounterattack = vi.fn();
+        g.useSkill('attack');
+        expect(g.transientState.enemy.debuffs).toEqual([{ type: 'poison', value: 5, turns: 3 }]);
+        expect(g.logs.some(l => /减益/.test(l))).toBe(true);
+    });
+
+    it('buff 技（skill.buffs）：写入 player.buffs（type/value/turns 保真）+ 日志', () => {
+        g.metadata.realmSkills = [{ id: 'war_cry', type: 'special', baseDisplayName: '战吼', levels: [{ name: '战吼', energyCost: 10, buffs: [{ type: 'damageBonus', value: 0.3, turns: 3 }] }] }];
+        g.persistentState.player.skills.equipped = { special: 'war_cry' };
+        g.persistentState.player.skills.levels = { war_cry: 1 };
+        g.useSkill('special');
+        expect(g.persistentState.player.buffs).toEqual([{ type: 'damageBonus', value: 0.3, turns: 3 }]);
+        expect(g.logs.some(l => /增益/.test(l))).toBe(true);
+    });
+
+    it('damageBuff 效果（skill.effects 里的 damageBuff → processSkillEffects → player.buffs）+ energyRecover 封顶', () => {
+        g.metadata.realmSkills = [{ id: 'wan_xiang', type: 'special', baseDisplayName: '万象归一', levels: [{ name: '万象归一', energyCost: 10, energyRecover: 999, effects: [{ type: 'damageBuff', value: 0.25, turns: 3 }] }] }];
+        g.persistentState.player.skills.equipped = { special: 'wan_xiang' };
+        g.persistentState.player.skills.levels = { wan_xiang: 1 };
+        g.processSkillEffects = vi.fn((effects) => {                     // 桩掉 effects 分发（它自己已有测试）
+            for (const e of effects) g.persistentState.player.buffs.push({ type: 'damageBonus', value: e.value, turns: e.turns });
+        });
+        g.useSkill('special');
+        expect(g.processSkillEffects).toHaveBeenCalledWith([{ type: 'damageBuff', value: 0.25, turns: 3 }]);
+        expect(g.persistentState.player.buffs).toEqual([{ type: 'damageBonus', value: 0.25, turns: 3 }]);
+        // energyRecover 999 但 maxEnergy 100、当前 40（扣了 10）→ 恢复封顶 60 → 满蓝 100
+        expect(g.persistentState.player.energy).toBe(100);
+        expect(g.logs.some(l => /恢复了60点灵力/.test(l))).toBe(true);
+    });
+});
