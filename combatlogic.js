@@ -114,12 +114,17 @@ EndlessCultivationGame.prototype._useSkillImpl = function(skillType = 'attack', 
     // 「动画忙 → 同步结算」兜底 → 每点一次 = 多一刀伤害 + 多一整轮敌人反击。
     // 只拦伤害技能（有动画冲刺/飞行物的）；防御/恢复走 playDefenseAnimation / playCastAnimation
     // 不置 isAttacking，且防御要求「点下同一帧生效」，不拦。
-    if ((skill.damageMultiplier || skill.criticalMultiplier)
+    const isDamageSkill = !!(skill.damageMultiplier || skill.criticalMultiplier);
+    if (isDamageSkill
         && this.battleScene && this.battleScene.isAttacking) {
         return;
     }
 
-    this._beginCombatTurn();
+    // 冷却钟只随攻击行动走（2026-12-28 玩家 report「使用一次辅助技能就会自己减少一回合冷却」）：
+    // 辅助技能（防御/恢复/特殊）照常进回合（buff 衰减 / 药剂复位 / 回合开始结算不受影响），
+    // 但不递减技能冷却——否则放一个辅助就白减一回合，辅助连放两下就能把强攻技的 2 回合冷却
+    // 全部跳掉（§8.2③ 防连发的平衡目的落空）。普攻 / 伤害技能缺省递减。
+    this._beginCombatTurn({ tickSkillCooldown: isDamageSkill });
 
     // 冷却登记放在 _beginCombatTurn 之后：递减发生在每个「新的」回合开始，本回合刚放的不能被自己消耗掉
     if (skillCooldown > 0) {
@@ -997,19 +1002,28 @@ EndlessCultivationGame.prototype.processBuffsAtTurnStart = function() {
 /**
  * 玩家行动开始：结算上一回合的 buff 衰减，再应用当前 buff。
  * 只在一个“玩家行动”的入口调用一次（普通攻击 / 技能），避免重复衰减。
+ * @param {Object} [opts]
+ * @param {boolean} [opts.tickSkillCooldown=true] 是否递减技能冷却（2026-12-28 玩家 report）：
+ *   冷却钟只随攻击行动（普攻 / 伤害技能）走；辅助技能传 false——它们照常进回合，
+ *   但放一个辅助就白减一回合冷却 = 「辅助连放两下跳掉强攻技 2 回合冷却」，§8.2③ 防连发落空。
  */
-EndlessCultivationGame.prototype._beginCombatTurn = function() {
+EndlessCultivationGame.prototype._beginCombatTurn = function(opts = {}) {
+    const tickSkillCooldown = opts.tickSkillCooldown !== false;
     if (this._combatTurnActive) {
         // 上一回合没有显式结束（例如敌人被秒杀、直接胜利）——补一次衰减
         this._combatTurnActive = false;
         this.processBuffDecay();
     }
     this._combatTurnActive = true;
-    // 技能冷却递减（2026-12-23 平衡 §8.2③）：每个玩家行动回合消耗 1 层
-    const cds = this.transientState?.battle?.skillCooldowns;
-    if (cds) {
-        for (const id of Object.keys(cds)) {
-            if (cds[id] > 0) cds[id]--;
+    // 技能冷却递减（2026-12-23 平衡 §8.2③）：每个玩家攻击回合消耗 1 层（辅助技能回合不递减，见 opts）。
+    // 减到 0 直接 delete：冷却表是「冷却中」的唯一事实源，残留 0 值条目没有意义（UI 判 cdLeft > 0）
+    if (tickSkillCooldown) {
+        const cds = this.transientState?.battle?.skillCooldowns;
+        if (cds) {
+            for (const id of Object.keys(cds)) {
+                if (cds[id] > 0) cds[id]--;
+                if (cds[id] <= 0) delete cds[id];
+            }
         }
     }
     // 药剂「每回合 1 瓶」标记复位（§10.1⑤）

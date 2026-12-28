@@ -317,6 +317,47 @@ describe('useSkill → battle:skill 事件（真实源码）', () => {
         expect(notify).not.toHaveBeenCalled();               // 灰显已是提示，不弹 toast
     });
 
+    it('辅助技能不推冷却钟（2026-12-28 玩家 report「使用一次辅助技能就会自己减少一回合冷却」）：辅助技照常登记/进回合，但不递减其它技能的冷却；递减只随攻击回合走', () => {
+        // 关键：夹具默认把 _beginCombatTurn 桩掉了——「辅助技进回合时顺带递减」发生在真实实现里，
+        // 这里换上真实实现（真实递减 + 真实 tickSkillCooldown 分支），红验才有意义
+        g._beginCombatTurn = env.Game.prototype._beginCombatTurn;
+        g._combatTurnActive = false;
+        // 攻击技放一发 → 登记 { power_strike: 2 }
+        g.metadata.realmSkills[0].levels[1].cooldown = 2;
+        g.useSkill('attack');
+        expect(g.transientState.battle.skillCooldowns.power_strike).toBe(2);
+        // 防御技放一发 → 自己照常登记、照常进回合（真实实现跑了一遍），但攻击技的冷却纹丝不动
+        // （旧行为：辅助进回合无差别递减 → power_strike 被减到 1，辅助连放两下冷却全跳掉）
+        g.metadata.realmSkills[1].levels[0].cooldown = 2;
+        g.persistentState.player.energy = 50;
+        g.useSkill('defense');
+        expect(g.transientState.battle.skillCooldowns.iron_body).toBe(2);
+        expect(g.transientState.battle.skillCooldowns.power_strike).toBe(2);   // ★ 关键断言（旧行为 = 1）
+        // 真实实现的 tick 选项语义：辅助回合（false）谁都不减
+        g._beginCombatTurn.call(g, { tickSkillCooldown: false });
+        expect(g.transientState.battle.skillCooldowns.power_strike).toBe(2);
+        expect(g.transientState.battle.skillCooldowns.iron_body).toBe(2);
+        // 攻击回合（缺省 true）才递减
+        g._beginCombatTurn.call(g);
+        expect(g.transientState.battle.skillCooldowns.power_strike).toBe(1);
+        expect(g.transientState.battle.skillCooldowns.iron_body).toBe(1);
+        g._beginCombatTurn.call(g);                          // ps 1→0（删除）、ib 1→0（删除）
+        expect(g.transientState.battle.skillCooldowns.power_strike).toBeUndefined();
+        // 冷却结束：攻击技能再放正常释放
+        g.persistentState.player.energy = 50;
+        g.useSkill('attack');
+        expect(g.logs[g.logs.length - 1] || '').not.toContain('调整气息中');
+    });
+
+    it('冷却递减到 0 时从表里删除（不残留 0 值条目，UI 角标据此消失）', () => {
+        g.metadata.realmSkills[0].levels[1].cooldown = 2;
+        g.useSkill('attack');                                // 登记 { power_strike: 2 }
+        const realTurn = env.Game.prototype._beginCombatTurn;
+        realTurn.call(g);                                    // 2→1
+        realTurn.call(g);                                    // 1→0 → delete
+        expect(g.transientState.battle.skillCooldowns).toEqual({});
+    });
+
     it('eventManager 不存在时不抛（typeof 守卫），技能照常结算', () => {
         delete env.sandbox.eventManager;
         expect(() => g.useSkill('attack')).not.toThrow();
