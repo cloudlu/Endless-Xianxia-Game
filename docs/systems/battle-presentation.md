@@ -836,6 +836,48 @@ hitFx 的三条链路（灵宠 → 敌人 fx-slash / 敌人 → 玩家 fx-burst 
 
 ---
 
+## 十九、S8.3 远程技能打击感（2026-12-28）
+
+> 承接 §十七（S8.1 命中包）/ §十八（S8.2 近战程序动画）。目标：远程技能（projectile / 万剑诀 / cast-*）补齐同一套「蓄力 → 释放 → 命中」的打击语言。**零贴图、全 Graphics、零全屏 filter**；isAttacking 双锁契约不动。
+
+### 19.1 施法姿态通道（契约 v2）
+
+- **通道所有权**：动画 rAF step 只写数据 `a.pose = { rot }`，渲染由 `_b2dTick` 统一应用（`sprite.rotation = shell.rotation.z + pose.rot`）。原因：tick 里「壳同步 → 重心摆 → fidget → pose」是一条覆盖链，动画直接设 sprite.rotation 会被下一帧 tick 吃掉。
+- **优先级**：受击 hitAnim > pose > fidget > 重心摆（受击时 pose 暂时让位，`_b2dStepHit` 结束后 pose 继续接管）。
+- **姿态语言（projectile）**：蓄力 400ms 后仰（0 → **−0.1 rad** 单拱，远离敌人蓄势）→ 飞行 400ms 前倾送招（**+0.08 rad** 朝敌人单拱回正）→ 结束 `pose = null` 交还壳。
+- **契约 v2（用户拍板「更新」）**：S3 projectile 测试「玩家全程不动」重写为「**玩家位移不动**（`position.x` 恒定）+ 姿态 `|rotation| ≤ 0.1 rad`」——旋转是自由通道，位移/时序契约不动（hit 仍 400ms 末、end 仍 1100ms）。
+- **测试观察口**：断言读渲染层 `sprite.rotation − shell.rotation.z`（不是 pose.rot 数据）——撤掉 tick 应用行测试必须红（RV1 验证过）。
+
+### 19.2 projectile 蓄力与飞行（零贴图）
+
+| 段 | 演出 | 实现 |
+|---|---|---|
+| 蓄力 400ms | 脚下光环**内收**（1.4× → 0.5× 身宽，alpha 渐亮）+ **3 颗光点螺旋汇聚**进弹体（绕 2.5 圈、半径 → 0）+ 弹体从小变大（原行为）+ 玩家后仰 | `chargeRing` / `gather`×3 effect，Graphics |
+| 飞行 400ms | 拖尾 40ms → **16ms**、单圆 → **三层 additive 圆**（外晕 0.14 / 中芯 0.3 / 白核 0.55，blendMode 'add'）+ **彗星头**（20/11/5 半径三层 ADD 光晕贴弹体走）+ 玩家前倾 | 拖尾每发一个 Graphics，ADD 单 draw call |
+| 命中 | S8.1 命中包（火花/尘环/抖屏/定格，暴击 big 档）+ **敌人击退** | `knock` effect：shell.position.x 离 homeX 12px 单拱回弹，**B2D.now 同源**（§十七 冻结窗内击退也定格，命中包 70ms 定格不会白打） |
+| 收尾 300ms | 技能色光圈扩散（原行为）→ end | — |
+
+- 剑气分支（projectileShape='sword'）拖尾同升三层 ADD（24ms 间隔），语言统一只密度不同。
+- **测试注**：50ms 离散帧下 16ms/40ms 间隔都表现为「每帧一条」，密度锁不住——测试用 **16ms 粒度泵**（pump16，时钟绝对制不倒流）：任意连续 2 泵窗（32ms）内必有新拖尾；40ms 间隔存在 2 泵空窗，做不到即红（RV2 验证）。
+
+### 19.3 万剑诀（sword-rain）连环节奏
+
+- **落点预警圈**：每个目标脚下双椭圆（外圈技能色 + 内圈白），**320ms 周期正弦脉动**，从起手持续到落完——「万剑将至」读感；多敌时每个目标一个。
+- **每剑插地反馈**：剑尖触地那一刻（q ≥ 0.94，只触发一次）→ 小火花 + 尘土 + 微光圈（复用 S8.1 `_b2dImpactPack`，`freeze:false` + `shake:false` 裁剪档——8 把剑每把都定格就糊了）+ 剑身微倾 ±3.7°（确定性伪随机）。
+- **节奏**：STAGGER 120ms → **110ms**（连环插地的「哒哒哒」更密）；落完收尾 = 全屏闪白 + **同步 0.12 大档抖屏**（收尾每敌命中包另有 0.08 小档，测试锁「0.12 ≥1 次且全部 ≤0.12」）。
+- 总时长：300 + 8×110 + 400 ≈ 1580ms（原 1660ms）。
+
+### 19.4 cast-*（18 个非伤害技能）
+
+- **汇聚光点**：3 颗光点从身侧螺旋收进脚下法阵（前 75% 收完，尾部留给法阵淡出），`gather` 标签。
+- **结束帧小闪光**：法阵收束那一刻（p > 0.85）脚下白光一闪，effect **dur = 600 与光效同步** → 老契约「600ms 全清」不动（`effects.length === 0` 断言零改动）。
+
+### 19.5 性能底线与 RV 清单
+
+- 全程 Graphics + `blendMode = 'add'`（ PIXI v7 字符串 API，lib/pixi.min.js 实测支持；假 PIXI 直接挂属性，测试可断言）。**无新贴图、无全屏 filter、无逐帧对象分配**（拖尾 Graphic 仍是短命对象，但 300ms 生命期内复用同一实例画三层）。
+- RV ×5（各恰好 1~2 红）：①撤 tick pose 应用 → 姿态红；②拖尾回 40ms + 去 ADD → 密度红；③撤 knock → 击退红；④撤 warnRing → 预警圈红；⑤撤 castflash → cast 红。
+
+---
 ## 更新历史
 
 - **v2.0（2026-12-23）** — 特效 review 修复包（P0 元素数据 + P1 投射物观感/吞回调 + P2 杂项）。① **P0**：逻辑层元素单一来源改 `fx.element`——此前 `skill.effectColor` 在数值表里不存在，`useSkill` 的 payload.skillElement / 蓄力 / 闪光恒 fallback 蓝、命中爆点 `getSkillElementType` 恒 `'wind'`（24 个技能爆点恒绿、横幅描边恒绿）；`SkillFx.ELEMENT_HEX/ELEMENT_RGB/elementColorOf` 新增，与 `battle2d-fx.js::ELEMENT_COLORS` 同一套色（测试锁两表不漂移），fx 未加载回落旧链路。② **P1**：重击 / 气刃斩 / 玄剑诀 `projectileShape:'sword'`——剑形剑气（Graphics，直线 + 摆动、不旋转、拖尾 24ms），替代「方形图标空中转 2 圈」（玩家观感「扔技能过去」的来源）；未配形状的 projectile 仍走图标（测试锁定）。③ **P1**：`playSkillAnimationByMotion` 的 `isAttacking` 分支不再吞回调——动画照旧忽略（防位置打架），但 `onHit`/`onComplete` 同步补发（与场景未就绪分支同一哲学：冷却已登记、回合已推进、音效已播，结算不能凭空消失）。④ **P2**：thunder 元素色金黄 `0xffee58` → 紫雷 `0xee82ff`（鸿蒙紫气名字是「紫气」；寂灭一击 / 神识感应一起变紫雷）；`qart.js::SKILL_ART` 注释按 metadata 重标（旧注释大面积错标 type）；本文件 §一.2 节选去掉 S2 时代旧值（以代码为准）。测试：`combatlogic.test.js` 60 → 64（P0 三色 + payload）、`battle2d.test.js` 92 → 94（剑气时序 + isAttacking 结算）、`battle2d-fx.test.js` 3 → 4（两表不漂移）、`SkillFx.test.js` +1（projectileShape 契约）；全量 1665 / 1665、lint 0。§一.1 / §一.2 / 字段表已更新。

@@ -597,6 +597,9 @@
                     a.sprite.scale.y = (a._baseScaleY || 1) * (1 + Math.sin(fp * Math.PI) * 0.015);   // 小动作伴随轻微耸肩
                 }
             }
+            // S8.3 施法姿态通道：远程蓄力后仰 / 出手前倾（a.pose.rot 由动画 step 每帧写数据，tick 在这里统一应用——
+            // 动画直接设 sprite.rotation 会被上面的壳同步 + 重心摆覆盖链吃掉）。受击 hitAnim 优先（后面 _b2dStepHit 再覆盖）。
+            if (a.pose && !a.hitAnim) a.sprite.rotation = sh.rotation.z + a.pose.rot;
             if (a.shadow) {
                 // 阴影留在地面；角色升得越高（飞行 / 跳跃）阴影越小
                 const lift = sh.position.y * unitY + bob;
@@ -1182,6 +1185,38 @@
                 B2D.swordShape(proj, 64, 18, lucky ? 0xffd54f : col);
             }
         }
+        // S8.3 姿态通道：蓄力后仰 → 出手前倾 → 回正（rAF step 只写 a.pose.rot 数据，_b2dTick 统一应用）
+        const pPose = st.actors.get(b3d.player);
+        if (pPose) pPose.pose = { rot: 0 };
+        // S8.3 蓄力演出：脚下光环内收（外圈 → 贴脚收拢）+ 3 颗光点螺旋汇聚进弹体（零贴图，全 Graphics）
+        const chargeRing = new PIXI.Graphics();
+        chargeRing.position.set(fromX, pA.baseY || 0);
+        B2D.pushFx(b3d, chargeRing, CHARGE, (p) => {
+            chargeRing.clear();
+            const r = (pA.width || 60) * (1.4 - p * 0.9);      // 1.4× → 0.5×：内收
+            chargeRing.ellipse(0, 0, r, r * 0.35).stroke({ width: 2.5, color: lucky ? 0xffd54f : col, alpha: 0.35 + p * 0.45 });
+            chargeRing.ellipse(0, 0, r * 0.7, r * 0.7 * 0.35).stroke({ width: 1, color: 0xffffff, alpha: 0.5 * (0.3 + p * 0.7) });
+        }, 'chargeRing');
+        const CHARGE_DOTS = 3;
+        for (let i = 0; i < CHARGE_DOTS; i++) {
+            const dot = new PIXI.Graphics();
+            const phase = i * (Math.PI * 2 / CHARGE_DOTS);
+            const drift = ((i * 613) % 100) / 100 - 0.5;
+            B2D.pushFx(b3d, dot, CHARGE, (p) => {
+                dot.clear();
+                const ang = phase + p * Math.PI * 2.5;         // 螺旋：绕 2.5 圈收进弹体
+                const rr = (pA.width || 60) * 1.2 * (1 - p);   // 半径 1.2× → 0
+                dot.circle(0, 0, 3.5 - p * 1.5).fill({ color: lucky ? 0xffd54f : col, alpha: 0.9 });
+                dot.position.set(fromX + Math.cos(ang) * rr, (pA.baseY || 0) - (pA.height || 100) * 0.55 + Math.sin(ang) * rr * 0.55 + drift * 12);
+            }, 'gather');
+        }
+        // S8.3 彗星头：三层 additive 光晕，渲染序紧贴 proj 之前（fxLayer 子节点序 = 渲染序，comet 在 proj 下层不遮弹体）
+        const comet = new PIXI.Graphics();
+        comet.visible = false;
+        comet.blendMode = 'add';
+        st.fxLayer.addChild(comet);
+        // S8.3 弹体基准 scale.y（蓄力 grow 只走 x——单帧立绘的 squash & stretch 语义）
+        const baseScaleY0 = proj.scale ? proj.scale.y : 1;
         proj.position.set(fromX, fromY);
         proj.visible = false;
         st.fxLayer.addChild(proj);
@@ -1193,6 +1228,13 @@
                 proj.position.set(toX, toY); proj.destroy(); proj = null;
                 // S8.1：命中包只在投射物落地那一刻放一次（收尾段每帧都会调 landProjectile，不能重复放）
                 this._b2dImpactPack(b3d, toX, toY, { col: lucky ? 0xffd54f : col, big: lucky, groundY: eA.baseY });
+                // S8.3 敌人击退：命中方向 12px 单拱形后移回弹（knock effect，B2D.now 同源——冻结窗内击退也定格）
+                const kg = new PIXI.Graphics();                // 击退挂在 effect 上走 tick 推进（和火焰花同架构）
+                kg.position.set(0, 0);
+                B2D.pushFx(b3d, kg, 240, () => { }, 'knock');
+                const last = st.effects[st.effects.length - 1];
+                last.homeX = eA.homeX; last.actor = eA; last.dir = pA.container.x < eA.container.x ? 1 : -1;
+                last.update = (p) => { eA.shell.position.x = eA.homeX + last.dir * 12 * Math.sin(p * Math.PI); };
             }
             fireHit();
         };
@@ -1201,41 +1243,61 @@
             if (game.battleScene !== b3d) return;
             const elapsed = Date.now() - t0;
             if (elapsed < CHARGE) {
-                // 蓄力：飞行物在玩家躯干处从小变大（「起手」），玩家不动
+                // 蓄力：飞行物在玩家躯干处从小变大（「起手」）；玩家后仰蓄势（0 → 0.1 rad 单拱）
                 const p = elapsed / CHARGE;
                 proj.visible = true;
                 const k = 0.2 + p * 0.8;
                 if (proj.scale && proj.baseScale === undefined) proj.baseScale = proj.scale.x;
-                if (proj.scale) proj.scale.set((proj.baseScale || 1) * k, (proj.baseScale || 1) * k);
+                if (proj.scale) proj.scale.set((proj.baseScale || 1) * k, (baseScaleY0) * k);
+                if (pPose) pPose.pose.rot = 0.1 * Math.sin(p * Math.PI) * -1;   // 后仰（负 = 逆时针，远离敌人）
             } else if (elapsed < CHARGE + FLY) {
-                // 飞行：easeIn 加速逼近
+                // 飞行：easeIn 加速逼近；玩家前倾送招（朝敌人 +0.08 rad 单拱回正）
                 const p = (elapsed - CHARGE) / FLY;
                 const e = p * p;
+                if (pPose) pPose.pose.rot = 0.08 * Math.sin(Math.min(1, p * 1.4) * Math.PI) * (pA.container.x < eA.container.x ? 1 : -1);
                 if (isSword) {
                     // 剑气：直线 + 微幅正弦摆动，不旋转（剑尖始终朝敌人）；每 24ms 一个拖尾（更密，读出「斩击」而非「投掷」）
                     proj.position.set(fromX + (toX - fromX) * e, fromY + (toY - fromY) * e + Math.sin(p * Math.PI) * -18);
                     if (elapsed - trailT > 24) {
                         trailT = elapsed;
+                        // S8.3 拖尾：三层 additive（和图标分支同一语言，只密度不同）
                         const tg = new PIXI.Graphics();
-                        tg.circle(0, 0, 9).fill({ color: lucky ? 0xffd54f : col, alpha: 0.45 });
+                        tg.circle(0, 0, 12).fill({ color: lucky ? 0xffd54f : col, alpha: 0.16 });
+                        tg.circle(0, 0, 6).fill({ color: lucky ? 0xffd54f : col, alpha: 0.32 });
+                        tg.circle(0, 0, 3).fill({ color: 0xffffff, alpha: 0.5 });
+                        tg.blendMode = 'add';
                         tg.position.set(proj.position.x, proj.position.y);
-                        B2D.pushFx(b3d, tg, 220, (q) => { tg.alpha = (1 - q) * 0.55; tg.scale.set(1 + q * 0.7); }, 'trail');
+                        B2D.pushFx(b3d, tg, 260, (q) => { tg.alpha = (1 - q) * 0.7; tg.scale.set(1 + q * 0.8); }, 'trail');
                     }
                 } else {
                     // 图标：旋转 2 圈 + 抛物线感 + 拖尾（旧行为，测试锁定）
                     proj.position.set(fromX + (toX - fromX) * e, fromY + (toY - fromY) * e + Math.sin(p * Math.PI) * -30);
                     proj.rotation = p * Math.PI * 4;
-                    if (proj.scale) proj.scale.set((proj.baseScale || 1) * (1 + p * 0.2), (proj.baseScale || 1) * (1 + p * 0.2));
-                    if (elapsed - trailT > 40) {
+                    if (proj.scale) proj.scale.set((proj.baseScale || 1) * (1 + p * 0.2), (baseScaleY0) * (1 + p * 0.2));
+                    if (elapsed - trailT > 16) {
                         trailT = elapsed;
+                        // S8.3 拖尾：三层 additive 圆（外晕 / 中芯 / 白核）——blendMode ADD 单 draw call 发光
                         const tg = new PIXI.Graphics();
-                        tg.circle(0, 0, 10).fill({ color: lucky ? 0xffd54f : col, alpha: 0.5 });
+                        tg.circle(0, 0, 14).fill({ color: lucky ? 0xffd54f : col, alpha: 0.14 });
+                        tg.circle(0, 0, 8).fill({ color: lucky ? 0xffd54f : col, alpha: 0.3 });
+                        tg.circle(0, 0, 4).fill({ color: 0xffffff, alpha: 0.55 });
+                        tg.blendMode = 'add';
                         tg.position.set(proj.position.x, proj.position.y);
-                        B2D.pushFx(b3d, tg, 260, (q) => { tg.alpha = (1 - q) * 0.6; tg.scale.set(1 + q * 0.8); }, 'trail');
+                        B2D.pushFx(b3d, tg, 300, (q) => { tg.alpha = (1 - q) * 0.8; tg.scale.set(1 + q * 0.9); }, 'trail');
                     }
+                }
+                // 彗星头：三层 additive 光晕贴着弹体走（渲染序紧贴 proj 后 = 拖尾之上）
+                if (comet) {
+                    comet.clear();
+                    comet.position.set(proj.position.x, proj.position.y);
+                    comet.circle(0, 0, 20).fill({ color: lucky ? 0xffd54f : col, alpha: 0.16 });
+                    comet.circle(0, 0, 11).fill({ color: lucky ? 0xffd54f : col, alpha: 0.28 });
+                    comet.circle(0, 0, 5).fill({ color: 0xffffff, alpha: 0.5 });
+                    comet.visible = elapsed < CHARGE + FLY;
                 }
                 if (p >= 1) { landProjectile(); }
             } else {
+                if (comet) comet.visible = false;
                 landProjectile();                                    // 极端掉帧：飞行段被整段跳过，也要落在敌人身上再命中
                 // 命中后的余韵：技能色光圈在敌人躯干扩散（只放一次）
                 if (!step.burst) {
@@ -1252,6 +1314,7 @@
                 }
                 if (elapsed >= CHARGE + FLY + SETTLE) {
                     b3d.isAttacking = false;
+                    if (pPose) pPose.pose = null;          // S8.3：姿态通道交还（tick 恢复重心摆 / 壳旋转）
                     if (onComplete) onComplete();
                     return;
                 }
@@ -1341,10 +1404,23 @@
         const targets = (b3d.battleEnemies && b3d.battleEnemies.length ? b3d.battleEnemies.filter(Boolean) : [b3d.enemy]);
         const tAs = targets.map(t => st.actors.get(t)).filter(Boolean);
         const W = st.G ? st.G.W : 800;
-        const RISE = 300, SWORDS_PER = 5, STAGGER = 120, FALL = 400, FLASH = 200;
+        const RISE = 300, SWORDS_PER = 5, STAGGER = 110, FALL = 400, FLASH = 200;
         const totalSwords = Math.max(8, SWORDS_PER * tAs.length);
         let hitFired = false;
         const fireHit = () => { if (!hitFired) { hitFired = true; game._b2dFireHit(b3d, onHit); } };
+        // S8.3 落点预警圈：每个目标脚下椭圆脉动（320ms 周期），从起手持续到落完——「万剑将至」的铺垫
+        const WARN = 320;
+        for (const ta of tAs) {
+            const wg = new PIXI.Graphics();
+            wg.position.set(ta.container.x, ta.baseY || 0);
+            const wr = (ta.width || 60) * 1.6;
+            B2D.pushFx(b3d, wg, RISE + (totalSwords - 1) * STAGGER + FALL, (p) => {
+                wg.clear();
+                const k = 0.85 + 0.15 * Math.sin(p * Math.PI * 2 * ((RISE + (totalSwords - 1) * STAGGER + FALL) / WARN));
+                wg.ellipse(0, 0, wr * k, wr * 0.35 * k).stroke({ width: 2.5, color: lucky ? 0xffd54f : col, alpha: 0.45 });
+                wg.ellipse(0, 0, wr * 0.62 * k, wr * 0.62 * 0.35 * k).stroke({ width: 1, color: 0xffffff, alpha: 0.3 });
+            }, 'warnRing');
+        }
         // 举剑蓄力：脚下光环 + 身体微光
         const ring = new PIXI.Graphics();
         ring.position.set(pA.container.x, pA.baseY || 0);
@@ -1378,6 +1454,15 @@
                 const q = p * p;
                 g.position.y = startY + (endY - startY) * q;
                 g.alpha = p > 0.85 ? (1 - p) / 0.15 : 1;
+                // S8.3 插地反馈（只触发一次，q≥0.94 ≈ 剑尖触地）：小火花 + 尘土 + 微光圈（freeze:false——每把剑都定格就糊了）
+                if (!e.stuck && q >= 0.94) {
+                    e.stuck = true;
+                    g.rotation = Math.PI / 2 + ((i * 37) % 21 - 10) / 160;   // 插地后剑身微倾（±3.7°，确定性）
+                    game._b2dImpactPack(b3d, tx, endY, {
+                        col: lucky ? 0xffd54f : col, big: false, freeze: false, shake: false, groundY: ta.baseY,
+                        sparks: true, dust: true
+                    });
+                }
             }, 'sword');
             e.tx = tx;
             e.ti = i % tAs.length;                                     // 所属目标序号（测试观察：散布约束 = 每把剑离自己的目标 ≤ 半径）
@@ -1392,6 +1477,7 @@
             if (elapsed < total) { requestAnimationFrame(step); return; }
             fireHit();
             if (game.lightFlash) game.lightFlash(3.0, FLASH, null);
+            if (game.cameraShake) game.cameraShake(0.12, 240);   // S8.3：收尾闪白同步一次抖屏（大档）——落完全场「压秤」
             // S4b：落完那一刻每个敌人 fx-ring（thunder 黄 / 暴击金）+ 专属层（鸿蒙紫气 fx-pillar 每个落点一根）
             for (const ta of tAs) {
                 game._b2dSkillFx(b3d, B2D.MOTION_FX['sword-rain'], ta, 'torso', { tint: lucky ? 0xffd54f : col, dur: 420, grow: 1.6 });
@@ -1428,6 +1514,32 @@
         const headY = baseY - h;
         const kind = (motion === 'cast-aura' || motion === 'cast-heal') ? motion : 'cast-self';
         const DUR = 600;
+
+        // S8.3 汇聚光点：3 颗光点从身侧螺旋收进脚下法阵中心（施法「聚气」读感；零贴图）
+        for (let i = 0; i < 3; i++) {
+            const dot = new PIXI.Graphics();
+            const phase = i * (Math.PI * 2 / 3);
+            B2D.pushFx(b3d, dot, DUR, (p) => {
+                const q = Math.min(1, p * 1.25);               // 前 75% 收完，尾部时间留给法阵淡出
+                const ang = phase + q * Math.PI * 2;
+                const rr = w * 1.3 * (1 - q);                  // 半径 1.3× → 0
+                dot.clear();
+                dot.circle(0, 0, 3.5 - q * 1.5).fill({ color: col, alpha: 0.9 });
+                dot.position.set(px + Math.cos(ang) * rr, baseY + Math.sin(ang) * rr * 0.35);
+            }, 'gather');
+        }
+        // S8.3 结束帧小闪光：法阵收束那一刻（p>0.85）在施法者脚下亮一下白光（和光效同 dur=600 → 老契约「600ms 全清」不动）
+        const flash = new PIXI.Graphics();
+        flash.position.set(px, baseY);
+        flash.visible = false;
+        B2D.pushFx(b3d, flash, DUR, (p) => {
+            flash.visible = p > 0.85;
+            if (!flash.visible) return;
+            flash.clear();
+            const q = (p - 0.85) / 0.15;
+            flash.ellipse(0, 0, w * (0.5 + q * 0.9), w * (0.5 + q * 0.9) * 0.35)
+                 .fill({ color: 0xffffff, alpha: 0.35 * (1 - q) });
+        }, 'castflash');
 
         // 公共：地面法阵（同心环 + 刻度）从 0 展开、旋转、淡出
         const array = new PIXI.Graphics();
