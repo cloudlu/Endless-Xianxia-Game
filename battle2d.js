@@ -1214,28 +1214,36 @@
         const pA = st.actors.get(b3d.player), eA = st.actors.get(b3d.enemy);
         const col = B2D.rgbToInt(B2D.skillColor(color, fx), 0x42a5f5);
         const lucky = isCrit === true;
-        // S8.4d 身份分化（用户「所有的攻击技能特效都很雷同」）：时序骨架 CHARGE/FLY/SETTLE 是契约（S3 测试锁 8/8/10 帧），不动；
-        // 分化走弹体行为 + 命中反馈——按 fx.idiom 给三个剑气各自的「性格」：
-        //   heavy 重击：蓄力更沉（后仰更深）、飞行低平直线、命中重锤（光圈大 / 抖屏重 / 击退远）
-        //   blade 气刃斩：波动刃——正弦游走 + 冰青双色尾，读出「薄刃切过去」
-        //   quick 玄剑诀：迅捷——拖尾更密更淡、命中干脆（光圈小而快），减少蓄力余韵的存在感
+        // S8.4d 身份分化 v2（用户复验「我看不出来不同啊」）：v1 参数是绝对 px、按测试假角色（宽 60）调的，
+        // 实机角色高 ≈ 0.34H（306px+），v1 的 ±10px 波动 / 9~16px 拖尾只占身高 3~5%——肉眼不可分辨。v2 全改**角色比例**：
+        //   heavy 重击：巨剑（长 1.9×、厚 0.42×）低平直线 + 命中重锤（抖屏 / 击退 0.07×身宽 / 大光圈）
+        //   blade 气刃斩：细长薄刃（长 2.2×、厚 0.22×）**大幅波动弹道**（±0.16×身高）+ 弧顶俯冲
+        //   quick 玄剑诀：短匕（长 1.1×、厚 0.30×）**高速**（飞行 260ms）+ 密尾——「三剑三形三速」
+        // 时序骨架 CHARGE/FLY/SETTLE 帧数契约（8/8/10 帧）仍锁——quick 260ms 在 50ms 帧粒度下同样 8 帧内命中
         const idiom = (fx && fx.idiom) || 'heavy';
         const IDIOM = {
-            heavy: { arcY: 0, wave: 0, trailMs: 26, trailR: 13, settle: 1.25, knock: 20, shake: 0.10 },
-            blade: { arcY: -26, wave: 1, trailMs: 18, trailR: 16, settle: 1.0, knock: 12, shake: 0.06 },
-            quick: { arcY: -10, wave: 0, trailMs: 14, trailR: 9, settle: 0.8, knock: 10, shake: 0.05 },
-        }[idiom] || { arcY: 0, wave: 0, trailMs: 26, trailR: 13, settle: 1.25, knock: 20, shake: 0.10 };
-        const CHARGE = 400, FLY = 400, SETTLE = 300;
+            heavy: { fly: 400, len: 1.9, wid: 0.42, arcY: 0.02, wave: 0, trailMs: 26, trailR: 0.05, settle: 1.3, knock: 0.07, shake: 0.10 },
+            blade: { fly: 400, len: 2.2, wid: 0.22, arcY: 0.10, wave: 1, trailMs: 18, trailR: 0.065, settle: 1.0, knock: 0.05, shake: 0.06 },
+            quick: { fly: 260, len: 1.1, wid: 0.30, arcY: 0.03, wave: 0, trailMs: 14, trailR: 0.045, settle: 0.8, knock: 0.04, shake: 0.05 },
+        }[idiom] || { fly: 400, len: 1.9, wid: 0.42, arcY: 0.02, wave: 0, trailMs: 26, trailR: 0.05, settle: 1.3, knock: 0.07, shake: 0.10 };
+        const CHARGE = 400, FLY = IDIOM.fly, SETTLE = 300;
         const fromX = b3d.player.position.x, toX = b3d.enemy.position.x;
         const torso = (a) => (a.baseY || 0) - (a.height || 100) * 0.55;
         const fromY = torso(pA), toY = torso(eA);
         const isSword = !!(fx && fx.projectileShape === 'sword');
         let proj = null;
         if (isSword) {
-            // 剑形剑气：Graphics（色画进剑体；暴击金）。长 ≈ 敌人身宽 1.4，和旧图标的尺寸感一致
-            const w = (eA.width || 60) * 0.9;
+            // S8.4d v2：剑形剑气本体按身份分化（巨剑 / 薄刃 / 短匕），尺寸按敌身宽比例——「三剑三形」
+            const sw = eA.width || 60, sh = eA.height || 100;
+            const L = Math.max(64, sw * IDIOM.len), Wd = Math.max(14, sw * IDIOM.wid);
             proj = new PIXI.Graphics();
-            B2D.swordShape(proj, Math.max(64, w * 1.4), Math.max(14, w * 0.36), lucky ? 0xffd54f : col);
+            if (idiom === 'blade') {
+                // 薄刃：中段收腰的柳叶形（两点 quadratic 上下对称）+ 白芯；与菱形 swordShape 区分形制
+                proj.moveTo(-L / 2, 0).quadraticCurveTo(0, -Wd * 0.55, L / 2, 0).quadraticCurveTo(0, Wd * 0.55, -L / 2, 0).closePath().fill({ color: lucky ? 0xffd54f : col, alpha: 0.9 });
+                proj.moveTo(-L / 2 + L * 0.1, 0).quadraticCurveTo(0, -Wd * 0.28, L / 2 - L * 0.1, 0).quadraticCurveTo(0, Wd * 0.28, -L / 2 + L * 0.1, 0).closePath().fill({ color: 0xffffff, alpha: 0.85 });
+            } else {
+                B2D.swordShape(proj, L, Wd, lucky ? 0xffd54f : col);
+            }
             proj.rotation = Math.PI / 2;                       // 剑尖朝右（朝敌人）
         } else {
             proj = this._b2dIconSprite(imageId);
@@ -1301,7 +1309,7 @@
                 B2D.pushFx(b3d, kg, 240, () => { }, 'knock');
                 const last = st.effects[st.effects.length - 1];
                                 last.homeX = eA.homeX; last.actor = eA; last.dir = pA.container.x < eA.container.x ? 1 : -1;
-                last.update = (p) => { eA.shell.position.x = eA.homeX + last.dir * IDIOM.knock * Math.sin(p * Math.PI); };
+                last.update = (p) => { eA.shell.position.x = eA.homeX + last.dir * IDIOM.knock * (eA.width || 60) * Math.sin(p * Math.PI); };
             }
             fireHit();
         };
@@ -1325,18 +1333,23 @@
                 const e = p * p;
                 if (pPose) pPose.pose.rot = 0.08 * Math.sin(Math.min(1, p * 1.4) * Math.PI) * (pA.container.x < eA.container.x ? 1 : -1);
                 if (isSword) {
-                    // 剑气：直线 + 微幅正弦摆动，不旋转（剑尖始终朝敌人）；拖尾密度按身份（quick 14ms 密尾 / blade 18ms 波动刃 / heavy 26ms 重尾）
-                    proj.position.set(fromX + (toX - fromX) * e, fromY + (toY - fromY) * e + Math.sin(p * Math.PI) * IDIOM.arcY + (IDIOM.wave ? Math.sin(p * Math.PI * 6) * 10 : 0));
+                    // S8.4d v2：弹道按身份——heavy 低平直线 / blade 大幅波动（±0.16×身高，正弦 3 拱）/ quick 微弧快飞；
+                    // 拖尾半径按身宽比例。blade 波动幅度 = 身高 16%——实机 ≈49px，肉眼可辨
+                    proj.position.set(
+                        fromX + (toX - fromX) * e,
+                        fromY + (toY - fromY) * e + Math.sin(p * Math.PI) * -(IDIOM.arcY * (eA.height || 100)) + (IDIOM.wave ? Math.sin(p * Math.PI * 6) * 0.08 * (eA.height || 100) : 0)
+                    );
                     if (elapsed - trailT > IDIOM.trailMs) {
                         trailT = elapsed;
                         // S8.3 拖尾：三层 additive（S8.4d：blade 是细长双段「刃尾」——白芯细刃 + 外晕；heavy/quick 圆晕）
                         const tg = new PIXI.Graphics();
+                        const tr = IDIOM.trailR * (eA.width || 60);
                         if (idiom === 'blade') {
-                            tg.moveTo(-IDIOM.trailR, 0).lineTo(0, 2).lineTo(IDIOM.trailR, 0).lineTo(0, -2).closePath().fill({ color: 0xffffff, alpha: 0.4 });
-                            tg.moveTo(-IDIOM.trailR * 0.6, 0).lineTo(0, 5).lineTo(IDIOM.trailR * 0.6, 0).lineTo(0, -5).closePath().fill({ color: lucky ? 0xffd54f : col, alpha: 0.28 });
+                            tg.moveTo(-tr, 0).lineTo(0, 2).lineTo(tr, 0).lineTo(0, -2).closePath().fill({ color: 0xffffff, alpha: 0.4 });
+                            tg.moveTo(-tr * 0.6, 0).lineTo(0, 5).lineTo(tr * 0.6, 0).lineTo(0, -5).closePath().fill({ color: lucky ? 0xffd54f : col, alpha: 0.28 });
                         } else {
-                            tg.circle(0, 0, IDIOM.trailR).fill({ color: lucky ? 0xffd54f : col, alpha: 0.16 });
-                            tg.circle(0, 0, Math.ceil(IDIOM.trailR / 2)).fill({ color: lucky ? 0xffd54f : col, alpha: 0.32 });
+                            tg.circle(0, 0, tr).fill({ color: lucky ? 0xffd54f : col, alpha: 0.16 });
+                            tg.circle(0, 0, Math.ceil(tr / 2)).fill({ color: lucky ? 0xffd54f : col, alpha: 0.32 });
                             tg.circle(0, 0, 3).fill({ color: 0xffffff, alpha: 0.5 });
                         }
                         tg.blendMode = 'add';

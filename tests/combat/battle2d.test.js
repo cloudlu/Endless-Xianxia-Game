@@ -2513,10 +2513,11 @@ describe('battle2d · S8.4d 攻击技能身份分化（idiom）：弹体行为 +
         s3Run(r, 8);                                                          // 飞行 8 帧 → 命中
         expect(hit).toHaveBeenCalledTimes(1);
         expect(r.shakes.length, 'heavy 命中抖屏').toBeGreaterThanOrEqual(1);
-        // 击退采样 4 帧：命中包自带 70ms 定格（B2D.now 滞后），前 2 帧击退还没走到峰值
+        // 击退采样 4 帧：命中包自带 70ms 定格（B2D.now 滞后），前 2 帧击退还没走到峰值。
+        // S8.4d v2 击退按角色比例：0.07×身宽（假角色 60px → 峰值 4.2px；实机 306px → 21px）
         let maxShift = 0;
         s3Run(r, 4, () => { maxShift = Math.max(maxShift, Math.abs(eA.shell.position.x - hx)); });
-        expect(maxShift, `heavy 击退峰值 ${maxShift}`).toBeGreaterThan(12);    // 20px 单拱（扣除定格滞后后采样窗内 ≈17）
+        expect(maxShift, `heavy 击退峰值 ${maxShift}`).toBeGreaterThan(3);    // 0.07×60=4.2（扣除定格滞后）
         s3Run(r, 12);                                                          // 击退 240ms + 收尾 300ms 归位
         expect(end).toHaveBeenCalledTimes(1);
         expect(Math.abs(eA.shell.position.x - hx)).toBeLessThan(0.01);        // 回弹归位
