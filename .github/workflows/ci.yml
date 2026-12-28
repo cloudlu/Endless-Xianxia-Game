@@ -1,0 +1,45 @@
+# CI —— push / PR 时自动跑 lint + 全量测试（含覆盖率阈值）+ API 端到端
+# TODO 测试节 2026-12-28 收口。三个步骤与本地 npm test / test:coverage / test:api 等价：
+#   - npm run lint            → eslint .
+#   - npx vitest run --coverage → 全量单测 + V8 覆盖率 + vitest.config.js 的分档阈值
+#     （全局 60/50、src/combat 分档 80/65；vm 沙箱豁免名单见 vitest.config.js 注释）
+#   - npm run test:api        → scripts/e2e-api.mjs（自隔离：临时 DATA_ROOT + 独立端口，无需外部服务）
+# 不含浏览器冒烟（test:smoke 需要 Playwright 浏览器二进制，见 scripts/smoke-browser.mjs）。
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Lint
+        run: npm run lint
+
+      - name: Unit tests + coverage thresholds
+        run: npx vitest run --coverage
+
+      - name: API end-to-end
+        run: npm run test:api
+
+      - name: Upload coverage report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: coverage-report
+          path: coverage/
+          retention-days: 7

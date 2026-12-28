@@ -23,6 +23,7 @@
   "author": "",
   "license": "MIT",
   "devDependencies": {
+    "@vitest/coverage-v8": "^5.1.2",
     "eslint": "^9.39.5",
     "playwright-core": "^1.66.0",
     "vitest": "^5.1.2"
