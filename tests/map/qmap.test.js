@@ -598,21 +598,29 @@ describe('qmap.js · _qmapSpawnEnemy / _qmapSetFocusEnemy：头顶名字牌 + �
         expect(() => g.animateMapScene({ deltaMS: 16, lastTime: 1032 })).not.toThrow();
     });
 
-    it('S8.4b 跑动姿势：isMoving 热切换 run 姿势图，停下回 idle；run 图随场景预加载', async () => {
+    it('S8.4b 两帧跑动循环：移动中 run/idle 姿势图按步频交替（脚步交替感），停下停在 idle；run 图随场景预加载', async () => {
         const E = await buildScene(); const { g } = E;
         const sprite = layers(E)[1].children[1];
-        // 移动：纹理切到 male-1-run（mkGame 默认男号 realm 0 → male-1）
+        // 移动：采样 40 帧（≈一个以上步频周期），run 姿势图与 idle 图都应出现（两帧循环 = 触地姿 ↔ 过渡姿）
         g.isMoving = true; g.movementMode = 'run';
-        tick(E, 2, 1000);
-        expect(sprite.texture.url).toContain('male-1-run-cut.webp');
+        const seen = new Set();
+        for (let i = 0; i < 40; i++) {
+            tick(E, 1, 1000 + i * 16);
+            seen.add(sprite.texture.url);
+        }
+        expect([...seen].some(u => u.includes('-run-')), '跑动中出现 run 姿势图').toBe(true);
+        expect([...seen].some(u => !u.includes('-run-')), '跑动中出现 idle 过渡姿').toBe(true);
         // 建场景时同性别 5 档 run 图全部预加载
         expect(E.pixi.loaded.has('Images/qstyle/male-1-run-cut.webp')).toBe(true);
         expect(E.pixi.loaded.has('Images/qstyle/male-5-run-cut.webp')).toBe(true);
-        // 停下：回 idle
+        // 停下：稳定在 idle（不再有 run）
         g.isMoving = false;
-        tick(E, 2, 1100);
-        expect(sprite.texture.url).toContain('male-1-cut.webp');
-        expect(sprite.texture.url).not.toContain('-run-');
+        const seenStop = new Set();
+        for (let i = 0; i < 10; i++) {
+            tick(E, 1, 2000 + i * 16);
+            seenStop.add(sprite.texture.url);
+        }
+        expect([...seenStop].every(u => u.includes('male-1-cut.webp') && !u.includes('-run-')), '停下回 idle').toBe(true);
     });
 });
 

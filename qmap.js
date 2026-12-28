@@ -903,9 +903,12 @@
         const px = m.toPx(p.x, p.z);
         s.hero.position.set(px.x, px.y);
         // 境界突破 / 换形象 / 跑动姿势：热切换立绘（纹理已在缓存里才切，避免闪烁）
-        // S8.4b（2026-12-28 用户 report「地图上跑看不出来人在跑」）：isMoving 时切 run 姿势图
-        //（岔开腿的跑步姿，S8-B 10 张 × run），停下回 idle。单帧立绘 + 程序起伏读不出「跑」，姿势图才行
-        const wantUrl = QArt.heroUrl(this, this.isMoving ? 'run' : undefined);
+        // S8.4b 两帧跑动循环（2026-12-28 用户 report「run 和原图没有切换的过程……没有脚步交替感」）：
+        // 单帧 run 图拉着走没有交替感——经典二帧跑步循环 = 触地姿（双腿岔开 = run 图，身体最低）
+        // ↔ 过渡姿（双腿并拢 = idle 图，身体最高），按步频相位交替：sin 正半周显 idle、负半周显 run，
+        // 与下面的 bob 起伏同相位（高点并腿 / 低点岔腿触地，落步尘土也在负半周）——脚步交替感就出来了
+        const posePhase = Math.sin(s.walkPhase);
+        const wantUrl = QArt.heroUrl(this, this.isMoving ? (posePhase > 0 ? undefined : 'run') : undefined);
         if (wantUrl !== s.heroUrl) {
             const t = PIXI.Assets.get(wantUrl);
             if (t) { s.heroSprite.texture = t; s.heroUrl = wantUrl; }
