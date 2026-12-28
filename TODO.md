@@ -163,8 +163,8 @@
 
 - [x] ~~死监听清理：`map:visit`（3 处）、`resource:collect`（1 处）~~ 2026-12-16 已删（全项目从未 `emit`；进度由 `game.js::travelToMap` / `loadGame` 直接调用驱动）
 - [x] ~~`story-beat-engine` 的「进入地图触发叙事」路径~~ 已删该监听；`interQuestBeats` 条件本来就不按地图区分，行为不变
-- [ ] `battle:start` / `battle:multiEnemyUpdate` / `battle:targetSelected`：**2026-12-28 核实**——`battle:start` 事件已不存在（全库 0 引用，死条目）；后两个 `UIManager` L59-60 在听但**全库无人 emit**，仍待步 5 整理战斗事件时一并处理（`battle:dodge` 2026-12-20 已核实不是死监听：`handleSkillEffect` 一直有 emit，是「闪避姿态激活」；闪避成功另立 `battle:dodge-success`）
-- [ ] `mainQuest` / `dailyQuest` / `collectionSystem` 构造函数直接 `window.eventManager.on(...)` 不判空（只有 `story-beat-engine` 有延迟重试）；当前靠 `game.js` 在 `window.onload` 才实例化才没出事 → 加判空或把注册延后
+- [x] ~~`battle:start` / `battle:multiEnemyUpdate` / `battle:targetSelected`：**2026-12-28 核实**——`battle:start` 事件已不存在（全库 0 引用，死条目）；后两个 `UIManager` 在听但全库无人 emit，仍待步 5 整理战斗事件时一并处理~~ **2026-12-28 清理完成**：UIManager 的两个死监听 + `multiEnemyPanel` 更新链（updateOrder 条目 / case / `updateMultiEnemyPanel` 方法）+ `#multi-enemy-panel` DOM（index.html + skill-test.html 镜像）整链删除。**核实记录**：链路 2026-03-29 引入后从未有 emit 方（git -S 全历史确认）；多敌人切目标的 UI 反馈走 `battleScene.highlightTarget`（脚底金圈）+ `selectTarget`，面板是 3D 时代残留、真实游戏里从未显示过；`selectedTargetIndex` 状态本身是活的（战斗逻辑广泛使用），只删渲染链不删状态。事件表文档（event-system.md）同步见该文件
+- [x] ~~`mainQuest` / `dailyQuest` / `collectionSystem` 构造函数直接 `window.eventManager.on(...)` 不判空（只有 `story-beat-engine` 有延迟重试）；当前靠 `game.js` 在 `window.onload` 才实例化才没出事 → 加判空或把注册延后~~ **2026-12-28 核实：四个文件全部已有守卫，无需改动**——mainQuest L445 / dailyQuest L40 / collectionSystem L44 都是 `typeof window === 'undefined' || !window.eventManager` 判空 return + 重复注册防护（`_eventListenersRegistered`），story-beat-engine L24 判空 + setTimeout 延迟重试。条目过时（守卫先于条目存在，审计时没回写）
 - [x] `mainQuest.js::selectCollectResource` → `selectDungeonTemplate(levelInStage)`（2026-12-16）；同时删掉 `generateQuestFromTemplate` / `getQuestName` 里不可达的 `collect_*` case 和 `trackMainQuestProgress` 的 `case 'collect'`
 
 ---

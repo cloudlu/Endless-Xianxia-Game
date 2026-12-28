@@ -2377,10 +2377,6 @@
         <span id="battle-scene-title" class="hidden">战斗</span>
         <!-- 离开按钮：只给 fleeBattle 在副本中转发用（点击 exit-dungeon-btn），不显示 -->
         <button id="close-battle-modal" class="hidden"><i class="fa fa-times"></i></button>
-        <!-- 多敌人选择面板（多敌人战斗时显示）：底部居中，在技能栏左侧 -->
-        <div id="multi-enemy-panel" class="hidden absolute bottom-5 left-1/2 -translate-x-1/2 z-40 flex gap-2 justify-center">
-            <!-- 动态生成敌人卡片 -->
-        </div>
         <!-- 宠物血条：JS 会 toggle hidden，但 v2.0 战斗画面不显示宠物属性（灵宠血条在 PixiJS 画布里）；
              用 .battle-hidden 兜底，JS 去掉 hidden 也不显示 -->
         <div id="pet-health-panel" class="hidden battle-hidden absolute bottom-5 left-3 z-40 bg-paper border-2 border-ink rounded-q px-3 py-2">
