@@ -1,0 +1,2996 @@
+<!DOCTYPE html>
+<!-- 本文件由 scripts/make-skill-demo.mjs 生成（源自 index.html），勿手改；重跑生成脚本同步 -->
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>技能表现测试（demo）</title>
+    <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Ccircle cx='8' cy='8' r='7' fill='%231e293b'/%3E%3Ccircle cx='8' cy='8' r='5' fill='%2360a5fa'/%3E%3Cpath d='M8 3v10M3 8h10' stroke='%23ffffff' stroke-width='1' stroke-linecap='round'/%3E%3C/svg%3E">
+    <!-- 本地中文圆体「资源圆体 Resource Han Rounded CN」(SIL OFL 1.1)：Q 版 UI 的统一字体。
+         子集 = 源码全部字符 + ASCII/标点/符号 + GB2312 一级字兜底（玩家名等动态文本），Regular/Bold 两档 woff2 ≈ 0.7MB/档。
+         生成方式见 docs/guides/development.md「字体子集」。font-display:swap 保证弱网不阻塞渲染，回退到系统字体栈。 -->
+    <link rel="preload" href="lib/fonts/RHR-CN-Regular.woff2" as="font" type="font/woff2" crossorigin>
+    <link rel="preload" href="lib/fonts/RHR-CN-Bold.woff2" as="font" type="font/woff2" crossorigin>
+    <style>
+        @font-face {
+            font-family: 'Resource Han Rounded CN';
+            src: url('lib/fonts/RHR-CN-Regular.woff2') format('woff2');
+            font-weight: 400;
+            font-style: normal;
+            font-display: swap;
+        }
+        @font-face {
+            font-family: 'Resource Han Rounded CN';
+            src: url('lib/fonts/RHR-CN-Bold.woff2') format('woff2');
+            font-weight: 700;
+            font-style: normal;
+            font-display: swap;
+        }
+    </style>
+    <!-- Tailwind CSS（Play CDN 运行时，已本地化到 lib/，弱网/离线不再白屏；同步脚本 scripts/fetch-vendor-assets.mjs） -->
+    <script src="lib/tailwindcss-play.js"></script>
+    <!-- Font Awesome 6（本地） -->
+    <link href="lib/font-awesome/css/all.min.css" rel="stylesheet">
+    <!-- PixiJS（本地）：2D Q 版地图（qmap.js）与 2D 战斗场景（battle2d*.js）都用它 -->
+    <script src="lib/pixi.min.js"></script>
+    <!-- 统一的 Tailwind 配置 - Q 版仙侠「暖纸卷轴」（v2.0，2026-12）
+         色板从 Images/qstyle 立绘反推：暖白纸底 + 深棕描边 + 糖果色强调。
+         所有面板 / 按钮只用这里的语义色名，不再写死 hex（JS 侧 730 处 text-/bg-/border- 类全部经由 token 换肤） -->
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    colors: {
+                        // 纸底：页面 → 面板 → 凹陷层，三层暖白
+                        paper: '#FFF8EC',
+                        'paper-2': '#FDF1DC',
+                        'paper-3': '#F5E3C6',
+                        // 墨色：正文 / 次要 / 占位，深棕而非纯黑（与立绘描边同色系）
+                        ink: '#3D2B2B',
+                        'ink-soft': '#7A6560',
+                        'ink-faint': '#B3A29A',
+                        line: '#3D2B2B',
+                        // 主色：男主腰带青（原 primary #4a9eff）。ink 档 = 纸底可读的深青（白 5.7 / 纸黄 5.1 / 纸 5.4）
+                        primary: { DEFAULT: '#2FB5B0', ink: '#15736E' },
+                        secondary: '#259C98',
+                        accent: { DEFAULT: '#4FC9C4', ink: '#15736E' },
+                        // 金：境界 / 重要信息（原 #ffd700 过刺眼）
+                        // ink 档 = 纸底上可读的深金褐（5.5:1）：DEFAULT 只做底色 / 图标 / 描边，当字色用 gold-ink
+                        gold: { DEFAULT: '#F6B73C', dark: '#C98A1B', ink: '#8A5A0B' },
+                        // 灵力色（提亮一档，暖纸上更清楚）；ink 档 = 纸底可读的深紫（DEFAULT 只有 4.1:1）
+                        spirit: { DEFAULT: '#7C6BE8', light: '#A79BF0', ink: '#5B4BC4' },
+                        // 生命 / 成功
+                        life: '#4CC38A',
+                        success: '#4CC38A',
+                        // 背景色（旧名保留，语义改为「纸底」——旧 class 不用改）
+                        dark: '#FFF8EC',
+                        'dark-card': '#FFFFFF',
+                        light: '#3D2B2B',
+                        danger: '#EF5F6B',
+                        warning: '#F59E0B',
+                        // ---- Tailwind 调色板「浅档翻转」----
+                        // 旧 UI 把 200/300/400 当「深底上的可读字色」（text-yellow-400 金装名、text-purple-400 紫装名、
+                        // text-green-400 加成数值…约 180 处）。暖纸上这些浅色对比度只有 1.5–2.5:1，故把 200/300/400
+                        // 重定向到同色相的 700/650/600 深度（并向墨色偏 10% 统一色温），500–900（按钮底色）与 50/100 不变。
+                        // Play CDN 的 extend.colors 是深合并（已验证：只覆盖单档，不替换整个色族）。
+                        red: { 50: '#fef2f2', 100: '#fee2e2', 200: '#ad1e1e', 300: '#bd2222', 400: '#cc2727', 500: '#ef4444', 600: '#dc2626', 700: '#b91c1c', 800: '#991b1b', 900: '#7f1d1d' },
+                        orange: { 50: '#fff7ed', 100: '#ffedd5', 200: '#b53f0f', 300: '#c74a0f', 400: '#d9540f', 500: '#f97316', 600: '#ea580c', 700: '#c2410c', 800: '#9a3412', 900: '#7c2d12' },
+                        amber: { 50: '#fffbeb', 100: '#fef3c7', 200: '#a84f0c', 300: '#b95f0c', 400: '#c96f0a', 500: '#f59e0b', 600: '#d97706', 700: '#b45309', 800: '#92400e', 900: '#78350f' },
+                        yellow: { 50: '#fefce8', 100: '#fef9c3', 200: '#975d0b', 300: '#aa6f0a', 400: '#bc8108', 500: '#eab308', 600: '#ca8a04', 700: '#a16207', 800: '#854d0e', 900: '#713f12' },
+                        lime: { 50: '#f7fee7', 100: '#ecfccb', 200: '#4b7412', 300: '#568611', 400: '#619710', 500: '#84cc16', 600: '#65a30d', 700: '#4d7c0f', 800: '#3f6212', 900: '#365314' },
+                        green: { 50: '#f0fdf4', 100: '#dcfce7', 200: '#19783b', 300: '#1a8842', 400: '#1a9747', 500: '#22c55e', 600: '#16a34a', 700: '#15803d', 800: '#166534', 900: '#14532d' },
+                        emerald: { 50: '#ecfdf5', 100: '#d1fae5', 200: '#0a7053', 300: '#0b7e5b', 400: '#0b8b63', 500: '#10b981', 600: '#059669', 700: '#047857', 800: '#065f46', 900: '#064e3b' },
+                        teal: { 50: '#f0fdfa', 100: '#ccfbf1', 200: '#146f67', 300: '#137c73', 400: '#128a7f', 500: '#14b8a6', 600: '#0d9488', 700: '#0f766e', 800: '#115e59', 900: '#134e4a' },
+                        cyan: { 50: '#ecfeff', 100: '#cffafe', 200: '#136d86', 300: '#107a95', 400: '#0d87a5', 500: '#06b6d4', 600: '#0891b2', 700: '#0e7490', 800: '#155e75', 900: '#164e63' },
+                        sky: { 50: '#f0f9ff', 100: '#e0f2fe', 200: '#096395', 300: '#096fa6', 400: '#087bb7', 500: '#0ea5e9', 600: '#0284c7', 700: '#0369a1', 800: '#075985', 900: '#0c4a6e' },
+                        blue: { 50: '#eff6ff', 100: '#dbeafe', 200: '#204bc7', 300: '#2454d0', 400: '#275dd8', 500: '#3b82f6', 600: '#2563eb', 700: '#1d4ed8', 800: '#1e40af', 900: '#1e3a8a' },
+                        indigo: { 50: '#eef2ff', 100: '#e0e7ff', 200: '#4237ba', 300: '#483dc7', 400: '#4d43d2', 500: '#6366f1', 600: '#4f46e5', 700: '#4338ca', 800: '#3730a3', 900: '#312e81' },
+                        violet: { 50: '#f5f3ff', 100: '#ede9fe', 200: '#6828c8', 300: '#6f30d1', 400: '#7639da', 500: '#8b5cf6', 600: '#7c3aed', 700: '#6d28d9', 800: '#5b21b6', 900: '#4c1d95' },
+                        purple: { 50: '#faf5ff', 100: '#f3e8ff', 200: '#7823be', 300: '#812bca', 400: '#8a32d7', 500: '#a855f7', 600: '#9333ea', 700: '#7e22ce', 800: '#6b21a8', 900: '#581c87' },
+                        fuchsia: { 50: '#fdf4ff', 100: '#fae8ff', 200: '#981ea2', 300: '#a522b2', 400: '#b327c2', 500: '#d946ef', 600: '#c026d3', 700: '#a21caf', 800: '#86198f', 900: '#701a75' },
+                        pink: { 50: '#fdf2f8', 100: '#fce7f3', 200: '#b11a58', 300: '#bf2164', 400: '#cb276f', 500: '#ec4899', 600: '#db2777', 700: '#be185d', 800: '#9d174d', 900: '#831843' },
+                        rose: { 50: '#fff1f2', 100: '#ffe4e6', 200: '#b1153a', 300: '#c11a40', 400: '#d11e45', 500: '#f43f5e', 600: '#e11d48', 700: '#be123c', 800: '#9f1239', 900: '#881337' },
+                        // gray 整族换成墨色系（暖棕灰），不再是冷蓝灰
+                        gray: { 50: '#f9fafb', 100: '#f3f4f6', 200: '#D9CCC4', 300: '#B3A29A', 400: '#7A6560', 500: '#5C4A47', 600: '#4A3A38', 700: '#3D2B2B', 800: '#2E2020', 900: '#1F1515' },
+                        slate: { 50: '#f8fafc', 100: '#f1f5f9', 200: '#343f51', 300: '#3d485a', 400: '#465163', 500: '#64748b', 600: '#475569', 700: '#334155', 800: '#1e293b', 900: '#0f172a' }
+                    },
+                    fontFamily: {
+                        // 圆体优先；字体文件见 lib/fonts/（资源圆体，SIL OFL），@font-face 在下方样式块
+                        game: ['Resource Han Rounded CN', 'PingFang SC', 'Microsoft YaHei', 'Noto Sans SC', 'Arial', 'sans-serif']
+                    },
+                    borderRadius: {
+                        // Q 版贴纸：大圆角
+                        'q': '1rem',
+                        'q-lg': '1.25rem'
+                    },
+                    boxShadow: {
+                        // 硬阴影：贴纸 / 面板 / dock
+                        'q-sm': '0 2px 0 0 #3D2B2B',
+                        'q': '0 4px 0 0 #3D2B2B, 0 8px 16px rgba(61, 43, 43, 0.18)',
+                        'q-lg': '0 6px 0 0 #3D2B2B, 0 14px 28px rgba(61, 43, 43, 0.22)',
+                        'q-hover': '0 7px 0 0 #3D2B2B, 0 16px 30px rgba(61, 43, 43, 0.25)'
+                    }
+                }
+            }
+        }
+    </script>
+    <style type="text/tailwindcss">
+        @layer utilities {
+            .text-shadow {
+                text-shadow: 1px 1px 2px rgba(0, 0, 0, 0.5);
+            }
+            .bg-glass {
+                background: rgba(255, 255, 255, 0.1);
+                backdrop-filter: blur(10px);
+                -webkit-backdrop-filter: blur(10px);
+            }
+            .border-glass {
+                border: 1px solid rgba(255, 255, 255, 0.2);
+            }
+            #battle-area {
+                position: relative;
+                min-height: 200px;
+            }
+        }
+    </style>
+    <style>
+        /* 确保地图场景容器在底层 */
+        #battle-area {
+            position: relative;
+            z-index: 1;
+            overflow: hidden;
+        }
+        
+        /* 确保地图canvas在容器内 */
+        #map-canvas {
+            position: absolute;
+            top: 0;
+            left: 0;
+            z-index: 1;
+        }
+        /* Boss高亮脉冲动画 */
+        .boss-highlight {
+            animation: boss-pulse 1s ease-in-out infinite;
+            box-shadow: 0 0 15px 5px rgba(255, 215, 0, 0.8) !important;
+            border: 2px solid gold !important;
+        }
+        @keyframes boss-pulse {
+            0%, 100% {
+                box-shadow: 0 0 10px 3px rgba(255, 215, 0, 0.6);
+                transform: scale(1);
+            }
+            50% {
+                box-shadow: 0 0 20px 8px rgba(255, 215, 0, 1);
+                transform: scale(1.15);
+            }
+        }
+    </style>
+    <style>
+        body {
+            /* 暖纸底 + 左下青光 / 右上金光，呼应 qstyle 地图的水彩天光 */
+            background-color: #FFF8EC;
+            background-image:
+                radial-gradient(ellipse at 15% 85%, rgba(47, 181, 176, 0.14) 0%, transparent 55%),
+                radial-gradient(ellipse at 85% 10%, rgba(246, 183, 60, 0.16) 0%, transparent 55%),
+                linear-gradient(180deg, #FFF8EC 0%, #FDF1DC 100%);
+            background-size: cover;
+            background-position: center;
+            background-attachment: fixed;
+            color: #3D2B2B;
+            color-scheme: light;
+        }
+        .game-container {
+            min-height: 100vh;
+        }
+        /* ===== L2 手游式布局：顶部 44px 状态条 + 地图铺满到底（2026-12-20 移除 dock，随身入口全部收到顶部，地图 100% 铺满） ===== */
+        :root {
+            --hud-top: 44px;    /* 状态条高度 */
+        }
+        #game-area-container {
+            position: fixed;
+            top: var(--hud-top);
+            left: 0;
+            right: 0;
+            bottom: 0;
+            border-radius: 0;
+            border: none;
+        }
+        nav {
+            position: relative;
+            z-index: 50;
+            height: var(--hud-top);
+            padding: 0 12px;
+            display: flex;
+            align-items: center;
+        }
+        /* 状态条内所有子元素不换行、垂直居中 */
+        nav > .hud-row {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            width: 100%;
+            min-width: 0;
+            flex-wrap: nowrap;
+        }
+        /* 头像下拉菜单（人物详情 / 退出 / 注销） */
+        #avatar-menu {
+            position: absolute;
+            top: calc(var(--hud-top) + 2px);
+            left: 8px;
+            z-index: 60;
+            min-width: 168px;
+            background: #FFFFFF;
+            border: 2px solid #3D2B2B;
+            border-radius: 14px;
+            box-shadow: 0 4px 0 0 #3D2B2B;
+            padding: 6px;
+            display: none;
+        }
+        #avatar-menu.open { display: block; }
+        #avatar-menu button {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            width: 100%;
+            padding: 8px 10px;
+            border-radius: 10px;
+            font-size: 13px;
+            color: #3D2B2B;
+            text-align: left;
+            transition: background 0.15s;
+        }
+        #avatar-menu button:hover { background: #FDF1DC; }
+        #avatar-menu button.danger { color: #EF5F6B; }
+        /* ===== 顶部随身入口（2026-12-20）：背包 / 技能 / 灵兽 / 自动 四个小纸贴按钮并进状态条，不再占地图空间 ===== */
+        .hud-top-actions {
+            display: flex;
+            align-items: center;
+            gap: 4px;
+            flex-shrink: 0;
+        }
+        .hud-top-btn {
+            position: relative;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 4px;
+            height: 30px;
+            padding: 0 8px;
+            border-radius: 10px;
+            background: #FFFFFF;
+            border: 2px solid #3D2B2B;
+            box-shadow: 0 2px 0 0 #3D2B2B;
+            color: #3D2B2B;
+            font-size: 11px;
+            font-weight: 700;
+            line-height: 1;
+            white-space: nowrap;
+            transition: transform 0.1s, box-shadow 0.1s, background 0.15s;
+            cursor: pointer;
+        }
+        .hud-top-btn i { font-size: 13px; line-height: 1; }
+        /* B9 图标图（game.js::_applyDockArt 注入）：盖在 FA 上；图 404 自动移除 → FA 回来 */
+        .hud-top-btn .dock-icon-img {
+            width: 22px;
+            height: 22px;
+            object-fit: contain;
+            display: block;
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            translate: -50% -50%;
+            pointer-events: none;
+        }
+        .hud-top-btn:has(.dock-icon-img) i.fa { visibility: hidden; }
+        .hud-top-btn:has(.dock-icon-img) > span { visibility: hidden; }
+        .hud-top-btn:hover { background: #FFF8EC; transform: translateY(-1px); box-shadow: 0 3px 0 0 #3D2B2B; }
+        .hud-top-btn:active { transform: translateY(1px); box-shadow: 0 1px 0 0 #3D2B2B; }
+        .hud-top-btn.auto-on { background: #4CC38A; box-shadow: 0 2px 0 0 #2E8A5F; }
+        .hud-top-btn.auto-on i, .hud-top-btn.auto-on span { color: #FFFFFF; }
+        .hud-top-btn.auto-on:hover { background: #5BD39A; }
+        /* 顶部按钮 tooltip 默认向下弹一点会被状态条挡住：改成向上弹（状态条本身 z 50，tooltip z 9999） */
+        .hud-top-btn[data-tooltip]::after { top: auto; bottom: -38px; }
+        .hud-top-btn[data-tooltip]::before { top: auto; bottom: -14px; transform: translateX(-50%) rotate(180deg); }
+        /* 攻击按钮（2026-12-20 改版）：不再固定在 dock，而是走到敌人身旁（攻击距离内）才出现。
+           40px 小圆钮 + 双剑交叉 + 呼吸脉冲；map.js::_positionEnemyAttackButton 每帧按距离显隐并按 qmap 锚点写 left/top。 */
+        .enemy-attack-btn {
+            position: fixed;
+            z-index: 40;
+            width: 40px;
+            height: 40px;
+            padding: 0;
+            border-radius: 50%;
+            background: linear-gradient(180deg, #FF7B85 0%, #EF5F6B 100%);
+            border: 2px solid #3D2B2B;
+            box-shadow: 0 3px 0 0 #B83C48, 0 4px 10px rgba(61, 43, 43, 0.26);
+            color: #FFFFFF;
+            cursor: pointer;
+            translate: -50% -50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            animation: enemy-attack-pulse 1.15s ease-in-out infinite;
+        }
+        .enemy-attack-btn.hidden { display: none; }
+        /* 下方 [data-tooltip] 的 position: relative（同特异性、后出现）会盖掉上面的 fixed → 这里用更高特异性钉死 */
+        .enemy-attack-btn[data-tooltip] { position: fixed; }
+        .enemy-attack-btn:hover { filter: brightness(1.06); }
+        .enemy-attack-btn:active { box-shadow: 0 1px 0 0 #B83C48; }
+        .enemy-attack-swords {
+            position: relative;
+            width: 24px;
+            height: 24px;
+            display: block;
+            pointer-events: none;
+        }
+        .enemy-attack-swords i {
+            position: absolute;
+            left: 50%;
+            top: 50%;
+            font-size: 18px;
+            line-height: 1;
+            color: #FFFFFF;
+            text-shadow: 0 2px 0 rgba(61, 43, 43, 0.35);
+            transform-origin: 50% 50%;
+        }
+        .enemy-attack-swords .sword-l { transform: translate(-50%, -50%) rotate(-45deg); animation: enemy-sword-l 0.9s ease-in-out infinite; }
+        .enemy-attack-swords .sword-r { transform: translate(-50%, -50%) rotate(45deg); animation: enemy-sword-r 0.9s ease-in-out infinite; }
+        @keyframes enemy-attack-pulse {
+            0%, 100% { transform: scale(1); }
+            50% { transform: scale(1.08); }
+        }
+        @keyframes enemy-sword-l {
+            0%, 100% { transform: translate(-50%, -50%) rotate(-45deg) translateY(0); }
+            50% { transform: translate(-50%, -50%) rotate(-58deg) translateY(-2px); }
+        }
+        @keyframes enemy-sword-r {
+            0%, 100% { transform: translate(-50%, -50%) rotate(45deg) translateY(0); }
+            50% { transform: translate(-50%, -50%) rotate(58deg) translateY(-2px); }
+        }
+        /* 敌人详情卡的精英 / BOSS 描边色已删（v2.18）：卡上不再标精英 / BOSS，地图脚底光环 + 名字牌颜色已经说明 */
+        /* 关键事件纸贴（src/ui/Toast.js）：顶部居中、最多 3 条堆叠。
+           位移用 translate 属性（不占 transform，和 Tailwind 的 -translate-x-1/2 / 贴纸硬阴影都不冲突） */
+        .toast {
+            display: flex; align-items: center; gap: 10px;
+            padding: 8px 16px 8px 10px; min-width: 200px; max-width: 90vw;
+            background: #FDF1DC; border: 2px solid #3D2B2B; border-radius: 18px;
+            box-shadow: 4px 4px 0 0 #3D2B2B;
+            transition: opacity .25s ease, translate .25s cubic-bezier(.34, 1.56, .64, 1);
+            translate: 0 -18px; opacity: 0;
+        }
+        .toast.toast-in { translate: 0 0; opacity: 1; }
+        .toast.toast-out { translate: 0 -14px; opacity: 0; }
+        .toast-icon {
+            width: 36px; height: 36px; border-radius: 50%; flex-shrink: 0;
+            display: flex; align-items: center; justify-content: center;
+            font-size: 16px; border: 2px solid #3D2B2B;
+        }
+        .toast-gold   .toast-icon { background: #F6B73C; color: #3D2B2B; }
+        .toast-purple .toast-icon { background: #C9A7F5; color: #3D2B2B; }
+        .toast-spirit .toast-icon { background: #A8E6CF; color: #3D2B2B; }
+        .toast-paper  .toast-icon { background: #FFF8EC; color: #3D2B2B; }
+        .toast-title { font-weight: 700; font-size: 14px; color: #3D2B2B; line-height: 1.2; }
+        .toast-sub { font-size: 12px; color: #6B5B5B; line-height: 1.2; margin-top: 1px; }
+        .toast.border-quality-white  { border-color: #C9BAB2; }
+        .toast.border-quality-blue   { border-color: #275DD8; }
+        .toast.border-quality-purple { border-color: #8A32D7; }
+        .toast.border-quality-gold   { border-color: #BC8108; }
+        .toast.border-quality-rainbow { border-color: #8A32D7; box-shadow: 4px 4px 0 0 #F6B73C; }
+        /* ========== 突破光环动画（game.js::playBreakthroughFx 建层，#breakthrough-fx，2.4s 后整层删除）==========
+           金紫双色：脉冲环 ×3（金 #F6B73C / 紫 #C9A7F5）+ 中心光柱 + 上升粒子 + 境界大字。纯 CSS，无 PIXI 依赖。 */
+        #breakthrough-fx {
+            position: fixed; inset: 0; z-index: 90; pointer-events: none;
+            display: flex; align-items: center; justify-content: center;
+            animation: bt-layer-fade 2.4s ease forwards;
+        }
+        @keyframes bt-layer-fade { 0%, 78% { opacity: 1; } 100% { opacity: 0; } }
+        #breakthrough-fx .bt-ring {
+            position: absolute; left: 50%; top: 50%; width: 60px; height: 60px;
+            border: 4px solid #F6B73C; border-radius: 50%;
+            translate: -50% -50%;
+            animation: bt-ring 1.6s cubic-bezier(.2, .7, .3, 1) forwards;
+            box-shadow: 0 0 24px 6px rgba(246, 183, 60, .55);
+        }
+        #breakthrough-fx .bt-ring-2 { border-color: #C9A7F5; animation-delay: .28s; box-shadow: 0 0 24px 6px rgba(201, 167, 245, .5); }
+        #breakthrough-fx .bt-ring-3 { border-color: #F6B73C; animation-delay: .56s; box-shadow: 0 0 30px 10px rgba(246, 183, 60, .45); }
+        @keyframes bt-ring {
+            0%   { width: 60px; height: 60px; opacity: 0; }
+            12%  { opacity: 1; }
+            100% { width: min(130vw, 130vh); height: min(130vw, 130vh); opacity: 0; }
+        }
+        #breakthrough-fx .bt-beam {
+            position: absolute; left: 50%; top: 50%; width: 10px; height: 0;
+            translate: -50% -50%;
+            background: linear-gradient(to top, rgba(246,183,60,.9), rgba(201,167,245,.0));
+            border-radius: 50%;
+            animation: bt-beam 1.4s ease-out forwards;
+        }
+        @keyframes bt-beam {
+            0%   { height: 0; opacity: .95; }
+            100% { height: 100vh; opacity: 0; }
+        }
+        #breakthrough-fx .bt-particle {
+            position: absolute; bottom: -20px; width: 8px; height: 8px; border-radius: 50%;
+            background: radial-gradient(circle, #F6B73C 30%, rgba(201,167,245,.9));
+            animation: bt-rise 1.4s ease-in forwards;
+            opacity: 0;
+        }
+        @keyframes bt-rise {
+            0%   { transform: translateY(0) scale(.6); opacity: 0; }
+            18%  { opacity: 1; }
+            100% { transform: translateY(-88vh) scale(1.15); opacity: 0; }
+        }
+        #breakthrough-fx .bt-label {
+            position: relative; font-size: 52px; font-weight: 900; letter-spacing: 10px;
+            color: #F6B73C; text-shadow: 0 0 18px rgba(201,167,245,.9), 0 0 42px rgba(246,183,60,.55), 3px 3px 0 #3D2B2B;
+            animation: bt-pop .9s cubic-bezier(.34, 1.56, .64, 1) both;
+        }
+        #breakthrough-fx .bt-sub {
+            position: absolute; margin-top: 74px; font-size: 20px; font-weight: 700; letter-spacing: 8px;
+            color: #FFF8EC; text-shadow: 0 0 14px rgba(201,167,245,.85), 2px 2px 0 #3D2B2B;
+            animation: bt-pop 1.1s cubic-bezier(.34, 1.56, .64, 1) .18s both;
+        }
+        @keyframes bt-pop {
+            0%   { transform: scale(.4); opacity: 0; }
+            55%  { transform: scale(1.12); opacity: 1; }
+            100% { transform: scale(1); opacity: 1; }
+        }
+        /* 状态条上的圆形图标按钮 */
+        .hud-icon-btn {
+            position: relative;   /* #sect-badge 红点的定位容器 */
+            width: 30px;
+            height: 30px;
+            border-radius: 10px;
+            background: #FFFFFF;
+            border: 2px solid #3D2B2B;
+            box-shadow: 0 2px 0 0 #3D2B2B;
+            color: #3D2B2B;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 13px;
+            transition: transform 0.1s, box-shadow 0.1s, background 0.15s;
+        }
+        .hud-icon-btn:hover { background: #FFF8EC; transform: translateY(-1px); box-shadow: 0 3px 0 0 #3D2B2B; }
+        .hud-icon-btn:active { transform: translateY(1px); box-shadow: 0 1px 0 0 #3D2B2B; }
+        .hud-icon-btn.on { background: #2FB5B0; }
+        .hud-icon-btn.on i { color: #FFFFFF; }
+        /* 自动战斗开启时的发光描边 */
+        .hud-icon-btn.auto-on { background: #4CC38A; box-shadow: 0 2px 0 0 #2E8A5F; }
+        /* 状态条资源胶囊 */
+        .hud-pill {
+            display: flex;
+            align-items: center;
+            gap: 4px;
+            height: 26px;
+            padding: 0 8px;
+            border-radius: 13px;
+            background: #FFFFFF;
+            border: 2px solid rgba(61, 43, 43, 0.35);
+            font-size: 12px;
+            font-weight: 600;
+            color: #3D2B2B;
+            white-space: nowrap;
+        }
+        .hud-pill i { font-size: 12px; }
+        /* 资源胶囊图标（B10）：有 Q 版图时 <img class="hud-pill-img"> 插在 FA <i> 前面并遮住它；图 404 → img 自删，FA 自动回来 */
+        .hud-pill-img { width: 16px; height: 16px; object-fit: contain; display: block; flex-shrink: 0; }
+        .hud-pill-img + i.fa { display: none; }
+        .hud-sep {
+            width: 2px;
+            height: 22px;
+            border-radius: 1px;
+            background: rgba(61, 43, 43, 0.15);
+            flex-shrink: 0;
+        }
+        /* 回宗门按钮上的红点（#sect-badge）：野外有可交的主线 / 每日任务 → 提示回家。小号的 hud-icon-btn 专用 */
+        .hud-badge {
+            position: absolute;
+            top: -5px;
+            right: -5px;
+            min-width: 16px;
+            height: 16px;
+            padding: 0 4px;
+            border-radius: 8px;
+            background: #EF5F6B;
+            border: 2px solid #3D2B2B;
+            color: #FFFFFF;
+            font-size: 9px;
+            font-weight: 700;
+            line-height: 1;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            pointer-events: none;
+        }
+        .hud-badge.hidden { display: none; }
+        /* ===== 统一 Q 版弹窗外壳：所有 `fixed inset-0` 遮罩的第一层子元素 = 纸白贴纸卡 =====
+           优先级低于 Tailwind 工具类（生成的样式表在 inline <style> 之后），所以只补 Tailwind 类没覆盖的属性；
+           需要覆盖的（圆角 / 描边 / 阴影）用 !important，因为旧外壳的 rounded-xl / border-blue-500/30 等必须让位 */
+        .fixed.inset-0 > div:first-child:not(#story-chapter-title) {
+            background: #FFFFFF;
+            border: 2px solid #3D2B2B !important;
+            border-radius: 20px !important;
+            box-shadow: 0 6px 0 0 #3D2B2B, 0 16px 40px rgba(61, 43, 43, 0.18) !important;
+        }
+        /* 战斗弹窗 / 剧情覆盖层 / 通知类不是「卡片」：排除。
+           剧情覆盖层是全屏场景底（.q-story-stage 自带渐变）；它的首子元素是章节横匾（.q-story-title 自带纸白底 + 金褐描边 + 圆角 + 硬阴影），
+           上面用 :not(#story-chapter-title) 排除，所以覆盖层只需豁免会盖掉场景底的 background / box-shadow / border-radius */
+        #battle-modal, #battle-modal > div:first-child { background: transparent; border: none !important; box-shadow: none !important; border-radius: 0 !important; }
+        #story-overlay { border: none !important; box-shadow: none !important; border-radius: 0 !important; }
+        #battle-modal { background: #FFF8EC; }
+        /* ===== L3 面板内部共享件（Q 版纸贴词汇：纸白卡 / 凹陷层 / 墨描边按钮 / 硬阴影）=====
+           面板 HTML 用 q-card / q-inset / q-btn / q-close / q-h3；它们是普通类（优先级低于 Tailwind 工具类），
+           面板可用 Tailwind 微调尺寸。颜色全部走 token：纸三层 + 墨 + 金（底色）/ 金褐（字） */
+        .q-card { background: #FFFFFF; border: 2px solid #3D2B2B; border-radius: 16px; box-shadow: 0 3px 0 0 #3D2B2B; }
+        .q-inset { background: #FDF1DC; border: 2px solid rgba(61, 43, 43, 0.12); box-shadow: none; }
+        .q-h3 { display: flex; align-items: center; gap: 6px; margin-bottom: 8px; font-size: 13px; font-weight: 700; color: #3D2B2B; letter-spacing: 0.02em; }
+        .q-h3 i { font-size: 13px; }
+        .q-close {
+            width: 34px; height: 34px; border-radius: 50%;
+            background: #FFFFFF; color: #3D2B2B; border: 2px solid #3D2B2B; box-shadow: 0 3px 0 0 #3D2B2B;
+            font-size: 16px; line-height: 1; cursor: pointer;
+            transition: transform 0.1s, box-shadow 0.1s, background 0.15s;
+        }
+        .q-close:hover { background: #FFE3E6; color: #EF5F6B; transform: translateY(-1px); box-shadow: 0 4px 0 0 #3D2B2B; }
+        .q-close:active { transform: translateY(2px); box-shadow: 0 1px 0 0 #3D2B2B; }
+        .q-btn {
+            display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+            padding: 9px 14px; border-radius: 12px; font-size: 14px; font-weight: 700; line-height: 1;
+            background: #FFFFFF; color: #3D2B2B; border: 2px solid #3D2B2B; box-shadow: 0 3px 0 0 #3D2B2B;
+            cursor: pointer; transition: transform 0.1s, box-shadow 0.1s, filter 0.15s;
+        }
+        .q-btn:hover { transform: translateY(-2px); box-shadow: 0 5px 0 0 #3D2B2B; }
+        .q-btn:active { transform: translateY(2px); box-shadow: 0 1px 0 0 #3D2B2B; }
+        .q-btn:disabled { cursor: not-allowed; filter: grayscale(0.6) opacity(0.55); transform: none; box-shadow: 0 3px 0 0 #3D2B2B; }
+        .q-btn-gold { background: #F6B73C; }
+        .q-btn-gold:not(:disabled):hover { background: #FFC94F; }
+        .q-btn-primary { background: #2FB5B0; color: #3D2B2B; }              /* 青底配墨字 5.3:1；白字只有 2.5:1 */
+        .q-btn-primary:not(:disabled):hover { background: #3FC9C4; }
+        /* 属性卡：凹陷纸层，标签用语义色（L1 翻转后的深档），数值墨色大字 */
+        .q-stat { display: flex; align-items: center; gap: 8px; padding: 7px 10px; border-radius: 12px; background: #FDF1DC; border: 2px solid rgba(61, 43, 43, 0.12); min-height: 46px; }
+        .q-stat-label { font-size: 12px; font-weight: 700; }
+        .q-stat-value { font-weight: 700; color: #3D2B2B; font-size: 15px; font-variant-numeric: tabular-nums; }
+        .q-stat-value.text-lg { font-size: 18px; }
+        /* 总战力：金底墨字（重点信息用底色而不是浅色字） */
+        .q-power { display: flex; align-items: center; justify-content: space-between; padding: 6px 14px; border-radius: 12px; background: #F6B73C; border: 2px solid #3D2B2B; box-shadow: 0 3px 0 0 #3D2B2B; }
+        .q-power .q-stat-value { font-size: 24px; }
+        .q-power .q-stat-value.text-2xl { font-size: 24px; }
+        /* 装备槽：方形纸卡 + 图标 + 小字标签；描边色由 equipment.updateSingleEquipmentSlot 按品质内联写入 */
+        .q-slot {
+            position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px;
+            aspect-ratio: 1 / 1; border-radius: 12px; background: #FFFFFF; border: 2px solid rgba(61, 43, 43, 0.15);
+            cursor: pointer; transition: transform 0.1s, box-shadow 0.1s;
+        }
+        .q-slot i.fa { font-size: 20px; color: #B3A29A; }
+        .q-slot img { position: absolute; inset: 0; margin: auto; }
+        .q-slot > span { font-size: 11px; color: #7A6560; line-height: 1; }
+        .q-slot:hover { transform: translateY(-2px); box-shadow: 0 3px 0 0 rgba(61, 43, 43, 0.4); }
+        .q-slot.selected { box-shadow: 0 0 0 3px #F6B73C; }
+        /* 环绕式装备槽（2026-12-23）：立绘相框内左右两列留白带。grid 3 列（17% | 弹性中轴 | 17%），
+           align-content: space-between 让两列各 4 槽上下贴边；padding 压住相框圆角。
+           选择器必须 .q-slot.q-slot-doll 双类：单类会被上面 .q-slot 的 position:relative 同特异性覆盖。 */
+        .equip-doll-slots {
+            position: absolute; inset: 0; z-index: 2;
+            display: grid; grid-template-columns: 17% 1fr 17%;
+            align-content: space-between; justify-items: center;
+            padding: 2.5% 1%;
+            pointer-events: none;
+        }
+        .q-slot.q-slot-doll {
+            position: static;           /* 相对 .equip-doll-slots 定位，不相对自身文档流 */
+            pointer-events: auto;
+        }
+        .equip-doll-slots .q-slot-doll { width: 100%; }
+        .equip-doll-slots .q-slot-doll:nth-child(odd)  { grid-column: 1; }  /* 左列：武器/灵宝/法器/护符 */
+        .equip-doll-slots .q-slot-doll:nth-child(even) { grid-column: 3; }  /* 右列：头盔/护甲/下裳/靴子 */
+        /* 境界角标（装备槽 / 背包格子右上角；文案 + class 由 equipment.getRealmBadge 给）：玩家「怎么知道现在是什么阶段的装备」。
+           和品质色（白 / 蓝 / 紫 / 金 / 彩 = 描边 + 字色）在维度上错开：境界是圆角小方块 + 递进色阶（墨 → 青 → 绿 → 橙 → 紫 → 赤金），品质仍是描边。 */
+        .q-realm-badge {
+            position: absolute; top: -5px; right: -5px; z-index: 2;
+            min-width: 16px; height: 16px; padding: 0 4px; border-radius: 5px;
+            display: inline-flex; align-items: center; justify-content: center;
+            font-size: 10px; font-weight: 700; line-height: 1; color: #FFFFFF;
+            border: 1.5px solid #3D2B2B; box-shadow: 0 1.5px 0 0 #3D2B2B; pointer-events: none;
+        }
+        .q-realm-0 { background: #6B7A8C; }   /* 武者：石青 */
+        .q-realm-1 { background: #2E8B8B; }   /* 炼气：青 */
+        .q-realm-2 { background: #2F8F5B; }   /* 筑基：绿 */
+        .q-realm-3 { background: #D9822B; }   /* 金丹：丹橙 */
+        .q-realm-4 { background: #7A4FB8; }   /* 元婴：紫 */
+        .q-realm-5 { background: #B8231D; }   /* 化神：赤 */
+        /* 覆盖 .q-slot > span 的通用小字样式（角标是 span） */
+        .q-slot > span.q-realm-badge { font-size: 10px; color: #FFFFFF; line-height: 1; }
+        /* 背包格子 .q-item 是 overflow: hidden，角标贴在格内右上角 */
+        .q-item > .q-realm-badge { top: 2px; right: 2px; }
+        /* 人物面板「背包」页列表里的行内境界标（不 absolute，跟在名字后面） */
+        .q-realm-inline {
+            display: inline-flex; align-items: center; justify-content: center;
+            min-width: 16px; height: 16px; padding: 0 4px; border-radius: 5px; flex-shrink: 0;
+            font-size: 10px; font-weight: 700; line-height: 1; color: #FFFFFF;
+            border: 1.5px solid #3D2B2B; box-shadow: 0 1.5px 0 0 #3D2B2B;
+        }
+        /* 按钮小号 + 危险款（背包 / 后续面板复用） */
+        .q-btn-sm { padding: 6px 10px; font-size: 13px; border-radius: 10px; box-shadow: 0 2px 0 0 #3D2B2B; }
+        .q-btn-sm:hover { box-shadow: 0 4px 0 0 #3D2B2B; }
+        .q-btn-sm:active { box-shadow: 0 1px 0 0 #3D2B2B; }
+        .q-btn-danger { background: #FFFFFF; color: #C82333; border-color: #C82333; box-shadow: 0 3px 0 0 #C82333; }
+        .q-btn-danger:hover { background: #FFE3E6; box-shadow: 0 5px 0 0 #C82333; }
+        .q-btn-danger:active { box-shadow: 0 1px 0 0 #C82333; }
+        /* Tab：纸贴页签；选中 = 青底墨字（JS 只切 .active，不再 toggle 渐变 class） */
+        .q-tab {
+            display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+            padding: 7px 12px; border-radius: 10px; font-size: 13px; font-weight: 700; line-height: 1;
+            background: #FFFFFF; color: #7A6560; border: 2px solid rgba(61, 43, 43, 0.15); cursor: pointer;
+            transition: transform 0.1s, background 0.15s, color 0.15s, border-color 0.15s;
+        }
+        .q-tab:hover { background: #FDF1DC; color: #3D2B2B; border-color: rgba(61, 43, 43, 0.4); }
+        .q-tab.active { background: #2FB5B0; color: #3D2B2B; border-color: #3D2B2B; box-shadow: 0 2px 0 0 #3D2B2B; }
+        .q-tab.active:hover { background: #3FC9C4; }
+        /* 外传 tab 的「新」角标（game.js::switchQuestTab 按 hasClaimableSideStory 切 .q-tab-new）：金色浮角 */
+        .q-tab-new { position: relative; }
+        .q-tab-new::after {
+            content: '新'; position: absolute; top: -7px; right: -7px;
+            min-width: 16px; height: 16px; padding: 0 3px; border-radius: 8px;
+            background: #F6B73C; color: #3D2B2B; border: 2px solid #3D2B2B;
+            font-size: 10px; font-weight: 900; line-height: 12px; text-align: center;
+            box-shadow: 0 1px 0 0 #3D2B2B;
+        }
+        /* 设置弹窗的滑块（S2 技能语音音量 / 语速）：墨线轨道 + 青色圆钮 */
+        .q-range { -webkit-appearance: none; appearance: none; width: 100%; height: 10px; border-radius: 999px; background: #FDF1DC; border: 2px solid #3D2B2B; outline: none; cursor: pointer; }
+        .q-range::-webkit-slider-thumb { -webkit-appearance: none; appearance: none; width: 22px; height: 22px; border-radius: 50%; background: #2FB5B0; border: 2px solid #3D2B2B; box-shadow: 0 2px 0 0 #3D2B2B; cursor: pointer; }
+        .q-range::-webkit-slider-thumb:hover { background: #3FC9C4; }
+        .q-range::-moz-range-thumb { width: 22px; height: 22px; border-radius: 50%; background: #2FB5B0; border: 2px solid #3D2B2B; box-shadow: 0 2px 0 0 #3D2B2B; cursor: pointer; }
+        /* 背包物品格：纸白方卡 + 品质描边（border class 由 JS 按品质加）；名字 10px 墨字 */
+        .q-item {
+            position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
+            aspect-ratio: 1 / 1; padding: 4px; border-radius: 10px; background: #FFFFFF;
+            border: 2px solid rgba(61, 43, 43, 0.15); box-shadow: 0 2px 0 0 rgba(61, 43, 43, 0.25);
+            cursor: pointer; overflow: hidden; transition: transform 0.1s, box-shadow 0.1s;
+        }
+        .q-item:hover { transform: translateY(-2px); box-shadow: 0 4px 0 0 rgba(61, 43, 43, 0.35); }
+        .q-item-icon { font-size: 18px; color: #3D2B2B; }
+        .q-item-name { font-size: 10px; line-height: 1.1; color: #3D2B2B; text-align: center; width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        .q-item-img { width: 100%; height: 100%; object-fit: cover; border-radius: 6px; }
+        /* 物品悬停卡（JS 建节点、定位置；外观在这里）：纸白 + 墨描边 + 硬阴影 */
+        .q-tip {
+            position: absolute; z-index: 50; width: max-content; max-width: 240px; padding: 10px 12px;
+            background: #FFFFFF; border: 2px solid #3D2B2B; border-radius: 12px; box-shadow: 0 3px 0 0 #3D2B2B;
+            font-size: 12px; line-height: 1.5; color: #7A6560;
+        }
+        .q-tip-name { font-size: 13px; font-weight: 700; margin-bottom: 4px; color: #3D2B2B; }
+        .q-tip-row { color: #7A6560; }
+        .q-tip-desc { color: #3D2B2B; margin-top: 2px; }
+        /* 属性明细 tooltip（bindCustomTooltip 用 fixed + style.left/top 定位） */
+        .q-tip-fixed { position: fixed; z-index: 9999; max-width: 280px; pointer-events: none; }
+        /* 敌人详情卡：贴在怪头顶的纸贴小 tooltip。纸白 + 墨描边 + 硬阴影（和 .q-tip 同一套），::before 是朝下的尖角，
+           --q-tip-x 由 map.js::_positionEnemyCard 写（跟着锚点水平位置）；.below = 怪太靠上时翻到脚底下方，尖角改朝上 */
+        .q-tip-card {
+            --q-tip-x: 24px;
+            position: fixed; left: 0; top: 0; z-index: 40; pointer-events: none;
+            padding: 8px 12px; min-width: 120px;
+            background: #FFFFFF; border: 2px solid #3D2B2B; border-radius: 12px;
+            box-shadow: 0 3px 0 0 #3D2B2B;
+            font-size: 12px; line-height: 1.2; color: #3D2B2B; white-space: nowrap;
+        }
+        .q-tip-card::before {
+            content: ''; position: absolute; left: var(--q-tip-x); top: -9px; width: 12px; height: 12px;
+            background: #FFFFFF; border-left: 2px solid #3D2B2B; border-top: 2px solid #3D2B2B;
+            transform: translateX(-50%) rotate(45deg);
+        }
+        .q-tip-card.below::before { top: auto; bottom: -9px; transform: translateX(-50%) rotate(225deg); }
+        /* 强弱判定：文字 + 同色底胶囊（map.js::_enemyThreat 只切 class） */
+        .q-threat { display: inline-flex; align-items: center; padding: 2px 8px; border-radius: 999px; font-weight: 700; }
+        .q-threat-easy   { background: #E3F4EA; color: #177A52; }
+        .q-threat-even   { background: #FFF3D6; color: #8A5A0B; }
+        .q-threat-hard   { background: #FDECEA; color: #C5281D; }
+        .q-threat-elite  { background: #FFF3D6; color: #8A5A0B; box-shadow: inset 0 0 0 1px #F2B705; }
+        .q-threat-boss   { background: #F1E9FB; color: #6D28D9; }
+        .q-tip-drops { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px; }
+        .q-tip-drops .q-tag { padding: 1px 7px; font-size: 11px; }
+        /* 合成槽：圆形纸卡（JS 只写内容和 drag-over） */
+        .q-craft-slot {
+            display: flex; align-items: center; justify-content: center; width: 64px; height: 64px; border-radius: 50%;
+            background: #FFFFFF; border: 2px dashed rgba(61, 43, 43, 0.3); padding: 4px; overflow: hidden;
+            transition: transform 0.1s, border-color 0.15s, box-shadow 0.1s;
+        }
+        .q-craft-slot.drag-over { border-style: solid; border-color: #2FB5B0; background: #E6FAF9; transform: scale(1.08); box-shadow: 0 0 0 3px rgba(47, 181, 176, 0.35); }
+        .q-craft-result { border-style: solid; border-color: #3D2B2B; box-shadow: 0 3px 0 0 #3D2B2B; }
+        .q-craft-item { display: flex; flex-direction: column; align-items: center; gap: 2px; font-size: 10px; line-height: 1.1; text-align: center; width: 100%; }
+        .q-craft-icon { font-size: 16px; color: #3D2B2B; }
+        .q-craft-name { width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 700; }
+        .q-craft-fail { animation: q-shake 0.4s ease; }
+        @keyframes q-shake { 0%, 100% { transform: translateX(0); } 25% { transform: translateX(-4px); } 75% { transform: translateX(4px); } }
+        /* 右键菜单项 */
+        .q-menu-item { padding: 8px 14px; font-size: 13px; font-weight: 700; color: #3D2B2B; display: flex; align-items: center; gap: 8px; cursor: pointer; transition: background 0.15s; }
+        .q-menu-item:hover { background: #FDF1DC; }
+        .q-menu-item-danger { color: #C82333; }
+        .q-menu-item-danger:hover { background: #FFE3E6; }
+        /* 战斗画面不显示的元素：JS 会 toggle hidden，这里兜底强制隐藏 */
+        .battle-hidden { display: none !important; }
+        /* 战斗技能栏按钮（A1）：Q 版技能图是透明菱形底牌 → 按钮透明底 + 图 object-contain（旧 bg-primary / bg-accent 圆底会从透明处露出来）。
+           普攻 / 已装备：满亮；未装备 .q-skill-btn-img-off：半透明 + 灰度。旧 jpg 满幅方图走同一套也不裁 */
+        #attack-skills button.q-skill-btn { width: 48px; height: 48px; padding: 0; background: transparent; border: 0; box-shadow: none; border-radius: 50%; flex-shrink: 0; }
+        #attack-skills button.q-skill-btn:hover { background: transparent; transform: translateY(-2px); }
+        .q-skill-btn-img { width: 100%; height: 100%; object-fit: contain; display: block; pointer-events: none; }
+        .q-skill-btn-img-off { opacity: 0.5; filter: grayscale(0.6); }
+        /* 右下技能栏最后一个按钮（逃跑）贴视口右缘：tooltip 默认居中会被截断，改为右对齐，箭头跟着右移 */
+        #attack-skills > button:last-child[data-tooltip]::after { left: auto; right: 0; transform: none; }
+        #attack-skills > button:last-child[data-tooltip]::before { left: auto; right: 18px; transform: none; }
+        footer {
+            display: none;
+        }
+        .resource-bar {
+            transition: all 0.3s ease;
+        }
+        .btn-primary {
+            position: relative;
+            transition: all 0.2s ease;
+        }
+        .btn-primary:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 4px 8px rgba(0, 0, 0, 0.2);
+        }
+        .btn-primary:active {
+            transform: translateY(0);
+        }
+        .btn-primary img {
+            pointer-events: none;
+        }
+        .character-card {
+            transition: all 0.3s ease;
+        }
+        .character-card:hover {
+            transform: scale(1.02);
+        }
+        .enemy-card {
+            animation: pulse 2s infinite;
+        }
+        @keyframes pulse {
+            0% {
+                box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.7);
+            }
+            70% {
+                box-shadow: 0 0 0 10px rgba(239, 68, 68, 0);
+            }
+            100% {
+                box-shadow: 0 0 0 0 rgba(239, 68, 68, 0);
+            }
+        }
+        .level-up-animation {
+            animation: levelUp 1s ease-in-out;
+        }
+        @keyframes levelUp {
+            0% {
+                transform: scale(1);
+                opacity: 1;
+            }
+            50% {
+                transform: scale(1.2);
+                opacity: 0.8;
+            }
+            100% {
+                transform: scale(1);
+                opacity: 1;
+            }
+        }
+        .resource-icon {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+        }
+        /* 属性数值样式，确保对齐 */
+        .attribute-value {
+            min-height: 1.25rem;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+        /* 悬停提示样式（Q 版：纸白底 + 墨描边 + 硬阴影，箭头同色） */
+        [data-tooltip] {
+            position: relative;
+            cursor: help;
+        }
+        [data-tooltip]::after {
+            content: attr(data-tooltip);
+            position: absolute;
+            top: -40px;
+            left: 50%;
+            transform: translateX(-50%);
+            background-color: #FFFFFF;
+            color: #3D2B2B;
+            padding: 6px 10px;
+            border-radius: 10px;
+            font-size: 12px;
+            font-weight: 500;
+            white-space: nowrap;
+            z-index: 9999;
+            border: 2px solid #3D2B2B;
+            box-shadow: 0 3px 0 0 #3D2B2B;
+            opacity: 0;
+            visibility: hidden;
+            transition: opacity 0.2s ease, visibility 0.2s ease;
+        }
+        [data-tooltip]::before {
+            content: '';
+            position: absolute;
+            top: -16px;
+            left: 50%;
+            transform: translateX(-50%);
+            border-width: 6px;
+            border-style: solid;
+            border-color: #3D2B2B transparent transparent transparent;
+            z-index: 9999;
+            opacity: 0;
+            visibility: hidden;
+            transition: opacity 0.2s ease, visibility 0.2s ease;
+        }
+        [data-tooltip]:hover::after,
+        [data-tooltip]:hover::before {
+            opacity: 1;
+            visibility: visible;
+        }
+        button[data-tooltip], .q-slot[data-tooltip] { cursor: pointer; }   /* 可点击的元素不该是 help 光标 */
+        /* 装备品质颜色（暖纸可读版；实际品质色走 equipment.js getEquipmentColor 的 Tailwind 类，
+           这里是独立类名备用 / L3 图鉴改版用） */
+        .quality-white { color: #5F6B7A; }
+        .quality-green { color: #1A9747; }
+        .quality-blue { color: #275DD8; }
+        .quality-cyan { color: #0D87A5; }
+        .quality-purple { color: #8A32D7; }
+        .quality-pink { color: #CB276F; }
+        .quality-gold { color: #BC8108; }
+        .quality-red { color: #CC2727; }
+
+        /* 装备品质边框颜色 */
+        .border-quality-white { border-color: #C9BAB2; }
+        .border-quality-green { border-color: #1A9747; }
+        .border-quality-blue { border-color: #275DD8; }
+        .border-quality-cyan { border-color: #0D87A5; }
+        .border-quality-purple { border-color: #8A32D7; }
+        .border-quality-pink { border-color: #CB276F; }
+        .border-quality-gold { border-color: #BC8108; }
+        .border-quality-red { border-color: #CC2727; }
+        
+
+        /* 技能树样式 */
+        .skill-card {
+            transition: all 0.2s ease;
+        }
+
+        .skill-card:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 4px 12px rgba(168, 85, 247, 0.2);
+        }
+
+        .skill-upgrade-btn {
+            transition: all 0.2s ease;
+        }
+
+        .skill-upgrade-btn:hover:not(:disabled) {
+            transform: translateY(-1px);
+            box-shadow: 0 2px 8px rgba(168, 85, 247, 0.3);
+        }
+
+        /* ===== 技能树（L3）：纸贴节点 + SVG 虚线连线。不再用 Images/skill-*.jpg（黑底金光 3D 图标，纸底上是一个黑方块）===== */
+        .q-skill-board { background-image: radial-gradient(rgba(61, 43, 43, 0.09) 1.2px, transparent 1.2px); background-size: 18px 18px; }
+        .q-skill-hub {
+            position: absolute; left: 50%; top: 50%; width: 44px; height: 44px; transform: translate(-50%, -50%);
+            border-radius: 50%; background: #F6B73C; border: 2px solid #3D2B2B; box-shadow: 0 3px 0 0 #3D2B2B;
+            display: flex; align-items: center; justify-content: center; color: #3D2B2B; font-size: 18px; z-index: 1; pointer-events: none;
+        }
+        .q-skill-links { position: absolute; inset: 0; pointer-events: none; }
+        /* 四条虚线：中心 (50%,50%) → 上 16% / 下 84% / 左 22% / 右 78%（与 generateSkillNodes 的 positions 一致） */
+        .q-skill-link { position: absolute; }
+        .q-skill-link-up    { left: 50%; top: 16%; height: 34%; border-left: 3px dashed rgba(61, 43, 43, 0.35); }
+        .q-skill-link-down  { left: 50%; top: 50%; height: 34%; border-left: 3px dashed rgba(61, 43, 43, 0.35); }
+        .q-skill-link-left  { top: 50%; left: 22%; width: 28%; border-top: 3px dashed rgba(61, 43, 43, 0.35); }
+        .q-skill-link-right { top: 50%; left: 50%; width: 28%; border-top: 3px dashed rgba(61, 43, 43, 0.35); }
+        /* 节点：纸贴圆盘 + 类型图标 + 名字 + 等级；锁定 = 纸黄底 + 淡墨锁；可升级 = 金环 + 轻微浮动 */
+        .q-skill-node { position: absolute; z-index: 2; display: flex; flex-direction: column; align-items: center; gap: 5px; width: 124px; cursor: pointer; }
+        .q-skill-disc {
+            width: 84px; height: 84px; border-radius: 50%; background: #FFFFFF; border: 3px solid #3D2B2B;
+            box-shadow: 0 4px 0 0 #3D2B2B; display: flex; align-items: center; justify-content: center;
+            font-size: 32px; position: relative; transition: box-shadow 0.15s, background 0.15s, transform 0.15s;
+        }
+        .q-skill-node:hover .q-skill-disc { transform: translateY(-3px); box-shadow: 0 7px 0 0 #3D2B2B; }
+        .q-skill-attack .q-skill-disc   { color: #D93025; }
+        .q-skill-defense .q-skill-disc  { color: #C98A1B; }
+        .q-skill-recovery .q-skill-disc { color: #1F9D6B; }
+        .q-skill-special .q-skill-disc  { color: #5B4BC4; }
+        .q-skill-node.q-skill-node-locked .q-skill-disc { background: #FDF1DC; border-color: rgba(61, 43, 43, 0.35); box-shadow: 0 3px 0 0 rgba(61, 43, 43, 0.35); color: #B3A29A; }
+        .q-skill-node.q-skill-node-locked .q-skill-name { color: #7A6560; }
+        .q-skill-node.q-skill-node-upgradeable .q-skill-disc { box-shadow: 0 4px 0 0 #3D2B2B, 0 0 0 5px rgba(246, 183, 60, 0.5); }
+        .q-skill-name { font-size: 12px; font-weight: 700; color: #3D2B2B; line-height: 1.2; text-align: center; white-space: nowrap; }
+        .q-skill-lv {
+            padding: 3px 10px; border-radius: 999px; font-size: 12px; font-weight: 700; font-variant-numeric: tabular-nums;
+            background: #2FB5B0; color: #3D2B2B; border: 2px solid #3D2B2B; line-height: 1;
+        }
+        .q-skill-lv.q-skill-lv-locked { background: #FFFFFF; color: #7A6560; border-color: rgba(61, 43, 43, 0.35); }
+        .q-skill-up {
+            position: absolute; top: -6px; right: 8px; width: 28px; height: 28px; border-radius: 50%;
+            background: #F6B73C; border: 2px solid #3D2B2B; box-shadow: 0 2px 0 0 #3D2B2B;
+            display: flex; align-items: center; justify-content: center; color: #3D2B2B; font-size: 13px; animation: q-bob 1.2s ease-in-out infinite;
+        }
+        @keyframes q-bob { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-4px); } }
+        /* 详情面板的属性标签：淡色底 + 语义深字 */
+        .q-tag { display: inline-flex; align-items: center; padding: 4px 10px; border-radius: 999px; font-size: 12px; font-weight: 700; background: #FFFFFF; color: #3D2B2B; }
+        .q-tag-red    { color: #C5281D; background: #FDECEA; }
+        .q-tag-blue   { color: #1D4FB8; background: #EAF1FD; }
+        .q-tag-green  { color: #177A52; background: #E7F6EE; }
+        .q-tag-yellow { color: #8A5A0B; background: #FDF3DC; }
+        .q-tag-purple { color: #5B4BC4; background: #EFECFC; }
+        .q-tag-orange { color: #B53F0F; background: #FDEEE4; }
+        .q-tag-ink    { color: #3D2B2B; background: #FDF1DC; }
+        /* ===== 任务面板（L3 ④）：进度条 / 目标勾选 / 列表行 / 好感等级色 ===== */
+        /* 进度条：纸白槽 + 2px 墨描边；填充色由 -fill（青）/ -done（绿）/ -streak（橙）决定；进度用 CSS 变量 --w 传 */
+        .q-progress { height: 10px; border-radius: 999px; background: #F5E3C6; border: 2px solid #3D2B2B; overflow: hidden; }
+        .q-progress > div { height: 100%; border-radius: 999px; width: var(--w, 0%); transition: width 0.3s; }
+        .q-progress-fill  { background: #2FB5B0; }
+        .q-progress-done  { background: #4CAF50; }
+        .q-progress-streak { background: #F6B73C; }
+        /* 目标勾选圆点：空心圈 → 完成变绿底 + 勾 */
+        .q-check { width: 20px; height: 20px; border-radius: 50%; background: #FFFFFF; border: 2px solid #3D2B2B; display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
+        .q-check-done { background: #4CAF50; }
+        .q-check-done::before { content: '\f00c'; font-family: 'Font Awesome 6 Free'; font-weight: 900; font-size: 10px; color: #3D2B2B; }
+        /* 列表行（剧情回顾 / 外传 / 人物关系）：可点行 hover 纸黄；锁定行淡墨 */
+        .q-list-row { display: block; width: 100%; text-align: left; padding: 10px 12px; border-radius: 12px; background: #FFFFFF; border: 2px solid rgba(61, 43, 43, 0.15); transition: background 0.15s, transform 0.15s, border-color 0.15s; }
+        .q-list-row:hover { background: #FDF1DC; border-color: #3D2B2B; }
+        .q-list-row:active { transform: translateY(1px); }
+        .q-list-row-locked { opacity: 0.6; cursor: not-allowed; }
+        .q-list-row-locked:hover { background: #FFFFFF; border-color: rgba(61, 43, 43, 0.15); }
+        .q-list-row-flex { display: flex; align-items: center; gap: 12px; cursor: pointer; text-align: left; }
+        /* 弹出小卡（奖励弹窗）：比 .q-card 多一个入场弹跳 */
+        .q-card-pop { animation: q-pop 0.35s cubic-bezier(0.34, 1.56, 0.64, 1); }
+        @keyframes q-pop { from { transform: scale(0.8); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+        /* 好感度等级色（affinitySystem.getTier）：陌生 → 相识 → 信任 → 挚友 → 生死之交 */
+        .q-aff-1 { color: #7A6560; }
+        .q-aff-2 { color: #177A52; }
+        .q-aff-3 { color: #8A5A0B; }
+        .q-aff-4 { color: #B53F0F; }
+        .q-aff-5 { color: #C5281D; font-weight: 700; }
+        /* ===== 商店（L3 ⑤）：商品卡 = 纸贴卡 + 语义色圆盘图标 + 价格胶囊 + 购买按钮 ===== */
+        .q-shop-item { display: flex; align-items: center; gap: 12px; padding: 12px; border-radius: 14px; background: #FFFFFF; border: 2px solid #3D2B2B; box-shadow: 0 3px 0 0 #3D2B2B; transition: transform 0.15s, box-shadow 0.15s; }
+        .q-shop-item:hover { transform: translateY(-2px); box-shadow: 0 5px 0 0 #3D2B2B; }
+        /* 圆盘：纸黄底 + 墨描边，图标颜色按 effect 语义（CSS 负责外观，JS 只写 q-shop-icon-<effect>） */
+        /* 宗门交互物（#sect-feature-layer 里的按钮）：纸片圆标 + 名字贴，复用 Q 版词汇。
+           走近（.q-sect-node-near）放大 1.18 + 青环；focus-visible 青描边（键盘可达） */
+        .q-sect-node { position: absolute; transform: translate(-50%, -100%); display: flex; flex-direction: column; align-items: center; gap: 2px;
+                       background: none; border: none; padding: 0; cursor: pointer; pointer-events: auto; transition: transform 0.15s ease-out; transform-origin: 50% 100%; }
+        .q-sect-node-icon { width: 44px; height: 44px; border-radius: 50%; background: #FDF1DC; border: 2px solid #3D2B2B; display: flex; align-items: center; justify-content: center;
+                            font-size: 18px; color: #15736E; box-shadow: 0 4px 0 0 rgba(61, 43, 43, 0.35), inset 0 -3px 0 0 rgba(61, 43, 43, 0.12); }
+        .q-sect-node-label { font-size: 12px; font-weight: 700; color: #3D2B2B; background: #FFF8EC; border: 2px solid #3D2B2B; border-radius: 999px; padding: 1px 8px; white-space: nowrap; box-shadow: 0 2px 0 0 rgba(61, 43, 43, 0.25); }
+        .q-sect-node-npc .q-sect-node-icon { color: #8A5A0B; background: #FFF3D6; }
+        .q-sect-node-near { transform: translate(-50%, -100%) scale(1.18); }
+        .q-sect-node-near .q-sect-node-icon { box-shadow: 0 4px 0 0 rgba(61, 43, 43, 0.35), inset 0 -3px 0 0 rgba(61, 43, 43, 0.12), 0 0 0 4px rgba(21, 115, 110, 0.35); }
+        .q-sect-node:focus-visible { outline: 3px solid #15736E; outline-offset: 3px; }
+        /* 有建筑图（B2）：img 撑满圆钮、脚贴底；圆钮去底色去描边（建筑图自带立体感），只留走近时的青环。
+           投影用 ::after 画一个压扁的椭圆放在建筑脚下（图标本身不画投影，见 docs/art.md §四 总则） */
+        .q-sect-node-img { width: 100%; height: 100%; object-fit: contain; display: block; pointer-events: none; }
+        .q-sect-node-has-img .q-sect-node-icon { position: relative; z-index: 0; width: var(--sect-node-h, 56px); height: var(--sect-node-h, 56px); background: none; border-color: transparent; box-shadow: none; }
+        /* 高度 = --sect-node-h（qmap.js::_qmapSyncSectLayer 每帧按角色屏幕高 × 1.4 写；默认 56px 只是兜底）：
+           建筑是场景里的"实物"，要和角色同一比例——之前写死 56px 是 FA 图标的尺寸，换成建筑图后只有角色 1/3 高 */
+        .q-sect-node-has-img .q-sect-node-icon::after { content: ''; position: absolute; left: 12%; right: 12%; bottom: -3px; height: 9px; border-radius: 50%;
+                                                        background: rgba(61, 43, 43, 0.28); filter: blur(1px); z-index: -1; }
+        .q-sect-node-has-img.q-sect-node-near .q-sect-node-icon { box-shadow: 0 0 0 4px rgba(21, 115, 110, 0.35); }
+        /* 玩家走到建筑后面（qmap.js::_qmapSyncSectLayer 判 x / y 盒重叠）：悬浮层在 canvas 之上，不透明会把角色整个盖掉。
+           建筑半透明 + 名字贴淡出，青环 / 放大照旧——「进屋时屋顶变透明」的常规做法 */
+        .q-sect-node-behind .q-sect-node-icon { opacity: 0.38; transition: opacity 0.15s ease-out; }
+        .q-sect-node-behind .q-sect-node-label { opacity: 0.55; }
+        .q-sect-node .q-sect-node-icon, .q-sect-node .q-sect-node-label { transition: opacity 0.15s ease-out; }
+        /* 建筑感叹号（2026-12-26）：任务建筑有事（主线未完成 / 每日可领）→ 金色「!」角标挂在建筑右上，
+           qmap.js::_qmapSyncSectLayer 挂 .q-sect-node-alert。上下浮动动画引人注意（project 约定：程序动画，不做序列帧） */
+        .q-sect-node-alert::after { content: '!'; position: absolute; top: calc(var(--sect-node-h, 56px) * -0.18); right: calc(var(--sect-node-h, 56px) * -0.12);
+                                    width: calc(var(--sect-node-h, 56px) * 0.3); height: calc(var(--sect-node-h, 56px) * 0.3);
+                                    display: flex; align-items: center; justify-content: center;
+                                    background: #F7C948; border: 2px solid #3D2B2B; border-radius: 50%;
+                                    color: #3D2B2B; font-size: calc(var(--sect-node-h, 56px) * 0.18); font-weight: 900;
+                                    box-shadow: 0 2px 0 0 rgba(61, 43, 43, 0.35);
+                                    animation: q-sect-alert-bob 1.6s ease-in-out infinite; z-index: 5; pointer-events: none; }
+        @keyframes q-sect-alert-bob { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-18%); } }
+        /* 建筑大起来后名字贴和投影跟着放大（12px 贴在 56px 图标下刚好，贴在 266px 建筑下太小） */
+        .q-sect-node-has-img .q-sect-node-label { font-size: 13px; padding: 2px 10px; margin-top: -2px; }
+        .q-sect-node-has-img .q-sect-node-icon::after { height: calc(var(--sect-node-h, 56px) * 0.07 + 4px); bottom: calc(var(--sect-node-h, 56px) * -0.02); filter: blur(2px); }
+        /* 宗门里隐藏和"野外"绑定的 HUD（JS 只切 hidden，不写 style） */
+        body.in-sect #refresh-enemy-btn, body.in-sect #spawn-quest-boss-btn, body.in-sect #return-sect-btn { display: none; }
+        /* 窄屏（竖屏手机 / 小窗）：顶部入口只留图标，状态条逐级收起非关键信息，保证不横向溢出（地图仍然铺满） */
+        @media (max-width: 1279px) {
+            .hud-top-btn { padding: 0; width: 30px; }
+            .hud-top-btn > span { display: none; }
+        }
+        @media (max-width: 1150px) {
+            #survivor-name, #character-info-trigger > i.fa-chevron-down, #nav-realm-level { display: none; }
+            nav > .hud-row { gap: 8px; }
+        }
+        @media (max-width: 820px) {
+            .hud-pill[data-art="res-breakthrough"], .hud-pill[data-art="res-jade"] { display: none; }
+            #hp-display, #energy-display { display: none; }
+        }
+        @media (max-width: 720px) {
+            .hud-top-actions { gap: 3px; }
+            .hud-top-btn { width: 28px; height: 28px; }
+            .hud-pill[data-art="res-herb"], .hud-pill[data-art="res-iron"] { display: none; }
+            nav > .hud-row { gap: 6px; }
+        }
+        @media (max-width: 520px) {
+            #nav-realm-stage { display: none; }
+            nav > .hud-row .w-24 { width: 4rem; }   /* 血 / 灵条缩窄，给顶部入口让位 */
+            nav > .hud-row { gap: 4px; }
+        }
+        @media (max-width: 400px) {
+            .hud-pill[data-art="res-spirit-stone"] { display: none; }
+            #realm-badge { display: none; }
+        }
+        /* 宗门顶部说明纸贴 */
+        .q-sect-banner { position: absolute; top: 12px; left: 50%; transform: translateX(-50%); z-index: 10; padding: 4px 14px; font-size: 13px; font-weight: 700; color: #3D2B2B;
+                         background: #FFF8EC; border: 2px solid #3D2B2B; border-radius: 999px; box-shadow: 0 3px 0 0 rgba(61, 43, 43, 0.3); pointer-events: none; }
+        /* ===== 章节化（qchapter.js）2026-12-19 ===== */
+        /* 左上角地图名旁的章节名 */
+        .q-chapter-label { color: #6B5B5B; font-weight: 600; margin-left: 2px; }
+        .q-chapter-label:empty { display: none; }
+        /* 章节标题卡：切章 / 进图时居中亮 2.2s。纸片风（和宗门标同语言），大字 + 小字两行 */
+        .q-chapter-title { position: absolute; left: 50%; top: 22%; transform: translate(-50%, -50%) scale(0.92); z-index: 15;
+                           padding: 14px 36px 16px; text-align: center; pointer-events: none; opacity: 0;
+                           background: linear-gradient(180deg, #FFFDF7 0%, #F6ECD6 100%); border: 2px solid #3D2B2B; border-radius: 18px;
+                           box-shadow: 0 6px 0 0 rgba(61, 43, 43, 0.28), 0 14px 30px rgba(0, 0, 0, 0.25);
+                           transition: opacity 0.35s ease, transform 0.35s ease; }
+        .q-chapter-title-in  { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+        .q-chapter-title-out { opacity: 0; transform: translate(-50%, -58%) scale(1.04); }
+        .q-chapter-title-kicker { font-size: 13px; font-weight: 700; letter-spacing: 4px; color: #B8862B; }
+        .q-chapter-title-name { font-size: 30px; font-weight: 900; letter-spacing: 3px; color: #3D2B2B; line-height: 1.25;
+                                text-shadow: 0 2px 0 #fff, 0 3px 0 rgba(61, 43, 43, 0.15); }
+        /* 边界出口标：贴在卷轴左右边界内侧，随摄像机滚动（qchapter.js::worldToClient 摆 left）。
+           站在可行走带中线偏上，纸片箭头 + 两字。最后一章右边界变灰「尽头」 */
+        .q-chapter-sign { position: absolute; top: 50%; z-index: 12; transform: translate(-50%, -100%); padding: 5px 14px;
+                          font-size: 14px; font-weight: 800; color: #3D2B2B; white-space: nowrap; pointer-events: none;
+                          background: #FFF3D6; border: 2px solid #3D2B2B; border-radius: 999px; box-shadow: 0 3px 0 0 rgba(61, 43, 43, 0.3);
+                          animation: qChapterBob 1.6s ease-in-out infinite; }
+        .q-chapter-sign-exit  { color: #8A4B1A; border-color: #8A4B1A; background: #FFE2B8; }
+        .q-chapter-sign-end   { color: #6B5B5B; border-color: #6B5B5B; background: #EDE6DC; animation: none; }
+        .q-chapter-sign-entry { color: #2F5D8A; border-color: #2F5D8A; background: #DCEBFA; }
+        /* 地图间传送门（2026-12-22 迁入 PIXI 场景层，qchapter.js::_qchapterPortalSync）：不再是 DOM 按钮悬浮层，
+           底座 / 门体 / 名牌 / 光点全是 mapLayer 里的 PIXI 物件参与 y 排序——人物走近画在门前不再被挡头。旧门 CSS 已删 */
+        @keyframes qChapterBob { 0%, 100% { margin-top: 0; } 50% { margin-top: -6px; } }
+        /* 章节地标（qchapter.js）：小木牌，icon + 名字；站在可行走带上沿。到访后变淡打勾、停止浮动 */
+        .q-landmark { position: absolute; top: 50%; z-index: 11; transform: translate(-50%, -100%); padding: 3px 10px 3px 8px;
+                      font-size: 12px; font-weight: 700; color: #3D2B2B; white-space: nowrap; pointer-events: none;
+                      background: #F7E9C4; border: 2px solid #6B4A2A; border-radius: 10px; box-shadow: 0 2px 0 0 rgba(61, 43, 43, 0.3);
+                      animation: qChapterBob 2.4s ease-in-out infinite; }
+        .q-landmark i { margin-right: 4px; color: #8A4B1A; }
+        .q-landmark.is-visited { opacity: 0.55; background: #EDE6DC; border-color: #8C7B6B; color: #6B5B5B; animation: none; }
+        .q-landmark.is-visited i { color: #4E7A4E; }
+        /* 小地图章节点条下的地标小行（可选，先不做） */
+        /* 小地图弹窗顶部章节点条：①②③ + 章名，当前章金底、已通打勾绿字 */
+        .q-chapter-dots { display: flex; gap: 4px; margin: -2px 0 4px; overflow: hidden; }
+        .q-chapter-dot { flex: 1 1 0; min-width: 0; display: flex; align-items: center; gap: 3px; padding: 2px 6px; font-size: 11px; font-weight: 700; color: #9A8E80;
+                         background: rgba(255, 255, 255, 0.06); border: 1px solid rgba(255, 255, 255, 0.12); border-radius: 999px; white-space: nowrap; }
+        .q-chapter-dot em { font-style: normal; overflow: hidden; text-overflow: ellipsis; }
+        .q-chapter-dot.is-cleared { color: #7BC48A; border-color: rgba(123, 196, 138, 0.5); }
+        .q-chapter-dot.is-cur { color: #3D2B2B; background: #F3D48A; border-color: #B8862B; box-shadow: 0 2px 0 0 rgba(61, 43, 43, 0.25); }
+        .q-shop-icon { width: 48px; height: 48px; border-radius: 50%; background: #FDF1DC; border: 2px solid #3D2B2B; display: flex; align-items: center; justify-content: center; font-size: 20px; flex-shrink: 0; box-shadow: inset 0 -3px 0 0 rgba(61, 43, 43, 0.12); }
+        .q-shop-icon-img { width: 100%; height: 100%; object-fit: contain; display: block; }
+        .q-shop-icon-heal    { color: #D93025; }
+        .q-shop-icon-energy  { color: #5B4BC4; }
+        .q-shop-icon-attack  { color: #D9540F; }
+        .q-shop-icon-defense { color: #C98A1B; }
+        .q-shop-icon-speed   { color: #15736E; }
+        .q-shop-icon-luck    { color: #1F9D6B; }
+        .q-shop-icon-box     { color: #3D2B2B; }
+        /* 价格胶囊：金底墨字 */
+        .q-shop-price { display: inline-flex; align-items: center; gap: 4px; padding: 2px 9px; border-radius: 999px; background: #F6B73C; border: 2px solid #3D2B2B; color: #3D2B2B; font-size: 12px; font-weight: 700; font-variant-numeric: tabular-nums; }
+        .q-shop-price .fa-coins { font-size: 11px; }
+        /* 购买按钮：复用 .q-btn 的交互，但更小；买不起 → 纸黄底淡墨「灵石不足」 */
+        .q-buy { flex-shrink: 0; padding: 8px 14px; border-radius: 12px; background: #2FB5B0; color: #3D2B2B; border: 2px solid #3D2B2B; box-shadow: 0 3px 0 0 #3D2B2B; font-size: 13px; font-weight: 700; transition: transform 0.1s, box-shadow 0.1s, background 0.15s; }
+        .q-buy:hover:not(.q-buy-disabled) { background: #4FC9C4; }
+        .q-buy:active:not(.q-buy-disabled) { transform: translateY(2px); box-shadow: 0 1px 0 0 #3D2B2B; }
+        .q-buy-disabled { background: #F5E3C6; color: #6B5651; box-shadow: 0 3px 0 0 rgba(61, 43, 43, 0.35); cursor: not-allowed; border-color: rgba(61, 43, 43, 0.35); }
+        .q-shop-broke { color: #C5281D; font-size: 11px; font-weight: 700; }
+        /* ===== 副本（L3 ⑥）：纸贴卡 + 语义色圆盘（按 dungeon.type）+ 难度按钮三色 + 扫荡 ===== */
+        .q-dungeon-card { background: #FFFFFF; border: 2px solid #3D2B2B; border-radius: 16px; box-shadow: 0 3px 0 0 #3D2B2B; padding: 16px; display: flex; flex-direction: column; gap: 12px; }
+        .q-dungeon-cover { margin: -16px -16px 0; border-bottom: 2px solid #3D2B2B; border-radius: 14px 14px 0 0; overflow: hidden; background: #FDF1DC; aspect-ratio: 16 / 9; }
+        .q-dungeon-cover img { width: 100%; height: 100%; object-fit: cover; display: block; }
+        .q-dungeon-icon-img { width: 100%; height: 100%; object-fit: cover; border-radius: 50%; display: block; }
+        .q-dungeon-icon { width: 48px; height: 48px; border-radius: 50%; background: #FDF1DC; border: 2px solid #3D2B2B; display: flex; align-items: center; justify-content: center; font-size: 20px; flex-shrink: 0; box-shadow: inset 0 -3px 0 0 rgba(61, 43, 43, 0.12); }
+        .q-dungeon-icon-spirit_stones { color: #2F6FB3; }
+        .q-dungeon-icon-herbs         { color: #1F9D6B; }
+        .q-dungeon-icon-iron          { color: #D9540F; }
+        .q-dungeon-icon-exp           { color: #5B4BC4; }
+        /* 难度按钮：浅色底 + 深字（同 .q-tag 的「淡色底 + 语义深字」），左难度名、右次数、下方解锁要求 */
+        .q-diff { flex: 1; display: flex; flex-direction: column; align-items: stretch; gap: 2px; padding: 8px 12px; border-radius: 12px; border: 2px solid #3D2B2B; box-shadow: 0 3px 0 0 #3D2B2B; font-size: 14px; font-weight: 700; line-height: 1.2; cursor: pointer; transition: transform 0.1s, box-shadow 0.1s, filter 0.15s; }
+        .q-diff-easy    { background: #E3F5EC; color: #177A52; }
+        .q-diff-medium  { background: #FDF1DC; color: #8A5A0B; }
+        .q-diff-hard    { background: #FDECEA; color: #B53F0F; }
+        .q-diff:hover:not(.q-diff-locked) { transform: translateY(-2px); box-shadow: 0 5px 0 0 #3D2B2B; }
+        .q-diff:active:not(.q-diff-locked) { transform: translateY(2px); box-shadow: 0 1px 0 0 #3D2B2B; }
+        .q-diff-lv { font-size: 11px; font-weight: 500; opacity: 0.85; }
+        /* 锁定 / 次数用完：纸黄底淡墨，不可点 */
+        .q-diff-locked { background: #F5E3C6; color: #6B5651; border-color: rgba(61, 43, 43, 0.35); box-shadow: 0 3px 0 0 rgba(61, 43, 43, 0.35); cursor: not-allowed; }
+        /* 扫荡：紫淡底 + 深紫字，窄按钮 */
+        .q-sweep { flex-shrink: 0; align-self: stretch; padding: 8px 12px; border-radius: 12px; border: 2px solid #3D2B2B; box-shadow: 0 3px 0 0 #3D2B2B; background: #EDE9FB; color: #5B4BC4; font-size: 13px; font-weight: 700; cursor: pointer; transition: transform 0.1s, box-shadow 0.1s; }
+        .q-sweep:hover:not(.q-sweep-locked) { transform: translateY(-2px); box-shadow: 0 5px 0 0 #3D2B2B; }
+        .q-sweep:active:not(.q-sweep-locked) { transform: translateY(2px); box-shadow: 0 1px 0 0 #3D2B2B; }
+        .q-sweep-locked { background: #F5E3C6; color: #6B5651; border-color: rgba(61, 43, 43, 0.35); box-shadow: 0 3px 0 0 rgba(61, 43, 43, 0.35); cursor: not-allowed; }
+        /* ===== 通用弹窗：提示框语义圆盘 / 选择框序号圆盘 ===== */
+        .q-alert { width: 40px; height: 40px; border-radius: 50%; background: #FFFFFF; border: 2px solid #3D2B2B; display: flex; align-items: center; justify-content: center; font-size: 18px; flex-shrink: 0; }
+        .q-alert-info    { color: #15736E; background: #E0F5F4; }
+        .q-alert-warning { color: #8A5A0B; background: #FDF1DC; }
+        .q-alert-error   { color: #C5281D; background: #FDECEA; }
+        .q-alert-success { color: #177A52; background: #E3F5EC; }
+        .q-list-num { width: 28px; height: 28px; border-radius: 50%; background: #FDF1DC; border: 2px solid #3D2B2B; color: #3D2B2B; font-size: 12px; font-weight: 700; display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
+        /* ===== 输入框 / 结果消息（充值、仙玉商店） ===== */
+        .q-input { padding: 9px 12px; border-radius: 12px; background: #FFFFFF; border: 2px solid #3D2B2B; color: #3D2B2B; font-size: 14px; outline: none; box-shadow: inset 0 2px 0 0 rgba(61, 43, 43, 0.08); transition: border-color 0.15s, box-shadow 0.15s; }
+        .q-input::placeholder { color: #B3A29A; }
+        .q-input:focus { border-color: #2FB5B0; box-shadow: 0 0 0 3px rgba(47, 181, 176, 0.25); }
+        .q-msg-ok  { color: #177A52; font-weight: 700; }
+        .q-msg-warn { color: #8A5A0B; font-weight: 700; }
+        .q-msg-err { color: #C5281D; font-weight: 700; }
+        /* 仙玉商店图标语义色（按商品 type：宝箱按品质） */
+        .q-shop-icon-box        { color: #3D2B2B; }
+        .q-shop-icon-purple     { color: #5B4BC4; }
+        .q-shop-icon-gold       { color: #C98A1B; }
+        .q-shop-icon-rainbow    { color: #C5281D; }
+        .q-shop-icon-breakthrough { color: #2F6FB3; }
+        .q-shop-icon-exp        { color: #1F9D6B; }
+        .q-shop-icon-reforge    { color: #D9540F; }
+        .q-shop-icon-fusion     { color: #15736E; }
+        .q-shop-icon-pet        { color: #8A5A0B; }
+        /* ===== 灵兽面板：预览舞台 / 灵兽卡 / 品质徽章 ===== */
+        .q-pet-preview { position: relative; background: linear-gradient(180deg, #E8F5F0 0%, #D3EEE4 60%, #BFE3D3 100%); border: 2px solid #3D2B2B; box-shadow: inset 0 3px 0 0 rgba(61, 43, 43, 0.08); }
+        .q-pet-preview-label { position: absolute; left: 12px; bottom: 6px; padding: 2px 10px; border-radius: 999px; background: #FFFFFF; border: 1.5px solid rgba(61, 43, 43, 0.35); color: #3D2B2B; font-size: 12px; font-weight: 700; }
+        .q-pet-card { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 10px 12px; border-radius: 14px; background: #FFFFFF; border: 2px solid rgba(61, 43, 43, 0.15); cursor: pointer; transition: background 0.15s, border-color 0.15s, transform 0.15s; }
+        .q-pet-card:hover { background: #FDF1DC; border-color: #3D2B2B; }
+        .q-pet-card:active { transform: translateY(1px); }
+        .q-pet-card-active { background: #E3F5EC; border-color: #177A52; box-shadow: 0 3px 0 0 #177A52; }
+        .q-pet-card-active:hover { background: #D9F0E5; border-color: #177A52; }
+        .q-pet-card-selected { border-color: #15736E; box-shadow: 0 0 0 3px rgba(47, 181, 176, 0.45); }
+        .q-pet-name { font-size: 14px; font-weight: 700; color: #3D2B2B; }
+        .q-pet-card-active .q-pet-name { color: #177A52; }
+        .q-pet-q { display: inline-flex; align-items: center; padding: 1px 7px; border-radius: 999px; font-size: 11px; font-weight: 700; border: 1.5px solid currentColor; line-height: 1.5; }
+        .q-pet-q0 { color: #5F6B7A; background: #EEF1F4; }
+        .q-pet-q1 { color: #5B4BC4; background: #EFECFC; }
+        .q-pet-q2 { color: #8A5A0B; background: #FDF3DC; }
+        .q-pet-q3 { color: #C5281D; background: #FDECEA; }
+        .q-pet-stat { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; color: #7A6560; padding: 2px 8px; border-radius: 999px; background: #FDF1DC; font-variant-numeric: tabular-nums; }
+        .q-pet-stat b { color: #3D2B2B; font-weight: 700; }
+        /* ===== 图鉴：分组卡 / 格子 / 奖励徽章 / 品质进度色 ===== */
+        .q-cg-group { padding: 10px 12px; border-radius: 14px; background: #FFFFFF; border: 2px solid rgba(61, 43, 43, 0.12); }
+        .q-cg-group-done { border-color: #177A52; box-shadow: 0 3px 0 0 #177A52; }
+        .q-cg-title { font-size: 13px; font-weight: 700; color: #3D2B2B; }
+        .q-cg-group-done .q-cg-title { color: #177A52; }
+        .q-cg-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; margin-top: 8px; }
+        .q-cg-grid-4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+        .q-cg-cell { padding: 6px 4px; border-radius: 10px; text-align: center; background: #F5E3C6; border: 2px solid rgba(61, 43, 43, 0.12); color: #6B5651; font-size: 12px; overflow: hidden; }
+        .q-cg-cell .q-cg-icon { font-size: 18px; line-height: 1.2; display: flex; align-items: center; justify-content: center; height: 28px; }
+        /* 敌人立绘：解锁彩色；未解锁剪影（brightness(0) 压黑 + 低透明）——图鉴不露脸，img 仍输出保证布局一致、解锁时不闪。FA 兜底走灰度 */
+        .q-cg-img { width: 40px; height: 28px; object-fit: contain; display: block; }
+        .q-cg-cell-off .q-cg-img { filter: brightness(0); opacity: 0.35; }
+        .q-cg-cell-off .q-cg-icon > i { filter: grayscale(1); opacity: 0.55; }
+        .q-cg-on .q-cg-icon > i { filter: none; opacity: 1; }
+        .q-cg-cell > span { display: block; white-space: nowrap; text-overflow: ellipsis; overflow: hidden; }
+        .q-cg-on { background: #E7F6EE; border-color: rgba(23, 122, 82, 0.45); color: #177A52; font-weight: 700; }
+        .q-cg-on .q-cg-icon { filter: none; opacity: 1; }
+        .q-cg-sub { padding: 8px 10px; border-radius: 12px; background: #FDF1DC; border: 2px solid rgba(61, 43, 43, 0.08); }
+        .q-cg-sub-name { font-size: 12px; font-weight: 700; color: #3D2B2B; display: flex; align-items: center; gap: 6px; }
+        .q-cg-slot-img { width: 18px; height: 18px; object-fit: contain; display: block; flex-shrink: 0; }
+        /* 装备图鉴进度条 / 品质子 tab 按品质语义色 */
+        .q-rarity-white   { --qc: #5F6B7A; --qb: #EEF1F4; }
+        .q-rarity-blue    { --qc: #1D4FB8; --qb: #EAF1FD; }
+        .q-rarity-purple  { --qc: #5B4BC4; --qb: #EFECFC; }
+        .q-rarity-gold    { --qc: #8A5A0B; --qb: #FDF3DC; }
+        .q-rarity-rainbow { --qc: #C5281D; --qb: #FDECEA; }
+        .q-tab.active.q-rarity-white   { color: var(--qc); background: var(--qb); border-color: var(--qc); box-shadow: 0 2px 0 0 var(--qc); }
+        .q-tab.active.q-rarity-blue    { color: var(--qc); background: var(--qb); border-color: var(--qc); box-shadow: 0 2px 0 0 var(--qc); }
+        .q-tab.active.q-rarity-purple  { color: var(--qc); background: var(--qb); border-color: var(--qc); box-shadow: 0 2px 0 0 var(--qc); }
+        .q-tab.active.q-rarity-gold    { color: var(--qc); background: var(--qb); border-color: var(--qc); box-shadow: 0 2px 0 0 var(--qc); }
+        .q-tab.active.q-rarity-rainbow { color: var(--qc); background: var(--qb); border-color: var(--qc); box-shadow: 0 2px 0 0 var(--qc); }
+        .q-progress > div.q-rarity-fill { background: var(--qc, #2FB5B0); }
+        /* 品质标签形态（敌人悬停卡掉率等）：字 --qc / 底 --qb / 描边 --qc；彩虹 = 彩色描边 */
+        .q-tag.q-rarity-white   { color: var(--qc); background: var(--qb); border: 1px solid var(--qc); }
+        .q-tag.q-rarity-blue    { color: var(--qc); background: var(--qb); border: 1px solid var(--qc); }
+        .q-tag.q-rarity-purple  { color: var(--qc); background: var(--qb); border: 1px solid var(--qc); }
+        .q-tag.q-rarity-gold    { color: var(--qc); background: var(--qb); border: 1px solid var(--qc); }
+        .q-tag.q-rarity-rainbow {
+            color: var(--qc);
+            border: 1px solid transparent;
+            background: linear-gradient(var(--qb), var(--qb)) padding-box, linear-gradient(90deg, #C5281D, #BC8108, #1A9747, #1D4FB8, #8A32D7) border-box;
+        }
+        /* 可折叠说明（图鉴等；原生 details，无 JS） */
+        .q-collapse { background: #FDF1DC; border: 2px solid rgba(61, 43, 43, 0.12); border-radius: 12px; padding: 0 12px; }
+        .q-collapse-summary { display: flex; align-items: center; gap: 8px; padding: 8px 0; font-size: 13px; font-weight: 700; color: #3D2B2B; cursor: pointer; list-style: none; }
+        .q-collapse-summary::-webkit-details-marker { display: none; }
+        .q-collapse-summary:hover { color: #15736E; }
+        .q-collapse-arrow { margin-left: auto; font-size: 11px; color: #7A6560; transition: transform 0.2s; }
+        .q-collapse[open] .q-collapse-arrow { transform: rotate(180deg); }
+        .q-collapse ul { padding-bottom: 10px; }
+        /* ===== 剧情覆盖层（L3 ⑬ galgame 纸贴）：场景底 / 章节横匾 / 说话人名牌 / 文本框 / 选项 / 继续提示 =====
+           覆盖层不再是 bg-paper 整页，而是纸黄渐变 + 云纹的场景底（纯 CSS，无图片）；立绘无框、底部渐隐 */
+        .q-story-stage {
+            background:
+                radial-gradient(ellipse 55% 30% at 22% 92%, rgba(255, 255, 255, 0.6), transparent 70%),
+                radial-gradient(ellipse 45% 25% at 78% 90%, rgba(255, 255, 255, 0.5), transparent 70%),
+                radial-gradient(ellipse 80% 45% at 50% -5%, rgba(255, 255, 255, 0.7), transparent 70%),
+                linear-gradient(180deg, #FFFDF7 0%, #FFF3DD 42%, #F7E4C4 78%, #EFD6AD 100%);
+        }
+        /* 场景底的「地面」：底部一条柔和的纸黄带，让文本框 / 立绘像是站在上面 */
+        .q-story-stage::after {
+            content: ''; position: absolute; z-index: -1; left: 0; right: 0; bottom: 0; height: 22vh; pointer-events: none;
+            background: linear-gradient(180deg, rgba(245, 227, 198, 0), rgba(233, 206, 160, 0.45));
+        }
+        .q-story-title {
+            padding: 8px 28px; border-radius: 999px;
+            background: #FFFFFF; color: #8A5A0B;
+            border: 2px solid #8A5A0B; box-shadow: 0 3px 0 0 #8A5A0B;
+            font-size: 18px; font-weight: 700; letter-spacing: 0.08em;
+        }
+        .q-story-speaker {
+            display: inline-flex; align-items: center; gap: 6px;
+            padding: 3px 12px 3px 10px; border-radius: 999px;
+            background: #FDF1DC; color: #8A5A0B;
+            border: 1.5px solid rgba(138, 90, 11, 0.35);
+            font-size: 13px; font-weight: 700;
+        }
+        .q-story-speaker:empty { display: none; }
+        .q-story-speaker::before { font-family: 'Font Awesome 6 Free'; font-weight: 900; content: '\f27a'; font-size: 11px; }
+        .q-story-box { background: #FFFFFF; border: 2px solid #3D2B2B; border-radius: 18px; box-shadow: 0 4px 0 0 #3D2B2B, 0 14px 30px rgba(61, 43, 43, 0.12); }
+        .q-story-choices { display: grid; gap: 8px; margin-top: 14px; }
+        .q-story-choice {
+            width: 100%; text-align: left; cursor: pointer;
+            padding: 9px 14px; border-radius: 12px;
+            background: #FFFFFF; color: #3D2B2B;
+            border: 2px solid #3D2B2B; box-shadow: 0 3px 0 0 #3D2B2B;
+            font-size: 14px; line-height: 1.45;
+            transition: transform 0.1s, box-shadow 0.1s, background 0.15s;
+        }
+        .q-story-choice:hover { background: #FDF1DC; transform: translateY(-1px); box-shadow: 0 4px 0 0 #3D2B2B; }
+        .q-story-choice:active { transform: translateY(2px); box-shadow: 0 1px 0 0 #3D2B2B; }
+        .q-story-hint { display: inline-flex; align-items: center; gap: 6px; font-weight: 700; }
+        .q-story-hint i { animation: q-story-bob 1.2s ease-in-out infinite; }
+        @keyframes q-story-bob { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(3px); } }
+        .q-skill-icon-attack   { color: #D93025; }
+        .q-skill-icon-defense  { color: #C98A1B; }
+        .q-skill-icon-recovery { color: #1F9D6B; }
+        .q-skill-icon-special  { color: #5B4BC4; }
+
+        @keyframes fadeIn {
+            from {
+                opacity: 0;
+                transform: scale(0.9);
+            }
+            to {
+                opacity: 1;
+                transform: scale(1);
+            }
+        }
+
+        /* 角色立绘：无框，底部渐隐融入场景（旧版金色光晕 + 圆角阴影框去掉——立绘自带暖光） */
+        #story-speaker-image {
+            filter: drop-shadow(0 6px 10px rgba(61, 43, 43, 0.25));
+            -webkit-mask-image: linear-gradient(to bottom, black 70%, transparent 100%);
+            mask-image: linear-gradient(to bottom, black 70%, transparent 100%);
+        }
+    </style>
+</head>
+<body class="font-game text-light overflow-x-hidden">
+<style>
+/* ===== demo UI（scripts/make-skill-demo.mjs 生成）===== */
+#demo-bar { position:fixed; top:0; left:0; right:0; z-index:500; display:flex; gap:10px; align-items:center;
+  padding:8px 14px; background:rgba(18,14,12,.94); border-bottom:1px solid #5b4a3a; color:#e8e2d5;
+  font:13px/1.4 "Microsoft YaHei",sans-serif; flex-wrap:wrap; }
+#demo-bar b { color:#f6b73c; }
+#demo-bar button, #demo-picker button { font:inherit; background:#2e7d68; border:none; color:#fff;
+  padding:5px 12px; border-radius:6px; cursor:pointer; }
+#demo-bar button:hover { filter:brightness(1.15); }
+#demo-bar label { display:flex; align-items:center; gap:4px; color:#9a917f; }
+#demo-bar select { font:inherit; background:#262626; color:#e8e2d5; border:1px solid #444; border-radius:6px; padding:3px 6px; }
+#demo-bar .tip { color:#9a917f; font-size:12px; }
+#demo-picker { position:fixed; bottom:104px; left:50%; transform:translateX(-50%); z-index:500;
+  display:flex; gap:6px; flex-wrap:wrap; justify-content:center; max-width:96vw;
+  padding:6px 8px; background:rgba(18,14,12,.88); border:1px solid #5b4a3a; border-radius:10px; }
+#demo-picker button { background:#262626; color:#cfc6b8; border:1px solid #4a3a38; font-size:12px; padding:4px 9px; }
+#demo-picker button:hover { border-color:#f6b73c; color:#f6b73c; }
+#demo-picker button.on { background:#2e7d68; border-color:#2e7d68; color:#fff; }
+#demo-log { position:fixed; right:10px; bottom:160px; width:300px; max-height:32vh; overflow-y:auto; z-index:500;
+  font:12px/1.55 "Microsoft YaHei",sans-serif; color:#d8d0c0; background:rgba(0,0,0,.5);
+  border:1px solid #444; border-radius:8px; padding:8px 10px; pointer-events:auto; }
+</style>
+<script src="skill-test.metadata.js"></script>
+<script>
+/* ===== demo stub（scripts/make-skill-demo.mjs 生成）：免登录 + 假 API，仅本测试页生效 ===== */
+(function () {
+    'use strict';
+    // 掐掉「未登录 → 2 秒后跳 login.html」的三个定时器（loadUserFromSession / catch 分支）
+    const _st = window.setTimeout.bind(window);
+    window.setTimeout = function (fn, ms) {
+        if (ms === 2000 && String(fn).indexOf('login.html') !== -1) return 0;
+        return _st.apply(null, arguments);
+    };
+    // /api/* 全部本地短路：metadata 用快照，其余返回空成功——存档 / 充值 / 登录零依赖、零落盘
+    const _fetch = window.fetch ? window.fetch.bind(window) : null;
+    window.fetch = function (input, init) {
+        const url = typeof input === 'string' ? input : (input && input.url) || '';
+        if (url.indexOf('/api/') !== -1) {
+            if (url.indexOf('/api/metadata') !== -1) {
+                return Promise.resolve(new Response(JSON.stringify(
+                    { success: true, metadata: window.__DEMO_METADATA }), { status: 200, headers: { 'Content-Type': 'application/json' } }));
+            }
+            return Promise.resolve(new Response(JSON.stringify({ success: false }), { status: 200, headers: { 'Content-Type': 'application/json' } }));
+        }
+        return _fetch ? _fetch(input, init) : Promise.reject(new Error('no fetch'));
+    };
+    // demo 页不留真实 token：绝不读写玩家存档
+    try { localStorage.removeItem('cultivationToken'); localStorage.removeItem('cultivationUser'); } catch (e) { }
+})();
+</script>
+    <div class="game-container flex flex-col min-h-screen">
+        <!-- ===== 顶部状态条（44px，手游式；背包 / 技能 / 灵兽 / 自动 随身入口都在这里，地图铺满全屏） ===== -->
+        <nav class="bg-paper-2 border-b-2 border-ink/80">
+            <div class="hud-row">
+                <!-- 头像 + 名字 + 境界（点头像弹菜单：人物详情 / 退出 / 注销） -->
+                <div class="relative flex items-center gap-2 shrink-0">
+                    <div class="flex items-center gap-2 cursor-pointer hover:bg-paper-3 rounded-full p-0.5 transition-colors" id="character-info-trigger">
+                        <div class="relative w-8 h-8 rounded-full overflow-hidden border-2 border-gold bg-gradient-to-br from-primary/50 to-spirit/50">
+                            <img id="character-avatar" src="Images/default-character.png" alt="头像" class="w-full h-full object-cover" onerror="this.style.display='none'; this.nextElementSibling.style.display='flex';">
+                            <div class="w-full h-full items-center justify-center" style="display: none;">
+                                <i class="fa fa-user text-sm text-primary"></i>
+                            </div>
+                        </div>
+                        <span class="text-sm font-bold text-ink hidden md:block" id="survivor-name">修仙者</span>
+                        <i class="fa fa-chevron-down text-ink-faint text-[10px] hidden md:block"></i>
+                    </div>
+                    <!-- 境界徽章 -->
+                    <div id="realm-badge" class="h-6 px-2.5 rounded-full bg-gradient-to-r from-gold-dark to-gold text-black font-bold flex items-center gap-1 shadow-q-sm">
+                        <i class="fa fa-star text-gold-dark text-[10px]"></i>
+                        <span id="nav-realm-name" class="text-xs">武者期</span>
+                        <span id="nav-realm-stage" class="text-[11px] opacity-80">· 初期</span>
+                        <span id="nav-realm-level" class="text-[11px] opacity-60 hidden sm:inline">（1阶）</span>
+                        <span id="realm-display" class="hidden">武者期 · 初期</span>
+                    </div>
+                    <!-- VIP徽章 -->
+                    <div id="nav-vip-badge" class="h-6 px-2 rounded-full bg-gradient-to-r from-yellow-600 to-yellow-400 text-black font-bold text-xs shadow-q-sm flex items-center gap-1 shrink-0" style="display:none"></div>
+                    <!-- 头像菜单 -->
+                    <div id="avatar-menu">
+                        <button id="avatar-menu-character"><i class="fa fa-user"></i>人物详情</button>
+                        <button id="avatar-menu-settings"><i class="fa fa-cog"></i>设置</button>
+                        <button id="avatar-menu-logout"><i class="fa fa-sign-out"></i>退出登录</button>
+                        <button id="avatar-menu-delete" class="danger"><i class="fa fa-trash"></i>注销账号</button>
+                    </div>
+                </div>
+
+                <div class="hud-sep hidden md:block"></div>
+
+                <!-- 血条 + 灵力条（两行） -->
+                <div class="flex flex-col gap-1 shrink-0 text-xs">
+                    <div class="flex items-center gap-1.5">
+                        <span class="text-danger font-bold w-5 text-center">血</span>
+                        <div class="w-24 h-3 bg-paper-3 rounded-full overflow-hidden border-2 border-line/40">
+                            <div id="hp-bar" class="h-full bg-gradient-to-r from-danger to-life transition-all duration-300" style="width: 100%"></div>
+                        </div>
+                        <span id="hp-display" class="text-ink-soft w-16 tabular-nums">100/100</span>
+                    </div>
+                    <div class="flex items-center gap-1.5">
+                        <span class="text-spirit font-bold w-5 text-center">灵</span>
+                        <div class="w-24 h-3 bg-paper-3 rounded-full overflow-hidden border-2 border-line/40">
+                            <div id="energy-bar" class="h-full bg-gradient-to-r from-spirit to-spirit-light transition-all duration-300" style="width: 100%"></div>
+                        </div>
+                        <span id="energy-display" class="text-ink-soft w-16 tabular-nums">100/100</span>
+                    </div>
+                </div>
+
+                <div class="hud-sep hidden lg:block"></div>
+
+                <!-- 资源（图标 + 数值胶囊） -->
+                <div class="flex items-center gap-1.5">
+                    <div class="hud-pill" data-art="res-spirit-stone"><i class="fa fa-diamond text-cyan-400"></i><span id="spirit-stones">0</span></div>
+                    <div class="hud-pill hidden sm:flex" data-art="res-herb"><i class="fa fa-leaf text-green-400"></i><span id="herbs">0</span></div>
+                    <div class="hud-pill hidden sm:flex" data-art="res-iron"><i class="fa fa-cubes text-ink-soft"></i><span id="iron">0</span></div>
+                    <div class="hud-pill hidden md:flex" data-art="res-breakthrough"><i class="fa fa-star text-gold"></i><span id="breakthrough-stones" class="text-gold-dark">0</span></div>
+                    <div class="hud-pill hidden md:flex" data-art="res-jade"><i class="fa fa-gem text-purple-400"></i><span id="jade" class="text-purple-300">0</span></div>
+                </div>
+
+                <!-- 随身功能入口（2026-12-20 顶部按钮，替代原 dock）：背包 / 技能 / 灵兽 / 自动 -->
+                <div class="hud-sep hidden lg:block"></div>
+                <div class="hud-top-actions">
+                    <button id="open-inventory-btn" class="hud-top-btn" data-tooltip="背包" aria-label="背包">
+                        <i class="fa fa-box-open text-primary"></i><span>背包</span>
+                    </button>
+                    <button id="skill-tree-btn" class="hud-top-btn" data-tooltip="技能树" aria-label="技能树">
+                        <i class="fa fa-star text-spirit"></i><span>技能</span>
+                    </button>
+                    <button id="pet-manage-btn" class="hud-top-btn" data-tooltip="灵兽" aria-label="灵兽">
+                        <i class="fa fa-paw text-teal-700"></i><span>灵兽</span>
+                    </button>
+                    <!-- 自动战斗：点击打开配置弹窗（开关在弹窗里），开启时高亮 -->
+                    <button id="auto-battle-btn" class="hud-top-btn" data-tooltip="自动战斗" aria-label="自动战斗">
+                        <i class="fa fa-bolt text-gold-dark"></i><span>自动</span>
+                    </button>
+                </div>
+
+                <!-- 弹性空间 -->
+                <div class="flex-1"></div>
+
+                <!-- 战力 -->
+                <div class="hud-pill hidden sm:flex" data-tooltip="战力" data-art="res-power"><i class="fa fa-bolt text-gold"></i><span id="combat-power" class="text-gold-dark">0</span></div>
+                <span id="current-user-nav" class="hidden">Guest</span>
+            </div>
+        </nav>
+
+        <!-- ===== 游戏主内容：地图铺满状态条以下全部空间（dock 已移除） ===== -->
+        <main class="flex-grow">
+            <div id="game-area-container" class="bg-paper relative overflow-hidden">
+                <div id="battle-area" class="absolute inset-0 w-full h-full z-0">
+                    <canvas id="map-canvas" style="width: 100%; height: 100%; display: block;"></canvas>
+                </div>
+
+                <!-- 宗门交互物悬浮层（qmap.js::_qmapSyncSectLayer 每帧把逻辑 x 换算成屏幕坐标）：
+                     容器 pointer-events none 不挡地图点击；每个节点自己开 pointer-events -->
+                <div id="sect-feature-layer" class="absolute inset-0 z-10 pointer-events-none hidden"></div>
+
+                <!-- 当前地图名称标签 - 左上角 -->
+                <div id="current-map-label" class="absolute top-3 left-3 z-10 bg-paper/95 backdrop-blur-sm px-3 py-1.5 rounded-full text-sm border-2 border-ink/80 shadow-q-sm">
+                    <i class="fa fa-map-marker-alt text-accent mr-1"></i>
+                    <span id="current-map-name" class="text-ink">仙侠山峰</span>
+                </div>
+
+                <!-- 右上角控制按钮组 -->
+                <div class="absolute top-3 right-3 z-10 flex items-center gap-2">
+                    <!-- 回宗门：野外显示、宗门里由 body.in-sect 隐藏（CSS 负责）。
+                         #sect-badge：有可交的主线 / 每日任务时亮（game.js::_updateSectBadge）——这两个面板 2026-12-19 起只在宗门，红点从 dock 挪到这里 -->
+                    <button id="return-sect-btn" class="hud-icon-btn" data-tooltip="回宗门">
+                        <i class="fa fa-home"></i>
+                        <span id="sect-badge" class="hud-badge hidden">!</span>
+                    </button>
+                    <!-- 刷新敌人 / 召唤任务 BOSS：宗门里由 body.in-sect 隐藏 -->
+                    <button id="refresh-enemy-btn" class="hud-icon-btn" data-tooltip="刷新敌人">
+                        <i class="fa fa-refresh"></i>
+                    </button>
+                    <!-- 召唤任务Boss -->
+                    <button id="spawn-quest-boss-btn" class="hud-icon-btn" data-tooltip="召唤任务Boss">
+                        <i class="fa fa-dragon"></i>
+                    </button>
+                    <!-- 世界地图 -->
+                    <button id="travel-map-btn" class="hud-icon-btn" data-tooltip="世界地图">
+                        <i class="fa fa-globe"></i>
+                    </button>
+                    <!-- 小地图切换 -->
+                    <button id="toggle-mini-map-btn" class="hud-icon-btn" data-tooltip="小地图">
+                        <i class="fa fa-map"></i>
+                    </button>
+                </div>
+
+                <!-- 2D小地图弹窗 - 右上角：卷轴长条（左→右 = 弱→强） -->
+                <div id="mini-map-popup" class="absolute top-14 right-3 z-20 bg-dark-card border-2 border-ink rounded-q shadow-q transition-all duration-300 hidden" style="width: 352px;">
+                    <div class="px-3 py-2 border-b border-line/20 flex items-center justify-between">
+                        <span class="text-xs text-ink font-bold">区域地图</span>
+                        <button id="close-mini-map-btn" class="text-ink-soft hover:text-ink transition-colors w-5 h-5 flex items-center justify-center">
+                            <i class="fa fa-times text-xs"></i>
+                        </button>
+                    </div>
+                    <div id="mini-map" class="p-2" style="position: relative;">
+                        <canvas id="minimap-canvas" width="640" height="128" class="block w-full rounded-lg cursor-pointer" style="height: 64px;" title="点击长条走到对应位置"></canvas>
+                        <div class="flex justify-between mt-1 px-0.5 text-[10px] text-ink-faint leading-none select-none">
+                            <span>◀ 出生点</span><span>危险 ▶</span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </main>
+
+        <!-- 敌人身旁的攻击按钮（2026-12-20）：默认 hidden，走到攻击距离内才显示并按 _attackTarget；
+             map.js::_positionEnemyAttackButton 按距离显隐，qmap.js::_qmapEnemyAttackAnchor 每帧提供屏幕锚点。不占任何布局空间 -->
+        <button id="enemy-attack-btn" class="enemy-attack-btn hidden" data-tooltip="攻击" aria-label="攻击" aria-disabled="true">
+            <span class="enemy-attack-swords" aria-hidden="true">
+                <i class="fa fa-khanda sword-l"></i>
+                <i class="fa fa-khanda sword-r"></i>
+            </span>
+        </button>
+
+        <!-- ===== 敌人悬停卡：玩家靠近（感知范围内最近的一只）时显示该怪的详情；默认 hidden。
+             头顶名字 / 等级 / 血条由 qmap.js 画在地图上（L2 ② 删除了常驻的敌人信息面板）。 ===== -->
+        <!-- 敌人详情卡：贴在怪头顶的小 tooltip（默认 hidden）。名字 / 等级 / 血条 / 精英 BOSS 标识地图上已经有，这里不复述——
+             只回答两件地图上看不出来的事：打不打得过（强弱判定 + 战力小字）、掉了什么（只列蓝及以上）。
+             接近怪（关注目标）只亮地图关注环 + 攻击按钮，不弹卡；鼠标移到怪身上（qmap pointermove → map.js::hoverEnemy）
+             或点一下怪（selectEnemy）才显示，移开 / 点空白消失。位置由 map.js::_positionEnemyCard 每帧贴到名字牌上方；
+             pointer-events-none：卡不能截胡鼠标（否则移到卡上就「离开怪」把它自己关了） -->
+        <div id="enemy-hover-card" class="fixed z-40 q-tip-card hidden" role="tooltip">
+            <div class="flex items-center gap-2">
+                <span id="enemy-threat" class="q-threat q-threat-even">势均</span>
+                <span id="enemy-combat-power" class="text-xs text-ink-soft font-medium">战力 0</span>
+                <!-- 压制行（§11 感知层 2026-12-23）：等级差第一次可见；warning/danger/skull 档显示，equal 隐藏 -->
+                <span id="enemy-suppression" class="q-threat hidden"></span>
+            </div>
+            <div id="enemy-drop-rates" class="q-tip-drops">
+                <!-- 掉落品质标签由 map.js 生成（只列蓝及以上），外观 .q-tag.q-rarity-* -->
+            </div>
+        </div>
+
+        <!-- ===== 战斗日志：默认完全隐藏；左下 hud-icon-btn 入口点开面板，再点 / 点面板外部关闭；展开态记 localStorage。
+             关键事件（升级 / 掉落 / 任务）走 Toast，这里只是回看，所以不再有「最小化显示最后一条」。 -->
+        <button id="battle-log-fab" class="hud-icon-btn fixed left-3 z-40" data-tooltip="战斗日志" aria-label="战斗日志" aria-expanded="false" style="bottom: 8px;">
+            <i class="fa fa-scroll text-gold-ink"></i>
+        </button>
+        <div id="battle-log-window" class="fixed left-3 z-40 q-card q-card-pop transition-all duration-300 overflow-hidden hidden" style="bottom: 8px; width: 320px; max-width: calc(100vw - 2rem);" role="log" aria-label="战斗日志">
+            <!-- 标题栏 -->
+            <div class="flex items-center justify-between pl-3 pr-1.5 py-1.5 border-b border-line/20 cursor-pointer">
+                <h3 class="font-bold text-xs text-ink flex items-center gap-2 select-none">
+                    <i class="fa fa-scroll text-gold-ink"></i> 战斗日志
+                </h3>
+                <button id="close-battle-log-btn" class="hud-icon-btn !w-6 !h-6 !shadow-none !border-0" aria-label="关闭">
+                    <i class="fa fa-times text-xs"></i>
+                </button>
+            </div>
+            <!-- 日志内容（窗口显示即展开） -->
+            <div id="battle-log-content" class="p-3 max-h-56 overflow-y-auto text-sm space-y-1 text-ink-soft">
+                <p class="text-ink-faint">欢迎来到修仙世界...</p>
+            </div>
+        </div>
+
+        <!-- ===== 底部 dock 已删除（2026-12-20）：背包 / 技能 / 灵兽 / 自动 收进顶部状态条，攻击按钮改为敌人身旁的悬浮双剑按钮 =====
+             商店 / 主线 / 每日 / 副本 / 图鉴 / 仙玉 / 充值 仍归宗门建筑（metadata.sect.features[].action，game.js::_sectOpen），
+             野外想交任务看右上角 🏠 的红点。图标（B9）：game.js::_applyDockArt 按 qart.js::DOCK_ART 往顶部按钮里插 <img class="dock-icon-img">
+             （出一张图登记一行；没登记 / 404 → FA 原样顶着，不多发请求）。 -->
+    </div>
+
+    <!-- 关键事件纸贴（升级 / 突破 / 掉落 / 任务 / 副本 / 充值）：src/ui/Toast.js 建 DOM；战斗日志默认收起后这是唯一出口 -->
+    <div id="toast-layer" class="fixed left-1/2 -translate-x-1/2 z-[70] pointer-events-none flex flex-col items-center gap-2" style="top: calc(var(--hud-top) + 10px);"></div>
+
+    <!-- ========== 音频元素 ========== -->
+    <!-- 所有音效均为程序合成，基于 TODO.md 音效生成建议 -->
+
+    <!-- 战斗音效 -->
+    <audio id="attack-sound" preload="auto" volume="1" loop="false">
+        <source src="assets/audio/attack_sword.wav" type="audio/wav">
+    </audio>
+
+    <audio id="hit-impact-sound" preload="auto" volume="1" loop="false">
+        <source src="assets/audio/hit_impact.wav" type="audio/wav">
+    </audio>
+
+    <audio id="critical-explosion-sound" preload="auto" volume="1" loop="false">
+        <source src="assets/audio/critical_explosion.wav" type="audio/wav">
+    </audio>
+
+    <!-- 技能音效 -->
+    <audio id="skill-0-sound" preload="auto" volume="1" loop="false">
+        <source src="assets/audio/skill_cast.wav" type="audio/wav">
+    </audio>
+
+    <audio id="skill-1-sound" preload="auto" volume="1" loop="false">
+        <source src="assets/audio/element_burst.wav" type="audio/wav">
+    </audio>
+
+    <audio id="skill-2-sound" preload="auto" volume="1" loop="false">
+        <source src="assets/audio/skill_ice.wav" type="audio/wav">
+    </audio>
+
+    <audio id="skill-3-sound" preload="auto" volume="1" loop="false">
+        <source src="assets/audio/skill_thunder.wav" type="audio/wav">
+    </audio>
+
+    <audio id="skill-defense-sound" preload="auto" volume="1" loop="false">
+        <source src="assets/audio/skill_defense.wav" type="audio/wav">
+    </audio>
+
+    <audio id="skill-heal-sound" preload="auto" volume="1" loop="false">
+        <source src="assets/audio/skill_heal.wav" type="audio/wav">
+    </audio>
+
+    <audio id="skill-special-sound" preload="auto" volume="1" loop="false">
+        <source src="assets/audio/skill_special.wav" type="audio/wav">
+    </audio>
+
+    <!-- S5 每技能专属音效（scripts/audio/gen-skill-sfx.mjs 合成；SkillFx.SKILL_FX[imageId].soundId = skill-sfx-<imageId>） -->
+    <audio id="skill-sfx-1" preload="auto" volume="1" loop="false">
+        <source src="assets/audio/skills/skill-1.wav" type="audio/wav">
+    </audio>
+
+    <audio id="skill-sfx-2" preload="auto" volume="1" loop="false">
+        <source src="assets/audio/skills/skill-2.wav" type="audio/wav">
+    </audio>
+
+    <audio id="skill-sfx-3" preload="auto" volume="1" loop="false">
+        <source src="assets/audio/skills/skill-3.wav" type="audio/wav">
+    </audio>
+
+    <audio id="skill-sfx-4" preload="auto" volume="1" loop="false">
+        <source src="assets/audio/skills/skill-4.wav" type="audio/wav">
+    </audio>
+
+    <audio id="skill-sfx-5" preload="auto" volume="1" loop="false">
+        <source src="assets/audio/skills/skill-5.wav" type="audio/wav">
+    </audio>
+
+    <audio id="skill-sfx-6" preload="auto" volume="1" loop="false">
+        <source src="assets/audio/skills/skill-6.wav" type="audio/wav">
+    </audio>
+
+    <audio id="skill-sfx-7" preload="auto" volume="1" loop="false">
+        <source src="assets/audio/skills/skill-7.wav" type="audio/wav">
+    </audio>
+
+    <audio id="skill-sfx-8" preload="auto" volume="1" loop="false">
+        <source src="assets/audio/skills/skill-8.wav" type="audio/wav">
+    </audio>
+
+    <audio id="skill-sfx-9" preload="auto" volume="1" loop="false">
+        <source src="assets/audio/skills/skill-9.wav" type="audio/wav">
+    </audio>
+
+    <audio id="skill-sfx-10" preload="auto" volume="1" loop="false">
+        <source src="assets/audio/skills/skill-10.wav" type="audio/wav">
+    </audio>
+
+    <audio id="skill-sfx-11" preload="auto" volume="1" loop="false">
+        <source src="assets/audio/skills/skill-11.wav" type="audio/wav">
+    </audio>
+
+    <audio id="skill-sfx-12" preload="auto" volume="1" loop="false">
+        <source src="assets/audio/skills/skill-12.wav" type="audio/wav">
+    </audio>
+
+    <audio id="skill-sfx-13" preload="auto" volume="1" loop="false">
+        <source src="assets/audio/skills/skill-13.wav" type="audio/wav">
+    </audio>
+
+    <audio id="skill-sfx-14" preload="auto" volume="1" loop="false">
+        <source src="assets/audio/skills/skill-14.wav" type="audio/wav">
+    </audio>
+
+    <audio id="skill-sfx-15" preload="auto" volume="1" loop="false">
+        <source src="assets/audio/skills/skill-15.wav" type="audio/wav">
+    </audio>
+
+    <audio id="skill-sfx-16" preload="auto" volume="1" loop="false">
+        <source src="assets/audio/skills/skill-16.wav" type="audio/wav">
+    </audio>
+
+    <audio id="skill-sfx-17" preload="auto" volume="1" loop="false">
+        <source src="assets/audio/skills/skill-17.wav" type="audio/wav">
+    </audio>
+
+    <audio id="skill-sfx-18" preload="auto" volume="1" loop="false">
+        <source src="assets/audio/skills/skill-18.wav" type="audio/wav">
+    </audio>
+
+    <audio id="skill-sfx-19" preload="auto" volume="1" loop="false">
+        <source src="assets/audio/skills/skill-19.wav" type="audio/wav">
+    </audio>
+
+    <audio id="skill-sfx-20" preload="auto" volume="1" loop="false">
+        <source src="assets/audio/skills/skill-20.wav" type="audio/wav">
+    </audio>
+
+    <audio id="skill-sfx-21" preload="auto" volume="1" loop="false">
+        <source src="assets/audio/skills/skill-21.wav" type="audio/wav">
+    </audio>
+
+    <audio id="skill-sfx-22" preload="auto" volume="1" loop="false">
+        <source src="assets/audio/skills/skill-22.wav" type="audio/wav">
+    </audio>
+
+    <audio id="skill-sfx-23" preload="auto" volume="1" loop="false">
+        <source src="assets/audio/skills/skill-23.wav" type="audio/wav">
+    </audio>
+
+    <audio id="skill-sfx-24" preload="auto" volume="1" loop="false">
+        <source src="assets/audio/skills/skill-24.wav" type="audio/wav">
+    </audio>
+
+    <!-- 战斗反馈音效 -->
+    <audio id="dodge-sound" preload="auto" volume="1" loop="false">
+        <source src="assets/audio/dodge_whoosh.wav" type="audio/wav">
+    </audio>
+
+    <audio id="shield-break-sound" preload="auto" volume="1" loop="false">
+        <source src="assets/audio/shield_break.wav" type="audio/wav">
+    </audio>
+
+    <audio id="enemy-death-sound" preload="auto" volume="1" loop="false">
+        <source src="assets/audio/enemy_death.wav" type="audio/wav">
+    </audio>
+
+    <!-- 战斗结果音效 -->
+    <audio id="victory-sound" preload="auto" volume="1" loop="false">
+        <source src="assets/audio/victory.wav" type="audio/wav">
+    </audio>
+
+    <audio id="defeat-sound" preload="auto" volume="1" loop="false">
+        <source src="assets/audio/defeat.wav" type="audio/wav">
+    </audio>
+
+    <!-- 背景音乐 -->
+    <audio id="battle-music" preload="auto" volume="0.05" loop="true">
+        <source src="assets/audio/battle_music.wav" type="audio/wav">
+    </audio>
+
+    <audio id="battle-end-sound" preload="auto" volume="1" loop="false">
+        <source src="assets/audio/battle_end.wav" type="audio/wav">
+    </audio>
+
+    <!-- 系统音效 -->
+    <audio id="levelup-sound" preload="auto" volume="1" loop="false">
+        <source src="assets/audio/levelup.wav" type="audio/wav">
+    </audio>
+
+    <audio id="craft-success-sound" preload="auto" volume="1" loop="false">
+        <source src="assets/audio/craft_success.wav" type="audio/wav">
+    </audio>
+
+    <audio id="craft-fail-sound" preload="auto" volume="1" loop="false">
+        <source src="assets/audio/craft_fail.wav" type="audio/wav">
+    </audio>
+
+    <!-- ========== BGM：大地图 30 首 + 战斗 10 首（2026-12-22）==========
+         来源 Soundimage.org（免费商用需署名 "Music by Eric Matyas (soundimage.org)"），
+         源网址 / 场景分配见 assets/audio/map/README.md 与 assets/audio/battle/README.md。
+         preload="none"：不进对应场景就不下载（40 首 ~139MB，不能开机全拉）。
+         id 约定：map-bgm-<mapType>-ch<1..3>（mapType = metadata.mapChapters 键）、
+         battle-1..6（通用随机池）、battle-<forest|lava|mine|mystical>（副本专属）。 -->
+    <!-- 大地图章节 BGM -->
+    <!-- 宗门：固定一首（宗门没有章节概念；Netherplace，作者描述适合 village life） -->
+    <audio id="map-bgm-sect" preload="none" loop="true"><source src="assets/audio/map/map-sect.ogg" type="audio/ogg"></audio>
+    <audio id="map-bgm-xianxia-mountain-ch1" preload="none" loop="true"><source src="assets/audio/map/map-mountain-ch1.ogg" type="audio/ogg"></audio>
+    <audio id="map-bgm-xianxia-mountain-ch2" preload="none" loop="true"><source src="assets/audio/map/map-mountain-ch2.ogg" type="audio/ogg"></audio>
+    <audio id="map-bgm-xianxia-mountain-ch3" preload="none" loop="true"><source src="assets/audio/map/map-mountain-ch3.ogg" type="audio/ogg"></audio>
+    <audio id="map-bgm-xianxia-beach-ch1" preload="none" loop="true"><source src="assets/audio/map/map-beach-ch1.ogg" type="audio/ogg"></audio>
+    <audio id="map-bgm-xianxia-beach-ch2" preload="none" loop="true"><source src="assets/audio/map/map-beach-ch2.ogg" type="audio/ogg"></audio>
+    <audio id="map-bgm-xianxia-beach-ch3" preload="none" loop="true"><source src="assets/audio/map/map-beach-ch3.ogg" type="audio/ogg"></audio>
+    <audio id="map-bgm-xianxia-plains-ch1" preload="none" loop="true"><source src="assets/audio/map/map-plains-ch1.ogg" type="audio/ogg"></audio>
+    <audio id="map-bgm-xianxia-plains-ch2" preload="none" loop="true"><source src="assets/audio/map/map-plains-ch2.ogg" type="audio/ogg"></audio>
+    <audio id="map-bgm-xianxia-plains-ch3" preload="none" loop="true"><source src="assets/audio/map/map-plains-ch3.ogg" type="audio/ogg"></audio>
+    <audio id="map-bgm-xianxia-canyon-ch1" preload="none" loop="true"><source src="assets/audio/map/map-canyon-ch1.ogg" type="audio/ogg"></audio>
+    <audio id="map-bgm-xianxia-canyon-ch2" preload="none" loop="true"><source src="assets/audio/map/map-canyon-ch2.ogg" type="audio/ogg"></audio>
+    <audio id="map-bgm-xianxia-canyon-ch3" preload="none" loop="true"><source src="assets/audio/map/map-canyon-ch3.ogg" type="audio/ogg"></audio>
+    <audio id="map-bgm-xianxia-desert-ch1" preload="none" loop="true"><source src="assets/audio/map/map-desert-ch1.ogg" type="audio/ogg"></audio>
+    <audio id="map-bgm-xianxia-desert-ch2" preload="none" loop="true"><source src="assets/audio/map/map-desert-ch2.ogg" type="audio/ogg"></audio>
+    <audio id="map-bgm-xianxia-desert-ch3" preload="none" loop="true"><source src="assets/audio/map/map-desert-ch3.ogg" type="audio/ogg"></audio>
+    <audio id="map-bgm-xianxia-lake-ch1" preload="none" loop="true"><source src="assets/audio/map/map-lake-ch1.ogg" type="audio/ogg"></audio>
+    <audio id="map-bgm-xianxia-lake-ch2" preload="none" loop="true"><source src="assets/audio/map/map-lake-ch2.ogg" type="audio/ogg"></audio>
+    <audio id="map-bgm-xianxia-lake-ch3" preload="none" loop="true"><source src="assets/audio/map/map-lake-ch3.ogg" type="audio/ogg"></audio>
+    <audio id="map-bgm-xianxia-forest-ch1" preload="none" loop="true"><source src="assets/audio/map/map-forest-ch1.ogg" type="audio/ogg"></audio>
+    <audio id="map-bgm-xianxia-forest-ch2" preload="none" loop="true"><source src="assets/audio/map/map-forest-ch2.ogg" type="audio/ogg"></audio>
+    <audio id="map-bgm-xianxia-forest-ch3" preload="none" loop="true"><source src="assets/audio/map/map-forest-ch3.ogg" type="audio/ogg"></audio>
+    <audio id="map-bgm-xianxia-cave-ch1" preload="none" loop="true"><source src="assets/audio/map/map-cave-ch1.ogg" type="audio/ogg"></audio>
+    <audio id="map-bgm-xianxia-cave-ch2" preload="none" loop="true"><source src="assets/audio/map/map-cave-ch2.ogg" type="audio/ogg"></audio>
+    <audio id="map-bgm-xianxia-cave-ch3" preload="none" loop="true"><source src="assets/audio/map/map-cave-ch3.ogg" type="audio/ogg"></audio>
+    <audio id="map-bgm-xianxia-volcano-ch1" preload="none" loop="true"><source src="assets/audio/map/map-volcano-ch1.ogg" type="audio/ogg"></audio>
+    <audio id="map-bgm-xianxia-volcano-ch2" preload="none" loop="true"><source src="assets/audio/map/map-volcano-ch2.ogg" type="audio/ogg"></audio>
+    <audio id="map-bgm-xianxia-volcano-ch3" preload="none" loop="true"><source src="assets/audio/map/map-volcano-ch3.ogg" type="audio/ogg"></audio>
+    <audio id="map-bgm-xianxia-heaven-ch1" preload="none" loop="true"><source src="assets/audio/map/map-heaven-ch1.ogg" type="audio/ogg"></audio>
+    <audio id="map-bgm-xianxia-heaven-ch2" preload="none" loop="true"><source src="assets/audio/map/map-heaven-ch2.ogg" type="audio/ogg"></audio>
+    <audio id="map-bgm-xianxia-heaven-ch3" preload="none" loop="true"><source src="assets/audio/map/map-heaven-ch3.ogg" type="audio/ogg"></audio>
+
+    <!-- 战斗 BGM：battle-music 保留兜底（旧 wav）；随机池 battle-1..6；副本专属 4 首 -->
+    <audio id="battle-1" preload="none" loop="true"><source src="assets/audio/battle/battle_ancients.ogg" type="audio/ogg"></audio>
+    <audio id="battle-2" preload="none" loop="true"><source src="assets/audio/battle/battle_crusades.ogg" type="audio/ogg"></audio>
+    <audio id="battle-3" preload="none" loop="true"><source src="assets/audio/battle/battle_forward_assault.ogg" type="audio/ogg"></audio>
+    <audio id="battle-4" preload="none" loop="true"><source src="assets/audio/battle/battle_comrades.ogg" type="audio/ogg"></audio>
+    <audio id="battle-5" preload="none" loop="true"><source src="assets/audio/battle/battle_begins.ogg" type="audio/ogg"></audio>
+    <audio id="battle-6" preload="none" loop="true"><source src="assets/audio/battle/battle_preparing.ogg" type="audio/ogg"></audio>
+    <audio id="battle-forest" preload="none" loop="true"><source src="assets/audio/battle/battle_forest.ogg" type="audio/ogg"></audio>
+    <audio id="battle-lava" preload="none" loop="true"><source src="assets/audio/battle/battle_lava.ogg" type="audio/ogg"></audio>
+    <audio id="battle-mine" preload="none" loop="true"><source src="assets/audio/battle/battle_mine.ogg" type="audio/ogg"></audio>
+    <audio id="battle-mystical" preload="none" loop="true"><source src="assets/audio/battle/battle_mystical.ogg" type="audio/ogg"></audio>
+
+
+    <!-- 人物详情弹框（L3 Q 版重排：左列立绘 + 境界 + 资源 / 右列属性 + 装备栏 + 精炼） -->
+    <div id="character-modal" class="fixed inset-0 bg-ink/40 flex items-center justify-center z-50 hidden">
+        <div class="bg-dark-card rounded-xl p-5 w-[960px] max-w-[96vw] max-h-[92vh] overflow-y-auto border border-primary/30 backdrop-blur-sm shadow-2xl">
+            <!-- 标题栏 -->
+            <div class="flex justify-between items-center mb-4">
+                <h2 class="text-xl font-bold text-ink flex items-center gap-2">
+                    <i class="fa fa-user text-accent-ink"></i> 人物详情
+                </h2>
+                <button id="close-character-modal" class="q-close" aria-label="关闭">
+                    <i class="fa fa-times"></i>
+                </button>
+            </div>
+
+            <div class="flex gap-5 items-start">
+                <!-- ===== 左列：立绘 + 境界 + 操作 + 资源（固定宽） ===== -->
+                <div class="w-[280px] shrink-0 space-y-3">
+                    <!-- 立绘卡：纸白相框；境界信息放相框下方的纸条里（不盖立绘） -->
+                    <div class="q-card p-2">
+                        <div class="relative w-full aspect-[3/4] rounded-[14px] overflow-hidden bg-paper-2 border-2 border-ink/15">
+                            <img id="character-body-modal" src="Images/default-character.png" alt="立绘" class="w-full h-full object-contain object-bottom" onerror="this.style.display='none'; this.nextElementSibling.style.display='flex';">
+                            <div class="absolute inset-0 items-center justify-center bg-paper-2" style="display: none;">
+                                <i class="fa fa-user text-6xl text-ink-faint"></i>
+                            </div>
+                            <!-- 环绕式装备槽（2026-12-23）：全身立绘 object-contain 居中，槽位在相框内左右两列留白带，人物中轴不遮挡。
+                                 左列 = 武器/灵宝/法器/护符，右列 = 头盔/护甲/下裳/靴子，两列四行 grid 对齐。
+                                 无文字标签，名字走 data-tooltip；点击/双击交互与原横排装备栏一致（同一组 .equipment-slot-modal + id） -->
+                            <div class="equip-doll-slots">
+                                <div class="equipment-slot-modal q-slot q-slot-doll" data-slot="weapon" data-tooltip="武器"><img id="character-weapon-modal" src="" alt="武器" class="w-8 h-8 object-contain opacity-0"><i class="fa fa-khanda"></i></div>
+                                <div class="equipment-slot-modal q-slot q-slot-doll" data-slot="helmet" data-tooltip="头盔"><img id="character-helmet-modal" src="" alt="头盔" class="w-8 h-8 object-contain opacity-0"><i class="fa fa-helmet-safety"></i></div>
+                                <div class="equipment-slot-modal q-slot q-slot-doll" data-slot="spiritTreasure" data-tooltip="灵宝"><img id="character-spiritTreasure-modal" src="" alt="灵宝" class="w-8 h-8 object-contain opacity-0"><i class="fa fa-gem"></i></div>
+                                <div class="equipment-slot-modal q-slot q-slot-doll" data-slot="armor" data-tooltip="护甲"><img id="character-armor-modal" src="" alt="护甲" class="w-8 h-8 object-contain opacity-0"><i class="fa fa-shield-halved"></i></div>
+                                <div class="equipment-slot-modal q-slot q-slot-doll" data-slot="magicArtifact" data-tooltip="法器"><img id="character-magicArtifact-modal" src="" alt="法器" class="w-8 h-8 object-contain opacity-0"><i class="fa fa-wand-sparkles"></i></div>
+                                <div class="equipment-slot-modal q-slot q-slot-doll" data-slot="pants" data-tooltip="下裳"><img id="character-pants-modal" src="" alt="下裳" class="w-8 h-8 object-contain opacity-0"><i class="fa fa-socks"></i></div>
+                                <div class="equipment-slot-modal q-slot q-slot-doll" data-slot="amulet" data-tooltip="护符"><img id="character-amulet-modal" src="" alt="护符" class="w-8 h-8 object-contain opacity-0"><i class="fa fa-scroll"></i></div>
+                                <div class="equipment-slot-modal q-slot q-slot-doll" data-slot="boots" data-tooltip="靴子"><img id="character-boots-modal" src="" alt="靴子" class="w-8 h-8 object-contain opacity-0"><i class="fa fa-shoe-prints"></i></div>
+                            </div>
+                        </div>
+                        <div class="mt-2 px-1">
+                            <div class="flex items-baseline justify-between">
+                                <div id="realm-display-modal" class="text-base font-bold text-gold-ink">武者期 · 初期</div>
+                                <div class="text-xs text-ink-soft"><span id="realm-stage-modal">1</span>阶 · Lv.<span id="level-modal">1</span></div>
+                            </div>
+                            <div class="mt-1 flex items-center gap-2">
+                                <div class="flex-1 h-2 bg-paper-3 rounded-full overflow-hidden">
+                                    <div id="exp-bar-modal" class="h-full bg-primary rounded-full" style="width: 0%"></div>
+                                </div>
+                                <div class="text-[11px] text-ink-soft tabular-nums"><span id="exp-modal">0</span>/<span id="max-exp-modal">100</span></div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- 操作按钮（2026-12-23 三轮精简）：境界突破迁入修炼室（技能树面板头部，闭关突破更符合世界观）；
+                         背包按钮删除（顶部 HUD 已有完整背包入口，面板内「背包」页签覆盖按部位浏览）；
+                         自动装备迁至右列页签行（贴着精炼/背包/卸下操作）。
+                         breakthrough-requirement-modal 保留为隐藏容器：updateBreakthroughState 兼容写入，避免删 id 造成静默断链 -->
+                    <div id="breakthrough-requirement-modal" class="hidden"></div>
+
+                    <!-- 拥有资源 -->
+                    <div class="q-card q-inset p-3">
+                        <div class="text-xs font-bold text-ink-soft mb-2 flex items-center gap-1.5 tracking-wide">
+                            <i class="fa fa-box text-accent-ink"></i> 拥有资源
+                        </div>
+                        <div class="grid grid-cols-2 gap-x-4 gap-y-1.5 text-xs">
+                            <div class="flex justify-between items-center"><span class="text-ink-soft">灵石</span><span class="font-bold text-ink tabular-nums"><span id="spirit-stones-modal">0</span></span></div>
+                            <div class="flex justify-between items-center"><span class="text-ink-soft">灵草</span><span class="font-bold text-ink tabular-nums"><span id="herbs-modal">0</span></span></div>
+                            <div class="flex justify-between items-center"><span class="text-ink-soft">玄铁</span><span class="font-bold text-ink tabular-nums"><span id="iron-modal">0</span></span></div>
+                            <div class="flex justify-between items-center"><span class="text-ink-soft">突破石</span><span class="font-bold text-gold-ink tabular-nums"><span id="breakthrough-stones-modal">0</span></span></div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- ===== 右列：属性 + 装备栏 + 精炼 ===== -->
+                <div class="flex-1 min-w-0 space-y-3">
+                    <!-- 基础属性 -->
+                    <section>
+                        <h3 class="q-h3"><i class="fa fa-chart-line text-accent-ink"></i> 基础属性</h3>
+                        <div class="grid grid-cols-4 gap-2">
+                            <!-- 生命 / 灵力条各跨两列 -->
+                            <div class="q-stat col-span-2">
+                                <span class="q-stat-label text-red-400">生命</span>
+                                <div class="flex-1 h-2.5 bg-paper-3 rounded-full overflow-hidden"><div id="hp-bar-modal" class="h-full bg-life rounded-full transition-all duration-300" style="width: 100%"></div></div>
+                                <span id="hp-display-modal" class="q-stat-value w-[68px] text-right">100/100</span>
+                            </div>
+                            <div class="q-stat col-span-2">
+                                <span class="q-stat-label text-spirit">灵力</span>
+                                <div class="flex-1 h-2.5 bg-paper-3 rounded-full overflow-hidden"><div id="energy-bar-modal" class="h-full bg-spirit rounded-full transition-all duration-300" style="width: 100%"></div></div>
+                                <span id="energy-display-modal" class="q-stat-value w-[68px] text-right">100/100</span>
+                            </div>
+                            <div class="q-stat"><div class="q-stat-label text-red-400">攻击</div><div class="q-stat-value text-lg" id="attack-modal">10</div></div>
+                            <div class="q-stat"><div class="q-stat-label text-blue-400">防御</div><div class="q-stat-value text-lg" id="defense-modal">5</div></div>
+                            <div class="q-stat"><div class="q-stat-label text-cyan-400">速度</div><div class="q-stat-value text-lg" id="speed-modal">10</div></div>
+                            <div class="q-stat"><div class="q-stat-label text-yellow-400">幸运</div><div class="q-stat-value text-lg" id="luck-modal">2</div></div>
+                            <div class="q-stat"><div class="q-stat-label text-purple-400">暴击</div><div class="q-stat-value text-lg"><span id="critical-rate-modal">5</span><span class="text-xs text-ink-soft">%</span></div></div>
+                            <div class="q-stat"><div class="q-stat-label text-orange-400">命中</div><div class="q-stat-value text-lg"><span id="accuracy-modal">100</span><span class="text-xs text-ink-soft">%</span></div></div>
+                            <div class="q-stat"><div class="q-stat-label text-teal-400">闪避</div><div class="q-stat-value text-lg"><span id="dodge-modal">5</span><span class="text-xs text-ink-soft">%</span></div></div>
+                            <div class="q-stat"><div class="q-stat-label text-emerald-400">韧性</div><div class="q-stat-value text-lg"><span id="tenacity-modal">0</span><span class="text-xs text-ink-soft">%</span></div></div>
+                            <div class="q-stat"><div class="q-stat-label text-rose-400">暴伤</div><div class="q-stat-value text-lg" id="crit-damage-modal">0</div></div>
+                            <!-- 总战力：跨三列，金底墨字（重点信息用底色，不用浅色字） -->
+                            <div class="col-span-3 q-power">
+                                <div class="q-stat-label text-ink-soft">总战力</div>
+                                <div class="q-stat-value text-2xl text-ink"><span id="combat-power-modal">0</span></div>
+                            </div>
+                        </div>
+                    </section>
+
+                    <!-- 装备栏（2026-12-23 环绕式）：8 槽迁入左列立绘相框（.equip-doll-slots），此处不再有横排 -->
+
+                    <!-- 精炼 / 背包 页签（2026-12-21 B 方案：人物面板变成换装中心——「精炼」= 原精炼区；「背包」= 当前槽位部位的背包装备列表，
+                         点一件直接对比 + 穿上，卸下后在这里一眼看到它、点一下穿回。JS：game.js::switchEquipTab / renderEquipBagList） -->
+                    <section>
+                        <div class="flex items-center gap-2 mb-2">
+                            <button id="equip-tab-btn-refine" class="q-tab active" data-equip-tab="refine"><i class="fa fa-hammer"></i> 精炼</button>
+                            <button id="equip-tab-btn-bag" class="q-tab" data-equip-tab="bag"><i class="fa fa-bag-shopping"></i> 背包 <span id="equip-tab-bag-count" class="text-xs font-normal opacity-80"></span></button>
+                            <span id="equip-tab-slot-name" class="ml-auto text-xs text-ink-soft"></span>
+                            <button id="auto-equip-btn-modal" class="q-btn q-btn-sm" data-tooltip="一键穿上背包里战力最高的装备"><i class="fa fa-magic"></i> 自动装备</button>
+                            <button id="unequip-slot-btn-modal" class="q-btn q-btn-sm" data-tooltip="卸下当前槽位的装备，放回背包"><i class="fa fa-arrow-down"></i> 卸下</button>
+                        </div>
+
+                        <!-- 精炼页 -->
+                        <div id="equip-tab-refine">
+                        <div class="q-card q-inset p-3 flex gap-4 items-stretch">
+                            <div class="w-24 h-24 shrink-0 rounded-xl border-2 border-ink/15 bg-white flex items-center justify-center overflow-hidden">
+                                <img id="refine-equipment-image-modal" src="" alt="装备" class="w-full h-full object-contain opacity-0">
+                                <i id="refine-equipment-icon-modal" class="fa fa-khanda text-4xl text-ink-faint"></i>
+                            </div>
+                            <div class="flex-1 min-w-0 space-y-1.5 text-sm">
+                                <div class="flex justify-between items-center gap-3">
+                                    <span class="text-ink-soft shrink-0">装备</span>
+                                    <span id="refine-weapon-name-modal" class="font-bold text-ink truncate">无</span>
+                                </div>
+                                <div class="flex justify-between items-center gap-3">
+                                    <span class="text-ink-soft">等级</span>
+                                    <span id="refine-weapon-level-modal" class="font-bold text-gold-ink">+0</span>
+                                </div>
+                                <div class="flex justify-between items-center gap-3">
+                                    <span class="text-ink-soft">材料</span>
+                                    <span id="refine-requirements-modal" class="text-xs text-ink-soft">木:0 铁:0 石:0</span>
+                                </div>
+                                <div id="refine-equipment-stats-panel" class="pt-1.5 border-t border-ink/10 hidden">
+                                    <div class="text-xs font-bold text-ink-soft mb-1">装备属性</div>
+                                    <div id="refine-equipment-stats" class="space-y-0.5 text-xs"></div>
+                                </div>
+                            </div>
+                            <div class="w-[220px] shrink-0 flex flex-col gap-2">
+                                <div class="text-[11px] text-ink-soft leading-snug space-y-0.5 mb-0.5">
+                                    <div><i class="fa fa-info-circle text-gold-ink mr-1"></i>精炼：基础属性 +1%/级（上限 120，随境界解锁），绑槽位——换新装备不用重炼</div>
+                                    <div><i class="fa fa-info-circle text-spirit mr-1"></i>刷新：重随机属性，精炼等级跟槽位走不受影响</div>
+                                </div>
+                                <button id="refine-weapon-btn-modal" class="q-btn q-btn-gold flex-1" data-tooltip="消耗材料提升装备基础属性1%">
+                                    <i class="fa fa-arrow-up"></i> 精炼装备
+                                </button>
+                                <button id="refresh-equipment-btn-modal" class="q-btn q-btn-primary flex-1" data-tooltip="重新随机装备属性">
+                                    <i class="fa fa-refresh"></i> 刷新属性
+                                </button>
+                            </div>
+                        </div>
+                        </div>
+
+                        <!-- 背包页：当前槽位部位的背包装备（按战力降序；比身上强的标 ▲），每行「装备 / 分解」 -->
+                        <div id="equip-tab-bag" class="hidden">
+                            <div class="q-card q-inset p-3">
+                                <div class="flex items-center justify-between gap-2 mb-2 text-xs">
+                                    <span class="text-ink-soft">身上：<span id="equip-bag-wearing" class="font-bold text-ink">无</span></span>
+                                    <span id="equip-bag-wearing-power" class="text-gold-ink font-bold"></span>
+                                </div>
+                                <div id="equip-bag-list" class="max-h-56 overflow-y-auto space-y-1.5 pr-1"></div>
+                                <div id="equip-bag-empty" class="hidden text-center text-xs text-ink-soft py-6">
+                                    <i class="fa fa-box-open text-2xl text-ink-faint block mb-2"></i>
+                                    背包里没有这个部位的装备<br>刷怪 / 开宝箱 / 合成都能获得
+                                </div>
+                            </div>
+                        </div>
+                    </section>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- 资源采集弹窗 -->
+
+    <!-- 设置弹窗（S2 技能语音：battle-presentation.md §四.2）。入口：头像菜单「设置」 -->
+    <div id="settings-modal" class="fixed inset-0 bg-ink/40 flex items-center justify-center z-50 hidden">
+        <div class="q-card w-11/12 max-w-md mx-4 p-6 q-card-pop">
+            <div class="flex items-center justify-between mb-4">
+                <h3 class="text-lg font-bold text-ink flex items-center gap-2"><i class="fa fa-cog text-gold"></i>设置</h3>
+                <button id="close-settings-modal" class="q-close" aria-label="关闭"><i class="fa fa-times"></i></button>
+            </div>
+
+            <!-- 战斗（§11.1C 2026-12-23 四轮）：越级攻击确认弹窗开关——老玩家嫌烦可以关，感知层怪卡/名字牌仍有档位提示 -->
+            <div class="q-inset rounded-xl p-4 mb-4">
+                <div class="q-h3"><i class="fa fa-crosshairs"></i>战斗</div>
+                <label class="flex items-center gap-3 cursor-pointer select-none" for="settings-suppression-confirm">
+                    <input id="settings-suppression-confirm" type="checkbox" class="accent-[#2FB5B0] w-4 h-4" checked>
+                    <span class="text-xs font-bold text-ink">越级攻击确认弹窗</span>
+                </label>
+                <p class="text-xs text-ink-soft leading-relaxed mt-1.5">攻击远超自己等级的怪（修为 >1.5×）时先弹窗确认。关闭后直接开打，怪卡与名字牌上的压制标记仍会显示。</p>
+                <label class="flex items-center gap-3 cursor-pointer select-none mt-3" for="settings-camera-shake">
+                    <input id="settings-camera-shake" type="checkbox" class="accent-[#2FB5B0] w-4 h-4" checked>
+                    <span class="text-xs font-bold text-ink">战斗震荡效果</span>
+                </label>
+                <p class="text-xs text-ink-soft leading-relaxed mt-1.5">命中 / 技能 / BOSS 出场时的屏幕震动（打击感的一部分）。容易晕 3D 或不喜欢晃动的可以关闭，伤害数字和特效不受影响。</p>
+            </div>
+
+            <!-- 技能语音 -->
+            <div class="q-inset rounded-xl p-4 mb-4">
+                <div class="q-h3"><i class="fa fa-commenting"></i>技能语音</div>
+                <p class="text-xs text-ink-soft leading-relaxed mb-3">手动释放技能时朗读技能名（普通攻击不读）。朗读期间战斗音乐会自动压低。</p>
+                <div class="flex flex-wrap gap-2 mb-3">
+                    <button id="voice-mode-off"  class="q-tab" data-voice-mode="off">关闭</button>
+                    <button id="voice-mode-tts"  class="q-tab" data-voice-mode="tts">浏览器语音</button>
+                    <button id="voice-mode-clip" class="q-tab" data-voice-mode="clip">仅预录</button>
+                    <button id="voice-mode-both" class="q-tab" data-voice-mode="both">预录优先</button>
+                </div>
+                <div id="voice-support-hint" class="text-xs text-ink-soft leading-relaxed mb-3"></div>
+
+                <div class="flex items-center gap-3 mb-2">
+                    <label class="text-xs font-bold text-ink w-16 shrink-0" for="audio-voiceVolume">语音音量</label>
+                    <input id="audio-voiceVolume" class="q-range flex-1" type="range" min="0" max="1" step="0.05" data-audio-key="voiceVolume">
+                    <span id="voice-volume-val" class="text-xs text-ink-soft w-10 text-right tabular-nums">100%</span>
+                </div>
+                <div class="flex items-center gap-3">
+                    <label class="text-xs font-bold text-ink w-16 shrink-0" for="audio-voiceRate">语速</label>
+                    <input id="audio-voiceRate" class="q-range flex-1" type="range" min="0.6" max="1.6" step="0.05" data-audio-key="voiceRate">
+                    <span id="voice-rate-val" class="text-xs text-ink-soft w-10 text-right tabular-nums">1.05×</span>
+                </div>
+                <div class="mt-3">
+                    <button id="voice-preview-btn" class="q-btn q-btn-gold text-xs"><i class="fa fa-volume-up"></i>试听</button>
+                </div>
+            </div>
+
+            <!-- 音量 -->
+            <div class="q-inset rounded-xl p-4">
+                <div class="q-h3"><i class="fa fa-music"></i>音量</div>
+                <!-- 地图音乐开关（只管大地图/宗门章节曲；战斗音乐走下面的滑条） -->
+                <label class="flex items-center gap-3 mb-3 cursor-pointer select-none" for="audio-mapBgmEnabled">
+                    <input id="audio-mapBgmEnabled" type="checkbox" class="accent-[#2FB5B0] w-4 h-4" data-audio-key="mapBgmEnabled">
+                    <span class="text-xs font-bold text-ink">地图音乐</span>
+                </label>
+                <div class="flex items-center gap-3 mb-2">
+                    <label class="text-xs font-bold text-ink w-16 shrink-0" for="audio-bgmVolume">战斗音乐</label>
+                    <input id="audio-bgmVolume" class="q-range flex-1" type="range" min="0" max="1" step="0.05" data-audio-key="bgmVolume">
+                    <span id="bgm-volume-val" class="text-xs text-ink-soft w-10 text-right tabular-nums">25%</span>
+                </div>
+                <div class="flex items-center gap-3">
+                    <label class="text-xs font-bold text-ink w-16 shrink-0" for="audio-sfxVolume">音效</label>
+                    <input id="audio-sfxVolume" class="q-range flex-1" type="range" min="0" max="1" step="0.05" data-audio-key="sfxVolume">
+                    <span id="sfx-volume-val" class="text-xs text-ink-soft w-10 text-right tabular-nums">80%</span>
+                </div>
+                <p class="text-xs text-ink-soft leading-relaxed mt-3">战斗音乐：朗读技能名时压到 30%，读完恢复。</p>
+            </div>
+        </div>
+    </div>
+
+    <!-- 自动战斗配置弹窗 -->
+    <div id="auto-battle-modal" class="fixed inset-0 bg-ink/40 flex items-center justify-center z-50 hidden">
+        <div class="bg-dark-card rounded-xl p-6 max-w-md w-full mx-4 max-h-[90vh] overflow-y-auto border border-primary/30 backdrop-blur-sm shadow-2xl">
+            <!-- 标题栏 -->
+            <div class="flex justify-between items-center mb-6">
+                <h2 class="text-xl font-bold text-ink flex items-center gap-2">
+                    <i class="fa fa-bolt text-gold"></i> 自动战斗配置
+                </h2>
+                <button id="close-auto-battle-modal" class="text-light/60 hover:text-ink transition-colors">
+                    <i class="fa fa-times text-xl"></i>
+                </button>
+            </div>
+
+            <!-- 自动战斗设置 -->
+            <div class="mb-6 p-4 rounded-lg bg-gradient-to-r from-gold/10 to-primary/10 border border-gold/30">
+                <div class="flex items-center justify-between mb-3">
+                    <h3 class="font-medium text-ink flex items-center gap-2">
+                        <i class="fa fa-play-circle text-gold"></i> 自动战斗
+                    </h3>
+                    <button id="modal-toggle-auto-battle-btn" class="px-3 py-1.5 rounded-lg bg-gradient-to-r from-gold-dark to-gold text-black text-xs font-medium hover:opacity-80 transition-opacity flex items-center gap-1">
+                        <i class="fa fa-play"></i> 开始自动战斗
+                    </button>
+                </div>
+                <p class="text-xs text-light/60 mb-3">选择要自动寻怪 / 自动攻击的敌人类型（地图上清完目标后会自动前往下一段 / 下一章）：</p>
+                <div class="space-y-2">
+                    <label class="flex items-center gap-2 cursor-pointer p-2 rounded-lg hover:bg-paper-3 transition-colors">
+                        <input type="checkbox" id="modal-auto-battle-green" class="accent-green-500 w-4 h-4" checked>
+                        <span class="text-sm text-green-400 flex items-center gap-2">
+                            <i class="fa fa-circle text-green-400 text-xs"></i> 绿色（较弱）
+                        </span>
+                    </label>
+                    <label class="flex items-center gap-2 cursor-pointer p-2 rounded-lg hover:bg-paper-3 transition-colors">
+                        <input type="checkbox" id="modal-auto-battle-yellow" class="accent-yellow-500 w-4 h-4" checked>
+                        <span class="text-sm text-yellow-400 flex items-center gap-2">
+                            <i class="fa fa-circle text-yellow-400 text-xs"></i> 黄色（相当）
+                        </span>
+                    </label>
+                    <label class="flex items-center gap-2 cursor-pointer p-2 rounded-lg hover:bg-paper-3 transition-colors">
+                        <input type="checkbox" id="modal-auto-battle-red" class="accent-red-500 w-4 h-4" checked>
+                        <span class="text-sm text-red-400 flex items-center gap-2">
+                            <i class="fa fa-circle text-red-400 text-xs"></i> 红色（较强）
+                        </span>
+                    </label>
+                    <label class="flex items-center gap-2 cursor-pointer p-2 rounded-lg hover:bg-paper-3 transition-colors">
+                        <input type="checkbox" id="modal-auto-battle-purple" class="accent-purple-500 w-4 h-4">
+                        <span class="text-sm text-purple-400 flex items-center gap-2">
+                            <i class="fa fa-circle text-purple-400 text-xs"></i> Boss（紫色）
+                        </span>
+                    </label>
+                    <!-- §11.1D（2026-12-23）：等级压制上限——danger/skull 档（属性倍率 >1.5×）的怪挂机自动跳过 -->
+                    <label class="flex items-center gap-2 cursor-pointer p-2 rounded-lg hover:bg-paper-3 transition-colors border-t border-line/40 pt-3 mt-2">
+                        <input type="checkbox" id="modal-auto-battle-level-cap" class="accent-gold w-4 h-4" checked>
+                        <span class="text-sm text-ink flex items-center gap-2">
+                            <i class="fa fa-shield-halved text-gold text-xs"></i> 跳过远超自己等级的怪（压制中，推荐）
+                        </span>
+                    </label>
+                </div>
+            </div>
+
+            <!-- 手动攻击 -->
+            <div class="mb-4">
+                <h3 class="font-medium text-ink mb-3 flex items-center gap-2">
+                    <i class="fa fa-hand-fist text-accent"></i> 手动攻击
+                </h3>
+                <button id="manual-attack-btn" class="w-full p-4 rounded-lg bg-gradient-to-r from-red-600/20 to-red-500/20 border border-red-500/30 hover:from-red-600/30 hover:to-red-500/30 transition-all flex items-center justify-between">
+                    <div class="flex items-center gap-3">
+                        <i class="fa fa-khanda text-2xl text-red-400"></i>
+                        <div class="text-left">
+                            <div class="font-bold text-ink">攻击当前敌人</div>
+                            <div class="text-xs text-light/60">消耗 10 灵力</div>
+                        </div>
+                    </div>
+                    <div class="text-right">
+                        <div class="text-sm text-light/60">进入战斗</div>
+                    </div>
+                </button>
+            </div>
+
+            <!-- 提示 -->
+            <div class="mt-4 p-3 bg-paper/80 rounded-lg text-xs text-light/60">
+                <i class="fa fa-info-circle text-gold mr-1"></i>自动战斗会在地图上自动寻怪并前往战斗，每秒攻击一次符合类型的敌人，消耗10灵力/次；勾选 Boss（紫色）后也会自动挑战 Boss
+            </div>
+        </div>
+    </div>
+
+    <!-- 注销账号确认弹窗 -->
+    <div id="delete-account-modal" class="fixed inset-0 bg-ink/40 flex items-center justify-center z-50 hidden">
+        <div class="bg-dark-card rounded-xl p-6 max-w-sm w-full mx-4 border border-danger/30 backdrop-blur-sm shadow-2xl">
+            <!-- 标题栏 -->
+            <div class="flex justify-between items-center mb-6">
+                <h2 class="text-xl font-bold text-ink flex items-center gap-2">
+                    <i class="fa fa-trash text-danger"></i> 注销账号
+                </h2>
+                <button id="close-delete-account-modal" class="text-light/60 hover:text-ink transition-colors">
+                    <i class="fa fa-times text-xl"></i>
+                </button>
+            </div>
+
+            <!-- 警告信息 -->
+            <div class="mb-4 p-4 bg-danger/10 border border-danger/30 rounded-lg">
+                <p class="text-sm text-light/80">
+                    <i class="fa fa-exclamation-triangle text-danger mr-2"></i>
+                    <strong class="text-danger">警告：</strong>注销账号将删除所有游戏数据，此操作不可恢复！
+                </p>
+            </div>
+
+            <!-- 密码验证 -->
+            <div class="mb-4">
+                <label class="block text-sm text-light/70 mb-2">请输入密码确认注销：</label>
+                <input type="password" id="delete-account-password" class="w-full px-4 py-2 bg-paper/80 border border-primary/30 rounded-lg text-ink focus:outline-none focus:border-danger transition-colors" placeholder="输入密码">
+                <p id="delete-password-error" class="text-xs text-danger mt-1 hidden">密码错误</p>
+            </div>
+
+            <!-- 按钮 -->
+            <div class="flex gap-3">
+                <button id="cancel-delete-account" class="flex-1 px-4 py-2 rounded-lg bg-paper-2 to-gray-500 text-white font-medium hover:opacity-80 transition-opacity">
+                    取消
+                </button>
+                <button id="confirm-delete-account" class="flex-1 px-4 py-2 rounded-lg bg-danger hover:bg-danger/80 text-white font-medium transition-colors">
+                    确认注销
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- 资源副本界面（L3 Q 版重排：卡片 / 难度按钮由 game.createDungeonCard 生成，样式走 .q-dungeon-* / .q-diff-* / .q-sweep） -->
+    <div id="dungeon-list-container" class="fixed inset-0 bg-ink/40 flex items-center justify-center z-50 hidden">
+        <div class="bg-paper rounded-2xl w-11/12 max-w-4xl max-h-[90vh] flex flex-col overflow-hidden border-2 border-ink/80 shadow-[0_8px_0_0_#3D2B2B]">
+            <!-- 标题栏 -->
+            <div class="flex justify-between items-center px-6 py-4 border-b-2 border-ink/10 shrink-0">
+                <h2 class="text-2xl font-bold text-ink flex items-center gap-2">
+                    <i class="fa fa-dungeon text-primary"></i> 资源副本
+                </h2>
+                <button id="close-dungeon-list" class="q-close" aria-label="关闭">
+                    <i class="fa fa-times"></i>
+                </button>
+            </div>
+
+            <!-- 说明文字 -->
+            <div class="mx-6 mt-4 shrink-0">
+                <div class="q-inset text-sm text-ink-soft">
+                    <i class="fa fa-info-circle text-primary mr-2"></i>
+                    资源副本是获取资源的唯一途径。VIP玩家可扫荡并拥有更多挑战次数。
+                </div>
+            </div>
+
+            <!-- 副本卡片容器 -->
+            <div id="dungeon-cards" class="grid grid-cols-1 md:grid-cols-2 gap-4 p-6 overflow-y-auto">
+                <!-- 动态生成副本卡片 -->
+            </div>
+        </div>
+    </div>
+
+    <!-- 副本通关界面 -->
+    <div id="dungeon-complete-container" class="fixed inset-0 bg-ink/40 flex items-center justify-center z-50 hidden">
+        <div class="q-card q-card-pop max-w-md w-full mx-4 !p-8 text-center">
+            <div id="dungeon-reward">
+                <!-- 动态生成奖励内容 -->
+            </div>
+            <button id="close-dungeon-complete" class="q-btn q-btn-primary w-full mt-6">返回副本列表</button>
+        </div>
+    </div>
+
+    <!-- 商店弹窗（L3 Q 版重排：商品由 game.renderShop 从 metadata.shop.items 渲染，不再 HTML 手抄 7 张卡） -->
+    <div id="shop-modal" class="modal hidden fixed inset-0 bg-ink/40 flex items-center justify-center z-50">
+        <div class="bg-paper rounded-2xl w-11/12 max-w-2xl max-h-[90vh] flex flex-col overflow-hidden border-2 border-ink/80 shadow-[0_8px_0_0_#3D2B2B]">
+            <!-- 标题栏 -->
+            <div class="flex justify-between items-center px-5 py-3.5 border-b-2 border-ink/10 shrink-0">
+                <h2 class="text-xl font-bold text-ink flex items-center gap-2">
+                    <i class="fa fa-store text-gold"></i> 修仙商店 <span class="text-xs font-normal text-ink-soft ml-1">灵石换丹药 · 装备箱</span>
+                </h2>
+                <button id="close-shop-modal" class="q-close" aria-label="关闭">
+                    <i class="fa fa-times"></i>
+                </button>
+            </div>
+            <!-- 余额条 -->
+            <div class="flex items-center justify-between px-5 py-2.5 border-b-2 border-ink/10 text-sm shrink-0">
+                <div class="flex items-center gap-2">
+                    <i class="fa fa-coins text-gold"></i>
+                    <span class="text-ink-soft">我的灵石：</span>
+                    <span id="shop-balance" class="text-ink font-bold text-base tabular-nums">0</span>
+                </div>
+                <span class="text-xs text-ink-soft"><i class="fa fa-dungeon text-primary mr-1"></i>灵石可通过资源副本获取</span>
+            </div>
+            <!-- 商品网格（game.renderShop 生成 .q-shop-item） -->
+            <div id="shop-items" class="flex-1 overflow-y-auto p-5 grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <!-- 商品卡将在这里动态生成 -->
+            </div>
+        </div>
+    </div>
+
+    <!-- 背包模态框（L3 Q 版重排：左 物品网格 + 详情 / 右 合成） -->
+    <div id="inventory-modal" class="fixed inset-0 bg-ink/40 flex items-center justify-center z-50 hidden">
+        <div class="bg-dark-card rounded-2xl w-11/12 max-w-6xl max-h-[88vh] overflow-hidden border border-primary/30 backdrop-blur-sm shadow-2xl flex flex-col relative">
+            <!-- 标题栏 -->
+            <div class="px-6 py-4 border-b-2 border-ink/10">
+                <div class="flex justify-between items-center">
+                    <h2 class="text-xl font-bold text-ink flex items-center gap-2">
+                        <i class="fa fa-box-open text-accent-ink"></i> 背包 <span id="inventory-capacity" class="text-xs font-normal text-ink-soft ml-1"></span>
+                    </h2>
+                    <button id="close-inventory" class="q-close" aria-label="关闭">
+                        <i class="fa fa-times"></i>
+                    </button>
+                </div>
+            </div>
+
+            <!-- 主内容 -->
+            <div class="flex-1 overflow-y-auto p-5">
+                <div class="flex flex-col lg:flex-row gap-5">
+                    <!-- 左侧：背包物品 -->
+                    <div class="flex-1 min-w-0">
+                        <!-- 主 Tab -->
+                        <div class="flex gap-1 mb-3">
+                            <button id="tab-equipment" class="q-tab active flex-1"><i class="fa fa-shield-alt"></i> 装备</button>
+                            <button id="tab-consumables" class="q-tab flex-1"><i class="fa fa-flask"></i> 消耗品</button>
+                        </div>
+
+                        <!-- 装备类型子 Tab -->
+                        <div id="equipment-type-tabs" class="flex flex-wrap gap-1 mb-3">
+                            <button class="q-tab equipment-type-tab active" data-type="all">全部</button>
+                            <button class="q-tab equipment-type-tab" data-type="weapon"><i class="fa fa-khanda"></i>武器</button>
+                            <button class="q-tab equipment-type-tab" data-type="helmet"><i class="fa fa-hat-wizard"></i>头盔</button>
+                            <button class="q-tab equipment-type-tab" data-type="armor"><i class="fa fa-shield"></i>护甲</button>
+                            <button class="q-tab equipment-type-tab" data-type="spiritTreasure"><i class="fa fa-gem"></i>灵宝</button>
+                            <button class="q-tab equipment-type-tab" data-type="pants"><i class="fa fa-user"></i>下裳</button>
+                            <button class="q-tab equipment-type-tab" data-type="boots"><i class="fa fa-shoe-prints"></i>靴子</button>
+                            <button class="q-tab equipment-type-tab" data-type="magicArtifact"><i class="fa fa-wand-sparkles"></i>法器</button>
+                            <button class="q-tab equipment-type-tab" data-type="amulet"><i class="fa fa-scroll"></i>护符</button>
+                        </div>
+
+                        <!-- 装备物品区域（格子由 game.createItemElement 生成：.q-item） -->
+                        <div id="inventory-equipment" class="grid grid-cols-5 sm:grid-cols-6 md:grid-cols-8 lg:grid-cols-10 gap-2 mb-4"></div>
+
+                        <!-- 消耗品物品区域 -->
+                        <div id="inventory-consumables" class="grid grid-cols-5 sm:grid-cols-6 md:grid-cols-8 lg:grid-cols-10 gap-2 mb-4 hidden"></div>
+
+                        <!-- 分页 -->
+                        <div id="inventory-pagination" class="flex items-center justify-center gap-2 my-3">
+                            <button id="inventory-prev-page" class="q-btn q-btn-sm" aria-label="上一页"><i class="fa fa-chevron-left"></i></button>
+                            <span id="inventory-page-info" class="text-sm text-ink-soft min-w-[100px] text-center tabular-nums">第 1 页 / 共 1 页</span>
+                            <button id="inventory-next-page" class="q-btn q-btn-sm" aria-label="下一页"><i class="fa fa-chevron-right"></i></button>
+                        </div>
+                        <p class="text-xs text-ink-soft text-center mb-2"><i class="fa fa-hand-pointer"></i> 点击装备 → 装备 / 分解 / 丢弃（菜单顶部有和身上同部位的对比）· 拖到右侧合成槽可合成<br><i class="fa fa-user mr-1"></i>按部位看背包里的装备：头像 → 人物 → 点装备槽 → 「背包」页</p>
+                    </div>
+
+                    <!-- 右侧：合成装备 -->
+                    <div class="w-full lg:w-[320px] shrink-0">
+                        <div class="q-card p-4">
+                            <h3 class="q-h3 mb-3"><i class="fa fa-magic text-accent-ink"></i> 合成装备 <span class="text-[11px] font-normal text-ink-soft ml-1">三件同品质 → 一件更高品质 · 境界越高成功率越低</span></h3>
+
+                            <div class="grid grid-cols-2 gap-2 mb-4">
+                                <button id="auto-add" class="q-btn q-btn-sm"><i class="fa fa-plus"></i> 一键添加</button>
+                                <button id="auto-craft" class="q-btn q-btn-sm"><i class="fa fa-magic"></i> 一键合成</button>
+                            </div>
+
+                            <!-- 合成界面：三个输入槽 + 中间结果槽 -->
+                            <div class="relative w-56 h-56 mx-auto mb-4">
+                                <div class="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-44 h-44 rounded-full border-2 border-dashed border-ink/15"></div>
+                                <div class="q-craft-slot absolute top-0 left-1/2 -translate-x-1/2" craft-data-slot="1"><div class="text-xs text-ink-soft text-center">拖放<br>装备</div></div>
+                                <div class="q-craft-slot absolute top-1/2 left-0 -translate-y-1/2" craft-data-slot="2"><div class="text-xs text-ink-soft text-center">拖放<br>装备</div></div>
+                                <div class="q-craft-slot absolute top-1/2 right-0 -translate-y-1/2" craft-data-slot="3"><div class="text-xs text-ink-soft text-center">拖放<br>装备</div></div>
+                                <div id="craft-result-slot" class="q-craft-slot q-craft-result absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2"><div class="text-xs text-ink-soft text-center">合成<br>结果</div></div>
+                            </div>
+
+                            <!-- 成功率 -->
+                            <div class="text-center mb-3 p-2.5 q-inset rounded-xl">
+                                <p class="text-ink-soft text-xs">合成成功率</p>
+                                <p id="craft-success-rate" class="text-2xl font-bold text-ink tabular-nums">0%</p>
+                            </div>
+
+                            <!-- 合成石 -->
+                            <div class="mb-4 p-2.5 q-inset rounded-xl">
+                                <label class="flex items-center gap-2 cursor-pointer">
+                                    <input type="checkbox" id="use-fusion-stone" class="w-4 h-4 accent-[#2FB5B0]">
+                                    <span class="text-ink text-sm">使用合成石 <span class="text-ink-soft text-xs">（+20% 成功率）</span></span>
+                                    <span id="fusion-stone-count" class="text-xs text-ink-soft ml-auto tabular-nums">拥有: 0</span>
+                                </label>
+                            </div>
+
+                            <!-- 操作 -->
+                            <div class="flex gap-2">
+                                <button id="clear-craft" class="q-btn flex-1"><i class="fa fa-refresh"></i> 清空</button>
+                                <button id="confirm-craft" class="q-btn q-btn-gold flex-1" disabled><i class="fa fa-check"></i> 合成</button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- 分解提示框 -->
+    <div id="disassemble-modal" class="fixed inset-0 bg-ink/40 flex items-center justify-center hidden" style="z-index: 60;">
+        <div class="bg-dark-card rounded-xl p-6 max-w-md w-full border border-primary/30 backdrop-blur-sm shadow-2xl">
+            <h3 class="text-xl font-bold text-ink mb-4 flex items-center gap-2">
+                <i class="fa fa-cogs text-accent-ink"></i> 分解装备
+            </h3>
+            <div id="disassemble-modal-info" class="text-ink-soft mb-6"></div>
+            <div class="flex justify-center gap-3">
+                <button id="cancel-disassemble" class="q-btn"><i class="fa fa-times"></i> 取消</button>
+                <button id="confirm-disassemble" class="q-btn q-btn-danger"><i class="fa fa-check"></i> 确认分解</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- 右键菜单（背包物品；纸贴小卡，项 .q-menu-item）。#context-compare：装备专用对比行（身上 → 这件），消耗品隐藏 -->
+    <div id="context-menu" class="q-card fixed z-[9999] hidden w-52 !rounded-xl overflow-hidden">
+        <div id="context-compare" class="hidden px-3 py-2 text-xs border-b border-ink/10 bg-paper-dark/60 leading-snug"></div>
+        <div class="py-1">
+            <div id="context-use" class="q-menu-item"><i class="fa fa-check text-success"></i> <span id="context-use-label">装备</span></div>
+            <div id="context-disassemble" class="q-menu-item"><i class="fa fa-cogs text-accent-ink"></i> 分解</div>
+            <div id="context-drop" class="q-menu-item q-menu-item-danger"><i class="fa fa-trash text-danger"></i> 丢弃</div>
+        </div>
+    </div>
+
+    <!-- 通用选择模态框（L3 Q 版重排：纸贴壳；选项行由 game.showSelectionModal 生成 .q-list-row） -->
+    <div id="selection-modal" class="fixed inset-0 bg-ink/40 flex items-center justify-center z-60 hidden">
+        <div class="q-card w-11/12 max-w-lg max-h-[80vh] flex flex-col">
+            <div class="flex justify-between items-center px-5 py-3.5 border-b-2 border-ink/10 shrink-0">
+                <h3 class="text-lg font-bold text-ink" id="selection-modal-title">选择物品</h3>
+                <button id="close-selection-modal" class="q-close" aria-label="关闭">
+                    <i class="fa fa-times"></i>
+                </button>
+            </div>
+            <div class="text-sm text-ink-soft px-5 pt-3" id="selection-modal-description"></div>
+            <div id="selection-modal-content" class="flex-1 overflow-y-auto p-5 flex flex-col gap-2">
+                <!-- 选项将通过 JavaScript 动态添加 -->
+            </div>
+            <div class="flex justify-end px-5 pb-4 pt-2 border-t-2 border-ink/10">
+                <button id="cancel-selection" class="q-btn">
+                    <i class="fa fa-times"></i> 取消
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- 通用提示模态框（L3 Q 版重排：纸贴壳；图标语义 class 由 game.showAlertModal 切 .q-alert-{type}） -->
+    <div id="alert-modal" class="fixed inset-0 bg-ink/40 flex items-center justify-center hidden" style="z-index: 999;">
+        <div class="q-card w-11/12 max-w-sm mx-4 p-6">
+            <div class="flex items-center gap-3 mb-4">
+                <span class="q-alert q-alert-info" id="alert-modal-icon"><i class="fa fa-info-circle"></i></span>
+                <h3 class="text-lg font-bold text-ink" id="alert-modal-title">提示</h3>
+            </div>
+            <div class="text-ink-soft mb-6 leading-relaxed whitespace-pre-line" id="alert-modal-message">
+                <!-- 提示信息将通过 JavaScript 动态添加 -->
+            </div>
+            <div class="flex justify-end gap-2">
+                <button id="cancel-alert-modal" class="q-btn hidden">
+                    取消
+                </button>
+                <button id="close-alert-modal" class="q-btn q-btn-primary">
+                    <i class="fa fa-check"></i> 确定
+                </button>
+            </div>
+        </div>
+    </div>
+
+
+    <!-- 战斗模态窗口（2D Q 版场景） -->
+    <!-- 战斗弹窗：v2.0 全屏——PixiJS 画布铺满整个视口，标题 / 技能 / 逃跑浮在画布上（无额外卡片外壳）。
+         注意：closeBattleModal 会清空 #battle-scene-container 的全部子节点，浮动 UI 必须放在它的外面、同一层叠上下文里 -->
+    <div id="battle-modal" class="fixed inset-0 bg-paper hidden" style="z-index: 100;">
+        <!-- PixiJS 画布容器（battle2d.js 往里塞 canvas + 伤害数字叠层） -->
+        <div id="battle-scene-container" class="absolute inset-0 overflow-hidden"></div>
+        <!-- 退出副本按钮（副本模式下显示）：右上角。普通战斗左上角不放任何东西（地图名 / × 都去掉，离开用右下逃跑） -->
+        <button id="exit-dungeon-btn" class="hidden absolute top-3 right-3 z-50 hud-pill !h-8 !gap-2 !bg-danger !text-white !border-ink cursor-pointer hover:!bg-[#F67882]">
+            <i class="fa fa-sign-out-alt"></i><span>退出副本</span>
+        </button>
+        <!-- 副本进度贴（dungeon.js::showDungeonProgress）：顶部居中常驻，「副本名 · 第 N / M 个 / 轮」。
+             以前是 showNotification 弹「第 N/M 个敌人」模态框——打着打着要点确定，出戏（2026-12-19 玩家 report） -->
+        <div id="dungeon-progress" class="hidden absolute top-3 left-1/2 -translate-x-1/2 z-50 hud-pill !h-8 !gap-2 !bg-paper/95 pointer-events-none" aria-live="polite">
+            <i class="fa fa-dungeon text-gold-ink"></i><span id="dungeon-progress-text"></span>
+        </div>
+        <!-- battle2d.js 写入的地图名 / 测试断言用，视觉上不显示 -->
+        <span id="battle-scene-title" class="hidden">战斗</span>
+        <!-- 离开按钮：只给 fleeBattle 在副本中转发用（点击 exit-dungeon-btn），不显示 -->
+        <button id="close-battle-modal" class="hidden"><i class="fa fa-times"></i></button>
+        <!-- 多敌人选择面板（多敌人战斗时显示）：底部居中，在技能栏左侧 -->
+        <div id="multi-enemy-panel" class="hidden absolute bottom-5 left-1/2 -translate-x-1/2 z-40 flex gap-2 justify-center">
+            <!-- 动态生成敌人卡片 -->
+        </div>
+        <!-- 宠物血条：JS 会 toggle hidden，但 v2.0 战斗画面不显示宠物属性（灵宠血条在 PixiJS 画布里）；
+             用 .battle-hidden 兜底，JS 去掉 hidden 也不显示 -->
+        <div id="pet-health-panel" class="hidden battle-hidden absolute bottom-5 left-3 z-40 bg-paper border-2 border-ink rounded-q px-3 py-2">
+            <div class="flex items-center gap-2">
+                <span id="pet-name" class="text-green-700 text-xs font-bold">宠物</span>
+                <div class="w-20 h-2 bg-paper-3 rounded-full overflow-hidden border border-line/40">
+                    <div id="pet-hp-bar" class="h-full bg-green-500 transition-all duration-300"></div>
+                </div>
+                <span id="pet-hp-text" class="text-ink-soft text-xs">0/0</span>
+            </div>
+            <div class="flex items-center gap-2 mt-1">
+                <span class="text-spirit text-xs" style="width:32px">能量</span>
+                <div class="w-20 h-1.5 bg-paper-3 rounded-full overflow-hidden border border-line/40">
+                    <div id="pet-energy-bar" class="h-full bg-spirit transition-all duration-300"></div>
+                </div>
+                <span id="pet-energy-text" class="text-ink-soft text-xs">0/0</span>
+            </div>
+        </div>
+        <!-- 右下：技能栏（普通攻击 + 4 类技能 + 逃跑），battle2d-ui.js 填充 -->
+        <div id="attack-skills" class="absolute bottom-5 right-4 z-50 flex items-end gap-2">
+            <!-- 战斗模式下的技能 -->
+        </div>
+    </div>
+
+    <!-- 技能树模态窗口（L3 Q 版重排：节点不再用黑底 3D 图标，改纸贴圆 + 类型图标） -->
+    <div id="skill-tree-modal" class="modal hidden fixed inset-0 bg-ink/40 flex items-center justify-center z-50">
+        <div class="bg-dark-card rounded-2xl w-11/12 max-w-4xl h-[90vh] overflow-hidden border border-spirit/50 shadow-2xl flex flex-col relative">
+            <!-- 头部 -->
+            <div class="px-6 py-4 border-b-2 border-ink/10">
+                <div class="flex justify-between items-center">
+                    <div class="flex items-center gap-3">
+                        <h2 class="text-xl font-bold text-ink flex items-center gap-2">
+                            <i class="fa fa-magic text-spirit"></i> 技能树 <span class="text-xs font-normal text-ink-soft ml-1">修炼功法与技能</span>
+                        </h2>
+                        <!-- 境界突破（2026-12-23 从人物面板迁入修炼室：闭关突破，主题贴合；原 #breakthrough-btn 已随人物面板精简删除） -->
+                        <div class="flex items-center gap-2 ml-2 pl-3 border-l border-ink/15">
+                            <button id="breakthrough-btn-skilltree" class="q-btn q-btn-gold q-btn-sm" disabled>
+                                <i class="fa fa-arrow-up"></i> 境界突破
+                            </button>
+                            <div id="breakthrough-requirement-skilltree" class="text-xs text-ink-soft max-w-[280px] leading-snug"></div>
+                        </div>
+                    </div>
+                    <button id="close-skill-tree-modal" class="q-close" aria-label="关闭">
+                        <i class="fa fa-times"></i>
+                    </button>
+                </div>
+            </div>
+
+            <!-- 当前境界和灵力信息 -->
+            <div class="px-6 py-2.5 border-b-2 border-ink/10 flex justify-between items-center text-sm">
+                <div class="flex items-center gap-4">
+                    <div class="flex items-center gap-2">
+                        <i class="fa fa-star text-gold"></i>
+                        <span class="text-ink-soft">境界：</span>
+                        <span id="skill-tree-realm" class="text-gold-ink font-bold">武者期</span>
+                    </div>
+                    <div class="h-4 w-px bg-ink/15"></div>
+                    <div class="flex items-center gap-2">
+                        <i class="fa fa-bolt text-spirit"></i>
+                        <span class="text-ink-soft">灵力：</span>
+                        <span id="skill-tree-energy" class="text-spirit-ink font-bold tabular-nums">100/100</span>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 境界选择Tabs（game.generateRealmTabs 生成 .q-tab） -->
+            <div class="border-b-2 border-ink/10">
+                <div id="skill-realm-tabs" class="flex px-4 py-2 gap-1.5 flex-wrap">
+                    <!-- Tabs将在这里动态生成 -->
+                </div>
+            </div>
+
+            <!-- 主内容区域：左侧技能树 + 右侧详情 -->
+            <div class="flex-1 flex overflow-hidden">
+                <!-- 左侧：技能树容器（game.showRealmSkillTree 生成节点 + 连线） -->
+                <div id="skill-tree-container" class="flex-1 relative overflow-auto">
+                    <!-- 技能树节点将在这里动态生成 -->
+                </div>
+
+                <!-- 右侧：技能详情面板 -->
+                <div id="skill-detail-panel" class="w-80 shrink-0 border-l-2 border-ink/10 p-4 overflow-y-auto bg-paper-2/60">
+                    <!-- 默认提示 -->
+                    <div id="skill-detail-placeholder" class="h-full flex flex-col items-center justify-center text-ink-soft">
+                        <div class="w-16 h-16 rounded-full q-inset flex items-center justify-center mb-4">
+                            <i class="fa fa-hand-pointer text-2xl"></i>
+                        </div>
+                        <p class="text-sm text-center">点击左侧技能节点<br>查看详情</p>
+                    </div>
+
+                    <!-- 技能详情内容（初始隐藏） -->
+                    <div id="skill-detail-content" class="hidden">
+                        <!-- 头部：技能名称 + 等级 -->
+                        <div class="flex items-center gap-3 mb-4 pb-3 border-b-2 border-ink/10">
+                            <div class="w-11 h-11 rounded-xl q-card q-inset flex items-center justify-center shrink-0">
+                                <i id="skill-detail-icon" class="fa fa-magic text-spirit text-lg"></i>
+                            </div>
+                            <div class="flex-1 min-w-0">
+                                <h3 id="skill-detail-name" class="text-base font-bold text-ink truncate"></h3>
+                                <span id="skill-detail-type" class="text-xs text-ink-soft"></span>
+                            </div>
+                            <span id="skill-detail-level" class="px-3 py-1 q-inset rounded-full text-spirit-ink text-sm font-bold tabular-nums shrink-0"></span>
+                        </div>
+
+                        <!-- 描述 -->
+                        <p id="skill-detail-desc" class="text-sm text-ink mb-4 leading-relaxed q-inset p-3 rounded-xl"></p>
+
+                        <!-- 属性区域（game.showSkillDetail 生成 .q-tag） -->
+                        <div id="skill-detail-stats" class="flex flex-wrap gap-2 mb-4"></div>
+
+                        <!-- 升级区域 -->
+                        <div class="pt-4 border-t-2 border-ink/10">
+                            <div id="skill-upgrade-cost" class="text-sm text-ink-soft mb-3 flex items-center gap-2">
+                                <i class="fa fa-bolt text-spirit"></i>
+                                <span>升级消耗：</span>
+                                <span id="upgrade-cost-value" class="text-spirit-ink font-bold tabular-nums">0</span>
+                            </div>
+                            <button id="skill-upgrade-btn" class="q-btn q-btn-primary w-full"><i class="fa fa-arrow-up"></i> 升级技能</button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ========== 主线任务模态框（L3 Q 版重排：5 个 tab 统一 .q-tab，内容区 JS 用 .q-* 词汇） ========== -->
+    <div id="main-quest-modal" class="modal hidden fixed inset-0 bg-ink/40 flex items-center justify-center z-50">
+        <div class="bg-paper rounded-2xl w-11/12 max-w-2xl max-h-[80vh] flex flex-col overflow-hidden border-2 border-ink/80 shadow-[0_8px_0_0_#3D2B2B]">
+            <!-- 标题 -->
+            <div class="flex items-center justify-between px-5 py-3.5 border-b-2 border-ink/10 shrink-0">
+                <h2 class="text-xl font-bold text-ink flex items-center gap-2">
+                    <i class="fa fa-book-open text-gold"></i> 任务 <span class="text-xs font-normal text-ink-soft ml-1">主线 · 剧情 · 每日</span>
+                </h2>
+                <button id="close-quest-modal" class="q-close" aria-label="关闭">
+                    <i class="fa fa-times"></i>
+                </button>
+            </div>
+            <!-- 标签页切换（选中态由 game.switchQuestTab 只切 .active） -->
+            <div class="flex gap-1.5 px-5 py-2 border-b-2 border-ink/10 flex-wrap shrink-0">
+                <button id="quest-tab-current-btn" class="q-tab active">当前任务</button>
+                <button id="quest-tab-story-btn" class="q-tab">剧情回顾</button>
+                <button id="quest-tab-side-btn" class="q-tab">外传故事</button>
+                <button id="quest-tab-affinity-btn" class="q-tab">人物关系</button>
+                <button id="quest-tab-daily-btn" class="q-tab">每日任务</button>
+            </div>
+            <!-- 内容区（可滚动） -->
+            <div class="flex-1 overflow-y-auto p-5">
+                <!-- Tab 1: 当前任务 -->
+                <div id="quest-tab-current-content">
+                    <!-- 动态生成 -->
+                </div>
+                <!-- Tab 2: 剧情回顾 -->
+                <div id="quest-tab-story-content" class="hidden">
+                    <!-- 动态生成 -->
+                </div>
+                <!-- Tab 3: 外传故事 -->
+                <div id="quest-tab-side-content" class="hidden">
+                    <!-- 动态生成 -->
+                </div>
+                <!-- Tab 4: 人物关系（好感度） -->
+                <div id="quest-tab-affinity-content" class="hidden">
+                    <!-- 动态生成 -->
+                </div>
+                <!-- Tab 5: 每日任务 -->
+                <div id="quest-tab-daily-content" class="hidden">
+                    <!-- 动态生成 -->
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ========== 剧情覆盖层（L3 ⑬：galgame 纸贴——场景底 + 无框立绘 + 纸白文本框） ========== -->
+    <div id="story-overlay" class="q-story-stage fixed inset-0 flex flex-col items-center justify-center z-[200] hidden cursor-pointer">
+        <div id="story-chapter-title" class="q-story-title mb-6"></div>
+
+        <!-- 文本框+立绘组合布局 -->
+        <div class="flex items-end gap-6 max-w-5xl w-full mx-6">
+            <!-- 角色立绘（左侧，无框、底部渐隐融入场景） -->
+            <div id="story-speaker-image-container" class="flex-shrink-0 w-auto">
+                <img id="story-speaker-image" class="q-story-portrait max-h-[64vh] max-w-[380px] object-contain object-bottom" style="display: none;" alt="">
+            </div>
+
+            <!-- 文本框（右侧） -->
+            <div id="story-box" class="q-story-box flex-1 p-7 pt-8 min-w-[400px] min-h-[36vh] flex flex-col">
+                <div id="story-speaker" class="q-story-speaker self-start mb-3"></div>
+                <div id="story-text" class="text-ink text-[15px] leading-7"></div>
+                <!-- 分支选择（Phase 3）：紧跟正文 -->
+                <div id="story-choices" class="q-story-choices hidden"></div>
+                <div id="story-page-indicator" class="text-ink-faint text-xs mt-auto pt-4 text-right"></div>
+            </div>
+        </div>
+
+        <div id="story-continue-hint" class="q-story-hint mt-6 text-ink-soft text-sm"><i class="fa fa-chevron-down"></i> 点击继续</div>
+    </div>
+
+    <!-- ========== 每日任务奖励弹窗（L3：纸贴卡） ========== -->
+    <div id="daily-reward-popup" class="fixed top-1/3 left-1/2 -translate-x-1/2 z-[150] hidden">
+        <div class="q-card q-card-pop px-7 py-5 min-w-[300px]">
+            <div id="daily-reward-title" class="text-base font-bold text-ink text-center mb-3 flex items-center justify-center gap-2"></div>
+            <div id="daily-reward-rewards" class="flex flex-wrap justify-center gap-2 mb-3"></div>
+            <div class="text-ink-soft text-xs text-center">奖励已自动发放</div>
+        </div>
+    </div>
+
+    <!-- ========== 每日任务速通确认弹窗（L3：纸贴卡） ========== -->
+    <div id="instant-complete-modal" class="modal hidden fixed inset-0 bg-ink/40 flex items-center justify-center z-50">
+        <div class="q-card w-80 max-w-[90vw] p-6 text-center">
+            <div class="w-14 h-14 rounded-full q-inset flex items-center justify-center mx-auto mb-3">
+                <i class="fa fa-bolt text-2xl text-spirit"></i>
+            </div>
+            <h3 class="text-lg font-bold text-ink mb-3">仙玉速通确认</h3>
+            <div class="q-inset rounded-xl p-3 mb-4">
+                <p class="text-sm text-ink-soft mb-1">确定要速通以下任务吗？</p>
+                <p id="instant-complete-quest-name" class="text-base font-bold text-spirit-ink"></p>
+            </div>
+            <div class="flex items-center justify-center gap-2 mb-5 text-sm">
+                <i class="fa fa-gem text-spirit"></i>
+                <span class="text-ink-soft">消耗：</span>
+                <span id="instant-complete-cost" class="text-spirit-ink font-bold text-xl tabular-nums">0</span>
+                <span class="text-ink-soft">仙玉</span>
+            </div>
+            <div class="flex gap-3">
+                <button id="instant-complete-cancel-btn" class="q-btn flex-1" onclick="document.getElementById('instant-complete-modal').classList.add('hidden')">
+                    取消
+                </button>
+                <button id="instant-complete-confirm-btn" class="q-btn q-btn-primary flex-1">
+                    <i class="fa fa-bolt"></i> 确认速通
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ========== 任务完成弹窗（L3：纸贴卡） ========== -->
+    <div id="quest-complete-popup" class="fixed top-1/3 left-1/2 -translate-x-1/2 z-[150] hidden">
+        <div class="q-card q-card-pop px-7 py-5 min-w-[300px]">
+            <div id="quest-complete-title" class="text-base font-bold text-gold-ink text-center mb-3"></div>
+            <div id="quest-complete-rewards" class="mb-3"></div>
+            <div class="text-ink-soft text-xs text-center">奖励已自动发放</div>
+        </div>
+    </div>
+
+    <!-- ========== 突破提示通知（L3：纸贴卡） ========== -->
+    <div id="breakthrough-notification" class="fixed top-20 left-1/2 -translate-x-1/2 z-[150] hidden">
+        <div class="q-card q-card-pop px-6 py-4">
+            <div class="text-base font-bold text-gold-ink text-center mb-1 flex items-center justify-center gap-2"><i class="fa fa-crown text-gold"></i>境界任务线完成！</div>
+            <div class="text-sm text-ink text-center">你已可以突破到<strong id="next-realm-name" class="text-primary-ink"></strong>境</div>
+            <div class="text-ink-soft text-xs text-center mt-1">请前往角色面板进行突破</div>
+        </div>
+    </div>
+
+    <!-- ==================== VIP充值弹窗（L3 Q 版重排：纸贴壳 + .q-inset 状态条 + .q-input + .q-btn-gold） ==================== -->
+    <div id="recharge-modal" class="fixed inset-0 bg-ink/40 flex items-center justify-center z-50 hidden">
+        <div class="bg-paper rounded-2xl w-11/12 max-w-2xl max-h-[90vh] flex flex-col overflow-hidden border-2 border-ink/80 shadow-[0_8px_0_0_#3D2B2B]">
+            <div class="flex justify-between items-center px-5 py-3.5 border-b-2 border-ink/10 shrink-0">
+                <h2 class="text-xl font-bold text-ink flex items-center gap-2">
+                    <i class="fa fa-gem text-spirit"></i> 仙玉充值
+                </h2>
+                <button id="close-recharge-modal" class="q-close" aria-label="关闭">
+                    <i class="fa fa-times"></i>
+                </button>
+            </div>
+            <div class="overflow-y-auto p-5 flex flex-col gap-4">
+                <!-- 当前状态 -->
+                <div class="q-inset rounded-2xl px-4 py-3 flex items-center gap-4 text-sm">
+                    <div class="flex items-center gap-2">
+                        <i class="fa fa-gem text-spirit"></i>
+                        <span class="text-ink-soft">当前仙玉:</span>
+                        <span id="recharge-jade-balance" class="text-ink font-bold text-base tabular-nums">0</span>
+                    </div>
+                    <div class="h-4 w-px bg-ink/15"></div>
+                    <div class="flex items-center gap-2">
+                        <i class="fa fa-crown text-gold"></i>
+                        <span id="recharge-vip-level" class="text-gold-ink font-bold">普通修士</span>
+                    </div>
+                </div>
+                <!-- 卡密兑换：一张卡密对应一个档位，只能用一次 -->
+                <div class="q-card p-4">
+                    <div class="text-ink-soft text-xs mb-2">输入充值卡密（每张卡密只能使用一次，面额以卡密为准）：</div>
+                    <div class="flex gap-2">
+                        <input id="recharge-code-input" type="text" placeholder="例如 ABCD-EFGH" autocomplete="off" spellcheck="false"
+                            class="q-input flex-1 tracking-widest uppercase">
+                        <button id="recharge-submit-btn" class="q-btn q-btn-gold">兑换</button>
+                    </div>
+                    <div id="recharge-message" class="recharge-message hidden text-sm mt-2"></div>
+                </div>
+                <!-- 价目表（不含卡密；game.renderRechargePackages 渲染） -->
+                <div id="recharge-packages" class="grid grid-cols-2 gap-3"></div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ==================== 仙玉商店弹窗（L3 Q 版重排：商品复用 .q-shop-item，和灵石商店同款） ==================== -->
+    <div id="vip-shop-modal" class="fixed inset-0 bg-ink/40 flex items-center justify-center z-50 hidden">
+        <div class="bg-paper rounded-2xl w-11/12 max-w-2xl max-h-[90vh] flex flex-col overflow-hidden border-2 border-ink/80 shadow-[0_8px_0_0_#3D2B2B]">
+            <div class="flex justify-between items-center px-5 py-3.5 border-b-2 border-ink/10 shrink-0">
+                <h2 class="text-xl font-bold text-ink flex items-center gap-2">
+                    <i class="fa fa-crown text-gold"></i> 仙玉商店 <span class="text-xs font-normal text-ink-soft ml-1">宝箱 · 突破石 · 灵兽蛋</span>
+                </h2>
+                <button id="close-vip-shop-modal" class="q-close" aria-label="关闭">
+                    <i class="fa fa-times"></i>
+                </button>
+            </div>
+            <!-- 仙玉余额 -->
+            <div class="flex items-center justify-between px-5 py-2.5 border-b-2 border-ink/10 text-sm shrink-0">
+                <div class="flex items-center gap-2">
+                    <i class="fa fa-gem text-spirit"></i>
+                    <span class="text-ink-soft">仙玉余额:</span>
+                    <span id="vip-shop-jade-balance" class="text-ink font-bold text-base tabular-nums">0</span>
+                </div>
+                <!-- 充值入口（2026-12-19 起只在仙玉阁 → 仙玉商店里；dock 充值按钮已删）：关闭仙玉商店再开充值卡密弹窗 -->
+                <button id="vip-shop-recharge-btn" class="px-3 py-1.5 rounded-lg bg-gradient-to-r from-gold-dark to-gold text-black text-xs font-medium hover:opacity-80 transition-opacity flex items-center gap-1">
+                    <i class="fa fa-gem"></i> 充值卡密
+                </button>
+            </div>
+            <!-- 购买消息 -->
+            <div id="vip-shop-message" class="hidden text-center text-sm px-5 pt-3"></div>
+            <!-- 商品网格（game.renderVIPShopItems 渲染） -->
+            <div id="vip-shop-items" class="flex-1 overflow-y-auto p-5 grid grid-cols-1 sm:grid-cols-2 gap-3"></div>
+        </div>
+    </div>
+
+    <!-- 图鉴弹窗 -->
+    <!-- 宠物管理面板（L3 Q 版重排：壳纸贴；卡片 / 按钮由 petSystem.renderPetManagementPanel 生成，样式走 .q-pet-*，点击走 data-action 委托） -->
+    <div id="pet-management-modal" class="fixed inset-0 bg-ink/40 flex items-center justify-center z-50 hidden">
+        <div class="bg-paper rounded-2xl w-11/12 max-w-lg max-h-[90vh] flex flex-col overflow-hidden border-2 border-ink/80 shadow-[0_8px_0_0_#3D2B2B]">
+            <div class="flex justify-between items-center px-5 py-3.5 border-b-2 border-ink/10 shrink-0">
+                <h2 class="text-xl font-bold text-ink flex items-center gap-2">
+                    <i class="fa fa-paw text-primary"></i> 灵兽管理
+                </h2>
+                <button id="close-pet-modal" class="q-close" aria-label="关闭">
+                    <i class="fa fa-times"></i>
+                </button>
+            </div>
+            <div id="pet-management-content" class="flex-1 overflow-y-auto p-5">
+                <!-- 2D 灵宠预览（PixiJS；petSystem.renderPetManagementPanel 会重建这段并 attach 到新 canvas） -->
+                <div id="pet-preview-container" class="q-pet-preview w-full h-48 rounded-2xl mb-3 overflow-hidden relative">
+                    <canvas id="pet-preview-canvas" class="w-full h-full"></canvas>
+                    <div id="pet-preview-label" class="q-pet-preview-label">点击灵兽卡片预览</div>
+                </div>
+                <div id="pet-list-content">
+                    <p class="text-ink-soft text-sm text-center py-4">还没有灵兽，通过主线任务或仙玉商店获取</p>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- 图鉴弹窗（L3 Q 版重排：纸贴壳；主 tab .q-tab，子 tab / 格子由 collectionPanel.js 用 .q-* 词汇生成；说明面板是静态 HTML，JS 不再重写） -->
+    <div id="collection-modal" class="fixed inset-0 bg-ink/40 flex items-center justify-center z-50 hidden">
+        <div class="bg-paper rounded-2xl w-11/12 max-w-3xl max-h-[90vh] flex flex-col overflow-hidden border-2 border-ink/80 shadow-[0_8px_0_0_#3D2B2B]">
+            <div class="flex justify-between items-center px-5 py-3.5 border-b-2 border-ink/10 shrink-0">
+                <h2 class="text-xl font-bold text-ink flex items-center gap-2">
+                    <i class="fa fa-book text-spirit"></i> 图鉴
+                    <span id="collection-total" class="text-xs text-ink-soft font-normal ml-1"></span>
+                </h2>
+                <button id="close-collection-modal" class="q-close" aria-label="关闭">
+                    <i class="fa fa-times"></i>
+                </button>
+            </div>
+            <!-- Tab切换 -->
+            <div class="flex gap-2 px-5 pt-4 shrink-0">
+                <button id="collection-enemy-tab" class="q-tab active">敌人图鉴</button>
+                <button id="collection-equip-tab" class="q-tab">装备图鉴</button>
+                <button id="collection-pet-tab" class="q-tab">灵兽图鉴</button>
+            </div>
+            <!-- 帮助说明（静态；默认折叠，不挤内容区） -->
+            <div id="collection-help" class="px-5 pt-3 shrink-0">
+                <details class="q-collapse">
+                    <summary class="q-collapse-summary"><i class="fa fa-info-circle text-spirit"></i> 图鉴玩法说明 <i class="fa fa-chevron-down q-collapse-arrow"></i></summary>
+                    <ul class="text-xs text-ink-soft space-y-1 ml-4 pt-2">
+                        <li>• <span class="q-tag q-tag-blue">敌人</span> 收集各地图敌人，全解锁获得经验和资源奖励</li>
+                        <li>• <span class="q-tag q-tag-purple">装备</span> 收集各境界品质装备，全解锁获得保底装备箱</li>
+                        <li>• <span class="q-tag q-tag-green">灵兽</span> 收集各品质灵兽，全品质收集获得仙玉和突破石</li>
+                        <li>• 奖励自动发放，请注意查收</li>
+                    </ul>
+                </details>
+            </div>
+            <!-- 子Tab区域（由JS动态渲染） -->
+            <div id="collection-subtabs" class="px-5 pt-3 shrink-0"></div>
+            <!-- 内容区域 -->
+            <div id="collection-content" class="flex-1 overflow-y-auto px-5 py-3"></div>
+        </div>
+    </div>
+
+    <!-- 事件系统（必须在所有其他脚本之前加载） -->
+    <script type="module" src="event-manager-browser.js"></script>
+
+    <!-- 游戏脚本: 独立类系统（需在 game.js 之前加载） -->
+    <script src="story-data.js"></script>
+    <script src="story-engine.js"></script>
+    <script src="story-beat-engine.js"></script>
+    <script src="affinitySystem.js"></script>
+    <script src="equipment.js"></script>
+    <script src="realmSkillSystem.js"></script>
+    <script src="mainQuest.js"></script>
+    <script src="dailyQuest.js"></script>
+    <script src="audio.js"></script>
+    <script type="module" src="src/audio/AudioManager.js"></script>
+    <script src="src/ui/Toast.js"></script>
+    <script src="src/ui/UIManager.js"></script>
+    <script src="vipSystem.js"></script>
+    <script src="jadeShop.js"></script>
+    <script src="collectionSystem.js"></script>
+    <script src="collectionPanel.js"></script>
+    <script src="equipmentPrompts.js"></script>
+    <script src="src/ui/EquipmentPanel.js"></script>
+    <script src="petSystem.js"></script>
+    <script src="dungeon.js"></script>
+    <!-- 纯函数式战斗引擎（需在 game.js 之前加载） -->
+    <script src="src/combat/CombatContextBuilder.js"></script>
+    <script src="src/combat/CombatEngine.js"></script>
+    <!-- 等级压制感知档位（§11 2026-12-23）：AutoBattlePolicy / map.js / qmap.js 惰性取 window.EnemyThreatTiers -->
+    <script src="src/combat/EnemyThreatTiers.js"></script>
+    <script src="src/combat/AutoBattlePolicy.js"></script>
+    <script src="src/combat/AutoBattleController.js"></script>
+    <!-- 怪物数值标尺（2026-12-20 平衡重构）：怪 = 同级标准玩家 × 系数 × 种族档；map.js / dungeon.js 的生成点都走它 -->
+    <script src="src/combat/EnemyScaling.js"></script>
+    <!-- 技能表现配置表（运动模式 / 元素 / 音效 / 语音开关）：逻辑层查表后把 soundId 放进 battle:skill payload，AudioManager 不直接依赖它 -->
+    <script src="src/combat/SkillFx.js"></script>
+    <script src="src/audio/MapBgm.js"></script>
+    <!-- 启动配置自检 -->
+    <script src="src/core/ConfigValidator.js"></script>
+    <script src="src/core/Progression.js"></script>
+    <script src="src/core/SaveMigration.js"></script>
+    <script src="src/core/PlayerStats.js"></script>
+    <!-- 游戏核心 -->
+    <script src="game.js"></script>
+    <!-- 原型扩展模块（game.js 定义之后） -->
+    <script src="sizes.js"></script>
+    <!-- 2D 表现层共用：qart.js（资源表 / 立绘 URL）、qfacing.js（朝向表 / 纹理缓存 / Vec3）、qbar.js（血条壳）。
+         地图（qmap.js）和战斗（battle2d*.js）都从这里取，两边不再各自维护一份。 -->
+    <script src="qart.js"></script>
+    <script src="qfacing.js"></script>
+    <script src="qbar.js"></script>
+    <script src="map.js"></script>
+    <!-- 章节化逻辑层（2026-12-19）：每张野外图 N 章、每章一套三段种族池；走到边界切章 + 首通奖励。存档 mapChapter / clearedChapters -->
+    <script src="mapChapter.js"></script>
+    <!-- 2D Q 版战斗场景（PixiJS）：替换原 Babylon 3D 战斗。壳挂在 this.battleScene，逻辑层零改动。
+         顺序：qart / qbar → core → fx → ui（fx / ui 通过 window.B2D 取 core 的工具）。
+         地图壳 this.mapScene 由 qmap.js 负责，和战斗壳是两个属性（互斥存在）。 -->
+    <script src="battle2d.js"></script>
+    <script src="battle2d-fx.js"></script>
+    <script src="battle2d-ui.js"></script>
+    <!-- 2D Q版地图渲染层：覆盖 map.js 的地图渲染方法（逻辑层不变）；资源来自 qart.js / qbar.js -->
+    <script src="qmap.js"></script>
+    <!-- 章节表现层：章节色调叠层 / 标题卡 / 边界出口标（qmap.js 建场景 + 帧循环时调） -->
+    <script src="qchapter.js"></script>
+    <script src="combatlogic.js"></script>
+<script>
+/* ===== demo 控制器（scripts/make-skill-demo.mjs 生成）：满级木桩 + 全技能换招条 ===== */
+(function () {
+    'use strict';
+    function boot() {
+        const game = window.game;
+        if (!game || !window.__DEMO_METADATA) { setTimeout(boot, 100); return; }
+        const md = window.__DEMO_METADATA;
+        const $ = (id) => document.getElementById(id);
+
+        // ---- 双保险：登录 / 存档 / metadata 全部本地短路 ----
+        game._user = { loggedIn: true, username: '技能Demo', userId: 'demo', gender: '男', role: 'player' };
+        game.loadFromServer = async () => null;
+        game.saveToServer = async () => ({ success: true });
+        game.loadUserFromSession = async () => {};
+        game.fetchGameMetadata = async () => {};
+        game.metadata = md;   // 直接引用（demo 页私有，改动刷新即还原）
+
+        // ---- 新号初始化（走真实链路：initialStats / 技能默认装备 / 装备效果）----
+        game.initializeNewPlayer();
+
+        // ---- 满级木桩面板：境界档 5（male-5/female-5）+ 属性拉满 ----
+        const P = game.persistentState.player;
+        P.realm = { currentRealm: 8, currentStage: 1 };        // heroTier=4 → 形象第 5 档
+        P.level = 80; P.exp = 0;
+        P.maxHp = 999999; P.hp = 999999; P.maxEnergy = 99999; P.energy = 99999;
+        P.attack = 900; P.defense = 500; P.speed = 300; P.luck = 0.6;
+        // 24 棵技能树全部学满级 + demo 专属：零冷却、零耗蓝（改内存表，刷新即还原）
+        for (const t of md.realmSkills) {
+            P.skills.levels[t.id] = t.levels.length;
+            for (const lv of t.levels) { lv.cooldown = 0; lv.energyCost = 0; }
+        }
+        P.skills.equipped = { attack: 'powerStrike', defense: 'ironSkin', recovery: 'enduranceRecovery', special: 'warriorSense' };
+        // 面板数值定死（真实 getActualStats 会叠装备 / buff，demo 不需要）
+        game.getActualStats = function () {
+            return { attack: 900, defense: 500, speed: 300, luck: 0.6, maxHp: 999999, maxEnergy: 99999,
+                     accuracy: 0.99, dodgeRate: 0, criticalRate: 0.2, critDamage: 0.6, tenacity: 0 };
+        };
+
+        // ---- 木桩：不死（击杀拦截 + 回满血）、不还手（反击链全掐）----
+        game.enemyDefeated = function () {
+            const e = this.transientState.enemy;
+            if (e) e.hp = e.maxHp;
+            this.addBattleLog('【demo】击杀已拦截——木桩回满血，继续测');
+        };
+        game.triggerEnemyCounterattack = function () {};
+        game.processAllEnemyCounterAttacks = function () {};
+        game.executeSingleEnemyAttack = function () {};
+        game.playEnemyAttackAnimation = function () {};
+
+        // ---- 战斗日志镜像到右侧面板（游戏原日志写进隐藏窗）----
+        const logEl = document.createElement('div');
+        logEl.id = 'demo-log';
+        document.body.appendChild(logEl);
+        const origLog = game.addBattleLog.bind(game);
+        game.addBattleLog = function (s) {
+            origLog(s);
+            const d = document.createElement('div');
+            d.textContent = String(s).replace(/<[^>]*>/g, '');
+            logEl.appendChild(d);
+            while (logEl.children.length > 50) logEl.removeChild(logEl.firstChild);
+            logEl.scrollTop = logEl.scrollHeight;
+        };
+
+        // ---- 顶栏 ----
+        const bar = document.createElement('div');
+        bar.id = 'demo-bar';
+        bar.innerHTML =
+            '<b>技能表现 Demo</b>'
+            + '<button id="dm-reenter">重进战斗</button>'
+            + '<button id="dm-gender">换性别</button>'
+            + '<label>形象档 <select id="dm-tier">'
+            + '<option value="0">1</option><option value="1">2</option><option value="2">3</option>'
+            + '<option value="3">4</option><option value="4" selected>5</option></select></label>'
+            + '<button id="dm-full">回蓝回血</button>'
+            + '<span class="tip">木桩不死不还手 · 点底部技能名换招 · 右键技能按钮也可换槽</span>';
+        document.body.appendChild(bar);
+
+        // ---- 换招条（底部：全部 24 棵树，点谁装谁——按树的 type 装进对应槽位）----
+        const picker = document.createElement('div');
+        picker.id = 'demo-picker';
+        document.body.appendChild(picker);
+        const TYPE_NAMES = { attack: '攻', defense: '防', recovery: '疗', special: '特' };
+        function refreshPicker() {
+            picker.innerHTML = '';
+            const eq = P.skills.equipped;
+            for (const t of md.realmSkills) {
+                const b = document.createElement('button');
+                b.textContent = (t.baseDisplayName || t.id) + '·' + (TYPE_NAMES[t.type] || t.type);
+                b.title = t.baseDisplayName + '（' + t.type + ' 槽）';
+                if (eq[t.type] === t.id) b.className = 'on';
+                b.onclick = () => {
+                    eq[t.type] = t.id;
+                    game.transientState.battle.skillCooldowns = {};
+                    game._b2dBuildSkillButtons();
+                    refreshPicker();
+                    game.addBattleLog('已装备【' + (t.baseDisplayName || t.id) + '】→ ' + t.type + ' 槽');
+                };
+                picker.appendChild(b);
+            }
+        }
+
+        // ---- 进战斗（木桩：snow_wolf 立绘，9e9 血，打不动底）----
+        function mkDummy() {
+            return { name: '木桩·雪原狼', baseName: '木桩', id: 'snow_wolf', type: 'snow_wolf',
+                     hp: 9000000000, maxHp: 9000000000, energy: 0, maxEnergy: 100,
+                     attack: 1, defense: 0, speed: 1, accuracy: 0, dodgeRate: 0, criticalRate: 0, critDamage: 0,
+                     level: 1, isBoss: false, isElite: false, isFlying: false,
+                     expMultiplier: 0, resourceMultiplier: 0, position: { x: 0, z: 0, y: 0 } };
+        }
+        function enterBattle() {
+            const e = mkDummy();
+            game.transientState.enemy = e;
+            game.transientState.battle = { inBattle: false, battleLog: [], battleMode: 'single', selectedTargetIndex: 0, skillCooldowns: {} };
+            game.mapScene = null;
+            game.createBattleScene(e);   // 场景就绪后自动 _b2dBuildSkillButtons
+            refreshPicker();
+        }
+
+        // ---- 顶栏事件 ----
+        $('dm-reenter').onclick = enterBattle;
+        $('dm-full').onclick = () => { P.hp = P.maxHp; P.energy = P.maxEnergy; game.addBattleLog('血/蓝已回满'); };
+        $('dm-gender').onclick = () => {
+            game._user.gender = game._user.gender === '女' ? '男' : '女';
+            game.addBattleLog('性别已切：' + game._user.gender + '（重建战斗场景）');
+            enterBattle();
+        };
+        $('dm-tier').onchange = (ev) => {
+            P.realm.currentRealm = [0, 2, 4, 6, 8][Number(ev.target.value)];
+            game.addBattleLog('形象档已切：第 ' + (Number(ev.target.value) + 1) + ' 档');
+            enterBattle();
+        };
+
+        // ---- 启动 ----
+        enterBattle();
+        game.addBattleLog('【demo】就绪：24 技全解锁满级，零冷却零耗蓝，木桩不还手');
+    }
+    boot();
+})();
+</script>
+</body>
+</html>

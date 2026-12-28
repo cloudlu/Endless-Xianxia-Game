@@ -50,13 +50,19 @@ def chroma_key(src, dst, tol=60, soft=50):
     g2 = np.minimum(g, mx)
     a = np.stack([r, g2, b], axis=2)
 
-    # ---- 3. 元宝水印（右下角）：半透明灰叠在绿幕上 → 暗绿 (R<45, B<45, G>50) ----
+    # ---- 3. 元宝水印（右下角）：两种形态 ----
+    #   ① 暗绿 (R<45, B<45, G>50)：半透明灰叠在绿幕上的旧形态
+    #   ② 淡绿白 (2026-12-28 male-1-cast 实测 RGB≈167,243,167)：水印叠绿幕呈「淡绿」，
+    #      G-max(R,B)=76 过不了强绿清除（243 < 167×1.6），despill 后残留灰白字
+    #      → 特征：R、B 同时高（纯绿幕 R/B≈0），右下区正常前景不会 R>100 且 B>100 且 G>180
     # 主体颜色 R/B 通常更高，不会误伤；只在右下角 15% 区域处理
     H, W = alpha.shape
     y0, x0 = int(H * 0.85), int(W * 0.85)
     reg = np.asarray(img).astype(float)[y0:, x0:, :]
     dark_green = (reg[..., 0] < 45) & (reg[..., 2] < 45) & (reg[..., 1] > 50)
     alpha[y0:, x0:][dark_green] = 0
+    light_wm = (reg[..., 0] > 100) & (reg[..., 2] > 100) & (reg[..., 1] > 180)
+    alpha[y0:, x0:][light_wm] = 0
 
     # ---- 4. 杂点清理：去掉 alpha 很低的孤立噪点 ----
     alpha[alpha < 0.04] = 0
