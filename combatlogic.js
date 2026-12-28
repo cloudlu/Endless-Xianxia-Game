@@ -3,6 +3,18 @@
 
 // ==================== 战斗控制 ====================
 
+// L145 结算路径切换（2026-12-28）：CombatEngine 纯函数是结算数学的单一真相源。
+// 引擎类通常经 game 构造函数注入（game.js L213：this.combatEngine = window.CombatEngine），
+// 但大量既有测试桩只 createGameInstance 不注入引擎、或注入的是**局部桩对象**（只桩了被测的
+// 那一个方法，如 { calculateSkillDamage: vi.fn() }）——按方法探测：对象上有所需方法才走引擎，
+// 否则回退本地实现（语义 = 旧 prototype 版逐位等价）。浏览器里 window.CombatEngine 恒为
+// 完整类 → 恒走引擎；沙箱测试里由测试文件显式挂 sandbox.CombatEngine（同 combatlogic.test.js L1032 现状）。
+function _getCombatEngine(game, method) {
+    const e = game.combatEngine || (typeof CombatEngine !== 'undefined' ? CombatEngine : null);
+    if (e && typeof e[method] === 'function') return e;
+    return null;
+}
+
 // 表现层事件（battle-presentation.md §三.2(c)）：闪避成功 / 护盾破碎 / 击杀 三个瞬间 → 对应三个本地 wav
 // 逻辑层只发事件（带世界坐标），AudioManager 收了播音；create*Effect 仍是表现层画特效。
 // 2026-12-20 之前这三个音效 wav 零引用——视觉有、声音没有。
@@ -963,40 +975,39 @@ EndlessCultivationGame.prototype.getSkillCostReduce = function() {
     return Math.min(0.9, Math.max(0, reduce));
 };
 
-// 处理回合开始时的buff效果
+// 处理回合开始时的buff效果（2026-12-28 L145 路径切换：数学核心 = CombatEngine.processBuffsAtTurnStart
+// 纯函数，单一真相源——此前 prototype 本地实现与引擎版语义漂移（skillCostReduce 引擎版是赋值覆盖
+// 而非 max 聚合、无 90% 封顶），且引擎版没被运行时执行（「测镜像不测源码」）。编排层职责：把 player
+// 交给引擎、把结果写回；事件 / 日志 / DOM 集成仍在 combatlogic（§架构分层注释见文件头）
 EndlessCultivationGame.prototype.processBuffsAtTurnStart = function() {
     const player = this.persistentState?.player;
     if (!player) return;
 
-    // 先清零再累加：同一回合内重复调用（例如技能路由）不会把加成叠加多次
-    player.tempAttackBonus = 0;
-    player.tempDefenseBonus = 0;
-    player.tempAccuracyBonus = 0;
-    player.tempSkillCostReduce = 0;
-
-    if (!player.buffs || player.buffs.length === 0) {
-        return;
-    }
-
-    for (const buff of player.buffs) {
-        switch (buff.type) {
-            case 'damageBonus':
-                // 伤害加成已在使用技能时应用
-                break;
-            case 'allStatsBonus':
-                // 全属性加成（value 为小数，例如 0.2 = +20%）
+    const engine = _getCombatEngine(this, 'processBuffsAtTurnStart');
+    if (!engine) {
+        player.tempAttackBonus = 0;
+        player.tempDefenseBonus = 0;
+        player.tempAccuracyBonus = 0;
+        player.tempSkillCostReduce = 0;
+        for (const buff of (player.buffs || [])) {
+            if (buff.type === 'allStatsBonus') {
                 player.tempAttackBonus += buff.value || 0;
                 player.tempDefenseBonus += buff.value || 0;
-                break;
-            case 'skillCostReduce':
-                // 技能消耗减少（多个取最大值，避免无限叠加）
+            } else if (buff.type === 'skillCostReduce') {
                 player.tempSkillCostReduce = Math.max(player.tempSkillCostReduce, buff.value || 0);
-                break;
+            }
         }
+        player.tempSkillCostReduce = Math.min(0.9, player.tempSkillCostReduce);
+        return;
     }
+    const result = engine.processBuffsAtTurnStart({ player });
 
-    // 防御性封顶：临时技能消耗减免不超过 90%
-    player.tempSkillCostReduce = Math.min(0.9, player.tempSkillCostReduce);
+    // 引擎返回「应清零后累加」的四项临时加成，写回 player（与原 prototype 就地实现行为等价：
+    // 无 buff 时引擎返回全 0，等价于原「先清零」段）
+    player.tempAttackBonus = result.updatedPlayer.tempAttackBonus;
+    player.tempDefenseBonus = result.updatedPlayer.tempDefenseBonus;
+    player.tempAccuracyBonus = result.updatedPlayer.tempAccuracyBonus;
+    player.tempSkillCostReduce = result.updatedPlayer.tempSkillCostReduce;
 };
 
 /**
@@ -1032,39 +1043,55 @@ EndlessCultivationGame.prototype._beginCombatTurn = function(opts = {}) {
     this.processBuffsAtTurnStart();
 };
 
-// 处理回合结束时的buff/debuff衰减
+// 处理回合结束时的buff/debuff衰减（2026-12-28 L145 路径切换：数学核心 = CombatEngine.processBuffDecay。
+// 引擎版会产出 battle:buffExpired / battle:debuffExpired 事件对象，但 prototype 版从未发过——为行为
+// 等价这里**不透传**（原版没有的行为不新增），事件对象留给未来「buff 到期 UI 提示」feature 用。
+// 敌人 debuffs 写回带防御：多敌人模式 transientState.enemy 可能为空（与原版同款守卫）
 EndlessCultivationGame.prototype.processBuffDecay = function() {
-    // 处理玩家buff衰减
-    if (Array.isArray(this.persistentState?.player?.buffs)) {
-        this.persistentState.player.buffs = this.persistentState.player.buffs.filter(buff => {
-            buff.turns--;
-            if (buff.turns <= 0) {
-                this.addBattleLog(`${buff.type}效果已消失`);
-                return false;
-            }
-            return true;
-        });
-    }
-
-    // 处理敌人debuff衰减（多敌人模式下 transientState.enemy 可能为空，需防御）
+    const player = this.persistentState?.player;
     const enemy = this.transientState?.enemy;
-    if (enemy && Array.isArray(enemy.debuffs)) {
-        enemy.debuffs = enemy.debuffs.filter(debuff => {
-            debuff.turns--;
-            if (debuff.turns <= 0) {
-                this.addBattleLog(`敌人的${debuff.type}效果已消失`);
-                return false;
-            }
-            return true;
-        });
-    }
 
-    // 清除临时加成
-    if (this.persistentState.player) {
-        this.persistentState.player.tempAttackBonus = 0;
-        this.persistentState.player.tempDefenseBonus = 0;
-        this.persistentState.player.tempAccuracyBonus = 0;
-        this.persistentState.player.tempSkillCostReduce = 0;
+    const engine = _getCombatEngine(this, 'processBuffDecay');
+    if (!engine) {
+        // 回退（测试桩无引擎）：旧 prototype 就地实现（行为逐位等价）
+        if (Array.isArray(player?.buffs)) {
+            player.buffs = player.buffs.filter(buff => {
+                buff.turns--;
+                if (buff.turns <= 0) { this.addBattleLog(`${buff.type}效果已消失`); return false; }
+                return true;
+            });
+        }
+        if (enemy && Array.isArray(enemy.debuffs)) {
+            enemy.debuffs = enemy.debuffs.filter(debuff => {
+                debuff.turns--;
+                if (debuff.turns <= 0) { this.addBattleLog(`敌人的${debuff.type}效果已消失`); return false; }
+                return true;
+            });
+        }
+        if (player) {
+            player.tempAttackBonus = 0;
+            player.tempDefenseBonus = 0;
+            player.tempAccuracyBonus = 0;
+            player.tempSkillCostReduce = 0;
+        }
+        return;
+    }
+    const result = engine.processBuffDecay({
+        player: player || {},
+        enemy: enemy || {},
+    });
+
+    if (player) {
+        player.buffs = result.updatedPlayer.buffs;
+        player.tempAttackBonus = 0;
+        player.tempDefenseBonus = 0;
+        player.tempAccuracyBonus = 0;
+        player.tempSkillCostReduce = 0;
+        for (const log of result.logs) this.addBattleLog(log);
+    }
+    if (enemy) {
+        enemy.debuffs = result.updatedEnemy.debuffs;
+        for (const log of result.logs) this.addBattleLog(log);   // 敌方日志同源透传（原版就有「敌人的X效果已消失」）
     }
 };
 

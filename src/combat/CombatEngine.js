@@ -922,9 +922,17 @@ class CombatEngine {
     static calculateEnemyDefeat(context) {
         const { player, enemy, config } = context;
 
-        // 计算经验奖励
+        // 计算经验奖励（2026-12-28 语义对齐：与 combatlogic 单敌路径 _calculateKillExp 同一公式——
+        // 玩家总等级×20×min(1.5, 怪级/玩家级)（§10.1④ 越级封顶）。context.player.totalLevel
+        // 取不到（旧调用方 / 测试桩）→ 退化旧公式怪级×20，逐位兼容。此前引擎还是无封顶的
+        // level×20，多敌人路径（combatlogic L1459 在用）与单敌路径公式漂移：同样杀越级怪，
+        // 单敌封顶、多敌不封顶
         const expMultiplier = enemy.expMultiplier || 1;
-        const expGained = Math.floor(enemy.level * 20 * expMultiplier);
+        const enemyLv = Math.max(1, Math.floor(Number(enemy.level) || 1));
+        const totalLevel = Math.max(0, Math.floor(Number(context.player?.totalLevel) || 0));
+        const expGained = totalLevel > 0
+            ? Math.floor(totalLevel * 20 * Math.min(1.5, enemyLv / totalLevel) * expMultiplier)
+            : Math.floor(enemyLv * 20 * expMultiplier);
 
         // 计算资源掉落
         const resourceMultiplier = enemy.resourceMultiplier || 1;
@@ -1056,6 +1064,7 @@ class CombatEngine {
         // 初始化临时加成
         let tempAttackBonus = 0;
         let tempDefenseBonus = 0;
+        let tempAccuracyBonus = 0;
         let tempSkillCostReduce = 0;
 
         // 处理每个buff
@@ -1068,7 +1077,9 @@ class CombatEngine {
                         logs.push(`全属性加成生效：攻击+${Math.floor((buff.value || 0) * 100)}%，防御+${Math.floor((buff.value || 0) * 100)}%`);
                         break;
                     case 'skillCostReduce':
-                        tempSkillCostReduce = buff.value || 0;
+                        // 多个同类 buff 取最大值（combatlogic prototype 语义：「避免无限叠加」），
+                        // 不是赋值覆盖——赋值会让「后写入的低值 buff 压掉高值 buff」（2026-12-28 语义对齐修复）
+                        tempSkillCostReduce = Math.max(tempSkillCostReduce, buff.value || 0);
                         logs.push(`技能消耗减少${Math.floor((buff.value || 0) * 100)}%`);
                         break;
                     case 'damageBonus':
@@ -1078,6 +1089,9 @@ class CombatEngine {
                 }
             }
         }
+
+        // 防御性封顶：临时技能消耗减免不超过 90%（combatlogic prototype L999 同款）
+        tempSkillCostReduce = Math.min(0.9, tempSkillCostReduce);
 
         // 返回结果
         return {
@@ -1090,6 +1104,7 @@ class CombatEngine {
                 ...player,
                 tempAttackBonus,
                 tempDefenseBonus,
+                tempAccuracyBonus,          // 先清零再累加：与 prototype L974 同款（引擎此前漏了这项）
                 tempSkillCostReduce
             },
             logs,

@@ -46,7 +46,16 @@ class CombatContextBuilder {
             defenseActive: game.persistentState.player.defenseActive || false,
             defenseBonusValue: game.persistentState.player.defenseBonusValue || 0,
             dodgeActive: game.persistentState.player.dodgeActive || false,
-            dodgeBonus: game.persistentState.player.dodgeBonus || 0
+            dodgeBonus: game.persistentState.player.dodgeBonus || 0,
+            // §10.1④ 越级经验封顶（2026-12-28 L145 单一真相源）：calculateEnemyDefeat 的经验
+            // 公式需要玩家总等级。取不到（桩缺 realm/metadata 抛错 / 非正数）→ 不写字段，
+            // 引擎退化旧公式怪级×20（与 combatlogic::_calculateKillExp 的退化语义一致）
+            totalLevel: (() => {
+                try {
+                    const v = game.calculateTotalLevel?.();
+                    return Number.isFinite(v) && v > 0 ? Math.floor(v) : undefined;
+                } catch { return undefined; }
+            })()
         };
     }
 
