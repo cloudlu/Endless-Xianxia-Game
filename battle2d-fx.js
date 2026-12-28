@@ -260,6 +260,9 @@
     // ==================== 屏幕效果 ====================
 
     P.cameraShake = function (intensity = 0.08, duration = 250) {
+        // 震荡开关（用户要求可在设置里关）：settings.cameraShake 缺省 = 开；老档零迁移。
+        // hitFx 打玩家的镜头语言也走这里，统一拦在入口。
+        if (this.persistentState?.settings?.cameraShake === false) return;
         const st = B2D.state(this);
         if (!st || !st.root) return;
         // 原 3D 的 intensity 是相机弧度；这里按画布高度换算成像素幅度（0.08 ≈ 14px）

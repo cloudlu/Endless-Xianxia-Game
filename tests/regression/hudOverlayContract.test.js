@@ -232,3 +232,48 @@ describe('敌人详情卡 · 行为（map.js / qmap.js）', () => {
         expect(body).toContain('this.clearEnemyInfo()');
     });
 });
+
+describe('S8.2 战斗震荡开关（settings.cameraShake）', () => {
+    const read = (f) => readFileSync(new URL('../../' + f, import.meta.url), 'utf8').replace(/\r\n/g, '\n');
+
+    test('HTML 契约：设置弹窗有「战斗震荡效果」勾选框（#settings-camera-shake，战斗分区内，缺省 checked）', () => {
+        const html = read('index.html');
+        const box = html.indexOf('settings-camera-shake');
+        expect(box).toBeGreaterThan(-1);
+        // 在战斗分区内（越级确认之后）
+        const battle = html.indexOf('settings-suppression-confirm');
+        expect(box).toBeGreaterThan(battle);
+        expect(html).toMatch(/id="settings-camera-shake"[^>]*checked/);
+        expect(html).toContain('战斗震荡效果');
+    });
+
+    test('game.js 契约：openSettingsModal 读 settings.cameraShake 回填勾选框；bindEvent change 写回 + 存档（照抄 suppressionConfirm 模式）', () => {
+        const src = read('game.js');
+        expect(src).toContain("getElementById('settings-camera-shake')");
+        expect(src).toContain("bindEvent('#settings-camera-shake'");
+        expect(src).toMatch(/settings-modal[\s\S]{0,600}settings-camera-shake/);   // openSettingsModal 段
+        expect(src).toContain('s.cameraShake = e.target.checked');
+    });
+
+    test('battle2d-fx.js 行为：settings.cameraShake === false → cameraShake 直接 return（st.shake 不登记）；缺省 / true 照常抖', async () => {
+        const { loadBattle2d, seedArt, mkGame } = await import('../utils/loadBattle2d.js');
+        const env = loadBattle2d({ frameMs: 0 });
+        seedArt(env);
+        const game = mkGame(env.Game);
+        game.createBattleScene();
+        await env.flushAll();
+        const b3d = game.battleScene, st = b3d._b2dState;
+        // 缺省（undefined）：抖
+        game.cameraShake(0.08, 250);
+        expect(st.shake).toBeTruthy();
+        st.shake = null;
+        // 显式关：不抖
+        game.persistentState.settings = { cameraShake: false };
+        game.cameraShake(0.08, 250);
+        expect(st.shake).toBe(null);
+        // 显式开：抖
+        game.persistentState.settings.cameraShake = true;
+        game.cameraShake(0.08, 250);
+        expect(st.shake).toBeTruthy();
+    });
+});

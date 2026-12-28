@@ -745,14 +745,18 @@ class EndlessCultivationGame {
             return true;
         }
         if (f.kind === 'npc') {
-            // 掌门 = 主线剧情入口。剧情是任务驱动的（接任务时触发），所以这里打开主线面板；
-            // 正在播的剧情不重入（storyEngine 自己有 currentScene 守卫）
+            // 掌门 = 剧情入口（2026-12-28 拆分：任务归任务榜，剧情归掌门——两个入口不再都开任务面板）。
+            // ① 剧情正在播 → 恢复 overlay（storyEngine 有 currentScene 守卫，不重入）
             if (this.persistentState.mainStory?.currentScene) {
                 const overlay = document.getElementById('story-overlay');
                 if (overlay) overlay.classList.remove('hidden');
                 return true;
             }
-            return this._sectOpen('mainQuest');
+            // ② 有「接了任务还没看的过场剧情」（里程碑任务带 storyTrigger 且未看过）→ 播它
+            const storyId = this._sectMasterStoryId();
+            if (storyId) { this.mainQuestSystem?.triggerStory(storyId); return true; }
+            // ③ 兜底：掌门专属短对话（按主线章节轮换的嘱咐，不写 viewedScenes、不弹任务面板）
+            return this._sectMasterChat();
         }
         return false;
     }
@@ -778,6 +782,44 @@ class EndlessCultivationGame {
         const fn = open[action];
         if (!fn) return false;
         fn();
+        return true;
+    }
+
+    /**
+     * 掌门待播剧情 id：当前主线里程碑任务带 storyTrigger、场景存在、且玩家没看过 → 返回（点掌门补播）。
+     * 剧情本来在接任务时自动触发（mainQuest.js::checkStoryTriggers）；这里兜「玩家当时跳过了 / 没看到」的情况。
+     * @returns {string|null}
+     */
+    _sectMasterStoryId() {
+        const quest = this.mainQuestSystem?.getCurrentQuestDef?.();
+        const trigger = quest?.storyTrigger;
+        if (!trigger) return null;
+        const ms = this.persistentState.mainStory;
+        if (!ms || ms.currentScene) return null;                 // 有剧情在播时不叠加
+        if (ms.viewedScenes?.includes(trigger)) return null;     // 看过的不重播
+        // 场景必须真的存在（storyEngine.getScene 兼容 window.StoryData / require 双源）
+        const engine = this.mainQuestSystem?.storyEngine;
+        if (!engine || !engine.getScene(trigger)) return null;
+        return trigger;
+    }
+
+    /**
+     * 掌门兜底短对话：没有剧情可播时点掌门给一句按主线章节轮换的嘱咐（showAlertModal 单页）。
+     * 有意不写 viewedScenes——这是氛围对话，不是剧情；也不开任务面板（那是任务榜的事）。
+     * @returns {boolean} 总是 true（交互已处理）
+     */
+    _sectMasterChat() {
+        const chapter = this.persistentState.player?.realm?.currentRealm ?? 0;
+        const lines = [
+            '「山下妖兽又躁动起来了。你的功夫还嫩着，先去任务榜领几个差事练练手。」',
+            '「修行如登山，莫要贪快。灵力根基不稳，境界越高摔得越疼。」',
+            '「峡谷的方向近来不太平……你若去，记得结伴，别逞英雄。」',
+            '「金丹一途，讲究水火既济。湖心的青玉柱下，或许有你要的答案。」',
+            '「宗门上下都看着你呢。别给为师丢人，也别把自己的命丢在外头。」',
+            '「天外有天。星穹之上的东西，连我也只见过一面……小心行事。」'
+        ];
+        const title = chapter === 0 ? '掌门的嘱咐' : `掌门（${chapter + 1} 卷）`;
+        this.showAlertModal(title, lines[Math.min(chapter, lines.length - 1)]);
         return true;
     }
 
@@ -2384,6 +2426,13 @@ class EndlessCultivationGame {
             const s = this.persistentState?.settings;
             if (!s) return;
             s.suppressionConfirm = e.target.checked;
+            if (typeof this.saveGameState === 'function') this.saveGameState();
+        });
+        // S8.2：战斗震荡效果开关（勾 = 命中/技能/BOSS 抖屏；不勾 = cameraShake 入口直接短路）
+        bindEvent('#settings-camera-shake', 'change', (e) => {
+            const s = this.persistentState?.settings;
+            if (!s) return;
+            s.cameraShake = e.target.checked;
             if (typeof this.saveGameState === 'function') this.saveGameState();
         });
         const settingsModal = document.getElementById('settings-modal');
@@ -4971,6 +5020,9 @@ class EndlessCultivationGame {
         // §11.1C：越级攻击确认开关（settings.suppressionConfirm 缺省 = 开；老档零迁移）
         const confirmBox = document.getElementById('settings-suppression-confirm');
         if (confirmBox) confirmBox.checked = this.persistentState?.settings?.suppressionConfirm !== false;
+        // S8.2：战斗震荡开关（settings.cameraShake 缺省 = 开；老档零迁移）
+        const shakeBox = document.getElementById('settings-camera-shake');
+        if (shakeBox) shakeBox.checked = this.persistentState?.settings?.cameraShake !== false;
         modal.classList.remove('hidden');
     }
 

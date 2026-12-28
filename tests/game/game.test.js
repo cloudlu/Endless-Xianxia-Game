@@ -852,3 +852,50 @@ describe('世界地图解锁条件可见（真实 game.js 行为）', () => {
         expect(src).not.toMatch(/需要到达 \$\{realmRequirement\.name\}/);
     });
 });
+
+describe('回归：mapNames 全覆盖（图鉴地图分类名不再显示 mapId——donghai-haiwu (20/33) bug）', () => {
+    test('questTemplateConfig.mapNames 覆盖 mapEnemyMapping 的每张图（新图接入必须同步补名）', () => {
+        const md = gameMetadata;
+        const names = md.questTemplateConfig?.mapNames || {};
+        const mapIds = Object.keys(md.mapEnemyMapping || {});
+        expect(mapIds.length).toBeGreaterThan(20);
+        const missing = mapIds.filter(id => !names[id]);
+        expect(missing, '缺中文名的图: ' + missing.join(', ')).toEqual([]);
+        // 直接锁用户报告的那张图
+        expect(names['donghai-haiwu']).toBe('海雾列岛');
+        expect(names['jiuyou-jiuyou']).toBe('九幽之底');
+        expect(names['starry-yinhe']).toBe('银河渡');
+    });
+});
+
+describe('掌门 = 剧情入口（任务归任务榜，剧情归掌门——用户 2026-12-28）', () => {
+    const GSRC = readFileSync(new URL('../../game.js', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
+    const gfn = (name) => {
+        const i = GSRC.search(new RegExp('\\n    (?:async )?' + name + '\\('));
+        if (i < 1) return '';
+        const rest = GSRC.slice(i + 1);
+        const m = rest.slice(1).search(/\n    (?:[a-zA-Z_$][\w$]*\([^)]*\)\s*\{|\/\*\*|}\n)/);
+        return m < 0 ? rest : rest.slice(0, m + 1);
+    };
+
+    test('_interactSectFeature 掌门分支：恢复在播剧情 → 触发待播剧情（_sectMasterStoryId）→ 兜底掌门专属短对话（_sectMasterChat）；不再开任务面板', () => {
+        const body = gfn('_interactSectFeature');
+        expect(body).toContain("f.kind === 'npc'");
+        expect(body).toContain('_sectMasterStoryId()');
+        expect(body).toContain('_sectMasterChat()');
+        // 掌门分支不再把任务面板当兜底（任务榜已开任务面板，掌门重复 = 用户报告的问题）
+        expect(body).not.toMatch(/_sectOpen\('mainQuest'\)/);
+    });
+
+    test('_sectMasterStoryId：当前里程碑任务带 storyTrigger 且该场景存在且未看过 → 返回 id；否则 null', () => {
+        const body = gfn('_sectMasterStoryId');
+        expect(body).toContain('storyTrigger');
+        expect(body).toContain('viewedScenes');
+    });
+
+    test('_sectMasterChat：掌门短对话按主线章节数组轮换（showAlertModal，不写 viewedScenes）', () => {
+        const body = gfn('_sectMasterChat');
+        expect(body).toContain('showAlertModal');
+        expect(body).toContain('chapter');
+    });
+});

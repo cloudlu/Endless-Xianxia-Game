@@ -7317,7 +7317,22 @@ const gameMetadata = {
             'xianxia-forest': '仙侠森林',
             'xianxia-volcano': '仙侠火山',
             'xianxia-cave': '仙侠洞穴',
-            'xianxia-heaven': '仙侠仙境'
+            'xianxia-heaven': '仙侠仙境',
+            'donghai-haiwu': '海雾列岛',
+            'donghai-shanhu': '珊瑚海脊',
+            'donghai-chenxing': '沉星海沟',
+            'donghai-luogong': '螺宫遗境',
+            'donghai-guixu': '归墟之眼',
+            'donghai-mingbo': '溟波龙墟',
+            'jiuyou-wangchuan': '忘川源',
+            'jiuyou-mingze': '冥泽外围',
+            'jiuyou-youying': '幽萤谷',
+            'jiuyou-fengdu': '酆都遗址',
+            'jiuyou-lunhui': '轮回海',
+            'jiuyou-jiuyou': '九幽之底',
+            'starry-huangquan': '黄泉古道',
+            'starry-tianshu': '天枢观星台',
+            'starry-yinhe': '银河渡'
         },
 
         // 日志叙事文字模板
