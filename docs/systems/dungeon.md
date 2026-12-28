@@ -169,5 +169,5 @@ HP/攻/防 = floor( P.{maxHp,attack,defense} × KIND_COEFFICIENTS[type] × tier 
 | 2026-12-24 | **悟道秘境扫荡按钮永远不出现**（玩家 report）：波次通关 `completeWaveDungeon` 漏了 `markDungeonCleared`（→ `cleared` 永远 false → 扫荡按钮不渲染）、漏了 `checkFirstClearBonus`（首通技能点发不出）和 `dungeon:complete` 事件（主线 / 每日任务进度不走）；`giveReward` 静默丢弃 `skillPoints`，一并补上。`dungeon.test.js` 30 → 32 |
 | 2026-12-20 | **副本精英 / BOSS 没立绘 + 属性落默认值**（玩家 report「有部分怪物没有图片」）：`generateDungeonEnemy` 拿「精英xxx」全名精确查 `enemyTypes` 查不到 → 默认属性 + `id` 退化 → 占位圆球 + 名字「精英精英xxx」。改为按 `type` 剥前缀再查（BOSS 不剥——`boss_type`「精英石巨人」是真名）。`dungeon.test.js` +6、`artSlots.test.js` +5（立绘覆盖三层契约）|
 | 2026-12 | 难度锁改用 `calculateTotalLevel()`；场景复用改走 2D 战斗场景（原 Babylon 3D 已移除）；次数重置改按服务器时间 |
-| 2026-07 | 副本首通固定发放突破石（F2P 突破石通道，见 [balance-review-2026-07.md](./balance-review-2026-07.md)） |
+| 2026-07 | 副本首通固定发放突破石（F2P 突破石通道，见 [archive/balance-review-2026-07.md](../archive/balance-review-2026-07.md)） |
 | 2026-03-21 | v2.0：移除自动采集，副本成为资源主来源；VIP 扫荡；经验副本「悟道秘境」 |

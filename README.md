@@ -401,7 +401,7 @@ src/combat/CombatEngine.js  纯函数层：伤害/命中/暴击计算，无副�
 - **场景壳已拆成两个属性、表现层共享部分已抽出**（2026-12-16）：`this.mapScene`（qmap 地图壳）/ `this.battleScene`（battle2d 战斗壳），互斥存在，调用方不再读 `_qmap` / `_b2d` 标志；资源表 / 立绘 URL / 朝向 / 纹理缓存 / Vec3 / 血条壳收在 `qart.js` / `qfacing.js` / `qbar.js`，`window.__*` 全局归零，qmap 不再覆盖 battle2d 的血条方法（`tests/regression/sceneShellSplit.test.js` + `qartQbar.test.js` 锁定）。遗留：`qmap.js` 800 行 / `battle2d.js` 1063 行仍偏大。详见 [docs/开发流程.md](docs/开发流程.md) §7 阶段 4
 - 后端用 JSON 文件存储，存在并发写入风险，不可横向扩展
 - 立绘/地图原图（png/jpg）已 gitignore，只提交 webp；大文件若再多应改用 Git LFS 或 CDN
-- 战斗判定 + 装备生成 / 商店 / 每日任务已种子化（`CombatEngine.rng`，2026-12-16）；`map.js` / `dungeon.js` 的怪物属性生成仍直接 `Math.random()`；暴击/minDamage 公式不对称、单体 / 多体奖励结算各写一遍等见 [docs/systems/balance-review-2026-07.md](docs/systems/balance-review-2026-07.md)
+- 战斗判定 + 装备生成 / 商店 / 每日任务已种子化（`CombatEngine.rng`，2026-12-16）；`map.js` / `dungeon.js` 的怪物属性生成仍直接 `Math.random()`；暴击/minDamage 公式不对称、单体 / 多体奖励结算各写一遍等见 [docs/archive/balance-review-2026-07.md](docs/archive/balance-review-2026-07.md)
 
 ---
 

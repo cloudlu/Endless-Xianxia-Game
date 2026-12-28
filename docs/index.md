@@ -1,8 +1,9 @@
 # 文档中心
 
-无尽修仙项目文档索引。**最后更新**: 2026-12-16
+无尽修仙项目文档索引。**最后更新**: 2026-12-28
 
 > 原则：一份主题一份文档，只写现状；过程性报告不进 docs，结论进 CHANGELOG。规则见 [开发流程.md §4](./开发流程.md)。
+> **归档**：旧实施记录 / 旧设计 / 过期评审在 [archive/](./archive/)——**只增不改**的历史快照，不随代码演进维护；新人不需要读。
 
 ---
 
@@ -18,14 +19,14 @@
 | 文档 | 内容 |
 |------|------|
 | [技能系统](./systems/skill-system.md) | 24 个技能树、伤害公式、境界压制 |
-| [地图系统](./systems/map-system.md) | 境界需求、传送点、移动成本、**2D 卷轴呈现层**（`qmap.js`）与 3D 遗留技术债 |
+| [地图系统](./systems/map-system.md) | 境界需求、传送点、移动成本、**2D 卷轴呈现层**（`qmap.js`）、**世界结构终局 27 图**（四世界 / 新怪波次 / 剧情衔接）、**如何扩展新图**操作步骤 |
 | [副本系统](./systems/dungeon.md) | 4 个副本 × 3 难度、奖励公式、VIP 次数 / 扫荡、场景复用规则 |
 | [VIP 与充值](./systems/vip-system.md) | 一次性卡密、管理脚本、VIP 12 级加成、仙玉商店 |
-| [平衡性](./systems/balance.md) · [平衡评审 2026-07](./systems/balance-review-2026-07.md) | 现行属性 / 伤害 / 暴击 / 韧性公式；已知未修平衡问题 |
+| [平衡性](./systems/balance.md) | 现行属性 / 伤害 / 暴击 / 韧性公式（历史重构记录与调整历史在 [archive/](./archive/)） |
 | [主线剧情与任务](./systems/main-story.md) | 110 个剧情场景、选项 / 好感度 / flag、模板任务、每日任务 |
 | [安全设计](./systems/security.md) | 信任模型、认证、token、限流、静态白名单、原子写、存档天花板 |
 | [音效](./systems/audio-system.md) · [图鉴](./systems/collection-system.md) | Web Audio 合成参数表；装备后缀池与全解锁奖励 |
-| [战斗表现](./systems/battle-presentation.md) | 技能语音（TTS / 预录）· 每技能音效 · 六种技能运动模式 · 命中特效 + 技能光效叠贴图（13 张全部在用）· S1~S5 分步落地（v1.7：S1~S5 全部已实现；S6a 男女声 + 喝声层接口就位，喝声等真人录音——§十四.4 录音指南） |
+| [战斗表现](./systems/battle-presentation.md) | 技能语音（TTS / 预录，S6a 男女声 + 喝声层接口 + 录音指南 §十四）· 每技能音效 · 六种技能运动模式 · 命中特效 + 技能光效叠贴图（13 张全部在用）· S8 打击感包（hit-stop / 姿态 / 远程增强）。各轮实施记录在 [archive/](./archive/) |
 
 ### 开发指南（`guides/`）
 | 文档 | 内容 |
@@ -40,6 +41,18 @@
 - [REST API](./api/rest-api.md) — 接口文档与验证命令
 - [UI 设计](./ui/design.md) — 主界面、战斗弹窗（2D）、模态框规范
 - [美术资源总览](./art.md) — 10 个剧情角色立绘清单；Q 版地图 / 角色 / 怪物 / 灵宠的生成提示词、规格、处理脚本
+
+### 归档（`archive/`）——历史快照，只增不改
+> 新人不需要读；查「某轮当时怎么做的」才来。迭代结论一律看 [CHANGELOG](../CHANGELOG.md)。
+| 文件 | 内容 |
+|------|------|
+| [battle-presentation-实施记录](./archive/battle-presentation-实施记录.md) | S2~S5 / S8.1~S8.3 各轮实施记录、旧 3D 光效对照、3D 时代效果类型表、更新历史 |
+| [balance-重构全量与迭代历史](./archive/balance-重构全量与迭代历史.md) | 2026-12 平衡重构全量设计稿（已落地）、平衡性调整历史 |
+| [ui-design-旧配色与迭代历史](./archive/ui-design-旧配色与迭代历史.md) | v1.x 旧配色（已废弃）、UI 更新历史 |
+| [balance-review-2026-07](./archive/balance-review-2026-07.md) | 2026-07 平衡评审快照（已知未修平衡问题清单） |
+| [art-longscroll-prompts](./archive/art-longscroll-prompts.md) | 地图长卷生成提示词库（历史波次） |
+| [art-pose-prompts](./archive/art-pose-prompts.md) | 姿势立绘生成提示词库（历史波次） |
+| [world-expansion-后续境界路线图](./archive/world-expansion-后续境界路线图.md) | 炼虚 → 渡劫设计锚点（只设计不实现；接入时每境界一个独立批次） |
 
 ---
 

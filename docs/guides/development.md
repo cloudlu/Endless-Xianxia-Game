@@ -71,7 +71,7 @@ docs/
 │   ├── skill-system.md
 │   ├── map-system.md（含 2D 卷轴呈现层）
 │   ├── dungeon.md / vip-system.md
-│   ├── balance.md / balance-review-2026-07.md
+│   ├── balance.md（历史重构记录在 archive/）
 │   ├── main-story.md / security.md
 │   └── audio-system.md / collection-system.md
 ├── guides/              # 开发指南
