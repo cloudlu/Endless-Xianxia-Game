@@ -254,7 +254,7 @@
 
 ### 自动战斗
 - [x] ~~智能技能选择 AI~~ **2026-12-28 全部完成**：策略层重构（`src/combat/AutoBattlePolicy.js` 纯决策 + `AutoBattleController.js` 调度，架构见 `docs/guides/combat-architecture.md` §AutoBattle）+ 本轮补齐「技能档位」：`decide()` 颜色匹配后先挑「值得放」的技能（`pickSkill`：冷却归零 + 灵力够 + recovery 需 hp<70%），返回 `action:'skill'` + 槽位名，Controller 分发 `game.useSkill(type, {manual:false})`（不朗读——每秒一拍 TTS 会刷屏），没有可用技能 fallback 普攻逐位不变。**接线**：`combatlogic::_autoBattleSkillSnapshot()` 把装备槽位/冷却表/血量比打包给策略层（策略层不摸 game 内部结构，§分层）。开关 `autoBattleSettings.useSkills` 缺省 true（老档零迁移，行为升级 = 技能优先普攻兜底，正是本条 TODO 本意）；没装技能/没学习的槽位快照为 null 不参与。契约兼容：`decide()` 三旧字段不变、`action` 缺省 `'attack'`，旧调用方零迁移。测试 `tests/combat/AutoBattleSkillAI.test.js` 10 条（档位选择 8 + 真实源码接线 2），全量 77 文件 **1843 绿**。
-- [ ] 自动战斗速度调节
+- [x] ~~自动战斗速度调节~~ **2026-12-28 完成**：三档速度（慢 2000ms / 标准 1000ms / 快 500ms）——`AutoBattleController.setIntervalMs()` 热生效（运行中重建定时器不断开，已等待时间不保留、新间隔从当下起算，非法值回落 1000 标准档 + clamp [200,5000]）；存档 `autoBattleSettings.intervalMs`（undefined → 1000，老档零迁移），`initAfterLogin` 读档同步；弹窗三档单选（`syncAutoBattleSettingsToModal` 按 intervalMs 点亮、undefined/1000 → 标准档）。**500ms 下限是刻意的**：更快的拍会被 attackEnemy/useSkill 的连点守卫（`battleScene.isAttacking`）静默拒绝——「看起来变快」实际白转还绕过「每拍 10 灵力」平衡预设，速度上限由攻击动画时长物理决定，档位不越过它。测试 `tests/combat/AutoBattleController.test.js` +6（默认档/构造覆盖/停止态调速+clamp/节拍加速/运行中热生效/门面存档+懒初始化带档/弹窗同步）。
 
 ### 新手引导
 - [ ] 交互式教程（首次进入宗门时提示：走到建筑前点它开面板 / 走到右边界蓝色传送门去野外 / 野外右上角 🏠 回家）。**已做的一半（2026-12-19；2026-12-23 文案随传送阵退役同步更新）**：开篇剧情第 5 页文字引导「去仙侠山峰迎击，掌门指向宗门右侧的蓝色传送门」+ 第一个任务 `visit_map → xianxia-mountain`——但没有视觉指引（箭头 / 高亮传送门 / 自动寻路），新号仍要自己找传送门在哪

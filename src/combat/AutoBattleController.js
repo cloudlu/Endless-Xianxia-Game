@@ -11,13 +11,19 @@
  * 不直接改 UI（顶部自动按钮 / 弹窗由 game.js 的薄包装同步），也不写存档开关字段。
  */
 class AutoBattleController {
+    // 速度档 clamp 范围：下限 200ms——更快的拍会被 attackEnemy/useSkill 的连点守卫
+    // （battleScene.isAttacking）静默拒绝，白转还绕过「每拍消耗 10 灵力」的平衡预设；
+    // 上限 5000ms 只是防呆（弹窗档位最大 2000）。合法档位 = 弹窗三档 500/1000/2000
+    static AUTO_BATTLE_INTERVAL_LIMITS = { min: 200, max: 5000 };
+    static DEFAULT_INTERVAL = 1000;
+
     /**
      * @param {EndlessCultivationGame} game
      * @param {{ intervalMs?: number }} [options]
      */
-    constructor(game, { intervalMs = 1000 } = {}) {
+    constructor(game, { intervalMs } = {}) {
         this.game = game;
-        this.intervalMs = intervalMs;
+        this.intervalMs = this.constructor._normalizeInterval(intervalMs);
         this.timer = null;
     }
 
@@ -37,6 +43,35 @@ class AutoBattleController {
             clearInterval(this.timer);
             this.timer = null;
         }
+    }
+
+    /**
+     * 调整出拍间隔（2026-12-28 自动战斗速度调节）。
+     * 运行中调用 → 热生效：重建定时器（isRunning 保持 true，已等待的时间不保留，
+     * 新间隔从现在起算——「调快后立刻按新节奏出下一拍」是玩家对速度档的直觉预期）。
+     * 非法值 / 类型不对 → 回落 1000 标准档；范围 clamp 到 [200, 5000]。
+     * @param {number} ms
+     */
+    setIntervalMs(ms) {
+        this.intervalMs = this.constructor._normalizeInterval(ms);
+        if (this.timer !== null) {
+            clearInterval(this.timer);
+            this.timer = setInterval(() => {
+                this.tick();
+            }, this.intervalMs);
+        }
+    }
+
+    /**
+     * 间隔归一化：非法（非有限正数）→ 1000 标准档；范围 clamp [200, 5000] + 取整。
+     * @param {*} ms
+     * @returns {number}
+     */
+    static _normalizeInterval(ms) {
+        const n = Number(ms);
+        if (!Number.isFinite(n) || n <= 0) return AutoBattleController.DEFAULT_INTERVAL;
+        const { min, max } = AutoBattleController.AUTO_BATTLE_INTERVAL_LIMITS;
+        return Math.min(max, Math.max(min, Math.round(n)));
     }
 
     /**

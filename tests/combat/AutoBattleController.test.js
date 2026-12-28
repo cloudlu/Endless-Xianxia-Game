@@ -305,3 +305,126 @@ describe('game.js 自动战斗门面（combatlogic.js 不再覆盖）', () => {
         expect(els['modal-auto-battle-red'].checked).toBe(false);
     });
 });
+
+// ==================== 自动战斗速度调节（2026-12-28 TODO） ====================
+// 设计：三档速度（慢 2000ms / 标准 1000ms / 快 500ms）。
+// 存档 autoBattleSettings.intervalMs（undefined → 1000 标准档，老档零迁移）；
+// Controller.setIntervalMs() 热生效（运行中重建定时器，当前拍不丢）；游戏门面
+// setAutoBattleInterval() 持久化 + 弹窗单选同步。上限 500ms 是刻意的：更快的
+// 一拍会被 attackEnemy/useSkill 的连点守卫（battleScene.isAttacking）静默拒绝，
+// 「看起来变快了」实际白转——速度上限由动画时长物理决定，档位不越过它。
+describe('自动战斗速度调节（intervalMs 三档）', () => {
+    let env;
+
+    beforeEach(() => {
+        vi.useFakeTimers();
+        env = loadRealGame({ files: FILES });
+    });
+
+    afterEach(() => {
+        vi.useRealTimers();
+    });
+
+    it('默认 1000ms（老档没写 intervalMs → 标准档）；构造可传 intervalMs 覆盖', () => {
+        const g = mkGame(env);
+        expect(g.autoBattleController.intervalMs).toBe(1000);
+
+        const g2 = mkGame(env);
+        g2.autoBattleController = new env.sandbox.AutoBattleController(g2, { intervalMs: 500 });
+        expect(g2.autoBattleController.intervalMs).toBe(500);
+    });
+
+    it('setIntervalMs：停止状态下改间隔 + clamp（<200 → 2000 慢档下限内取整，非法值 → 1000）', () => {
+        const g = mkGame(env);
+        g.autoBattleController.setIntervalMs(2000);
+        expect(g.autoBattleController.intervalMs).toBe(2000);
+
+        g.autoBattleController.setIntervalMs(0);        // 非法 → 标准档
+        expect(g.autoBattleController.intervalMs).toBe(1000);
+        g.autoBattleController.setIntervalMs('fast');   // 非法类型 → 标准档
+        expect(g.autoBattleController.intervalMs).toBe(1000);
+    });
+
+    it('start 后按 intervalMs 节拍 tick：500ms 档 1.5 秒打 3 次（1000ms 档只打 1 次）', () => {
+        const g = mkGame(env);
+        g.autoBattleController.setIntervalMs(500);
+        g.autoBattleController.start();
+        vi.advanceTimersByTime(1500);
+        expect(g.attackEnemy).toHaveBeenCalledTimes(3);
+
+        const g2 = mkGame(env);
+        g2.autoBattleController.start();
+        vi.advanceTimersByTime(1500);
+        expect(g2.attackEnemy).toHaveBeenCalledTimes(1);
+    });
+
+    it('运行中 setIntervalMs 热生效：isRunning 不变，当前拍已走过的进度按新间隔续走，后续按新间隔走', () => {
+        const g = mkGame(env);
+        g.autoBattleController.start();
+        vi.advanceTimersByTime(1000);
+        expect(g.attackEnemy).toHaveBeenCalledTimes(1);   // 标准档第一拍
+
+        g.autoBattleController.setIntervalMs(500);        // 运行中调速 → 热生效
+        expect(g.autoBattleController.isRunning).toBe(true);
+        expect(g.autoBattleController.intervalMs).toBe(500);
+
+        vi.advanceTimersByTime(500);
+        expect(g.attackEnemy).toHaveBeenCalledTimes(2);   // 500ms 后立刻一拍
+        vi.advanceTimersByTime(1000);
+        expect(g.attackEnemy).toHaveBeenCalledTimes(4);   // 再 1 秒 = 2 拍
+    });
+
+    it('门面 setAutoBattleInterval：存档 + 调度器热生效；懒初始化时带存档档位', () => {
+        const g = mkGame(env);
+        // 存档 + 热生效
+        g.startAutoBattle();
+        g.setAutoBattleInterval(2000);
+        expect(g.persistentState.settings.autoBattleSettings.intervalMs).toBe(2000);
+        expect(g.autoBattleController.intervalMs).toBe(2000);
+        expect(g.autoBattleController.isRunning).toBe(true);   // 热生效不断开调度
+        vi.advanceTimersByTime(4000);
+        expect(g.attackEnemy).toHaveBeenCalledTimes(2);        // 2 秒一拍
+
+        // 懒初始化带档位：清掉实例后门面重建应从存档读 intervalMs
+        const g2 = mkGame(env);
+        g2.persistentState.settings.autoBattleSettings.intervalMs = 500;
+        g2.autoBattleController = null;
+        g2.startAutoBattle();
+        expect(g2.autoBattleController.intervalMs).toBe(500);
+        vi.advanceTimersByTime(1500);
+        expect(g2.attackEnemy).toHaveBeenCalledTimes(3);       // 0.5 秒一拍
+        g2.autoBattleController.stop();
+    });
+
+    it('门面弹窗同步：syncAutoBattleSettingsToModal 按存档 intervalMs 点亮对应单选（undefined → 标准档）', () => {
+        const g = mkGame(env);
+        const radio = (checked) => ({ checked });
+        const els = {
+            'modal-auto-battle-green': radio(true),
+            'modal-auto-battle-yellow': radio(true),
+            'modal-auto-battle-red': radio(true),
+            'modal-auto-battle-purple': radio(false),
+            'modal-auto-battle-level-cap': radio(true),
+            'modal-toggle-auto-battle-btn': { innerHTML: '', classList: { add() {}, remove() {} } },
+            'modal-auto-battle-speed-slow': radio(false),
+            'modal-auto-battle-speed-normal': radio(true),
+            'modal-auto-battle-speed-fast': radio(false),
+        };
+        env.sandbox.document = { getElementById: id => els[id] || null };
+
+        // 老档没有 intervalMs → 标准档亮
+        g.syncAutoBattleSettingsToModal();
+        expect(els['modal-auto-battle-speed-normal'].checked).toBe(true);
+        expect(els['modal-auto-battle-speed-fast'].checked).toBe(false);
+
+        // 存档切到快档 → 快档亮（radio 同 name 互斥是浏览器行为，纯对象桩要手动模拟——
+        // 真实 DOM 里点快档时标准档自动灭）
+        els['modal-auto-battle-speed-normal'].checked = false;
+        els['modal-auto-battle-speed-fast'].checked = true;
+        g.setAutoBattleInterval(500);
+        g.syncAutoBattleSettingsToModal();
+        expect(els['modal-auto-battle-speed-fast'].checked).toBe(true);
+        expect(els['modal-auto-battle-speed-normal'].checked).toBe(false);
+    });
+});
+

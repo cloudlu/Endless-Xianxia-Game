@@ -2038,6 +2038,25 @@
                         </span>
                     </label>
                 </div>
+
+                <!-- 攻击速度（2026-12-28 自动战斗速度调节）：三档单选，运行中切换热生效 -->
+                <div class="mt-3 pt-3 border-t border-line/40">
+                    <p class="text-xs text-light/60 mb-2">攻击速度（运行中切换立即生效）：</p>
+                    <div class="flex items-center gap-2" role="radiogroup" aria-label="自动战斗攻击速度">
+                        <label class="flex items-center gap-1.5 cursor-pointer p-1.5 px-2.5 rounded-lg hover:bg-paper-3 transition-colors text-sm text-ink">
+                            <input type="radio" name="auto-battle-speed" value="2000" id="modal-auto-battle-speed-slow" class="accent-gold w-3.5 h-3.5">
+                            慢（2秒/次）
+                        </label>
+                        <label class="flex items-center gap-1.5 cursor-pointer p-1.5 px-2.5 rounded-lg hover:bg-paper-3 transition-colors text-sm text-ink">
+                            <input type="radio" name="auto-battle-speed" value="1000" id="modal-auto-battle-speed-normal" class="accent-gold w-3.5 h-3.5" checked>
+                            标准（1秒/次）
+                        </label>
+                        <label class="flex items-center gap-1.5 cursor-pointer p-1.5 px-2.5 rounded-lg hover:bg-paper-3 transition-colors text-sm text-ink">
+                            <input type="radio" name="auto-battle-speed" value="500" id="modal-auto-battle-speed-fast" class="accent-gold w-3.5 h-3.5">
+                            快（0.5秒/次）
+                        </label>
+                    </div>
+                </div>
             </div>
 
             <!-- 手动攻击 -->
@@ -2061,7 +2080,7 @@
 
             <!-- 提示 -->
             <div class="mt-4 p-3 bg-paper/80 rounded-lg text-xs text-light/60">
-                <i class="fa fa-info-circle text-gold mr-1"></i>自动战斗会在地图上自动寻怪并前往战斗，每秒攻击一次符合类型的敌人，消耗10灵力/次；勾选 Boss（紫色）后也会自动挑战 Boss
+                <i class="fa fa-info-circle text-gold mr-1"></i>自动战斗会在地图上自动寻怪并前往战斗，按「攻击速度」档位间隔攻击符合类型的敌人，消耗10灵力/次；勾选 Boss（紫色）后也会自动挑战 Boss
             </div>
         </div>
     </div>

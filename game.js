@@ -217,7 +217,8 @@ class EndlessCultivationGame {
             console.warn('CombatEngine或CombatContextBuilder类未加载，纯函数式战斗不可用');
         }
 
-        // 初始化自动战斗调度器（纯决策在 AutoBattlePolicy；未加载时包装方法会懒初始化 / 安全跳过）
+        // 初始化自动战斗调度器（纯决策在 AutoBattlePolicy；未加载时包装方法会懒初始化 / 安全跳过）。
+        // 速度档先按标准档建——构造时存档未载入，读档后 initAfterLogin 会按存档同步
         const AutoBattleControllerClass = typeof window !== 'undefined' ? window.AutoBattleController : null;
         this.autoBattleController = AutoBattleControllerClass ? new AutoBattleControllerClass(this) : null;
 
@@ -367,6 +368,10 @@ class EndlessCultivationGame {
             this.bindEvents();
             // 从存档恢复自动战斗：同步 dock 按钮状态，已开启则启动调度器（进战斗后由 Policy 判定是否出手）
             this.syncAutoBattleDockButton();
+            // 速度档同步（2026-12-28）：存档 intervalMs → 调度器（undefined → 1000 标准档）
+            if (this.persistentState.settings?.autoBattleSettings?.intervalMs) {
+                this.setAutoBattleInterval(this.persistentState.settings.autoBattleSettings.intervalMs);
+            }
             if (this.persistentState.settings?.autoBattleSettings?.enabled) {
                 this.startAutoBattle();
             }
@@ -2354,6 +2359,13 @@ class EndlessCultivationGame {
         bindEvent('#modal-auto-battle-level-cap', 'change', () => {
             this.updateAutoBattleTargetColorsFromModal();
         });
+
+        // 攻击速度三档单选（2026-12-28 自动战斗速度调节）：change → 存档 + 调度器热生效
+        for (const id of ['modal-auto-battle-speed-slow', 'modal-auto-battle-speed-normal', 'modal-auto-battle-speed-fast']) {
+            bindEvent(`#${id}`, 'change', (e) => {
+                if (e?.target?.checked) this.setAutoBattleInterval(Number(e.target.value));
+            });
+        }
 
         // 弹窗内的开始/停止自动战斗按钮
         bindEvent('#modal-toggle-auto-battle-btn', 'click', () => {
@@ -4882,6 +4894,11 @@ class EndlessCultivationGame {
             modalCap.checked = !Number.isFinite(cap) || cap > 0;
         }
 
+        // 攻击速度三档（2026-12-28）：存档 intervalMs → 单选（undefined/1000 → 标准档）
+        const speedToId = { 2000: 'modal-auto-battle-speed-slow', 500: 'modal-auto-battle-speed-fast' };
+        const speedEl = document.getElementById(speedToId[settings.intervalMs] || 'modal-auto-battle-speed-normal');
+        if (speedEl) speedEl.checked = true;
+
         // 同步按钮状态
         const modalBtn = document.getElementById('modal-toggle-auto-battle-btn');
         if (modalBtn) {
@@ -5421,12 +5438,15 @@ class EndlessCultivationGame {
     // ❌ 已移除自动采集资源类型更新（v2.0资源系统重构）
     // updateAutoCollectResourceTypes() 已不再使用
 
-    // 懒初始化自动战斗调度器（测试用 createGameInstance 绕过构造函数时也能拿到）
+    // 懒初始化自动战斗调度器（测试用 createGameInstance 绕过构造函数时也能拿到）。
+    // 速度档从存档恢复（2026-12-28）：autoBattleSettings.intervalMs undefined → 1000 标准档
     _getAutoBattleController() {
         if (this.autoBattleController) return this.autoBattleController;
         const AutoBattleControllerClass = typeof window !== 'undefined' ? window.AutoBattleController : null;
         if (!AutoBattleControllerClass) return null;
-        this.autoBattleController = new AutoBattleControllerClass(this);
+        this.autoBattleController = new AutoBattleControllerClass(this, {
+            intervalMs: this.persistentState?.settings?.autoBattleSettings?.intervalMs,
+        });
         return this.autoBattleController;
     }
 
@@ -5445,6 +5465,17 @@ class EndlessCultivationGame {
         const controller = this._getAutoBattleController();
         if (controller) controller.stop();
         this.syncAutoBattleDockButton();
+    }
+
+    // 自动战斗速度调节（2026-12-28 TODO）：持久化 intervalMs 进 autoBattleSettings（undefined →
+    // 1000 标准档，老档零迁移）+ 调度器热生效（运行中调速，下一拍立刻按新间隔出）。弹窗三档
+    // 单选（慢 2000 / 标准 1000 / 快 500）change 事件调这里；clamp 在 Controller 侧统一做
+    setAutoBattleInterval(ms) {
+        const s = this.persistentState?.settings?.autoBattleSettings;
+        if (!s) return;
+        s.intervalMs = ms;                                    // 原样存档（UI 档位即合法值）
+        const controller = this._getAutoBattleController();
+        if (controller) controller.setIntervalMs(ms);
     }
     
     // ❌ 已移除自动挂机系统（v2.0 - 使用autoBattleSettings替代）
