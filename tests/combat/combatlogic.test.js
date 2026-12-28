@@ -525,7 +525,7 @@ describe('S3 · useSkill 按 motion 分发动画（真实 SkillFx 表）', () =>
 
     // ---- P0 修（2026-12-23）：元素单一来源 = fx.element。之前 skill.effectColor 在数值表里不存在 →
     //      蓄力/闪光恒 fallback 蓝、skillElement 恒 'wind'（爆点恒绿）、color 恒蓝。 ----
-    it('P0：真实表下爆点元素 = fx.element（重击 fire，不再恒 wind）+ color = 元素色', () => {
+    it('P0：真实表下元素链路 = fx.element（重击 fire，不再恒 wind）+ color = 元素色；v3.11：命中爆点退场', () => {
         const env = loadRealGame({ files: ['combatlogic.js'] });
         env.sandbox.eventManager = eventManager;                      // useSkill 发事件进共享 eventManager
         const { SkillFx } = env.sandbox;
@@ -534,8 +534,10 @@ describe('S3 · useSkill 按 motion 分发动画（真实 SkillFx 表）', () =>
         g.useSkill('attack');
         // 事件 payload（AudioManager 元素分支 / 横幅描边读它）：= fx.element，不再恒 'wind'
         expect(payload.skillElement).toBe(SkillFx.getSkillFx(1).element);
-        g._hitCb();                                                                   // 爆点在命中回调里（动画桩不自动触发，手动打一帧）
-        expect(g.createSkillBurstEffect).toHaveBeenCalledWith(expect.anything(), SkillFx.getSkillFx(1).element);
+        g._hitCb();                                                                   // 命中回调里（动画桩不自动触发，手动打一帧）
+        // v3.11 反转：命中爆点不再放（用户「所有的技能结束后都有最后线条和光圈，不太需要吧」——
+        // 命中反馈已有两层专用反馈：motion 默认层贴图 + S8.1 命中包，爆点是叠上去的第三层装饰）
+        expect(g.createSkillBurstEffect).not.toHaveBeenCalled();
         // color = 元素色（不再恒 fallback 蓝）：重击 fire = ELEMENT_RGB.fire
         const color = g.playSkillAnimationByMotion.mock.calls[0][3];
         expect(color).toEqual(SkillFx.ELEMENT_RGB.fire);

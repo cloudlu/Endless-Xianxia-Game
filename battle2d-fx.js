@@ -156,12 +156,10 @@
                 const r = q.v * ease;
                 g.circle(Math.cos(q.a) * r, Math.sin(q.a) * r, q.s * (1 - p)).fill({ color: p < 0.4 ? 0xffffff : col, alpha: 1 - p });
             }
-            // 光柱（竖向）
-            if (p < 0.6) {
-                const w = 18 * (1 - p / 0.6);
-                g.rect(-w / 2, -260, w, 260).fill({ color: 0xffffff, alpha: (1 - p / 0.6) * 0.55 });
-                g.rect(-w * 1.6 / 2, -260, w * 1.6, 260).fill({ color: col, alpha: (1 - p / 0.6) * 0.3 });
-            }
+            // v3.11：竖向光柱移除（用户「后三个攻击技能还有最后一个收尾的奇怪的紫色的收敛」）——旧版这里画一根
+            // 260px 细条从 w=18 持续收窄到 0（p<0.6 段），读感 = 「紫色收敛」而非爆炸；且每次技能命中都放
+            // （combatlogic 命中回调无差别调用），21 收尾时还和手绘紫柱叠成两根竖条。爆点的语言 = 向外爆
+            // （环扩散 + 粒子飞散 + 斜切）；竖向光柱是打击落点的语言，由 sword-rain 收尾手绘柱独家承担
             // 三道斜切
             for (let i = 0; i < 3; i++) {
                 const a = rot + i * Math.PI * 2 / 3;

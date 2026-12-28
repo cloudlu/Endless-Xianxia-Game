@@ -201,17 +201,11 @@ EndlessCultivationGame.prototype._useSkillImpl = function(skillType = 'attack', 
                 }
 
                 if (hit) {
-                    // ✅ 创建技能爆发特效（元素爆炸，在敌人躯干位置）
-                    if (this.battleScene.enemy) {
-                        const burstPosition = this.battleScene.enemy.position.clone();
-                        burstPosition.y = 1.0; // ✅ 躯干高度
-
-                        this.createSkillBurstEffect(
-                            burstPosition,
-                            skillElement                       // P0 修：= fx.element（之前 getSkillElementType(skill) 恒 'wind' → 爆点恒绿）
-                        );
-                    }
-
+                    // v3.11：命中元素爆点退场（用户「所有的技能结束后都有最后线条和光圈，不太需要吧」+「有必要存在吗」）
+                    // ——它是 S8.4d 之前时代的产物（当时命中几乎没有别的特效，它是唯一元素反馈）；现在命中已有
+                    // 两层专用反馈（S4b motion 默认层贴图 + S8.1 命中包：火花/尘环/定格/抖屏），爆点是叠上去的
+                    // 第三层装饰（环+粒子+三道斜切线，600ms 长尾）。删除 = 命中反馈只走专用层，`createSkillBurstEffect`
+                    // 函数本体保留（battle2d-fx 生命期测试锁它；未来若要「指定元素大爆炸」可复用）但战斗链路不再调
                     this.showDamage(this.battleScene.enemy, playerDamage, playerCrit ? 'crit' : 'red');
                     this.playEnemyHitAnimation();
                     if (playerCrit) {
