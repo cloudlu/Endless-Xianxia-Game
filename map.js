@@ -1381,7 +1381,8 @@ EndlessCultivationGame.prototype.movePlayerTo = function(targetPos, onArrival, f
         this.mapScene.player.rotation.y = Math.atan2(dx, dz);
 
         // 计算期望位置（每步不超过路径点间距，且不超过剩余距离——否则低帧率时会越过路径点来回振荡，永远到不了）
-        const stepDist = Math.min(moveSpeed * dt, remaining);
+        // S8.2 easeOut 减速到位：最后 3 单位内位移线性衰减到 35%——到达时滑行渐停，不再「急刹车」
+        const stepDist = Math.min(moveSpeed * dt, remaining) * (0.35 + 0.65 * Math.min(1, remaining / 3));
         let desiredX = currentPos.x + dirX * stepDist;
         let desiredZ = currentPos.z + dirZ * stepDist;
 

@@ -369,6 +369,98 @@ describe('battle2d · 攻击动画时序（与原 battle3d 一致）', () => {
         expect(b3d.player.position.x).toBe(st.actors.get(b3d.player).homeX);
     });
 
+    // ==================== S8.2 近战程序动画（battle-presentation.md §十八） ====================
+
+    it('S8.2 冲刺预备回拉：起步阶段玩家先向反方向拉开再冲（progress 5% 时 x 在起点后方）', async () => {
+        const r = await s3Setup({}, { frameMs: 0 });
+        const { game, b3d, st } = r;
+        const x0 = b3d.player.position.x;
+        const hit = vi.fn(), end = vi.fn();
+        game.playAttackAnimation(hit, end);
+        s3Frame(r);                                    // 第 1 帧 = progress 0.1（500ms / 50ms 帧）
+        const x1 = b3d.player.position.x;
+        expect(hit).not.toHaveBeenCalled();
+        expect(x1).toBeLessThan(x0);                   // 预备回拉：起步先向后拉
+        s3Run(r, 9);
+        expect(hit).toHaveBeenCalledTimes(1);
+        expect(end).toHaveBeenCalledTimes(1);
+        expect(b3d.player.position.x).toBe(x0);        // 收招回位契约不变
+    });
+
+    it('S8.2 冲到位 overshoot 回弹：最大前伸超过攻击点再收回来（easeOutBack）', async () => {
+        const r = await s3Setup({}, { frameMs: 0 });
+        const { game, b3d, st } = r;
+        const x0 = b3d.player.position.x;
+        const attackRange = (b3d.enemy.position.x - x0) * 0.72;
+        const hit = vi.fn(), end = vi.fn();
+        game.playAttackAnimation(hit, end);
+        let maxX = x0;
+        s3Run(r, 10, () => { maxX = Math.max(maxX, b3d.player.position.x); });
+        expect(hit).toHaveBeenCalledTimes(1);
+        expect(end).toHaveBeenCalledTimes(1);
+        expect(maxX).toBeGreaterThan(x0 + attackRange);   // 到位过冲（回弹 = 冲过头再回来）
+        expect(b3d.player.position.x).toBe(x0);
+    });
+
+    it('S8.2 squash & stretch：冲刺拉伸 scale.x ×1.08（镜像语义正确），收招回 1', async () => {
+        const r = await s3Setup({}, { frameMs: 0 });
+        const { game, b3d, st } = r;
+        const a = st.actors.get(b3d.player);
+        const k0 = a._k;                                 // 布局基准
+        const face = Math.sign(a.sprite.scale.x);        // 面向（镜像语义：玩家朝右 = 正）
+        expect(face).toBe(1);
+        const hit = vi.fn(), end = vi.fn();
+        game.playAttackAnimation(hit, end);
+        let maxStretch = 1;
+        s3Run(r, 10, () => { maxStretch = Math.max(maxStretch, a.sprite.scale.x / k0 / face); });
+        expect(hit).toHaveBeenCalledTimes(1);
+        expect(end).toHaveBeenCalledTimes(1);
+        expect(maxStretch, '冲刺途中至少有一次 ≥1.07 拉伸（峰值 1.08 在 50ms 离散采样下取整到 1.073）').toBeGreaterThanOrEqual(1.07);
+        expect(a.sprite.scale.x).toBeCloseTo(k0 * face, 10);   // 收招回基准
+    });
+
+    it("S8.2 受击后仰：hitFx → hitAnim 带 tilt 通道，sprite.rotation 叠加后仰 ≥0.14 rad，回正后归壳旋转", async () => {
+        const r = await s3Setup({}, { frameMs: 0 });
+        const { game, b3d, st } = r;
+        const eA = st.actors.get(b3d.enemy);
+        game.hitFx(b3d.enemy, { kind: "enemy" });              // 受击入口（combatlogic 回调链同款）
+        expect(eA.hitAnim).toBeTruthy();
+        let maxTilt = 0;
+        s3Run(r, 12, () => {
+            if (eA.hitAnim && eA.sprite) {
+                const tilt = Math.abs(eA.sprite.rotation - eA.shell.rotation.z);
+                maxTilt = Math.max(maxTilt, tilt);
+            }
+        });
+        expect(eA.hitAnim).toBeFalsy();                // 已回正
+        expect(maxTilt, "受击后仰 ≥0.14 rad").toBeGreaterThanOrEqual(0.14);
+        expect(Math.abs(eA.sprite.rotation - eA.shell.rotation.z)).toBeLessThan(0.01);   // 回正后交还壳（重心摆 ±0.0087 在此区间内）
+    });
+
+    it('S8.2 待机活起来：呼吸 ±2%（原 ±1.2%）+ 重心摆 ±0.5°；待机超 5s 触发一次随机小动作（fidget）后复位', async () => {
+        const r = await s3Setup({}, { frameMs: 0 });
+        const { game, b3d, st } = r;
+        const pA = st.actors.get(b3d.player);
+        // 待机呼吸扫相位：跑 3s（60 帧），scale.y 相对基准的偏差峰值 ≥2%、重心摆峰值 ≥0.004 rad
+        let maxBreath = 0, maxSway = 0;
+        s3Run(r, 60, () => {
+            maxBreath = Math.max(maxBreath, Math.abs(pA.sprite.scale.y / pA._baseScaleY - 1));
+            maxSway = Math.max(maxSway, Math.abs(pA.sprite.rotation - pA.shell.rotation.z));
+        });
+        expect(maxBreath).toBeGreaterThanOrEqual(0.018);   // ±2% sin 采样下限
+        expect(maxSway).toBeGreaterThanOrEqual(0.004);     // 重心摆 ±0.5° = 0.0087 rad 的采样下限
+        // fidget：待机拨到 6s 前 → 下一帧登记小动作；播完复位（rotation 归壳、fidget 清空）
+        pA.idleSince = r.T0 - 6000;
+        s3Frame(r);
+        expect(pA.fidget, "超 5s 待机触发小动作").toBeTruthy();
+        let fidgetSway = 0;
+        s3Run(r, 30, () => {
+            if (pA.fidget) fidgetSway = Math.max(fidgetSway, Math.abs(pA.sprite.rotation - pA.shell.rotation.z));
+        });
+        expect(pA.fidget).toBeFalsy();                     // 播完清空
+        expect(fidgetSway).toBeGreaterThan(maxSway);       // 小动作幅度明显大于呼吸摆
+    });
+
     it('playPetAttackAnimation：无灵宠 → 同步回调一次（伤害结算不能被吞）', async () => {
         const { game } = await setup();
         const onHit = vi.fn();

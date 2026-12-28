@@ -276,6 +276,7 @@
         hero: null, heroSprite: null, heroShadow: null, heroFacing: 1,
         heroUrl: null,          // 当前角色立绘 URL；境界/性别变化时热切换
         walkPhase: 0,           // 行走起伏相位（按 dt 累加，不依赖绝对时间）
+        dustFx: [],            // S8.2 落步尘土等短命特效（{ g, t0, dur, update }，animateMapScene 每帧推进）
         enemies: new Map(),   // info 对象 → entry
         focus: null,           // 当前关注目标 entry（_qmapSetFocusEnemy 设置）
         cam: 0,
@@ -880,6 +881,13 @@
         const time = ticker ? ticker.lastTime / 1000 : performance.now() / 1000;
         const m = s.mapper, b3d = this.mapScene;
 
+        // ---- S8.2 落步尘土：短命特效推进（进度 = (now-t0)/dur，过期移除 + destroy）----
+        for (let i = s.dustFx.length - 1; i >= 0; i--) {
+            const e = s.dustFx[i];
+            const p = Math.min(1, (time * 1000 - e.t0) / e.dur);
+            if (p >= 1) { if (e.g.parent) e.g.parent.removeChild(e.g); try { e.g.destroy(); } catch (_) {} s.dustFx.splice(i, 1); }
+            else e.update(p, e);
+        }
         // ---- 角色 ----
         const p = b3d.player.position;
         const px = m.toPx(p.x, p.z);
@@ -900,13 +908,27 @@
             const unitsPerSec = this.isFlying ? b3d.FLY_CLICK_SPEED : this.movementMode === 'run' ? b3d.RUN_CLICK_SPEED : b3d.WALK_CLICK_SPEED;
             const heroUnits = hh / m.pxPerUnit;                      // 角色高度（单位）
             s.walkPhase += dt * (unitsPerSec / (heroUnits * 0.35)) * Math.PI;   // 一个完整周期 = 2 步
+            // S8.2 落步尘土：步频相位过零（脚落地）放一撮，同一步不重复（dustPhase 检查点）
+            const floorA = Math.sin(s.walkPhase);
+            if (floorA < -0.88 && s.dustPhase !== Math.floor(s.walkPhase / Math.PI) - (s.walkPhase < 0 ? 1 : 0)) {
+                s.dustPhase = Math.floor(s.walkPhase / Math.PI) - (s.walkPhase < 0 ? 1 : 0);
+                const dust = new PIXI.Graphics();
+                dust.ellipse(0, 0, 14, 5).fill({ color: 0xcabeee, alpha: 0.28 });
+                dust.position.set(s.hero.x + (Math.random() - 0.5) * 10, s.hero.y);
+                mapLayer.addChild(dust);
+                s.dustFx.push({ g: dust, t0: time * 1000, dur: 320, update: (p, e) => { if (e.g) { e.g.alpha = 0.28 * (1 - p); e.g.scale.set(1 + p * 0.8, 1 + p * 0.8); } } });
+            }
         }
         const bob = this.isMoving
-            ? Math.sin(s.walkPhase) * hh * 0.025                 // 上下起伏 ±2.5%
-            : Math.sin(time * 2.2) * hh * 0.008;                  // 待机呼吸 ±0.8%
+            ? Math.sin(s.walkPhase) * hh * 0.045                 // S8.2：上下起伏 ±4.5%（原 ±2.5%）
+            : Math.sin(time * 2.2) * hh * 0.02;                   // S8.2：待机呼吸 ±2%（原 ±0.8%）
         s.heroSprite.y = -bob;
-        // 轻微左右倾斜增加"走路"感（仅移动时）
-        s.heroSprite.rotation = this.isMoving ? Math.sin(s.walkPhase * 0.5) * 0.03 : 0;
+        // S8.2：前倾 4°（跑动感的基础姿态）+ 步频摆动 ±0.03——前倾恒定叠加，摆动随步频
+        const lean = this.isMoving ? -0.07 : 0;
+        s.heroSprite.rotation = (this.isMoving ? Math.sin(s.walkPhase * 0.5) * 0.03 : 0) + lean;
+        // S8.2 步频横向舒缩：scale.x 随步频 ±2%——单帧立绘「像走路」的关键（脚交替时的身体摆动）
+        const breatheK = this.isMoving ? (1 + Math.sin(s.walkPhase) * 0.02) : (1 + Math.sin(time * 2.2) * 0.012);
+        s.heroSprite.scale.set(scale * s.heroFacing * artScaleX(s.heroUrl, 1) * breatheK, scale);
         const sw = s.heroSprite.texture.width * scale * 0.8;
         // 阴影随起伏略微缩放（跳起时影子小一点）
         const shadowK = 1 - bob / hh * 2;

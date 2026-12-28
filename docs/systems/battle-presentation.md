@@ -799,6 +799,43 @@ hitFx 的三条链路（灵宠 → 敌人 fx-slash / 敌人 → 玩家 fx-burst 
 - demo `demos/animation-compare.html` 的 hit-stop / 尘土 / 抖屏参数以本节为准（70ms / 320ms 尘环 / 160ms 抖屏 / 双层光圈 300ms）。
 
 ---
+## 十八、S8.2 实施记录（2026-12-28）：程序动画——先蓄后发 + squash & stretch + 受击后仰 + 待机活起来 + 地图跑动
+
+玩家原话「人物太死板」「跑动走动都是飘」。S8.2 不加一张贴图，全部用程序通道（位移曲线 / 缩放 / 旋转 / 短命粒子）把「活起来」做出来。零位移契约不动：位置时序锚（hit 在 45%、end 收位）原值全绿；旋转 / 缩放是自由通道（S3 测试没锁）。
+
+### 1. 战斗侧（battle2d.js）
+
+| 通道 | 实现 | 参数 |
+|---|---|---|
+| 冲刺预备回拉 | rushTimeline 升级：progress 0~12% 向后拉（sin easeOut），峰值 12px——「先蓄后发」 | 12px / 60ms |
+| 到位 overshoot | 冲程分两半：前半 easeOutCubic 冲过头（峰值 108% @ progress 0.565），后半 easeOutBack 弹回收招 | 8% 过冲 |
+| squash & stretch | rushStretch(progress)：预备段压扁 0.94→1 → 冲程拉伸 1→1.08 → 收招归 1；sprite.scale.x = _k × facing × stretch（镜像语义正确） | ±8% / 峰值 1.08 |
+| 受击后仰 | _b2dHit 登记 tilt 通道（±0.18 rad ≈ 10°，方向 = 受击方向）；_b2dStepHit 叠加 sin(p·π) 单拱形，回正后交还壳旋转 | 0.18 rad / 380ms |
+| 待机呼吸 | scale.y ±1.2% → ±2%，重心摆 ±0.5°（sin t×1.1，与呼吸错拍） | ±2% / ±0.0087 rad |
+| 待机 fidget | 待机超 5s 触发随机小动作（600ms 单拱 0.06 rad + 耸肩 1.5%），播完清空重新计时；受击 / 动画期间挂起并重置计时 | 5s / 600ms |
+
+### 2. 地图侧（qmap.js）
+
+| 通道 | 实现 | 参数 |
+|---|---|---|
+| 跑动起伏 | ±2.5% → ±4.5%（walkPhase 正弦不变，幅度加大） | ±4.5% |
+| 前倾 | 移动中恒定 −4°（0.07 rad）+ 步频摆动 ±0.03 叠加 | 4° |
+| 步频横向舒缩 | scale.x = 布局 × artScaleX × breatheK（移动 ±2% / 待机 ±1.2%）——单帧立绘「像走路」的关键 | ±2% |
+| 待机呼吸 | ±0.8% → ±2% | ±2% |
+| 落步尘土 | 步频相位过零（sin < −0.88）放一撮 Graphics 椭圆（320ms 扩散淡出），state.dustFx 短命特效数组驱动（qmap 无 battle2d 的 effects 系统，自建 12 行迷你版） | 320ms / 每步一撮 |
+| easeOut 减速 | map.js 点击滑行：最后 3 单位内位移线性衰减到 35%——到达渐停不「急刹车」。waypoint / 边界 / 摄像机 / onArrival 契约不动 | 3 单位 / 35% |
+
+袍摆摆动不做：立绘是单帧贴图，没有骨骼可弯——真袍摆需要序列帧或网格变形，超出「零贴图」底线，留给后续美术资产升级。
+
+### 3. 测试与验证
+
+- 红 5 条先行（battle 4 + qmap 2，其中待机合并 1 条）：预备回拉 / overshoot / squash & stretch / 受击后仰 / 待机呼吸+fidget / 起伏+前倾 / 步频舒缩+尘土。
+- 中途两处发现：① easeOutBack 初版公式漏写平方项（c1·x¹ 而非 c1·x²），中段出现负值会把角色弹到 1.28 倍处——写测试时手算曲线抓出；② 受击后仰测试初版走 playAttackAnimation 桩回调，hitAnim 永不登记（hitAnim 由 combatlogic 回调链的 hitFx 触发，表现层桩不连逻辑层）——改为直接调 hitFx（= 真实回调链入口），这也是「表现层测试必须显式触发受击」的契约记录。
+- 旧测试 1 条更新：后仰回正断言 toBe(壳) → |rot − 壳| < 0.01（重心摆是新的待机常态，回正 ≠ 冻结）。其余 1778 条零改动全绿。
+- 全量 74 文件 1783/1783 + eslint 0；RV ×2（回拉幅度归零 → 预备回拉红；breatheK 置 1 → 步频舒缩红）各恰好 1 红后恢复。
+
+---
+
 ## 更新历史
 
 - **v2.0（2026-12-23）** — 特效 review 修复包（P0 元素数据 + P1 投射物观感/吞回调 + P2 杂项）。① **P0**：逻辑层元素单一来源改 `fx.element`——此前 `skill.effectColor` 在数值表里不存在，`useSkill` 的 payload.skillElement / 蓄力 / 闪光恒 fallback 蓝、命中爆点 `getSkillElementType` 恒 `'wind'`（24 个技能爆点恒绿、横幅描边恒绿）；`SkillFx.ELEMENT_HEX/ELEMENT_RGB/elementColorOf` 新增，与 `battle2d-fx.js::ELEMENT_COLORS` 同一套色（测试锁两表不漂移），fx 未加载回落旧链路。② **P1**：重击 / 气刃斩 / 玄剑诀 `projectileShape:'sword'`——剑形剑气（Graphics，直线 + 摆动、不旋转、拖尾 24ms），替代「方形图标空中转 2 圈」（玩家观感「扔技能过去」的来源）；未配形状的 projectile 仍走图标（测试锁定）。③ **P1**：`playSkillAnimationByMotion` 的 `isAttacking` 分支不再吞回调——动画照旧忽略（防位置打架），但 `onHit`/`onComplete` 同步补发（与场景未就绪分支同一哲学：冷却已登记、回合已推进、音效已播，结算不能凭空消失）。④ **P2**：thunder 元素色金黄 `0xffee58` → 紫雷 `0xee82ff`（鸿蒙紫气名字是「紫气」；寂灭一击 / 神识感应一起变紫雷）；`qart.js::SKILL_ART` 注释按 metadata 重标（旧注释大面积错标 type）；本文件 §一.2 节选去掉 S2 时代旧值（以代码为准）。测试：`combatlogic.test.js` 60 → 64（P0 三色 + payload）、`battle2d.test.js` 92 → 94（剑气时序 + isAttacking 结算）、`battle2d-fx.test.js` 3 → 4（两表不漂移）、`SkillFx.test.js` +1（projectileShape 契约）；全量 1665 / 1665、lint 0。§一.1 / §一.2 / 字段表已更新。

@@ -577,7 +577,26 @@
             a.container.position.set(sh.position.x, (a.baseY || 0) - sh.position.y * unitY + bob + (a.extraOffsetY || 0));
             // 倒地旋转（逻辑层 showXxxDefeatedAnimation 改 shell.rotation.z）：以脚底为轴
             if (a.sprite.rotation !== sh.rotation.z) a.sprite.rotation = sh.rotation.z;
-            a.sprite.scale.y = (a._baseScaleY || 1) * (1 + Math.sin(t * 2.2 + a.phase) * (a.flying ? 0 : 0.012));
+            a.sprite.scale.y = (a._baseScaleY || 1) * (1 + Math.sin(t * 2.2 + a.phase) * (a.flying ? 0 : 0.02));   // S8.2：呼吸 ±2%（原 ±1.2%）——胸口起伏可读
+            // S8.2 重心摆：待机时左右 ±0.5°（重心在两脚间缓慢转移，与呼吸反相——吸气挺身时微向一侧）
+            if (!a.hitAnim && !a.fidget && !falling && !(a.flying)) {
+                a.sprite.rotation = sh.rotation.z + Math.sin(t * 1.1 + a.phase) * 0.0087;
+            }
+            // S8.2 fidget：待机超 5s 触发一次随机小动作（掸尘 / 抖肩，600ms 单拱形摆动），播完清空——「活起来」的点睛
+            if (!a.fidget && !a.hitAnim && !falling && sh.position.x === (a.homeX === undefined ? sh.position.x : a.homeX)) {
+                if (a.idleSince === undefined) a.idleSince = now;
+                if (now - a.idleSince > 5000) { a.fidget = { t0: now, dur: 600, dir: Math.random() < 0.5 ? 1 : -1 }; a.idleSince = now; }
+            } else if (a.fidget === undefined || a.fidget === null) {
+                a.idleSince = now;   // 动画 / 受击期间：重置待机计时
+            }
+            if (a.fidget) {
+                const fp = (now - a.fidget.t0) / a.fidget.dur;
+                if (fp >= 1) { a.fidget = null; a.sprite.rotation = sh.rotation.z; }
+                else {
+                    a.sprite.rotation = sh.rotation.z + a.fidget.dir * 0.06 * Math.sin(fp * Math.PI);
+                    a.sprite.scale.y = (a._baseScaleY || 1) * (1 + Math.sin(fp * Math.PI) * 0.015);   // 小动作伴随轻微耸肩
+                }
+            }
             if (a.shadow) {
                 // 阴影留在地面；角色升得越高（飞行 / 跳跃）阴影越小
                 const lift = sh.position.y * unitY + bob;
@@ -619,7 +638,7 @@
 
     // 受击：后退 / 晃动 / 闪白。类型由 _b2dHit 决定
     P._b2dHit = function (a, kind) {
-        a.hitAnim = { t0: Date.now(), dur: 380, kind, dx: (kind === 'enemy' ? 1 : -1) * 22 };
+        a.hitAnim = { t0: Date.now(), dur: 380, kind, dx: (kind === 'enemy' ? 1 : -1) * 22, tilt: (kind === 'enemy' ? 1 : -1) * 0.18 };
         if (a.sprite) a.sprite.tint = 0xffffff;
         if (a.kind === 'enemy') this.battleScene.isEnemyHitAnimating = true; else this.battleScene.isPlayerHitAnimating = true;
     };
@@ -628,6 +647,7 @@
         const p = Math.min(1, (now - hp.t0) / hp.dur);
         if (p >= 1) {
             a.hitAnim = null; a.sprite.x = 0; a.sprite.tint = a.tintNow || a.baseTint;
+            if (a._k && a.sprite) a.sprite.scale.x = a._k * (a.facing || 1);   // S8.2：恢复布局基准（squash & stretch 或镜像修正）
             // 旋转交还给壳（胜负演出的倒地旋转可能正在进行，不能在这里清零）
             a.sprite.rotation = a.shell.rotation.z;
             if (a.kind === 'enemy') this.battleScene.isEnemyHitAnimating = false; else this.battleScene.isPlayerHitAnimating = false;
@@ -636,6 +656,8 @@
         a.sprite.x = hp.dx * Math.sin(p * Math.PI);
         // 受击晃动叠加在壳的倒地旋转之上
         a.sprite.rotation = a.shell.rotation.z + (hp.dx > 0 ? 1 : -1) * 0.12 * Math.sin(p * Math.PI * 2) * (1 - p);
+        // S8.2 受击后仰：向受击方向大幅倾斜，先仰后缓慢回正（sin(p·π) 单拱形，0.18 rad ≈ 10°）
+        a.sprite.rotation = a.shell.rotation.z + hp.tilt * Math.sin(p * Math.PI);
         if (p > 0.25) a.sprite.tint = a.tintNow || a.baseTint;
     };
 
@@ -686,13 +708,46 @@
     };
 
     // 通用"冲向目标再回来"的时间线：0→45% 冲过去（hit 回调），45%→100% 回来（end 回调）
-    // position.x 用像素；progress < 0.5 用 sin(progress·π)，和原实现一致
+    // S8.2 程序动画：先蓄后发——预备回拉（0~8%，向后拉 ≤12px）→ 带过冲的冲程（8%~100%，越过目标点 8% 再弹回，
+    // easeOutCubic 出手 + easeOutBack 收招）。hit 帧仍在 45%（回调时序契约不变）；tilt 参数保留（rotation.z 由调用方每帧覆盖）
     function rushTimeline(shell, fromX, toX, progress, tilt) {
         const range = toX - fromX;
-        if (progress < 0.5) shell.position.x = fromX + Math.sin(progress * Math.PI) * range;
-        else shell.position.x = fromX + Math.sin((1 - progress) * Math.PI) * range;
-        if (tilt !== undefined) shell.rotation.z = tilt;
+        if (progress < 0.12) {
+            // 预备回拉：向后拉最多 12px（快拉慢停）
+            shell.position.x = fromX - Math.sin(progress / 0.12 * Math.PI / 2) * 12;
+            return shell.position.x;
+        }
+        const q = (progress - 0.12) / 0.88;            // 归一 0~1
+        if (q < 0.5) {
+            // 冲程前半：快出 + 冲过头（峰值 108% 出现在 q=0.5 = progress 0.54）
+            const e = 1 - Math.pow(1 - q * 2, 3);           // easeOutCubic 0→1
+            shell.position.x = fromX + range * (e * (1.08 - q * 2 * 0.08));   // 线性回收过冲量，峰值=108%
+            shell.rotation.z = -Math.sin(progress * Math.PI) * 0.12;
+        } else {
+            // 冲程后半：从 108% 弹回 0（easeOutBack——回弹收招，中段会小幅越过 0 再归零）
+            const r = (q - 0.5) * 2;
+            shell.position.x = fromX + range * (1.08 * (1 - easeOutBack(r)));
+            shell.rotation.z = -Math.sin(progress * Math.PI) * 0.12;
+        }
         return shell.position.x;
+    }
+
+    // S8.2：easeOutBack（过冲回弹曲线，s 参数调过冲幅度——1.70158 是经典值）
+    function easeOutBack(x) {
+        const c1 = 1.70158, c3 = c1 + 1;
+        const x1 = x - 1;
+        return 1 + c3 * x1 * x1 * x1 + c1 * x1 * x1;
+    }
+
+    // S8.2：冲刺拉伸通道——返回当前 progress 下的 scale.x 倍率（峰值 1.08 在过冲峰值附近，收招归 1）。
+    // 主循环每帧 sprite.scale.x = _k × face × rushStretch(progress)；布局 / 受击 / 布局重排都以其为临时覆盖。
+    function rushStretch(progress) {
+        if (progress === undefined) return 1;
+        if (progress < 0.12) return 0.94 + (progress / 0.12) * 0.06;      // 预备段压扁蓄力（0.94→1）
+        const q = (progress - 0.12) / 0.88;
+        if (q < 0.5) return 1 + q * 2 * 0.08;                             // 冲程前半 1→1.08
+        const r = (q - 0.5) * 2;
+        return 1.08 - r * 0.08;                                            // 后半 1.08→1
     }
 
     P.playAttackAnimation = function (hitCallback, endCallback, opts) {
@@ -705,11 +760,19 @@
         const attackRange = (enemy.position.x - originalX) * 0.72;   // 冲到敌人身前，不穿过
         const startTime = Date.now(), animationDuration = 500;
         const o = opts || {};
-        let hitFired = false, trailT = 0;
+        let hitFired = false, trailT = 0, s8ScaleActive = false;
         const step = () => {
             if (this.battleScene !== b3d) return;
             const progress = Math.min((Date.now() - startTime) / animationDuration, 1);
             rushTimeline(player, originalX, originalX + attackRange, progress, -Math.sin(progress * Math.PI) * 0.12);
+            // S8.2 squash & stretch：冲刺拉伸 scale.x（镜像语义：乘面向符号），峰值 1.08 在过冲峰值附近
+            {
+                const pa = b3d._b2dState && b3d._b2dState.actors.get(player);
+                if (pa && pa.sprite && pa._k) {
+                    pa.sprite.scale.x = pa._k * (pa.facing || 1) * rushStretch(progress);
+                    s8ScaleActive = true;
+                }
+            }
             // S7：冲程 30%~70% 每 28ms 一次拖尾（和技能冲刺同一语汇）
             if (progress > 0.3 && progress < 0.7 && Date.now() - trailT > 28) {
                 trailT = Date.now();
@@ -729,7 +792,7 @@
                 this._b2dFireHit(b3d, hitCallback);
             }
             if (progress < 1) requestAnimationFrame(step);
-            else { player.position.x = originalX; player.rotation.z = 0; b3d.isAttacking = false; if (endCallback) endCallback(); }
+            else { player.position.x = originalX; player.rotation.z = 0; b3d.isAttacking = false; if (s8ScaleActive) { const pa = b3d._b2dState && b3d._b2dState.actors.get(player); if (pa && pa.sprite && pa._k) pa.sprite.scale.x = pa._k * (pa.facing || 1); } if (endCallback) endCallback(); }
         };
         requestAnimationFrame(step);
         this.audioSystem.playSound('attack-sound', 1, 200);

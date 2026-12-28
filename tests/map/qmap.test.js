@@ -240,6 +240,49 @@ describe('qmap.js · initMapScene → buildScene', () => {
         expect(g.mapScene.enemies[0].model.metadata.info.id).toBe('other');
     });
 
+    // ==================== S8.2 地图跑动程序动画（battle-presentation.md §十八） ====================
+    // 假时钟推 animateMapScene：ticker.fns 直调（deltaMS=16ms/帧）；heroSprite = layers[1].children[1]
+    const tickN = (env, n, t0, ms) => {
+        let t = (t0 || 1000);
+        for (let i = 0; i < n; i++) {
+            env.pixi.apps[0].ticker.fns.forEach(fn => fn({ deltaMS: ms || 16, lastTime: t }));
+            t += (ms || 16);
+        }
+    };
+    it('S8.2 跑动起伏 ±4.5% + 前倾 4°：移动中 sprite.rotation 前倾恒定 + 起伏峰值达新幅度', async () => {
+        const E = await buildScene(); const env = E, g = E.g;
+        g.isMoving = true; g.movementMode = 'run';
+        const hero = layers(env)[1];
+        const sprite = hero.children[1];
+        const hh = 176;                                // 固定 z 下 heroHeight 定值（SIZES.PLAYER_HEIGHT）
+        let maxY = 0, minRot = Infinity;
+        for (let i = 0; i < 60; i++) {                 // 60 帧 ≈ 960ms ≥ 一个步频周期
+            tickN(env, 1, 1000 + i * 16);
+            maxY = Math.max(maxY, Math.abs(sprite.y));
+            minRot = Math.min(minRot, sprite.rotation);
+        }
+        expect(maxY).toBeGreaterThanOrEqual(hh * 0.035);   // ±4.5% sin 采样峰值 ≥ 3.5%
+        expect(minRot).toBeLessThanOrEqual(-0.04);         // 前倾 4°（facing=1 → rotation 负 = 顺时针前倾）
+    });
+    it('S8.2 步频横向舒缩：移动中 scale.x 波动 ≥±1.5%（±2% 目标的采样下限），落步尘土 Graphics 进 fx 层', async () => {
+        const E = await buildScene(); const env = E, g = E.g;
+        const hero = layers(env)[1];
+        const sprite = hero.children[1];
+        g.isMoving = true; g.movementMode = 'run';
+        tickN(env, 1);                                  // 先走一帧：让 tick 写入布局基准 scale
+        const k0 = sprite.scale.y;                     // scale.y 每帧恒定 = 布局基准（波动只在 scale.x）
+        g.isMoving = true; g.movementMode = 'run';
+        let minSx = Infinity, maxSx = -Infinity, dustSeen = false;
+        for (let i = 0; i < 100; i++) {
+            tickN(env, 1, 1000 + i * 16);
+            minSx = Math.min(minSx, sprite.scale.x);
+            maxSx = Math.max(maxSx, sprite.scale.x);
+            if (hero.children.some(c => c.ops && c.ops.some(op => op[0] === "ellipse"))) dustSeen = true;
+        }
+        expect(maxSx - minSx).toBeGreaterThanOrEqual(k0 * 0.03);   // ±1.5% 采样下限
+        expect(dustSeen, "落步尘土已绘制").toBe(true);
+    });
+
     it('animateMapScene：每帧把玩家 x 交给逻辑层 onPlayerZoneChanged（刷不刷由 map.js 决定）；小地图每 6 帧刷一次；不在战斗 / 壳不在时安全', async () => {
         const { g } = await buildScene();
         g.renderMiniMap = vi.fn();
@@ -796,3 +839,4 @@ describe('qmap.js · 背景段图加载失败兜底（玩家 report：退出副�
         expect(g.mapScene.isSceneReady, '全失败也要可玩').toBe(true);
     });
 });
+
