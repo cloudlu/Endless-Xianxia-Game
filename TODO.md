@@ -83,7 +83,7 @@
 - [x] ~~**敌人等级固定区间**~~ 2026-12-20：怪等级不再 = 玩家 ±1——每章配 `level: [lo, hi]`（10 张图 30 章按门槛表推导，山峰 1–10 … 火山 1710–2009），`mapChapter.js::rollEnemyLevel` 区间随机 + 软上限「玩家 + 5」、不低于下限。经验 / 掉落公式不动（按怪等级算，回旧图自然递减）。测试 +5；反向验证 3 处；实机 `lv-check.mjs` 9/9。**待观察**：深入第 3 章在玩家练上去之前被软上限压成「玩家 + 5」，是否有「深入没意义」的体感
 - [ ] **地图 · 「刚解锁就能打」体感**：~~门槛前移后海滩怪配比按武者算（BOSS 8% / 精英 25%），但怪等级仍 = 玩家 ±1，和山峰一样难——「换图」只换皮不换难度~~ 2026-12-20 和「敌人等级固定区间」一起解决了：海滩怪 = 31–50 固定，刚解锁时第 1 章同级、第 3 章更强
 - [x] ~~**等级 · 「打一两个怪就能升级」→ 经验曲线按总等级算**（用户定「业界标准 / 中档」）~~ 2026-12-20：**根因**是升级需求按阶段内等级（突破归 1）算、杀怪经验按总等级（×20）给——两头不是同一个数，每次突破后暴涨：炼气 1 级一杀升 6 级，炼气 10 阶段共 55 杀 vs 武者 407。12-19 只统一了显示层，当时文档还写「重置不改变击杀数」（认知错误，已改）。修法：`Progression.expRequiredForLevel(总等级) = 40 × T^1.35`，`game.js` 四调用点全传 `calculateTotalLevel()`；满级 43,683 杀（≈ 100 小时），`EXP_BASE` 唯一旋钮 + 平衡契约锁形状。**实机抓到两个单测 mock 掩盖的 bug**：① `loadGame` 在 `fetchGameMetadata` 之前调 `_migratePlayerProgress` → 读 `realmConfig` 崩，**所有老玩家登录即「加载游戏失败」**；② 无 metadata 时按近似曲线夹 exp，4220 → 40。修法：无 metadata 只做防御性清理，metadata 到了再调一次。实机 `exp-check.mjs` 6/6。**教训**：① 单测 fixture 一开始就给 `metadata`，掩盖了「加载顺序」这一类 bug——老存档路径一定要实机 reload 一次；② `rv-edit.mjs` 不能并行（共用 `.bak`），已加锁。
-- [ ] **战斗 · 人物太死板、没有动作，战斗真实感不行 + 跑动走动都是飘**（2026-12-26 玩家 report，两条同源）：所有角色都是**单帧静态立绘**，现有「动作」只是位置平移 + 极小幅度正弦起伏（地图跑动 ±2.5% 起伏 / ±1.7° 摆动几乎读不出迈步；战斗待机 ±1.2% 呼吸，冲刺是 sin 平移 + 7° 前倾，命中只闪白）——「飘」= 贴图滑行，「死板」= 角色本体全程无形变。路线已评审（2026-12-26）：**A 帧动画**（效果最好但 docs/art.md §2.0 已记录 AI 多帧闪烁不一致的教训，90+ 怪做不动，仅主角可考虑）/ **B 主角专属多姿势立绘**（10 档 × 男女 × 4~5 姿势 ≈ 50 张，img2img 控一致性，走美术管线）/ **C 程序动画强化包**（零美术，Q 版吃夸张程序动画这一套，全角色立刻生效）。**用户选了先看 demo**：`demos/animation-compare.html`（已做，独立 HTML 双击即开，零代码耦合；跑动 / 战斗 / 远程技能三组，每组 现状 vs C vs A 并排，hit-stop / 尘土可开关）→ 用户看过认可后按 **先 C 后 B** 推进，实施清单见「表现层功能 · S8」。
+- [x] ~~**战斗 · 人物太死板、没有动作，战斗真实感不行 + 跑动走动都是飘**~~ 2026-12-28 **C 包全部落地**（用户「先看 demo → 先 C 后 B」路线的 C 部分）：S8.1 通用命中包（hit-stop 定帧 + 火花/尘环）、S8.2 近战程序动画 + squash & stretch、S8.3 远程技能蓄力/拖尾增强、**S8.4c 两帧跑动循环**（run/idle 姿势图按步频相位交替 + bob 起伏 + 落步尘土，`qmap.js::posePhase`）——「飘」= 贴图滑行、「死板」= 无形变的两个根源都处理了。后续深化（可选）→「表现层功能 · B 主角多姿势立绘」（等 C 效果评估）。设计定案与各轮迭代见 `docs/systems/battle-presentation.md` §十九 + CHANGELOG。
 
 ---
 
@@ -113,11 +113,11 @@
 - [ ] `battle2d.js` 防御姿态（`defenseActive`）和护盾（`shieldValue`）在视觉上是**同一个**蓝色椭圆（`createDefenseEffect` 不区分、`defenseEffect === defenseShield`），`updateHealthBars` 按 `defenseActive || shieldValue > 0` 显隐。3D 时代是两个独立效果（黄球 + 蓝环）。要么视觉上分开，要么文档写明"2D 版合并"。当前「合并」行为已由 `tests/combat/battle2d.test.js` 的真实用例锁定（2026-12-16）；原来断言相反行为（`removeDefenseEffect` 保留护盾）的 `shieldEffect.test.js` 测的是 `MockFactory` 自带方法，已删除——决定分开时改那条真实用例即可
 
 ### D. 文件体量（开发流程 §3.1：类 ≤250 行、新文件 ≤300 行）
-- [ ] `game.js` ~7960 行（Q 版化 L3 抽出 `collectionPanel.js` / `equipmentPrompts.js` 后从 8412 降下来）：按职责拆（状态/存档、背包/商店/合成、任务、UI 事件绑定、设置），原型方法分文件挂载
-- [ ] `combatlogic.js` 1507 行：`useSkill` 单方法 ~370 行，伤害技能/非伤害技能/效果应用拆函数；两处 `skill.effects / buffs / debuffs / shield / energyRecover` 应用块完全重复
-- [ ] `equipment.js` 1572 行：生成 / 精炼 / 合成 / 图鉴拆分（2026-12-16 已先把属性公式收敛到 `calculateStatsFromTemplate` 一个入口，拆分时不会再复制公式）。**具体拆法 + 先修的 bug 见 E 节**
-- [ ] `map.js` ~1400 行：布局生成 / 寻路碰撞 / 场景生命周期 / 小地图拆分
-- [ ] `qmap.js` 803 行 / `battle2d.js` 1063 行：见 A / B 节
+- [ ] `game.js` ~8121 行（2026-12-28 刷新；Q 版化 L3 抽出 `collectionPanel.js` / `equipmentPrompts.js` 后从 8412 降下来，E 收口后又被剧情/宗门逻辑堆回）：按职责拆（状态/存档、背包/商店/合成、任务、UI 事件绑定、设置），原型方法分文件挂载
+- [ ] `combatlogic.js` 1427 行（2026-12-28 刷新）：`useSkill` 单方法 ~370 行，伤害技能/非伤害技能/效果应用拆函数；两处 `skill.effects / buffs / debuffs / shield / energyRecover` 应用块完全重复
+- [x] ~~`equipment.js` 1572 行：生成 / 精炼 / 合成 / 图鉴拆分~~ **2026-12-28 核实完成**：E1~E8 收口全部落地（见上方 E 节逐项）——`equipment.js` 现 **1189 行**（-383），DOM 层抽到 `EquipmentPanel.js`，合成/重铸/品质查表各归其位；属性公式早已收敛到 `calculateStatsFromTemplate` 单入口。架构说明在 `docs/guides/development.md` §EquipmentSystem。
+- [ ] `map.js` 1582 行（2026-12-28 刷新）：布局生成 / 寻路碰撞 / 场景生命周期 / 小地图拆分
+- [ ] `qmap.js` 1078 行 / `battle2d.js` 2467 行（2026-12-28 刷新；S8 表现包堆进来的）：见 A / B 节
 
 ### E. 装备逻辑收口（2026-12-20 用户问「装备处理是不是统一在一个地方」时审计；和 D 的 `equipment.js` 拆分是同一件事，先修 bug 再拆）
 
@@ -163,7 +163,7 @@
 
 - [x] ~~死监听清理：`map:visit`（3 处）、`resource:collect`（1 处）~~ 2026-12-16 已删（全项目从未 `emit`；进度由 `game.js::travelToMap` / `loadGame` 直接调用驱动）
 - [x] ~~`story-beat-engine` 的「进入地图触发叙事」路径~~ 已删该监听；`interQuestBeats` 条件本来就不按地图区分，行为不变
-- [ ] `battle:start` / `battle:multiEnemyUpdate` / `battle:targetSelected`：`UIManager` / `AudioManager` 注册了但无人发——待步 5 整理战斗事件时一并处理（`battle:dodge` 2026-12-20 已核实不是死监听：`handleSkillEffect` 一直有 emit，是「闪避姿态激活」；闪避成功另立 `battle:dodge-success`）
+- [ ] `battle:start` / `battle:multiEnemyUpdate` / `battle:targetSelected`：**2026-12-28 核实**——`battle:start` 事件已不存在（全库 0 引用，死条目）；后两个 `UIManager` L59-60 在听但**全库无人 emit**，仍待步 5 整理战斗事件时一并处理（`battle:dodge` 2026-12-20 已核实不是死监听：`handleSkillEffect` 一直有 emit，是「闪避姿态激活」；闪避成功另立 `battle:dodge-success`）
 - [ ] `mainQuest` / `dailyQuest` / `collectionSystem` 构造函数直接 `window.eventManager.on(...)` 不判空（只有 `story-beat-engine` 有延迟重试）；当前靠 `game.js` 在 `window.onload` 才实例化才没出事 → 加判空或把注册延后
 - [x] `mainQuest.js::selectCollectResource` → `selectDungeonTemplate(levelInStage)`（2026-12-16）；同时删掉 `generateQuestFromTemplate` / `getQuestName` 里不可达的 `collect_*` case 和 `trackMainQuestProgress` 的 `case 'collect'`
 
@@ -253,7 +253,7 @@
 - [ ] **活跃度 / 好感度**（`建议.md` §1.2.1）：`dailyQuest.js` 只累加 `activityPoints` 无兑换出口（假奖励）；`affinitySystem.js` 只写 `affinity` 解锁 34 个支线，对战斗零反馈（设计选择不是 bug）。建议：活跃度先隐藏数字（半天），商店留到有策划案；好感度不动
 
 ### 自动战斗
-- [ ] 智能技能选择 AI（当前为固定策略，`startAutoBattle`）
+- [ ] ~~智能技能选择 AI~~ **2026-12-28 核实：策略层重构已落地**（`src/combat/AutoBattlePolicy.js` 140 行纯决策 + `AutoBattleController.js` + 438 行测试，架构见 `docs/guides/combat-architecture.md` §AutoBattle），但战斗内 `decide()` **仍只普攻不放技能**——「智能选技能」本体未做，本条保留；剩余 = 在 Policy.decide 里加技能档位（灵力足够 + 冷却归零 + 敌人颜色阈值时放技能），设计照 §8.2 冷却/连发约束。
 - [ ] 自动战斗速度调节
 
 ### 新手引导
@@ -275,7 +275,7 @@
 
 - [x] ~~排查其余「测镜像不测源码」的用例~~ 2026-12-16 全量审计 42 个测试文件：4 个假阳性（`equipmentUnequip` / `equipmentStatsUpdate` / `enemyHealthBar` / `shieldEffect`）全在 `MockFactory` 自带方法上演示逻辑再断言自己，`dungeonCompletion` 12 条 mock 了真正的修复点 `closeBattleModal`，`example.test.js` 测 mock 的 `takeDamage`。处理：前 4 个删除（真实行为分别落到真实 `EquipmentSystem`（后并入 `tests/equipment/equipment.test.js`）、`UIManager.test.js` +3、`battle2d.test.js` +1、已有用例），`dungeonCompletion` 重写为真实 `dungeon.js + combatlogic.closeBattleModal`（后并入 `tests/dungeon/dungeon.test.js` + `tests/combat/combatlogic.test.js`），`MockFactory` 改为纯数据工厂（删掉全部内置方法）。每个替换都做了反向验证（把原 bug 放回去必红）。源码契约类（`sceneShellSplit` / `combatRng` 源码段 / `qartQbar`）保留——它们只声称防回流，文件头已写明
 - [x] ~~第二轮：7 个「事件化」假阳性 + 测试文件按主题命名~~ 2026-12-16：`addBattleLog` / `attackEnemy` / `battleEnd` / `useSkill` / `showDamage` / `showDodge` / `showEnergyChange` 只 import EventManager、被测方法手抄在 mock 里（`showDodge` 测的 `battle:dodge` 事件源码里不存在）→ 删除，真实事件契约落到 `tests/game.test.js` / `tests/combat/combatlogic.test.js`。同时立规则「测试文件名 = 被测源码文件名」（`docs/开发流程.md` §3.3 / §9），42 → 26 个文件；`scrollLayout` → `map.test.js`、`example` → `MockFactory.test.js`、`statCaps` / `breakthroughDrop` / `MultiEnemyCombatEngine` 并入同名文件。全部 26 个文件经审计脚本核对命名
-- [ ] `equipment.js` 1572 行现有 53 条真实用例（生成 / 公式 / 穿脱 / 合成公式 / 随机源），但 `refineEquipment` / `calculateDisassembleReturns` / `autoEquipBestGear` / 图鉴展示仍未测；`combatlogic.js` 1507 行只有 `closeBattleModal` + 事件契约 15 条，`useSkill` 的各技能类型结算（护盾 / 闪避 / 持续伤害 / buff）依赖 `tests/regression/combatRng.test.js` 的快速失败用例间接覆盖
+- [ ] `equipment.js` 现为 1189 行（E1~E8 收口后）：~~`refineEquipment` / `calculateDisassembleReturns` / `autoEquipBestGear` / 图鉴展示仍未测~~ **已全覆盖（2026-12-28 核实勾销，`equipment.test.js` L181/193/212/224/431/452/1407）**；剩余缺口在 `combatlogic.js`（现 1427 行）：`useSkill` 的各技能类型结算（护盾 / 闪避 / 持续伤害 / buff）依赖 `tests/regression/combatRng.test.js` 的快速失败用例间接覆盖
 - [x] ~~`battle2d.test.js`（1183 行）把 `battle2d.js` / `battle2d-fx.js` / `battle2d-ui.js` 三个文件的表现层用例放一起~~ 2026-12-16 拆成三个同名文件；共享 fixture（记录式假 PIXI / 沙箱 / `mkGame` / `seedArt` / `setupScene`）抽到 `tests/utils/loadBattle2d.js`。拆的时候暴露：`battle2d.js::createBattleScene` 调 `battle2d-ui.js` 的 `_b2dBuildSkillButtons` / `showBattleTooltip` / `hideBattleTooltip`——三个文件互相依赖，沙箱里必须一起加载（已写进 `loadBattle2d.js` 头部与 TESTING.md）
 - [ ] `vipSystem.js` 仍完全无测试（`applyBonuses` / 等级计算）
 - [ ] 覆盖率报告（`npm run test:coverage`）目前未装 `@vitest/coverage-v8`，装上后给核心战斗系统定 80% 目标

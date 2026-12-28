@@ -26,7 +26,7 @@
 | [主线剧情与任务](./systems/main-story.md) | 110 个剧情场景、选项 / 好感度 / flag、模板任务、每日任务 |
 | [安全设计](./systems/security.md) | 信任模型、认证、token、限流、静态白名单、原子写、存档天花板 |
 | [音效](./systems/audio-system.md) · [图鉴](./systems/collection-system.md) | Web Audio 合成参数表；装备后缀池与全解锁奖励 |
-| [战斗表现](./systems/battle-presentation.md) | 技能语音（TTS / 预录，S6a 男女声 + 喝声层接口 + 录音指南 §十四）· 每技能音效 · 六种技能运动模式 · 命中特效 + 技能光效叠贴图（13 张全部在用）· S8 打击感包（hit-stop / 姿态 / 远程增强）。各轮实施记录在 [archive/](./archive/) |
+| [战斗表现](./systems/battle-presentation.md) | 技能语音（TTS / 预录，S6a 男女声 + 喝声层接口 + 录音指南 §十四）· 每技能音效 · 六种技能运动模式 · 命中特效 + 技能光效叠贴图（13 张全部在用）· S8 打击感包（hit-stop / 姿态 / 远程增强）· **§二十 两帧跑动循环**（地图「飘」根治）· **§二十一 打击感定案**（光柱语言 / 爆点退场 / 战斗时钟域）。各轮实施记录在 [archive/](./archive/) |
 
 ### 开发指南（`guides/`）
 | 文档 | 内容 |
