@@ -808,11 +808,11 @@
             if (this.battleScene !== b3d) return;
             const progress = Math.min((Date.now() - startTime) / animationDuration, 1);
             rushTimeline(player, originalX, originalX + attackRange, progress, -Math.sin(progress * Math.PI) * 0.12);
-            // S8.2 squash & stretch：冲刺拉伸 scale.x（镜像语义：乘面向符号），峰值 1.08 在过冲峰值附近
+            // S8.2 squash & stretch：冲刺拉伸 scale.x（镜像语义：乘 scaleXFor 而非裸 facing——L 登记的姿势图如 female-3-attack 要镜像）
             {
                 const pa = b3d._b2dState && b3d._b2dState.actors.get(player);
                 if (pa && pa.sprite && pa._k) {
-                    pa.sprite.scale.x = pa._k * (pa.facing || 1) * rushStretch(progress);
+                    pa.sprite.scale.x = pa._k * B2D.scaleXFor(pa, pa.facing || 1) * rushStretch(progress);
                     s8ScaleActive = true;
                 }
             }
@@ -1394,7 +1394,10 @@
         return B2D.pushFx(b3d, g, 160, (p) => { g.alpha = 1 - p; g.scale.set(1 + p * 0.15, 1 + p * 0.15); }, 'slash');
     };
 
-    // ---- rush-multi：冲到敌人身前（300ms）→ 三连斩（每次 120ms：斜切线 + 抖屏，第 1 斩 hit）→ 停 60ms → 回位（300ms）→ end ----
+    // ---- rush-multi：冲到敌人身前（300ms）→ 三连斩（每次 120ms）→ 停 60ms → 回位（300ms）→ end ----
+    // S8.4a（用户「三连斩还是直接过去直接回来」）：每斩 = 突进 10px + 斩击线 + 敌人受击晃动 + 抖屏——
+    // 旧版玩家停在 rushX 只做 ±6px 微颤、斩击线 160ms 即逝、敌人只有第 1 斩有结算反馈 → 读不出「连击」。
+    // 时序契约不动：RUSH 300 / SLASH 120×3 / HOLD 60 / BACK 300，hit 第 1 斩、end 回位后（既有测试全锁）
     P._b2dMotionRushMulti = function (b3d, fx, isCrit, color, onHit, onComplete) {
         const st = b3d._b2dState, game = this;
         b3d.isAttacking = true;
@@ -1417,19 +1420,21 @@
                 player.position.x = originalX + Math.sin(p * Math.PI / 2) * (rushX - originalX);
                 player.rotation.z = -Math.sin(p * Math.PI) * 0.35;
             } else if (elapsed < RUSH + SLASH * SLASHES) {
-                player.position.x = rushX;
                 player.rotation.z = 0;
                 const idx = Math.floor((elapsed - RUSH) / SLASH);
+                const inSlash = (elapsed - RUSH) % SLASH;          // 本斩进行到多少 ms
                 while (slashesDone <= idx) {
-                    // 每一斩：斜切线 + 抖屏 + 玩家小幅顿挫；S4b 默认层 fx-slash 盖在斜切线上
+                    // 每一斩：斜切线 + 抖屏 + 敌人受击晃动 + 玩家突进；S4b 默认层 fx-slash 盖在斜切线上
                     game._b2dSlash(b3d, eA, col, slashesDone, lucky);
                     game._b2dSkillFx(b3d, B2D.MOTION_FX['rush-multi'], eA, 'torso', { tint: lucky ? 0xffd54f : col, rot: (slashesDone % 2 === 0 ? 1 : -1) * Math.PI / 4, dur: 220, grow: 1.35 });
                     if (slashesDone === 0) game._b2dSkillFxOwn(b3d, fx, eA);      // 专属层只放一次（第 1 斩 = 命中帧）
                     if (game.cameraShake) game.cameraShake(0.08, 160);
+                    if (slashesDone > 0) game._b2dHit(eA, 'enemy');   // 斩 2/3 敌人受击晃动（斩 1 的反应由结算链触发，重复登记会互相覆盖 hitAnim）
                     if (slashesDone === 0) fireHit();
                     slashesDone++;
                 }
-                player.position.x = rushX + Math.sin((elapsed - RUSH) / SLASH * Math.PI) * 6;
+                // 突进曲线：每斩前半程向敌人突 10px（sin 单拱形），后半程收回——「每一刀都在发力」而不是原地微颤
+                player.position.x = rushX + Math.sin(Math.min(1, inSlash / (SLASH * 0.5)) * Math.PI) * 10;
             } else if (elapsed < RUSH + SLASH * SLASHES + HOLD) {
                 player.position.x = rushX;
             } else if (elapsed < RUSH + SLASH * SLASHES + HOLD + BACK) {

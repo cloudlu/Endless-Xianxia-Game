@@ -1112,10 +1112,10 @@ describe('battle2d · S3 rush-multi（紫焰掌 / 寂灭一击）：冲到身前
         expect(hit).toHaveBeenCalledTimes(1);
         expect(shakes.length).toBe(1);
         const xAtHit = b3d.player.position.x;
-        expect(Math.abs(xAtHit - (x0 + (ex - x0) * 0.72))).toBeLessThan(8);   // 停在身前（不穿过；连斩时有 ±6px 顿挫）
-        // 连斩段：玩家停住（相对 rushX ±6px 顿挫），斩击 2、3 依次出现（每次 120ms）
+        expect(Math.abs(xAtHit - (x0 + (ex - x0) * 0.72))).toBeLessThan(15);   // 停在身前（不穿过；连斩每刀突进 10px）
+        // 连斩段：玩家停住（相对 rushX ±10px 突进顿挫），斩击 2、3 依次出现（每次 120ms）
         const rushX = x0 + (ex - x0) * 0.72;
-        s3Run(r, 4, (f) => { maxSlash = Math.max(maxSlash, slashCount()); expect(Math.abs(b3d.player.position.x - rushX)).toBeLessThan(8); });
+        s3Run(r, 4, (f) => { maxSlash = Math.max(maxSlash, slashCount()); expect(Math.abs(b3d.player.position.x - rushX)).toBeLessThan(12); });
         expect(shakes.length).toBe(3);
         expect(maxSlash).toBeGreaterThanOrEqual(2);                   // 同屏见过 ≥2 条斩击线
         expect(end).not.toHaveBeenCalled();
@@ -1148,6 +1148,21 @@ describe('battle2d · S3 rush-multi（紫焰掌 / 寂灭一击）：冲到身前
             expect(s.g.ops.some(op => op[0] === 'quadraticCurveTo')).toBe(true);
         }
         expect(new Set(seen.map(s => s.g.rotation)).size).toBe(3);     // 三次角度都不同
+    });
+
+    it('S8.4a 连击读感：斩 2/3 敌人受击晃动（isEnemyHitAnimating 置位）+ 玩家每斩向敌人突进（峰值 > 4px）', async () => {
+        const r = await setupRush();
+        const { game, b3d, st } = r;
+        const eA = st.actors.get(b3d.enemy);
+        const rushX = b3d.player.position.x + (b3d.enemy.position.x - b3d.player.position.x) * 0.72;
+        game.playSkillAnimationByMotion('rush-multi', { imageId: 13, element: 'fire' }, false, { r: 1, g: 0.3, b: 0.1 }, vi.fn(), vi.fn(), 13);
+        let lunge = 0, enemyHitFrames = 0;
+        s3Run(r, 22, () => {                                    // 冲刺 + 三连斩 + 停顿（回位前）
+            lunge = Math.max(lunge, b3d.player.position.x - rushX);
+            if (eA.hitAnim) enemyHitFrames++;
+        });
+        expect(enemyHitFrames).toBeGreaterThanOrEqual(2);        // 斩 2/3：敌人受击晃动在播（斩 1 由结算链触发，桩回调不连 hitFx）
+        expect(lunge).toBeGreaterThan(4);                        // 每斩前半程突进 10px（sin 单拱形峰值）
     });
 });
 
