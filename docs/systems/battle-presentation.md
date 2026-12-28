@@ -528,6 +528,43 @@ worktree 上先跑出 55 个红，`ReferenceError: playCast is not defined`—�
 
 ---
 
+## 二十、S8-B 姿势立绘 + S8.4 打击感三轮（2026-12-28）
+
+> 承接 §十八（S8.2 程序动画）/ §十九（S8.3 远程打击）。四笔功能提交：`2bf19f3`（S8-B 素材+通道）、`9822515`（S8.4a 连击读感）、`dbaa5eb`（S8.4b 地图跑动）、`b7a80bd`（S8.4c 两帧跑动循环）。另附技能测试 demo（`0377b1f` / `5a53932` / `0b578c1`）。用户验收「现在很好」。
+
+### 1. S8-B 玩家姿势立绘（40 张 + 战斗事件换图通道）
+
+- **素材**：10 角色（male/female × 5 档）× run/attack/cast/hit = 40 张 `-cut.webp` 入库；idle 复用既有 10 张。`famale-5-*` 拼写已改名。
+- **朝向登记**（qfacing.js ART_FACING，逐张放大复核）：male 20 张全 `R`；**female-3-run/attack = `L`**（朝左，需镜像）；female-1/2/4-run/attack = `R`；female 全部 cast/hit = `F`（正面永不镜像）。磁盘扫描契约（battle2d.test.js L749）要求新图必须先登记。
+- **通道设计**（battle2d.js）：`st.heroPoseTex[pose]` 纹理表 + `a.poseName` 当前姿势 + `a.idleTex` 还原源；换图走 `_b2dHeroSwapTex` → `_b2dApplyLayout` 重算布局；缺图（null）→ 静默降级不换图。4 张姿势图随场景预热；7 处动画钩子：近战普攻/技能/rush-multi 切 `attack`，projectile 蓄力 `cast` → 出手换 `attack`，剑雨/施法切 `cast`，受击切 `hit`，播完全部回 idle。
+- **顺手修镜像 bug**：受击/冲刺恢复点 `_k * facing` → `_k * B2D.scaleXFor(a, a.facing||1)`（3 处）——实证 `L` 图敌人受击后翻面背对玩家；S8.4a 又补 1 处（普攻冲刺拉伸）。
+- **测试**：battle2d 姿势通道 7 用例 + qartQbar pose 参数断言。
+
+### 2. S8.4a rush-multi 连击读感
+
+用户「三连斩还是直接过去直接回来」：旧版玩家停在身前只做 ±6px 微颤、斩击线 160ms 即逝、敌人只有第 1 斩有结算反馈。改：每斩前半程向敌人突进 10px（sin 单拱）+ 斩 2/3 显式 `_b2dHit(enemy)` 受击晃动（斩 1 仍由结算链触发，避免互相覆盖 hitAnim）。时序契约不动（RUSH 300 / SLASH 120×3 / HOLD 60 / BACK 300，hit 第 1 斩、end 回位后）。容差 8→15px 适配突进。
+
+### 3. S8.4b 地图跑动接 run 图 + dustFx 崩溃修复
+
+用户两个 report：①「地图上走路 Uncaught TypeError（qmap.js:919）」——落步尘土 Graphics 挂在 mapLayer 上，进战斗/重建场景时 `mapLayer.destroy({children:true})` 连尘土一起销毁，但 `state.dustFx` 数组不清，320ms 生命窗内的残留条目被新场景 ticker 撞上 `e.g.scale`（已置 null）→ TypeError。修三层：`engine.dispose` 清列表 + buildScene 重建清列表 + update 循环 `destroyed` 守卫。②「地图上跑看不出来人在跑」——单帧 idle 立绘 + ±4.5% 起伏假装在跑，run 姿势图一直没接进 qmap。修：建场景时同性别 5 档 run 图随场景预加载，`animateMapScene` isMoving 热切换 run 图、停下回 idle（走既有 wantUrl 缓存检查，缺图静默降级）。
+
+### 4. S8.4c 两帧跑动循环
+
+用户「run 和原图没有切换的过程……没有脚步交替感」：单帧 run 图一路拉到底读不出交替。经典二帧跑步循环：触地姿（双腿岔开 = run 图，身体最低）↔ 过渡姿（双腿并拢 = idle 图，身体最高），按步频相位交替——`sin(walkPhase)` 正半周显 idle、负半周显 run，与既有 bob 起伏**同相位**（高点并腿 / 低点岔腿触地，落步尘土也在负半周）——图、起伏、尘土三者同拍，零新资产。测试改为循环交替断言（40 帧采样 run 与 idle 都出现；停下 10 帧全 idle）。
+
+### 5. 技能测试 demo（skill-test.html）
+
+用户要「只测试技能的 demo」（其他技能等级低试不了）。`scripts/make-skill-demo.mjs` 从 index.html **机械派生** skill-test.html（全量 DOM + 50 脚本链零缺件；index.html 变更后重跑同步）+ `skill-test.metadata.js`（ES module 快照——原文件在 server.js 伺服黑名单）。demo 层零游戏代码改动：免登录 stub（掐 login 跳转 + `/api/*` 本地短路）+ 控制器（24 技全学满级 + 零冷却零耗蓝 + 木桩不死不还手 + 底部换招条 + 性别/形象档切换）。
+两个坑：① `player.skills` 结构真实链路由服务器 `/api/load` 补（server.js L507），demo 短路后 `initializeNewPlayer` 读 `skills.levels` 炸——控制器前置补齐（与 server.js 同形状）；② 补齐代码曾插在 `const P` 声明前 → TDZ ReferenceError——改全路径 `game.persistentState.player.skills = ...`。产物必须放**仓库根目录**（server.js 静态白名单不伺服 `demos/`）。
+
+### 6. 遗留
+
+- run 姿势战斗侧未用（战斗位移靠壳移动，地图侧 S8.4b/c 已接）。
+- 3~4 帧跑步序列动画（更顺滑）需要 20~30 张新图，待用户观感反馈再定。
+- demo 的 skill-test.html / skill-test.metadata.js 是生成产物，手改会被下次生成覆盖。
+
+---
+
 ## 十三、S5 实施记录（2026-12-21）
 
 目标（设计 §六 可选步）：24 条预录语音 + 24 条每技能专属音效——技能语音不再依赖本机 TTS 音色，技能释放音不再 6 个技能共用一条。**逻辑层零改动**（`combatlogic.js` 不动：S2 已把 `fx.voiceUrl` / `fx.soundId` 放进 payload）；不碰 `loadGame` / 存档；本轮按用户决定**只做单测 + 逆向验证，无 Playwright 实机探针**。
