@@ -52,6 +52,19 @@ describe('qart.js · 立绘 URL', () => {
         expect(QArt.heroUrl(null)).toBe('Images/qstyle/male-1-cut.webp');
     });
 
+    it('S8-B：heroUrl(game, pose) → {tier}-{pose}-cut.webp；非法 pose 回 idle', () => {
+        const { QArt } = loadQ();
+        expect(QArt.HERO_POSES).toEqual(['run', 'attack', 'cast', 'hit']);
+        expect(QArt.heroUrl(gameWith('男', 0), 'run')).toBe('Images/qstyle/male-1-run-cut.webp');
+        expect(QArt.heroUrl(gameWith('女', 3), 'attack')).toBe('Images/qstyle/female-2-attack-cut.webp');
+        expect(QArt.heroUrl(gameWith('男', 9), 'hit')).toBe('Images/qstyle/male-5-hit-cut.webp');
+        expect(QArt.heroUrl(gameWith('女', 99), 'cast')).toBe('Images/qstyle/female-5-cast-cut.webp');
+        // 非法 / 缺失 pose → 原 idle 立绘
+        expect(QArt.heroUrl(gameWith('男', 0), 'jump')).toBe('Images/qstyle/male-1-cut.webp');
+        expect(QArt.heroUrl(gameWith('男', 0), null)).toBe('Images/qstyle/male-1-cut.webp');
+        expect(QArt.heroUrl(gameWith('男', 0))).toBe('Images/qstyle/male-1-cut.webp');
+    });
+
     it('HERO_ART 与 heroUrl 一致：5 档 × 男女，全部在 ART_FACING 有登记', () => {
         const { QArt, QFacing } = loadQ();
         expect(QArt.HERO_ART.male).toHaveLength(5);

@@ -26,9 +26,12 @@
         while (tier < HERO_TIERS.length && realm >= HERO_TIERS[tier]) tier++;
         return tier;
     }
-    function heroUrl(game) {
+    function heroUrl(game, pose) {
         const realm = (game && game.persistentState.player && game.persistentState.player.realm && game.persistentState.player.realm.currentRealm) || 0;
-        return `Images/qstyle/${heroGender(game)}-${heroTier(realm) + 1}-cut.webp`;
+        // S8-B 姿势立绘：heroUrl(game, 'run'|'attack'|'cast'|'hit') → {tier}-run-cut.webp 等；
+        // 不带 pose（或 pose 非法）→ 原 idle 立绘。缺姿势图时由调用方回退 idle（battle2d 姿势通道已兜底）
+        const suffix = HERO_POSES.includes(pose) ? `-${pose}` : '';
+        return `Images/qstyle/${heroGender(game)}-${heroTier(realm) + 1}${suffix}-cut.webp`;
     }
     // 进化阶段号（1 起）：level 达到的最大 evolveLevels 下标 + 1。与 petSystem.getEvolutionStage 同规则（evolveLevels = [1,10,30]）
     function stageOf(level, evolveLevels) {
@@ -252,6 +255,8 @@
         male: [1, 2, 3, 4, 5].map(i => `Images/qstyle/male-${i}-cut.webp`),
         female: [1, 2, 3, 4, 5].map(i => `Images/qstyle/female-${i}-cut.webp`)
     };
+    // S8-B 姿势立绘（40 张 = 10 角色 × 4 姿势）：heroUrl(game, pose) 按 HERO_POSES 校验姿势名
+    const HERO_POSES = ['run', 'attack', 'cast', 'hit'];
     // 按 enemyTypes[].id 索引；缺失则显示几何占位。文件名 = docs/art.md 里的 enemy-{拼音}（由 scripts/art/gen_enemy_art.py 生成，勿手改）
     const ENEMY_ART = {
         snow_wolf: 'Images/qstyle/enemy-xuelang-cut.webp',
@@ -497,7 +502,7 @@
     }
 
     const QArt = {
-        MAP_ART, MAP_ART_FALLBACK, HERO_ART, HERO_TIERS, ENEMY_ART, SKILL_ART, HUD_ART, DOCK_ART, FX_ART,
+        MAP_ART, MAP_ART_FALLBACK, HERO_ART, HERO_TIERS, HERO_POSES, ENEMY_ART, SKILL_ART, HUD_ART, DOCK_ART, FX_ART,
         heroGender, heroTier, heroUrl, enemyUrl, skillUrl, hudUrl, dockUrl, fxUrl, stageOf, petUrl
     };
     window.QArt = QArt;

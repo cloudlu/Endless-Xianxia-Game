@@ -66,7 +66,20 @@
         'pet-thunder_eagle-1-cut.webp': 'R', 'pet-thunder_eagle-2-cut.webp': 'R', 'pet-thunder_eagle-3-cut.webp': 'R',
         // 玩家（10 张，男 5 档 + 女 5 档）：男号全部朝右（3-5 档之前错登记成 L，高境界男号战斗里背对敌人）；女号正面
         'male-1-cut.webp': 'R', 'male-2-cut.webp': 'R', 'male-3-cut.webp': 'R', 'male-4-cut.webp': 'R', 'male-5-cut.webp': 'R',
-        'female-1-cut.webp': 'F', 'female-2-cut.webp': 'F', 'female-3-cut.webp': 'F', 'female-4-cut.webp': 'F', 'female-5-cut.webp': 'F'
+        'female-1-cut.webp': 'F', 'female-2-cut.webp': 'F', 'female-3-cut.webp': 'F', 'female-4-cut.webp': 'F', 'female-5-cut.webp': 'F',
+        // 玩家姿势立绘（S8-B，40 张 = 10 角色 × run/attack/cast/hit，2026-12-28 逐张过图登记）：
+        //   male 20 张全是 3/4 朝右 → R；female run/attack 有方向性（female-3 两张朝左 → L，其余朝右 → R）；
+        //   female cast/hit 以正面为主 → F（永不镜像，与 idle 同约定）。战斗里按事件换贴图（battle2d.js 姿势通道），缺图回退 idle
+        'male-1-run-cut.webp': 'R', 'male-1-attack-cut.webp': 'R', 'male-1-cast-cut.webp': 'R', 'male-1-hit-cut.webp': 'R',
+        'male-2-run-cut.webp': 'R', 'male-2-attack-cut.webp': 'R', 'male-2-cast-cut.webp': 'R', 'male-2-hit-cut.webp': 'R',
+        'male-3-run-cut.webp': 'R', 'male-3-attack-cut.webp': 'R', 'male-3-cast-cut.webp': 'R', 'male-3-hit-cut.webp': 'R',
+        'male-4-run-cut.webp': 'R', 'male-4-attack-cut.webp': 'R', 'male-4-cast-cut.webp': 'R', 'male-4-hit-cut.webp': 'R',
+        'male-5-run-cut.webp': 'R', 'male-5-attack-cut.webp': 'R', 'male-5-cast-cut.webp': 'R', 'male-5-hit-cut.webp': 'R',
+        'female-1-run-cut.webp': 'R', 'female-1-attack-cut.webp': 'R', 'female-1-cast-cut.webp': 'F', 'female-1-hit-cut.webp': 'F',
+        'female-2-run-cut.webp': 'R', 'female-2-attack-cut.webp': 'R', 'female-2-cast-cut.webp': 'F', 'female-2-hit-cut.webp': 'F',
+        'female-3-run-cut.webp': 'L', 'female-3-attack-cut.webp': 'L', 'female-3-cast-cut.webp': 'F', 'female-3-hit-cut.webp': 'F',
+        'female-4-run-cut.webp': 'R', 'female-4-attack-cut.webp': 'R', 'female-4-cast-cut.webp': 'F', 'female-4-hit-cut.webp': 'F',
+        'female-5-run-cut.webp': 'R', 'female-5-attack-cut.webp': 'R', 'female-5-cast-cut.webp': 'F', 'female-5-hit-cut.webp': 'F'
     };
 
     // ==================== 立绘朝向 ====================

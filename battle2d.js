@@ -179,6 +179,8 @@
             const hitFxUrls = B2D.HIT_FX_KEYS.map(k => QArt.fxUrl(k)).filter(Boolean);
             // S4b：已装备技能的 motion 默认层 + fxKey 专属层（第一次释放就是真图）
             const skillFxUrls = B2D.skillFxUrls(this);
+            // S8-B：玩家姿势立绘 4 张一起预热（run/attack/cast/hit；缺图 loadTex 兜底 null，不拖垮场景）
+            const poseUrls = B2D.HERO_POSE_ORDER.map(p => QArt.heroUrl(this, p));
             Promise.all([
                 this._b2dLoadBg(b3d, eInfo),
                 B2D.loadTex(heroUrl),
@@ -186,10 +188,15 @@
                 pUrl ? B2D.loadTex(pUrl) : Promise.resolve(null),
                 Promise.all(iconUrls.map(u => B2D.loadTex(u))),
                 Promise.all(hitFxUrls.map(u => B2D.loadTex(u))),
-                Promise.all(skillFxUrls.map(u => B2D.loadTex(u)))
-            ]).then(([, heroTex, enemyTex, petTex]) => {
+                Promise.all(skillFxUrls.map(u => B2D.loadTex(u))),
+                Promise.all(poseUrls.map(u => B2D.loadTex(u)))
+            ]).then(([, heroTex, enemyTex, petTex, , , , poseTexes]) => {
                 if (this.battleScene !== b3d) return;
+                // S8-B：姿势纹理表（姿势名 → 纹理；null = 缺图，通道静默降级）。idle 纹理记在 actor 上供还原
+                st.heroPoseTex = {};
+                B2D.HERO_POSE_ORDER.forEach((p, i) => { st.heroPoseTex[p] = poseTexes[i] || null; });
                 const p = this._b2dAddActor(b3d, 'player', heroTex, { home: st.playerHome, facing: 1, artUrl: heroUrl, barColor: 0xff5252, energyColor: 0x42a5f5, barWidth: 150, tooltip: 'player' });
+                p.idleTex = heroTex;   // S8-B：还原 idle 用（_b2dHeroRestorePose）
                 b3d.player = p.shell;
                 if (eInfo) {
                     const e = this._b2dAddEnemy(b3d, eInfo, enemyTex, 0);
@@ -639,10 +646,39 @@
         if (st.app) st.app.render();
     };
 
+    // ==================== S8-B 姿势贴图通道（battle-presentation.md §十八/十九） ====================
+    // 玩家按事件换姿势立绘：attack（近战出手）/ cast（施法 + 远程蓄力）/ hit（受击），播完回 idle。
+    // 缺姿势图（预热失败 / 旧包没有该图）→ 不换，通道静默降级（rotation 姿态通道照常工作，S8.3 行为不变）。
+    // 各姿势图宽高比不同 → 换图后走 _b2dApplyLayout 重算 _k / 宽高 / 阴影 / 血条位（角色高度恒 0.34H，与原图像素无关）。
+    B2D.HERO_POSE_ORDER = ['run', 'attack', 'cast', 'hit'];
+    P._b2dHeroSwapTex = function (b3d, tex, poseName) {
+        const a = b3d && b3d._b2dState && b3d._b2dState.actors.get(b3d.player);
+        if (!a || !a.sprite || !tex) return false;
+        if (a.poseName === poseName) return poseName != null;   // 同姿势重复换 = no-op（hit 连击 / cast 重叠场景）
+        a.sprite.texture = tex;
+        a.texWidth = tex.width; a.texHeight = tex.height;
+        a.poseName = poseName;
+        this._b2dApplyLayout(b3d, a);
+        return true;
+    };
+    // 换到指定姿势：没图（null）→ false（保持当前贴图）
+    P._b2dHeroPose = function (b3d, pose) {
+        const t = b3d && b3d._b2dState && b3d._b2dState.heroPoseTex ? b3d._b2dState.heroPoseTex[pose] : null;
+        return t ? this._b2dHeroSwapTex(b3d, t, pose) : false;
+    };
+    // 回 idle：本来就在 idle（poseName = null，比如姿势图缺没换过）→ no-op
+    P._b2dHeroRestorePose = function (b3d) {
+        const st = b3d && b3d._b2dState;
+        const a = st && st.actors.get(b3d.player);
+        if (!a || !a.poseName || !a.idleTex) return false;
+        return this._b2dHeroSwapTex(b3d, a.idleTex, null);
+    };
+
     // 受击：后退 / 晃动 / 闪白。类型由 _b2dHit 决定
     P._b2dHit = function (a, kind) {
         a.hitAnim = { t0: Date.now(), dur: 380, kind, dx: (kind === 'enemy' ? 1 : -1) * 22, tilt: (kind === 'enemy' ? 1 : -1) * 0.18 };
         if (a.sprite) a.sprite.tint = 0xffffff;
+        if (a.kind === 'player') this._b2dHeroPose(this.battleScene, 'hit');   // S8-B：玩家受击切 hit 姿势（_b2dStepHit 结束还原）
         if (a.kind === 'enemy') this.battleScene.isEnemyHitAnimating = true; else this.battleScene.isPlayerHitAnimating = true;
     };
     P._b2dStepHit = function (now, a) {
@@ -650,10 +686,13 @@
         const p = Math.min(1, (now - hp.t0) / hp.dur);
         if (p >= 1) {
             a.hitAnim = null; a.sprite.x = 0; a.sprite.tint = a.tintNow || a.baseTint;
-            if (a._k && a.sprite) a.sprite.scale.x = a._k * (a.facing || 1);   // S8.2：恢复布局基准（squash & stretch 或镜像修正）
+            // S8.2：恢复布局基准（squash & stretch 或镜像修正）——乘 B2D.scaleXFor(a, …) 而不是裸 facing：
+            // L 登记的图（enemy-xuelang、female-3 run/attack）要镜像朝右时 scale.x 是负的，恢复成 _k×facing 会瞬间翻面
+            if (a._k && a.sprite) a.sprite.scale.x = a._k * B2D.scaleXFor(a, a.facing || 1);
             // 旋转交还给壳（胜负演出的倒地旋转可能正在进行，不能在这里清零）
             a.sprite.rotation = a.shell.rotation.z;
             if (a.kind === 'enemy') this.battleScene.isEnemyHitAnimating = false; else this.battleScene.isPlayerHitAnimating = false;
+            if (a.kind === 'player') this._b2dHeroRestorePose(this.battleScene);   // S8-B：hit 姿势播完回 idle（姿势缺图时 no-op）
             return;
         }
         a.sprite.x = hp.dx * Math.sin(p * Math.PI);
@@ -758,6 +797,7 @@
         if (!b3d || !b3d.player || !b3d.enemy) return;   // 场景中途被销毁（_b2dDestroy 置 null）→ 不播
         if (b3d.isAttacking) return;   // 动画进行中忽略新操作（不执行任何回调，防止位置偏移）
         b3d.isAttacking = true;
+        this._b2dHeroPose(b3d, 'attack');   // S8-B：近战出手切 attack 姿势（收尾还原）
         const player = b3d.player, enemy = b3d.enemy;
         const originalX = player.position.x;
         const attackRange = (enemy.position.x - originalX) * 0.72;   // 冲到敌人身前，不穿过
@@ -795,7 +835,12 @@
                 this._b2dFireHit(b3d, hitCallback);
             }
             if (progress < 1) requestAnimationFrame(step);
-            else { player.position.x = originalX; player.rotation.z = 0; b3d.isAttacking = false; if (s8ScaleActive) { const pa = b3d._b2dState && b3d._b2dState.actors.get(player); if (pa && pa.sprite && pa._k) pa.sprite.scale.x = pa._k * (pa.facing || 1); } if (endCallback) endCallback(); }
+            else {
+                player.position.x = originalX; player.rotation.z = 0; b3d.isAttacking = false;
+                if (s8ScaleActive) { const pa = b3d._b2dState && b3d._b2dState.actors.get(player); if (pa && pa.sprite && pa._k) pa.sprite.scale.x = pa._k * B2D.scaleXFor(pa, pa.facing || 1); }   // 乘 scaleXFor：L 图镜像修正（与 _b2dStepHit 同款修复）
+                this._b2dHeroRestorePose(b3d);   // S8-B：attack 姿势播完回 idle
+                if (endCallback) endCallback();
+            }
         };
         requestAnimationFrame(step);
         this.audioSystem.playSound('attack-sound', 1, 200);
@@ -806,6 +851,7 @@
         if (!b3d || !b3d.player || !b3d.enemy) return;
         if (b3d.isAttacking) return;
         b3d.isAttacking = true;
+        this._b2dHeroPose(b3d, 'attack');   // S8-B：近战技能切 attack 姿势（收尾还原）
         const player = b3d.player, enemy = b3d.enemy;
         const originalX = player.position.x;
         const attackRange = (enemy.position.x - originalX) * 0.72;
@@ -831,7 +877,11 @@
                 this._b2dFireHit(b3d, hitCallback);
             }
             if (progress < 1) requestAnimationFrame(step);
-            else { player.position.x = originalX; player.rotation.z = 0; b3d.isAttacking = false; if (endCallback) endCallback(); }
+            else {
+                player.position.x = originalX; player.rotation.z = 0; b3d.isAttacking = false;
+                this._b2dHeroRestorePose(b3d);   // S8-B：attack 姿势播完回 idle
+                if (endCallback) endCallback();
+            }
         };
         requestAnimationFrame(step);
     };
@@ -1188,6 +1238,9 @@
         // S8.3 姿态通道：蓄力后仰 → 出手前倾 → 回正（rAF step 只写 a.pose.rot 数据，_b2dTick 统一应用）
         const pPose = st.actors.get(b3d.player);
         if (pPose) pPose.pose = { rot: 0 };
+        // S8-B：蓄力段 cast 姿势（掐诀）→ 飞行段 attack 姿势（送招）；收尾（isAttacking=false 处）还原 idle
+        this._b2dHeroPose(b3d, 'cast');
+        let poseCastDone = false;
         // S8.3 蓄力演出：脚下光环内收（外圈 → 贴脚收拢）+ 3 颗光点螺旋汇聚进弹体（零贴图，全 Graphics）
         const chargeRing = new PIXI.Graphics();
         chargeRing.position.set(fromX, pA.baseY || 0);
@@ -1252,6 +1305,7 @@
                 if (pPose) pPose.pose.rot = 0.1 * Math.sin(p * Math.PI) * -1;   // 后仰（负 = 逆时针，远离敌人）
             } else if (elapsed < CHARGE + FLY) {
                 // 飞行：easeIn 加速逼近；玩家前倾送招（朝敌人 +0.08 rad 单拱回正）
+                if (!poseCastDone) { poseCastDone = true; this._b2dHeroPose(b3d, 'attack'); }   // S8-B：出手瞬间 cast → attack
                 const p = (elapsed - CHARGE) / FLY;
                 const e = p * p;
                 if (pPose) pPose.pose.rot = 0.08 * Math.sin(Math.min(1, p * 1.4) * Math.PI) * (pA.container.x < eA.container.x ? 1 : -1);
@@ -1315,6 +1369,7 @@
                 if (elapsed >= CHARGE + FLY + SETTLE) {
                     b3d.isAttacking = false;
                     if (pPose) pPose.pose = null;          // S8.3：姿态通道交还（tick 恢复重心摆 / 壳旋转）
+                    this._b2dHeroRestorePose(b3d);         // S8-B：姿势回 idle（cast/attack 都覆盖）
                     if (onComplete) onComplete();
                     return;
                 }
@@ -1343,6 +1398,7 @@
     P._b2dMotionRushMulti = function (b3d, fx, isCrit, color, onHit, onComplete) {
         const st = b3d._b2dState, game = this;
         b3d.isAttacking = true;
+        this._b2dHeroPose(b3d, 'attack');   // S8-B：三连斩切 attack 姿势（收尾还原）
         const player = b3d.player, enemy = b3d.enemy;
         const eA = st.actors.get(enemy);
         const col = B2D.rgbToInt(B2D.skillColor(color, fx), 0x42a5f5);
@@ -1384,6 +1440,7 @@
                 player.position.x = originalX;
                 player.rotation.z = 0;
                 b3d.isAttacking = false;
+                this._b2dHeroRestorePose(b3d);   // S8-B：attack 姿势播完回 idle
                 fireHit();                                   // 极端掉帧兜底：hit 一定触发
                 if (onComplete) onComplete();
                 return;
@@ -1431,6 +1488,7 @@
         });
         const t0 = Date.now();
         const swords = [];
+        this._b2dHeroPose(b3d, 'cast');   // S8-B：举剑蓄力切 cast 姿势（收尾 settle 里还原）
         // 散布半径 = 目标身宽 ×1.6；多敌人时不超过到最近同伴距离的 0.9（每把剑都落在「离它最近的敌人」身上，不串到隔壁）
         const spreadOf = (ta) => {
             const base = (ta.width || 60) * 1.6;
@@ -1491,6 +1549,7 @@
                 if (game.battleScene !== b3d) return;
                 if (Date.now() - t1 < FLASH) { requestAnimationFrame(settle); return; }
                 b3d.isAttacking = false;
+                this._b2dHeroRestorePose(b3d);   // S8-B：cast 姿势回 idle
                 if (onComplete) onComplete();
             };
             requestAnimationFrame(settle);
@@ -1514,6 +1573,7 @@
         const headY = baseY - h;
         const kind = (motion === 'cast-aura' || motion === 'cast-heal') ? motion : 'cast-self';
         const DUR = 600;
+        this._b2dHeroPose(b3d, 'cast');   // S8-B：施法切 cast 姿势（法阵光效结束时经 onEnd 回 idle）
 
         // S8.3 汇聚光点：3 颗光点从身侧螺旋收进脚下法阵中心（施法「聚气」读感；零贴图）
         for (let i = 0; i < 3; i++) {
@@ -1541,7 +1601,7 @@
                  .fill({ color: 0xffffff, alpha: 0.35 * (1 - q) });
         }, 'castflash');
 
-        // 公共：地面法阵（同心环 + 刻度）从 0 展开、旋转、淡出
+        // 公共：地面法阵（同心环 + 刻度）从 0 展开、旋转、淡出——onEnd 还原 idle 姿势（光效与施法同 600ms，收尾同一帧）
         const array = new PIXI.Graphics();
         array.position.set(px, baseY);
         B2D.pushFx(b3d, array, DUR, (p) => {
@@ -1555,6 +1615,7 @@
                 array.moveTo(Math.cos(ang) * r * 0.75, Math.sin(ang) * r * 0.75 * 0.35).lineTo(Math.cos(ang) * r * 0.95, Math.sin(ang) * r * 0.95 * 0.35).stroke({ width: 2, color: col, alpha: 0.7 * alpha });
             }
         }, 'array');
+        st.effects[st.effects.length - 1].onEnd = () => { try { this._b2dHeroRestorePose(b3d); } catch (_) { /* ignore */ } };
         // S4b 默认层：cast-aura → fx-aura 躯干 / cast-heal → fx-sparkle 躯干 / cast-self → fx-array 脚下（技能色）
         const own = (opts) => this._b2dSkillFxOwn(b3d, fx, a, opts);
         if (kind === 'cast-aura') this._b2dSkillFx(b3d, B2D.MOTION_FX['cast-aura'], a, 'torso', { tint: col, dur: DUR, grow: 1.3 });

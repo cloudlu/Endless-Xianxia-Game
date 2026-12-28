@@ -2387,3 +2387,118 @@ describe('battle2d · S8.3 远程技能：蓄力姿态 + 汇聚 + 拖尾 ADD + �
         }
     });
 });
+
+// ==================== S8-B 玩家姿势立绘通道（battle-presentation.md §十八/十九）====================
+// 玩家按事件换姿势：attack（近战出手）/ cast（施法 + 远程蓄力 → 出手换 attack）/ hit（受击），播完回 idle。
+// 姿势纹理在场景就绪时预热（createBattleScene → st.heroPoseTex）；缺图 → 通道静默降级（不换图、回 idle no-op）。
+describe('battle2d · S8-B 姿势立绘通道：attack / cast / hit 换图回 idle；缺图静默降级', () => {
+    // 沙箱 Assets.load 的纹理带 url（loadBattle2d.js L105），换图断言读 sprite.texture.url
+    const texUrl = (a) => a.sprite.texture && a.sprite.texture.url;
+    const IDLE = 'Images/qstyle/male-1-cut.webp';
+    const poseOf = (b3d) => b3d._b2dState.actors.get(b3d.player).poseName;
+
+    it('预热：场景就绪后 st.heroPoseTex 有 4 个姿势纹理（run/attack/cast/hit），idleTex 记在玩家 actor 上', async () => {
+        const { b3d, st } = await setup();
+        expect(Object.keys(st.heroPoseTex).sort()).toEqual(['attack', 'cast', 'hit', 'run']);
+        const a = st.actors.get(b3d.player);
+        expect(a.idleTex).toBeTruthy();
+        expect(a.idleTex.url).toBe(IDLE);
+        expect(a.poseName).toBeFalsy();                       // 初始 idle
+    });
+
+    it('近战普攻：出手切 attack 姿势 → 播完回 idle（布局随新图宽高比重算）', async () => {
+        const { game, b3d, st, clock, sandbox } = await setup({ frameMs: 0 });
+        const a = st.actors.get(b3d.player);
+        const T0 = clock.now;
+        let f = 0;
+        const frame = () => { f++; clock.now = T0 + f * 50; sandbox.__rafQueue.splice(0).forEach(cb => cb()); game._b2dTick(b3d); };
+        sandbox.__rafQueue.length = 0;
+        expect(texUrl(a)).toBe(IDLE);
+        game.playAttackAnimation(vi.fn(), vi.fn());
+        expect(poseOf(b3d)).toBe('attack');                   // 出手即换（同步）
+        expect(texUrl(a)).toBe(IDLE.replace('-cut', '-attack-cut'));
+        frame(); frame(); frame();                            // 冲程
+        for (let i = 0; i < 15; i++) frame();                 // 500ms 动画走完
+        expect(b3d.isAttacking).toBe(false);
+        expect(poseOf(b3d)).toBeFalsy();                      // 回 idle
+        expect(texUrl(a)).toBe(IDLE);
+        expect(a.sprite.scale.x).toBe(a._k);                  // 布局重算后恢复基准（male idle/attack 都登记 R → 正值）
+    });
+
+    it('projectile：蓄力段 cast 姿势 → 出手瞬间切 attack → 收尾回 idle；位移不动契约不破', async () => {
+        const r = await s3Setup();
+        const { game, b3d, st } = r;
+        const a = st.actors.get(b3d.player);
+        const x0 = b3d.player.position.x;
+        game.playSkillAnimationByMotion('projectile', { imageId: 99 }, false, null, vi.fn(), vi.fn());
+        expect(poseOf(b3d)).toBe('cast');                     // 蓄力 400ms：掐诀
+        s3Run(r, 8);
+        expect(poseOf(b3d)).toBe('attack');                   // 飞行段：出手送招
+        s3Run(r, 16);                                         // 飞行 400ms + 收尾 300ms（全程 1100ms，24 帧 = 1200ms）
+        expect(b3d.isAttacking).toBe(false);
+        expect(poseOf(b3d)).toBeFalsy();                      // 回 idle
+        expect(texUrl(a)).toBe(IDLE);
+        expect(b3d.player.position.x).toBe(x0);
+    });
+
+    it('受击：_b2dHit 玩家切 hit 姿势 → 380ms 后回 idle（敌人受击不受影响）', async () => {
+        const { game, b3d, st, flushRaf } = await setup();
+        const a = st.actors.get(b3d.player);
+        game.playPlayerHitAnimation();
+        expect(poseOf(b3d)).toBe('hit');
+        expect(texUrl(a)).toBe(IDLE.replace('-cut', '-hit-cut'));
+        flushRaf();                                           // 沙箱 Date 每读推进 100ms ≥ 380ms
+        for (let i = 0; i < 6; i++) game._b2dTick(b3d);
+        expect(poseOf(b3d)).toBeFalsy();
+        expect(texUrl(a)).toBe(IDLE);
+        // 敌人受击：不碰玩家姿势
+        game.playEnemyHitAnimation();
+        expect(poseOf(b3d)).toBeFalsy();
+        expect(texUrl(a)).toBe(IDLE);
+    });
+
+    it('施法 cast-*：姿势切 cast，600ms 光效结束时经 onEnd 回 idle', async () => {
+        const r = await s3Setup();
+        const { game, b3d, st } = r;
+        const a = st.actors.get(b3d.player);
+        game.playCastAnimation('cast-self', { element: 'wood', imageId: 3 }, null);
+        expect(poseOf(b3d)).toBe('cast');
+        s3Run(r, 14);                                         // 600ms（法阵 effect 到期 → onEnd 还原）
+        expect(poseOf(b3d)).toBeFalsy();
+        expect(texUrl(a)).toBe(IDLE);
+    });
+
+    it('缺图降级：heroPoseTex 全 null 时所有切换静默跳过（贴图不变、isAttacking 生命周期正常）', async () => {
+        const { game, b3d, st, clock, sandbox } = await setup({ frameMs: 0 });
+        st.heroPoseTex = { run: null, attack: null, cast: null, hit: null };   // 模拟 4 张全 404
+        const a = st.actors.get(b3d.player);
+        const T0 = clock.now;
+        let f = 0;
+        const frame = () => { f++; clock.now = T0 + f * 50; sandbox.__rafQueue.splice(0).forEach(cb => cb()); game._b2dTick(b3d); };
+        sandbox.__rafQueue.length = 0;
+        game.playAttackAnimation(vi.fn(), vi.fn());
+        expect(poseOf(b3d)).toBeFalsy();                      // 没换
+        expect(texUrl(a)).toBe(IDLE);
+        for (let i = 0; i < 15; i++) frame();
+        expect(b3d.isAttacking).toBe(false);
+        expect(texUrl(a)).toBe(IDLE);
+        // 受击同样降级（frameMs:0 → 手动推进沙箱时钟；近战命中包的 hit-stop 冻结窗使 B2D.now 永久滞后墙钟 70ms，多推覆盖）
+        game.playPlayerHitAnimation();
+        expect(poseOf(b3d)).toBeFalsy();
+        expect(texUrl(a)).toBe(IDLE);
+        f += 12; clock.now = T0 + f * 50;                     // 600ms 墙钟 ≫ 380ms + 70ms 冻结偏移
+        for (let i = 0; i < 6; i++) game._b2dTick(b3d);
+        expect(b3d.isPlayerHitAnimating).toBe(false);
+    });
+
+    it('镜像修复：L 登记的敌人受击结束后 scale.x 保持镜像朝向（不翻面）——之前 _k×facing 会翻', async () => {
+        const { game, b3d, st } = await setup();              // enemy-xuelang 登记为 L
+        const eA = st.actors.get(b3d.enemy);
+        expect(eA.artUrl).toBe('Images/qstyle/enemy-xuelang-cut.webp');
+        const before = eA.sprite.scale.x;
+        expect(before).toBe(eA._k);                           // 布局：L 图 × 朝左（dir=-1 → scaleXFor=-1）→ 负值（镜像朝右）
+        game.playEnemyHitAnimation();
+        for (let i = 0; i < 8; i++) game._b2dTick(b3d);
+        expect(eA.sprite.scale.x).toBe(before);               // 修复前：+|k|（翻面背对玩家）
+    });
+});
