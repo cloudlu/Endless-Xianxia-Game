@@ -1709,11 +1709,10 @@
             if (game.lightFlash) game.lightFlash(3.0, FLASH, null);
             if (game.cameraShake) game.cameraShake(0.12, 240);   // S8.3：收尾闪白同步一次抖屏（大档）——落完全场「压秤」
             // S4b：落完那一刻每个敌人 fx-ring（元素色 / 暴击金）+ 收尾光柱
-            // v3.5：pillar 弃贴图（本色金、紫 tint 乘法救不动 → 用户「看起来还是淡金色」），改手绘紫柱——
-            // 宽柱身（0.55×身宽）+ 白芯 + 地面环，随元素色；既有的 fx-pillar 贴图层照放（真图到了更厚）
+            // v3.6：fx-pillar 金贴图层彻底移除（用户「还是有金色」——贴图本色金、tint 乘法压不死，
+            // v3.5「照放做加厚」是错误保留），手绘紫柱是唯一光柱
             for (const ta of tAs) {
                 game._b2dSkillFx(b3d, B2D.MOTION_FX['sword-rain'], ta, 'torso', { tint: lucky ? 0xffd54f : col, dur: 420, grow: 1.6 });
-                game._b2dSkillFxOwn(b3d, fx, ta, { dur: 500, tint: lucky ? 0xffd54f : col });
                 // 手绘紫光柱（v3.5）：底宽上收、白芯贯穿、地面椭圆环——360px 高，肉眼可辨
                 const pc = new PIXI.Graphics();
                 const px0 = ta.container.x, pBase = ta.baseY || 0, pH = (ta.height || 100) * 3.6, pw0 = (ta.width || 60) * 0.55;

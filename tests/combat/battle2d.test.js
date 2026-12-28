@@ -1949,7 +1949,7 @@ describe('battle2d · S4b 技能光效贴图 · motion 默认层 + fxKey 专属�
         expect(seen3.get('fx-burst').g.tint).toBe(0xff5722);
     });
 
-    it('sword-rain：落完那一刻每个敌人躯干 fx-ring + fxKey pillar（鸿蒙紫气：每个落点一根光柱）；单敌人不抛', async () => {
+    it('sword-rain：落完那一刻每个敌人躯干 fx-ring + 手绘光柱（v3.6：金贴图 pillar 移除——tint 压不死金色）；单敌人不抛', async () => {
         const r = await s4bSetup();
         const { game, b3d, st } = r;
         const eA = st.actors.get(b3d.enemy);
@@ -1962,21 +1962,22 @@ describe('battle2d · S4b 技能光效贴图 · motion 默认层 + fxKey 专属�
         const seen = runCollect(r, 60, () => end.mock.calls.length > 0);
         expect(hit).toHaveBeenCalledTimes(1);
         expect(seen.get('fx-ring').n).toBe(1);
-        expect(seen.get('fx-pillar').n).toBe(1);
-        const rg = seen.get('fx-ring').g, pl = seen.get('fx-pillar').g;
+        expect(seen.has('fx-pillar')).toBe(false);                          // v3.6 契约更新：金贴图 pillar 不再放（用户「还是有金色」）
+        const beams = st.effects.filter(e => e.pillar === true);
+        expect(beams.length, '手绘紫柱 1 根').toBe(1);
+        expect(beams[0].g.x).toBeCloseTo(eA.container.x, 0);                // 挂敌人脚下
+        expect(beams[0].g.ops.some(o => o[0] === 'fill'), '柱身/白芯是 fill 绘制').toBe(true);
+        const rg = seen.get('fx-ring').g;
         expect(rg.tint).toBe(0xffee58);                                     // sword-rain 默认 thunder 黄
-        expect(pl.tint).toBe(0xffee58);                                     // S8.4d v3.4 契约更新：pillar 染元素色（原名不 tint → 「紫气」收尾金柱违和，用户反馈光柱随元素）
         expect(rg.x).toBeCloseTo(eA.container.x, 0);
         expect(rg.y).toBeCloseTo(torsoY(eA), 0);                            // 默认层挂敌人躯干（不是脚下）
-        expect(pl.x).toBeCloseTo(eA.container.x, 0);
-        expect(pl.y).toBeCloseTo(torsoY(eA), 0);                            // FX_ANCHORS.pillar = torso
         // 元素色也走 sword-rain：dark 元素 + color null → 0x7e57c2（默认 thunder 黄 0xffee58 之外）；先等上一轮的 fx-ring 过期
         s3Run(r, 10);
         const end1b = vi.fn();
         game.playSkillAnimationByMotion('sword-rain', { fxKey: null, element: 'dark' }, false, null, vi.fn(), end1b, 21);
         const seen1b = runCollect(r, 60, () => end1b.mock.calls.length > 0);
         expect(seen1b.get('fx-ring').g.tint).toBe(0x7e57c2);
-        expect(seen1b.has('fx-pillar')).toBe(false);                        // fxKey null → 无专属层
+        expect(st.effects.filter(e => e.pillar === true).length, '手绘柱不依赖 fxKey（当轮 1 根）').toBeGreaterThanOrEqual(1);
         // 两敌人：各一个（独立场景，和 S3 的 setupRain 同一模式）
         const enemies = [{ name: 'A', id: 'snow_wolf', hp: 30, maxHp: 30, isBoss: false, isElite: false, isFlying: false, position: { x: 8, z: 0, y: 0 } },
                          { name: 'B', id: 'eagle_demon', hp: 30, maxHp: 30, isBoss: false, isElite: false, isFlying: true, position: { x: 12, z: 0, y: 0 } }];
@@ -1989,10 +1990,12 @@ describe('battle2d · S4b 技能光效贴图 · motion 默认层 + fxKey 专属�
         const seen2 = runCollect(r2, 120, () => end2.mock.calls.length > 0);
         expect(end2).toHaveBeenCalledTimes(1);
         expect(seen2.get('fx-ring').n).toBe(2);
-        expect(seen2.get('fx-pillar').n).toBe(2);
-        // 每个光柱落在自己敌人的躯干 x 上
+        const st2 = r2.game.battleScene._b2dState;                          // 多敌人重建场景 → 用新句柄（r2.st 是旧的）
+        const beams2 = st2.effects.filter(e => e.pillar === true);
+        expect(beams2.length, '两敌人各一根手绘柱').toBe(2);
+        // 每个光柱落在自己敌人的脚下 x 上
         const xs = r2.game.battleScene.battleEnemies.map(e => r2.game.battleScene._b2dState.actors.get(e).container.x);
-        for (const g of seen2.get('fx-pillar').all) expect(xs.some(x => Math.abs(x - g.x) < 1)).toBe(true);
+        for (const b of beams2) expect(xs.some(x => Math.abs(x - b.g.x) < 1)).toBe(true);
     });
 
     it('cast-aura：fx-aura（技能色，玩家躯干）；cast-heal：fx-sparkle（躯干）+ fxKey lotus（不 tint，头顶）；cast-self：fx-array（脚下）+ fxKey 按挂点表', async () => {
