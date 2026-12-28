@@ -335,11 +335,14 @@ describe('DungeonSystem.getMaxAttempts', () => {
     });
 });
 
-// ==================== MapBgm 合并（2026-12-22）：副本旧 wav 不与新 BGM 叠加 ====================
-// MapBgm（src/audio/MapBgm.js）的副本战斗曲（battle-forest / lava / mine / mystical，MapBgm.DUNGEON_BATTLE）
-// 由 createBattleScene 的开战接线播放——和旧 dungeon_*.wav 是同一批旋律的 ogg 版，两首一起响就是事故。
-// 契约：MapBgm 已加载 → playDungeonMusic 只停旧 wav、不播；未加载（老缓存 / vm）→ 旧行为原样保留。
-describe('DungeonSystem.playDungeonMusic：MapBgm 在 → 只停不播旧 dungeon_*.wav', () => {
+// ==================== 副本旧 wav 死资产清理（2026-12-28） ====================
+// MapBgm（2026-12-22 合并）接管副本战斗曲后，dungeon_*.wav 4 首只剩「MapBgm 未加载」的兜底——
+// 但浏览器里 MapBgm 永远加载（index.html 有脚本标签），兜底场景在真实玩家路径上 0%，
+// 4 个 Audio 对象白构造 + 4 首 wav（各 2.5MB）白下载。2026-12-28 删除整链：
+// initDungeonMusic / dungeonMusic 字段 / 旧行为分支 / 4 wav / generate-dungeon-music.js。
+// 契约：playDungeonMusic(dungeonId) = 纯停歌方法（dungeonId 参数保留，调用点不动），
+// **任何情况下不播本地 wav**——副本曲只归 MapBgm（未加载 = 静默，宁缺不叠音）。
+describe('DungeonSystem.playDungeonMusic：副本曲只归 MapBgm，本地 wav 死资产已删', () => {
     const { Game, DungeonSystem, sandbox } = loadDungeon();
     sandbox.window = sandbox;
     const rec = () => ({ play: vi.fn(() => Promise.resolve()), pause: vi.fn(), currentTime: 5, loop: true, volume: 0.5 });
@@ -349,7 +352,7 @@ describe('DungeonSystem.playDungeonMusic：MapBgm 在 → 只停不播旧 dungeo
         return d;
     };
 
-    it('MapBgm 已加载：playDungeonMusic 停掉全部旧 wav（pause + 归零）、一个都不播（副本曲归 MapBgm）', () => {
+    it('任何情况下不播本地 wav：MapBgm 在 → 停全部 + 不播；MapBgm 不在 → 也不播（宁缺不叠音）', () => {
         sandbox.MapBgm = class {};
         const d = mkD();
         d.playDungeonMusic('herb_garden');
@@ -359,14 +362,20 @@ describe('DungeonSystem.playDungeonMusic：MapBgm 在 → 只停不播旧 dungeo
             expect(m.currentTime, id + ' 归零').toBe(0);
         }
         delete sandbox.MapBgm;
+
+        // MapBgm 不在（vm 单测 / 老缓存）：同样不播——旧 wav 已删，播了就是 404
+        const d2 = mkD();
+        d2.playDungeonMusic('herb_garden');
+        for (const m of Object.values(d2.dungeonMusic)) {
+            expect(m.play, '无 MapBgm 也不播').not.toHaveBeenCalled();
+            expect(m.pause, '停全部照旧').toHaveBeenCalledTimes(1);
+        }
     });
 
-    it('MapBgm 未加载：旧行为——停全部 + 播对应副本曲（老缓存兜底不变）', () => {
-        const d = mkD();
-        const all = Object.values(d.dungeonMusic);
-        d.playDungeonMusic('herb_garden');
-        expect(all[1].play).toHaveBeenCalledTimes(1);   // herb_garden
-        expect(all[0].play).not.toHaveBeenCalled();
+    it('构造后不再创建 Audio 对象、不引用 assets/audio/dungeon_*.wav（死资产源码契约）', () => {
+        const src = require('node:fs').readFileSync('dungeon.js', 'utf8');
+        expect(src).not.toMatch(/new Audio\(['"]assets\/audio\/dungeon_/);
+        expect(src).not.toContain('initDungeonMusic');
     });
 });
 

@@ -14,12 +14,12 @@
 
 | 副本 | id | 产出 | 敌人池 | BOSS | 背景音乐 |
 |------|----|------|--------|------|----------|
-| 灵石矿脉 💎 | `spirit_stone_mine` | 灵石 + 经验 | 矿石怪 / 石巨人 / 矿工幽灵 | 精英石巨人 | `assets/audio/dungeon_mine.wav` |
-| 灵草园 🌿 | `herb_garden` | 灵草 + 经验 | 藤蔓怪 / 花仙子 / 树精 | 千年树妖 | `assets/audio/dungeon_forest.wav` |
-| 玄铁矿 ⛏️ | `iron_mine` | 玄铁 + 经验 | 铁甲兽 / 矿石魔 / 熔岩怪 | 熔岩巨人 | `assets/audio/dungeon_lava.wav` |
-| 悟道秘境 🧠 | `exp_dungeon` | 经验（+ 技能点首通） | 心魔 / 幻影 / 道障 / 迷惘之灵 | 心魔化身 | `assets/audio/dungeon_mystical.wav` |
+| 灵石矿脉 💎 | `spirit_stone_mine` | 灵石 + 经验 | 矿石怪 / 石巨人 / 矿工幽灵 | 精英石巨人 | `battle-mine`（MapBgm.DUNGEON_BATTLE） |
+| 灵草园 🌿 | `herb_garden` | 灵草 + 经验 | 藤蔓怪 / 花仙子 / 树精 | 千年树妖 | `battle-forest`（MapBgm.DUNGEON_BATTLE） |
+| 玄铁矿 ⛏️ | `iron_mine` | 玄铁 + 经验 | 铁甲兽 / 矿石魔 / 熔岩怪 | 熔岩巨人 | `battle-lava`（MapBgm.DUNGEON_BATTLE） |
+| 悟道秘境 🧠 | `exp_dungeon` | 经验（+ 技能点首通） | 心魔 / 幻影 / 道障 / 迷惘之灵 | 心魔化身 | `battle-mystical`（MapBgm.DUNGEON_BATTLE） |
 
-副本音乐由 `generate-dungeon-music.js` 程序化合成（Web Audio API）。
+副本音乐由 `src/audio/MapBgm.js` 接管（2026-12-22；副本曲 = DUNGEON_BATTLE 映射，开战时 `createBattleScene` 接线播放）。旧的 4 首 `dungeon_*.wav` + 生成脚本 `generate-dungeon-music.js` 已于 2026-12-28 删除（MapBgm 永远加载，旧 wav 兜底路径在真实玩家路径上 0%，只会叠音）。
 
 ---
 

@@ -19,68 +19,25 @@ class DungeonSystem {
         this.currentEnemyIndex = 0;
         this.enemyQueue = [];
         this.playerStateBackup = null;
-
-        // 背景音乐
-        this.dungeonMusic = {
-            spirit_stone_mine: null,
-            herb_garden: null,
-            iron_mine: null,
-            exp_dungeon: null
-        };
-
-        this.initDungeonMusic();
     }
 
     /**
-     * 初始化副本背景音乐
-     */
-    initDungeonMusic() {
-        // 灵石矿脉 - 神秘矿洞音效
-        this.dungeonMusic.spirit_stone_mine = new Audio('assets/audio/dungeon_mine.wav');
-        this.dungeonMusic.spirit_stone_mine.loop = true;
-        this.dungeonMusic.spirit_stone_mine.volume = 0.5;
-
-        // 灵草园 - 自然森林音效
-        this.dungeonMusic.herb_garden = new Audio('assets/audio/dungeon_forest.wav');
-        this.dungeonMusic.herb_garden.loop = true;
-        this.dungeonMusic.herb_garden.volume = 0.5;
-
-        // 玄铁矿 - 熔岩地狱音效
-        this.dungeonMusic.iron_mine = new Audio('assets/audio/dungeon_lava.wav');
-        this.dungeonMusic.iron_mine.loop = true;
-        this.dungeonMusic.iron_mine.volume = 0.5;
-
-        // 悟道秘境 - 仙境音效
-        this.dungeonMusic.exp_dungeon = new Audio('assets/audio/dungeon_mystical.wav');
-        this.dungeonMusic.exp_dungeon.loop = true;
-        this.dungeonMusic.exp_dungeon.volume = 0.5;
-    }
-
-    /**
-     * 播放副本背景音乐
+     * 副本音乐入口（2026-12-28 死资产清理后 = 纯停歌方法）。
+     * 副本战斗曲只归 MapBgm（battle-forest / lava / mine / mystical，由 createBattleScene
+     * 开战接线播放）；旧 dungeon_*.wav 4 首已删——浏览器里 MapBgm 永远加载，旧行为
+     * （无 MapBgm 时播本地 wav）在真实玩家路径上 0%，保留只会叠音或 404。
+     * dungeonId 参数保留：调用点（enterDungeon / enterWaveDungeon）不动；测试可临时
+     * 挂 d.dungeonMusic 记录桩验证停歌行为。
      */
     playDungeonMusic(dungeonId) {
-        // 停止所有其他音乐
         this.stopAllDungeonMusic();
-
-        // MapBgm（2026-12-22 合并）：MapBgm 已加载 → 副本战斗曲归 MapBgm（battle-forest / lava / mine / mystical，
-        // 由 createBattleScene 的开战接线播，音量走 settings.audio.bgmVolume）。这里只停旧 dungeon_*.wav、不播——
-        // 否则旧 wav 和新 ogg（同一批旋律）两首一起响。MapBgm 未加载（老缓存 / vm 单测）→ 走下面的旧行为。
-        if (typeof window !== 'undefined' && window.MapBgm) return;
-
-        // 播放当前副本音乐
-        const music = this.dungeonMusic[dungeonId];
-        if (music) {
-            music.currentTime = 0;
-            music.play().catch(err => console.log('副本音乐播放失败:', err));
-        }
     }
 
     /**
      * 停止所有副本音乐
      */
     stopAllDungeonMusic() {
-        Object.values(this.dungeonMusic).forEach(music => {
+        Object.values(this.dungeonMusic || {}).forEach(music => {
             if (music) {
                 music.pause();
                 music.currentTime = 0;
