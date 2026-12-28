@@ -279,10 +279,13 @@ describe('useSkill → battle:skill 事件（真实源码）', () => {
         expect(g.transientState.battle.skillCooldowns.power_strike).toBe(2);
         // 扣蓝发生在引擎回调（buildCombatContext 为 null 的桩下不触发），这里只断言冷却登记
         g.logs = [];
+        const notify = vi.fn(); g.showNotification = notify;
         g.useSkill('attack');                                 // 冷却中：不发事件、不进回合、不扣蓝
         expect(cb).toHaveBeenCalledTimes(1);
         expect(g._beginCombatTurn).toHaveBeenCalledTimes(1);
         expect(g.logs).toContain('蓄力击调整气息中（还需 2 回合）！');
+        // 2026-12-28 用户定案：按钮灰显 + 回合角标已是冷却指示，点击不再弹 toast（灰的就行）
+        expect(notify).not.toHaveBeenCalled();
         // 每过一回合递减 1（真实 _beginCombatTurn；上面桩没跑递减，这里手动走真实逻辑）
         const realTurn = env.Game.prototype._beginCombatTurn;
         realTurn.call(g);                                     // 回合 +1 → 2→1
@@ -306,10 +309,12 @@ describe('useSkill → battle:skill 事件（真实源码）', () => {
         expect(g.transientState.battle.skillCooldowns.iron_body).toBe(2);
         expect(g._beginCombatTurn).toHaveBeenCalledTimes(1);
         g.logs = [];
+        const notify = vi.fn(); g.showNotification = notify;
         g.useSkill('defense');                               // 冷却中：被拦
         expect(g.transientState.battle.skillCooldowns.iron_body).toBe(2);   // 没重置
         expect(g._beginCombatTurn).toHaveBeenCalledTimes(1); // 没进新回合
         expect(g.logs).toContain('铁躯调整气息中（还需 2 回合）！');
+        expect(notify).not.toHaveBeenCalled();               // 灰显已是提示，不弹 toast
     });
 
     it('eventManager 不存在时不抛（typeof 守卫），技能照常结算', () => {
