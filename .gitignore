@@ -27,3 +27,10 @@ __pycache__/
 
 # 本地临时工作产物（分析脚本 / 补丁手术 / 会话缓存）
 .oc-tmp/
+
+# ======== 生成物 / 本地演示（不提交，2026-12-28）========
+# skill-test.html + skill-test.metadata.js：scripts/make-skill-demo.mjs 的生成物（源 = index.html），本地重跑生成
+skill-test.html
+skill-test.metadata.js
+# demos/：本地演示 / 复验用页面
+demos/
