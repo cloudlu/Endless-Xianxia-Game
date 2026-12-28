@@ -680,7 +680,8 @@
         // v3.8 分级顿帧后 quick 升 220ms 中幅（90ms 冻结窗内画面停住、出窗后还要读得出反应——140ms 太短）；
         // 缺省（结算链 / 玩家受击）走旧 380ms 全幅，行为不变
         const quick = !!(opts && opts.quick);
-        a.hitAnim = { t0: Date.now(), dur: quick ? 220 : 380, kind, dx: (kind === 'enemy' ? 1 : -1) * (quick ? 13 : 22), tilt: (kind === 'enemy' ? 1 : -1) * (quick ? 0.11 : 0.18) };
+        // v3.10：t0 锚战斗钟（tick 用 B2D.now 步进 hitAnim——墙钟锚在顿帧后起步为负，晃动先反向再回弹 = 「动作奇怪」的另一半）
+        a.hitAnim = { t0: B2D.now(this.battleScene), dur: quick ? 220 : 380, kind, dx: (kind === 'enemy' ? 1 : -1) * (quick ? 13 : 22), tilt: (kind === 'enemy' ? 1 : -1) * (quick ? 0.11 : 0.18) };
         if (a.sprite) a.sprite.tint = 0xffffff;
         if (a.kind === 'player') this._b2dHeroPose(this.battleScene, 'hit');   // S8-B：玩家受击切 hit 姿势（_b2dStepHit 结束还原）
         if (a.kind === 'enemy') this.battleScene.isEnemyHitAnimating = true; else this.battleScene.isPlayerHitAnimating = true;
@@ -905,7 +906,13 @@
     // 战斗时钟：冻结窗内钉在冻结起点（hit-stop 定格），出窗后 = 起点之后正常走墙钟——时间单调不回退。
     // 演出层读时间统一走它（effects 进度 / 动画 elapsed / 拖尾节拍）；墙钟仍用于登记 freeze 窗本身。
     // v3.8：窗记 { t0=登记时的战斗时刻, wall0=登记墙钟 }——连斩逐拍登记窗时战斗钟已落后墙钟，
-    // 旧公式（t0=墙钟）会把战斗钟向前跳 = 上一拍刚生成的特效瞬间过期（三连斩分级顿帧实测踩中）
+    // 旧公式（t0=墙钟）会把战斗钟向前跳 = 上一拍刚生成的特效瞬间过期（三连斩分级顿帧实测踩中）。
+    // v3.10（用户「人物从后飘到屏幕外又漂回来 / 屏幕不对」）：**滞后是特性不是 bug**——战斗钟落后墙钟
+    // 的量 = 累计顿帧（停顿语义要求出窗后钟连续前进、后续拍点顺延），**不能**出窗跳回墙钟（那会把
+    // 停顿吞掉）。真正的病灶是「t0 锚墙钟、进度读战斗钟」的域错配：战斗钟每顿一次永久落后一截，
+    // 下一个动画 elapsed 起步为负（≈ -累计顿帧）→ sin(负) = 玩家向后飘出屏再飘回；flash/shake 的
+    // t0 墙钟、步进读落后钟 → 进度负 → alpha 超发、持续翻倍。修法 = 锚点统一战斗钟（见各调用点），
+    // 本函数公式保持 v3.8 连续语义
     B2D.now = function (b3d) {
         const st = b3d && b3d._b2dState;
         if (!st) return Date.now();
@@ -913,7 +920,8 @@
         if (!w) return Date.now();
         return w.t0 + Math.max(0, Date.now() - (w.wall0 + w.dur));
     };
-    // hit-stop：登记一个冻结窗（多次命中顺延窗口），hit 回调在冻结**前**已发（伤害数字先出，画面再定格）
+    // hit-stop：登记一个冻结窗（多次命中顺延窗口），hit 回调在冻结**前**已发（伤害数字先出，画面再定格）。
+    // v3.10：起点 = B2D.now（冻结中 = 窗起点（顺延不回跳）；窗已过期 = 连续战斗时刻（不跳变））——两种情况同一式
     P._b2dHitStop = function (b3d, dur) {
         const st = b3d && b3d._b2dState;
         if (!st || st.disposed) return;
@@ -1536,14 +1544,17 @@
         // 每斩命中登记冻结窗（斩 1/2 = 90ms、终拍 160ms），「撞上 → 世界停一下（玩家也停）→ 下一拍」。
         // 墙钟版在停顿时动画照跑，停顿只在特效上，读不出。slashesDone 推进用斩起点战斗时刻比较，
         // 冻结窗内战斗钟不走 → 进度自然踏步；总时长相应加长（3×90 + 160 = 430ms 顿帧预算）
+        // v3.10 修：起点 t0 必须也锚战斗钟——旧 t0=墙钟 + 进度读战斗钟（钟在顿帧后永久落后墙钟），
+        // 第二发技能 elapsed 起步为负（≈-340ms），sin(负) = 玩家先向后窜近一个冲程再飘回（用户
+        // 「从后飘到屏幕外又漂回来」，一发比一发远）。锚同域后 elapsed ≥ 0 恒成立
         const FREEZE = 90, FREEZE_FIN = 160;
         const slashStart = [RUSH, RUSH + SLASH, RUSH + SLASH * 2];
         const slashEnd = slashStart.map(v => v + SLASH);
         const tHold0 = slashEnd[SLASHES - 1];
         const tBack0 = tHold0 + HOLD;
-        let hitFired = false, slashesDone = 0;
+        let hitFired = false, slashesDone = 0, lungeX = rushX;
         const fireHit = () => { if (!hitFired) { hitFired = true; game._b2dFireHit(b3d, onHit); } };
-        const t0 = Date.now();
+        const t0 = B2D.now(b3d);
         const step = () => {
             if (game.battleScene !== b3d) return;
             const elapsed = B2D.now(b3d) - t0;                       // 战斗时钟：冻结窗内不走 → 全场真停
@@ -1580,10 +1591,17 @@
                     }
                     slashesDone++;
                 }
-                // 突进曲线：每斩前半程向敌人突 10px（sin 单拱形），后半程收回——「每一刀都在发力」而不是原地微颤
+                // 突进曲线：每斩前半程向敌人突 10px（sin 单拱形），后半程收回——「每一刀都在发力」而不是原地微颤。
+                // v3.10：冻结窗内（elapsed 钉在拍点、inSlash 恒 0）**保持当前 x**（真停）——旧版重算恒 rushX，
+                // 突进的 10px 瞬间弹回 = 命中后小抽搐
                 const cur = Math.min(slashesDone, SLASHES - 1);
-                const inSlash = Math.max(0, Math.min(SLASH, elapsed - slashStart[cur]));
-                player.position.x = rushX + Math.sin(Math.min(1, inSlash / (SLASH * 0.5)) * Math.PI) * 10;
+                const inSlash = elapsed - slashStart[cur];
+                if (inSlash < 0) {
+                    player.position.x = lungeX;                    // 冻结踏步：保持冻结前位移（不弹回）
+                } else {
+                    lungeX = rushX + Math.sin(Math.min(1, Math.min(SLASH, inSlash) / (SLASH * 0.5)) * Math.PI) * 10;
+                    player.position.x = lungeX;
+                }
             } else if (elapsed < tHold0 + HOLD) {
                 player.position.x = rushX;
             } else if (elapsed < tBack0 + BACK) {
@@ -2549,7 +2567,8 @@
         g.circle(0, -(a.height || 100) * (yRatio === undefined ? 0.45 : yRatio), (a.width || 60) * 0.35).fill({ color: lucky ? 0xffd54f : col, alpha: 0.35 });
         g.x = x; g.y = a.baseY || 0;
         st.fxLayer.addChild(g);
-        st.effects.push({ g, t0: Date.now(), dur: 260, trail: true, update: (p) => { g.alpha = (1 - p) * 0.6; g.scale.set(1 + p * 0.6); } });
+        // v3.10：t0 锚战斗钟（effects 由 _b2dTick 用 B2D.now 步进——t0 留在墙钟域则顿帧期间进度为负，alpha 超发）
+        st.effects.push({ g, t0: B2D.now(b3d), dur: 260, trail: true, update: (p) => { g.alpha = (1 - p) * 0.6; g.scale.set(1 + p * 0.6); } });
     };
 
     // 普攻拖尾 / 命中光效色（青白「灵气」——技能用元素色，普攻中性色不抢戏；S7）

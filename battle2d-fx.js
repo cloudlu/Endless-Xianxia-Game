@@ -267,7 +267,7 @@
         if (!st || !st.root) return;
         // 原 3D 的 intensity 是相机弧度；这里按画布高度换算成像素幅度（0.08 ≈ 14px）
         const amp = Math.max(4, intensity * (st.G ? st.G.H : 600) * 0.3);
-        st.shake = { t0: Date.now(), dur: duration, amp };
+        st.shake = { t0: B2D.now(this.battleScene), dur: duration, amp };
     };
 
     // v3.9 语义修正（用户「所有技能都会先黑屏一次，就是屏幕颜色不一样」）：lightFlash 从「盖色矩形」改「加色发光」——
@@ -285,6 +285,6 @@
         g.blendMode = 'add';
         g.alpha = Math.min(0.5, intensity / 8);        // add 混合下 0.5 已是很强的提亮；旧 0.85 盖色语义不再适用
         st.flashLayer.addChild(g);
-        st.flash = { t0: Date.now(), dur: duration, g, a0: g.alpha };
+        st.flash = { t0: B2D.now(this.battleScene), dur: duration, g, a0: g.alpha };
     };
 })();

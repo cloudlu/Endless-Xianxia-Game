@@ -1228,6 +1228,33 @@ describe('battle2d · S3 rush-multi（紫焰掌 / 寂灭一击）：冲到身前
         expect(b3d.player.position.x).toBe(x0);
         expect(st.effects.length).toBe(0);
     });
+
+    it('S8.4d v3.10 时钟域统一：连放两发，第二发 elapsed 起步 ≥ 0（不复现「人物从后飘到屏幕外又漂回来」）', async () => {
+        const r = await setupRush();
+        const { game, b3d, st } = r;
+        const hit = vi.fn(), end = vi.fn();
+        const x0 = b3d.player.position.x, ex = b3d.enemy.position.x;
+        const rushX = x0 + (ex - x0) * 0.72;
+        game.playSkillAnimationByMotion('rush-multi', { imageId: 13, element: 'fire' }, false, null, vi.fn(), end, 13);
+        s3Run(r, 38);                                                         // 第一发播完（含 3 次顿帧，战斗钟已落后墙钟）
+        expect(end).toHaveBeenCalledTimes(1);
+        // 第一发结束后战斗钟落后墙钟 ≈ 340ms（累计顿帧）——旧版第二发 t0 锚墙钟 → elapsed 起步 = -340ms，
+        // sin(负) = 玩家瞬移到 rushX 后方约一个冲程（「从后飘到屏幕外」）。v3.10 t0 锚战斗钟 → 起步恒 0
+        r.sandbox.__rafQueue.length = 0;
+        const end2 = vi.fn();
+        game.playSkillAnimationByMotion('rush-multi', { imageId: 13, element: 'fire' }, false, null, vi.fn(), end2, 13);
+        // 修法验证：第一帧起手不落到起点**后方**（旧 bug：t0 锚墙钟 + 进度读落后战斗钟 → elapsed 起步 ≈ -340ms
+        // → sin(负) → x ≈ 起点 -80% 冲程 = 屏外，再逐帧「漂回来」= 用户「从后飘到屏幕外又漂回来」）。
+        // v3.10 t0 锚战斗钟 → elapsed 起步 0；冲刺 ease-out（sin(p·π/2)）前段快是设计，首帧 x 在起点与敌人之间
+        const dashXs = [];
+        s3Run(r, 5, () => dashXs.push(b3d.player.position.x));
+        expect(dashXs[0], '起步不在起点后方（旧版会先传送到屏外再漂回）').toBeGreaterThanOrEqual(x0 - 1);
+        for (let i = 1; i < dashXs.length; i++) expect(dashXs[i], `冲刺帧 ${i} 单调前进`).toBeGreaterThanOrEqual(dashXs[i - 1]);
+        s3Run(r, 35);
+        expect(end2).toHaveBeenCalledTimes(1);
+        expect(b3d.player.position.x).toBe(x0);
+        expect(st.actors.get(b3d.player).container.x, '视觉层也要回位（container 才是动画写的坐标）').toBe(st.actors.get(b3d.player).homeX);
+    });
 });
 
 describe('battle2d · S3 sword-rain（鸿蒙紫气 · 万剑归宗）：满屏飞剑落向所有敌人', () => {
