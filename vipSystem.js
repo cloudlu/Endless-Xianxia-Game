@@ -138,7 +138,11 @@ class VIPSystem {
         return { leveledUp: false };
     }
 
-    // 将VIP加成叠加到基础属性上（返回新对象，不修改原对象）
+    // 将VIP加成叠加到基础属性上（返回新对象，不修改原对象）。
+    // ⚠️ 2026-12-28 单位漂移修复：critBonus 此前直接加百分点（+3 → criticalRate 3.05），
+    // 与 game.js::getActualStats 的真实接线（criticalRate += critBonus / 100 → +0.03）漂移。
+    // 本方法目前全库零调用（真实接线读 getBonus()），修复 = 对齐真实语义，防止将来启用时踩坑；
+    // 若确认永久不用可整方法删除（见 TODO 架构收口）
     applyBonuses(baseStats) {
         const bonus = this.getBonus();
         return {
@@ -146,7 +150,7 @@ class VIPSystem {
             defense: Math.floor(baseStats.defense * (1 + bonus.defenseBonus / 100)),
             hp: Math.floor(baseStats.hp * (1 + bonus.hpBonus / 100)),
             maxHp: Math.floor(baseStats.maxHp * (1 + bonus.hpBonus / 100)),
-            criticalRate: baseStats.criticalRate + bonus.critBonus
+            criticalRate: baseStats.criticalRate + bonus.critBonus / 100
         };
     }
 }
