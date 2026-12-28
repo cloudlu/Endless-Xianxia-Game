@@ -104,7 +104,7 @@ docs: 更新API文档
 
 ## 开发环境设置
 
-见 [开发指南 · 环境搭建](./development.md)。最小路径：`npm install` → `npm start` → 浏览器打开 `http://localhost:3000`。
+见 [开发指南 · 环境搭建](./development.md)。最小路径：`npm install` → `npm start` → 浏览器打开 `http://localhost:3002`。
 
 ## 社区准则
 
