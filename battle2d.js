@@ -1178,27 +1178,28 @@
         return g;
     };
 
-    // S8.4d v3 飞剑解剖形制（用户「都是大小不同的菱形」——旧 swordShape 是无柄无护手的对称菱形，读不出「剑」）。
-    // 剑 = 剑刃 + 护手（横条）+ 剑柄（短粗条）+ 剑首（圆扣）四件套；按 idiom 换形制——三把三种武器：
-    //   heavy 巨剑：直刃双锋（细长六边形刃 + 白芯剑脊）+ 宽护手 + 长柄——「重剑」
-    //   blade 柳叶刀：细长 leaf（背缘拱 + 腹缘弧，厚/长 ≈ 1:9）——「斩」的弧线语言（v3.1：控制点降_weights，v3.0 肥成鱼）
-    //   quick 短匕：直脊 + 弧刃（下缘 belly curve 单刃刀读感）+ 宽护手 + 大圆剑首
-    // 剑尖一律朝 +x（飞行方向）；剑柄**向 -x 延伸**（v3.1 修：柄矩形原本从护手向 +x 画、插进刃根）
-    // 注意：假 PIXI 无 arc——弧线一律 quadraticCurveTo 近似
+    // S8.4d v3.2 飞剑解剖形制（用户「1 太大 / 2 有点像刀还不是很像」）。
+    // 剑 = 剑刃 + 护手 + 剑柄 + 剑首四件套；按 idiom 换形制——三把三种武器：
+    //   heavy 巨剑：直刃双锋（六边形刃 + 白芯剑脊）+ 宽护手 + 长柄——v3.2 收细（刃宽 0.12→0.08L，全长 1.9→1.5×身宽）
+    //   blade 柳叶刀：刀形三要素——脊背拱起、**刀尖下叩**（tip 低于脊峰）、单刃微弹；**圆盘护手**（刀的标志，
+    //     区别于剑的十字护手）+ 血槽白线——v3.1 是对称叶形 + 矩形护手，读不出「刀」
+    //   quick 短匕：直脊 + belly curve 弧刃单刃 + 宽护手 + 大圆剑首
+    // 剑尖一律朝 +x（飞行方向）；剑柄向 -x 延伸（v3.1 修）。假 PIXI 无 arc——弧线一律 quadraticCurveTo 近似
     B2D.swordArt = function (g, L, idiom, col, lucky) {
         const main = lucky ? 0xffd54f : col;
         const bladeFrac = idiom === 'quick' ? 0.6 : idiom === 'blade' ? 0.82 : 0.74;
         const blade = L * bladeFrac, tipX = L / 2, guardX = tipX - blade;
-        const wb = L * (idiom === 'quick' ? 0.13 : idiom === 'blade' ? 0.07 : 0.12);   // 刃宽基准
+        const wb = L * (idiom === 'quick' ? 0.13 : idiom === 'blade' ? 0.085 : 0.08);   // 刃宽基准（heavy v3.2 收细）
         if (idiom === 'blade') {
-            // 柳叶刀：背缘 quadratic 拱起（峰值 ≈ -0.85wb）+ 腹缘微弧回尖——细长 leaf（厚/长 ≈ 1:9）
-            g.moveTo(tipX, 0)
-             .quadraticCurveTo(tipX - blade * 0.45, -wb * 1.5, guardX, -wb * 0.35)
-             .lineTo(guardX, wb * 0.45)
-             .quadraticCurveTo(tipX - blade * 0.5, wb * 0.55, tipX, 0)
+            // 柳叶刀（v3.3）：脊背一条连续弓形曲线拱起后**下叩到尖**（tip 低于脊根）+ 刃缘饱满弧收回刀根
+            // → 根宽尖窄的单刃刀剪影（v3.2 双 quadratic 对称叶形还不够「刀」）；闭合竖边藏在圆盘护手后
+            const tipY = wb * 0.35;
+            g.moveTo(guardX, -wb * 0.5)                                        // 刀根（护手处最厚）
+             .quadraticCurveTo(tipX - blade * 0.35, -wb * 1.6, tipX, tipY)     // 脊背：弓形拱起 → 下叩
+             .quadraticCurveTo(tipX - blade * 0.5, wb * 0.9, guardX, wb * 0.5) // 刃缘：腹部饱满弧
              .closePath().fill({ color: main, alpha: 0.92 });
-            // 芯线：沿叶身中轴
-            g.moveTo(tipX - blade * 0.06, -wb * 0.04).lineTo(guardX + blade * 0.1, 0).stroke({ width: 1.5, color: 0xffffff, alpha: 0.8 });
+            // 血槽白线：平行脊背
+            g.moveTo(tipX - blade * 0.15, tipY - wb * 0.3).quadraticCurveTo(tipX - blade * 0.4, -wb * 0.9, guardX + blade * 0.08, -wb * 0.28).stroke({ width: 1.5, color: 0xffffff, alpha: 0.75 });
         } else if (idiom === 'quick') {
             // 短匕：直脊（上缘直线）+ 弧刃（下缘 belly curve）——单刃刀读感
             g.moveTo(guardX, -wb / 2).lineTo(tipX, 0)
@@ -1214,13 +1215,19 @@
              .closePath().fill({ color: main, alpha: 0.92 });
             g.moveTo(tipX, 0).lineTo(guardX, 0).stroke({ width: Math.max(2, wb * 0.16), color: 0xffffff, alpha: 0.75 });
         }
-        // 护手：垂直于刃的横条（越宽越「重」）
-        const gw = wb * (idiom === 'heavy' ? 2.0 : idiom === 'blade' ? 1.4 : 1.6), gh = Math.max(4, wb * 0.28);
-        g.rect(guardX - gh / 2, -gw / 2, gh, gw).fill({ color: lucky ? 0xffe082 : 0xd7e3ea, alpha: 0.95 });
+        // 护手：blade 用圆盘（刀的标志）；heavy/quick 用十字横条
+        if (idiom === 'blade') {
+            const gr = Math.max(5, wb * 0.95);
+            g.circle(guardX, 0, gr).fill({ color: lucky ? 0xffe082 : 0xd7e3ea, alpha: 0.95 });
+            g.circle(guardX, 0, gr * 0.55).fill({ color: 0x6d4c41, alpha: 0.9 });
+        } else {
+            const gw = wb * (idiom === 'heavy' ? 1.7 : 1.6), gh = Math.max(4, wb * 0.28);
+            g.rect(guardX - gh / 2, -gw / 2, gh, gw).fill({ color: lucky ? 0xffe082 : 0xd7e3ea, alpha: 0.95 });
+        }
         // 剑柄：从护手向 -x（柄在护手后面，不插进刃根）+ 剑首圆扣（柄末端）
         const handleLen = (L - blade) * 0.9, hw = Math.max(3, wb * 0.3);
-        g.rect(guardX - gh / 2 - handleLen, -hw / 2, handleLen, hw).fill({ color: 0x6d4c41, alpha: 0.95 });
-        g.circle(guardX - gh / 2 - handleLen, 0, Math.max(3, wb * (idiom === 'quick' ? 0.55 : idiom === 'blade' ? 0.5 : 0.4))).fill({ color: lucky ? 0xffd54f : 0xb0bec5, alpha: 0.95 });
+        g.rect(guardX - (idiom === 'blade' ? wb * 0.95 : Math.max(4, wb * 0.28) / 2) - handleLen, -hw / 2, handleLen, hw).fill({ color: 0x6d4c41, alpha: 0.95 });
+        g.circle(guardX - (idiom === 'blade' ? wb * 0.95 : Math.max(4, wb * 0.28) / 2) - handleLen, 0, Math.max(3, wb * (idiom === 'quick' ? 0.55 : idiom === 'blade' ? 0.5 : 0.4))).fill({ color: lucky ? 0xffd54f : 0xb0bec5, alpha: 0.95 });
         return g;
     };
 
@@ -1262,13 +1269,13 @@
         const lucky = isCrit === true;
         // S8.4d 身份分化 v2（用户复验「我看不出来不同啊」）：v1 参数是绝对 px、按测试假角色（宽 60）调的，
         // 实机角色高 ≈ 0.34H（306px+），v1 的 ±10px 波动 / 9~16px 拖尾只占身高 3~5%——肉眼不可分辨。v2 全改**角色比例**：
-        //   heavy 重击：巨剑（长 1.9×、厚 0.42×）低平直线 + 命中重锤（抖屏 / 击退 0.07×身宽 / 大光圈）
-        //   blade 气刃斩：细长薄刃（长 2.2×、厚 0.22×）**大幅波动弹道**（±0.16×身高）+ 弧顶俯冲
-        //   quick 玄剑诀：短匕（长 1.1×、厚 0.30×）**高速**（飞行 260ms）+ 密尾——「三剑三形三速」
+        //   heavy 重击：巨剑（全长 1.5×身宽，v3.2 从 1.9 收细）低平直线 + 命中重锤（抖屏 / 击退 0.07×身宽 / 大光圈）
+        //   blade 气刃斩：长刀（2.2×身宽）**大幅波动弹道**（±0.16×身高）+ 弧顶俯冲
+        //   quick 玄剑诀：短匕（1.1×身宽）**高速**（飞行 260ms）+ 密尾——「三剑三形三速」
         // 时序骨架 CHARGE/FLY/SETTLE 帧数契约（8/8/10 帧）仍锁——quick 260ms 在 50ms 帧粒度下同样 8 帧内命中
         const idiom = (fx && fx.idiom) || 'heavy';
         const IDIOM = {
-            heavy: { fly: 400, len: 1.9, wid: 0.42, arcY: 0.02, wave: 0, trailMs: 26, trailR: 0.05, settle: 1.3, knock: 0.07, shake: 0.10 },
+            heavy: { fly: 400, len: 1.5, wid: 0.42, arcY: 0.02, wave: 0, trailMs: 26, trailR: 0.05, settle: 1.3, knock: 0.07, shake: 0.10 },
             blade: { fly: 400, len: 2.2, wid: 0.22, arcY: 0.10, wave: 1, trailMs: 18, trailR: 0.065, settle: 1.0, knock: 0.05, shake: 0.06 },
             quick: { fly: 260, len: 1.1, wid: 0.30, arcY: 0.03, wave: 0, trailMs: 14, trailR: 0.045, settle: 0.8, knock: 0.04, shake: 0.05 },
         }[idiom] || { fly: 400, len: 1.9, wid: 0.42, arcY: 0.02, wave: 0, trailMs: 26, trailR: 0.05, settle: 1.3, knock: 0.07, shake: 0.10 };
