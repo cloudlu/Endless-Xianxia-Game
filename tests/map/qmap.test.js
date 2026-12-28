@@ -579,6 +579,41 @@ describe('qmap.js · _qmapSpawnEnemy / _qmapSetFocusEnemy：头顶名字牌 + �
         Game.prototype.createPreGeneratedEnemies.call(g);           // mkGame 把它 mock 掉了，这里调真实实现
         expect(g._qmapSetFocusEnemy(null)).toBe(false);
     });
+
+    // ==================== S8.4b 跑动姿势图 + dustFx 崩溃修复（2026-12-28 用户 report）====================
+    // 本 describe 内的假时钟推帧（与上面 S8.2 段的 tickN 同款，跨 describe 不可见所以复制一份）
+    const tick = (E, n, t0) => {
+        let t = (t0 || 1000);
+        for (let i = 0; i < n; i++) { E.pixi.apps[0].ticker.fns.forEach(fn => fn({ deltaMS: 16, lastTime: t })); t += 16; }
+    };
+
+    it('S8.4b 崩溃回归：尘土 Graphics 被销毁后，animateMapScene 的 dustFx 推进不抛 TypeError', async () => {
+        const E = await buildScene(); const { g } = E;
+        g.isMoving = true; g.movementMode = 'run';
+        tick(E, 1, 1000);                                // 落一撮尘土进 dustFx
+        // 模拟进战斗 / 重建场景：mapLayer（含尘土 Graphics）整体销毁
+        E.pixi.apps[0].stage.children.at(-1).destroy({ children: true });
+        // 新场景的 ticker 帧：残留尘土条目不许炸（旧代码在 e.g.scale.set 上抛 TypeError）
+        expect(() => g.animateMapScene({ deltaMS: 16, lastTime: 1016 })).not.toThrow();
+        expect(() => g.animateMapScene({ deltaMS: 16, lastTime: 1032 })).not.toThrow();
+    });
+
+    it('S8.4b 跑动姿势：isMoving 热切换 run 姿势图，停下回 idle；run 图随场景预加载', async () => {
+        const E = await buildScene(); const { g } = E;
+        const sprite = layers(E)[1].children[1];
+        // 移动：纹理切到 male-1-run（mkGame 默认男号 realm 0 → male-1）
+        g.isMoving = true; g.movementMode = 'run';
+        tick(E, 2, 1000);
+        expect(sprite.texture.url).toContain('male-1-run-cut.webp');
+        // 建场景时同性别 5 档 run 图全部预加载
+        expect(E.pixi.loaded.has('Images/qstyle/male-1-run-cut.webp')).toBe(true);
+        expect(E.pixi.loaded.has('Images/qstyle/male-5-run-cut.webp')).toBe(true);
+        // 停下：回 idle
+        g.isMoving = false;
+        tick(E, 2, 1100);
+        expect(sprite.texture.url).toContain('male-1-cut.webp');
+        expect(sprite.texture.url).not.toContain('-run-');
+    });
 });
 
 // ==================== 宗门传送门（2026-12-22：DOM 传送阵节点退役 → 场景层 PIXI 光门，点门开世界地图）====================

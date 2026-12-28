@@ -262,6 +262,7 @@
             dispose() {
                 if (mapLayer) { mapLayer.destroy({ children: true }); mapLayer = null; }
                 if (typeof clearSectGateFx === 'function') clearSectGateFx();   // 门物件挂在 mapLayer 里，随销毁一起没了
+                state.dustFx.length = 0;   // 尘土条目随 mapLayer 一起销毁：清列表（否则残留条目在新场景 ticker 里撞已销毁的 g → TypeError）
                 state.enemies.clear();
                 state.focus = null;
                 state.hero = null;
@@ -363,7 +364,10 @@
         const enemyIds = (this.transientState.sceneMonsters || []).map(m => m.id);
         // 同性别 5 组立绘全部预加载，境界突破时热切换无延迟
         const heroList = HERO_ART[QArt.heroGender(this)];
-        const urls = [...art.segments, ...heroList, ...enemyIds.map(id => ENEMY_ART[id]).filter(Boolean)];
+        // S8-B run 姿势图（S8.4b 地图跑动 2026-12-28 用户 report「地图上跑看不出来人在跑」）：
+        // 同性别 5 档 run 立绘一起预加载——isMoving 时热切换成岔开腿的跑步姿，停下回 idle
+        const runList = heroList.map(u => u.replace('-cut.webp', '-run-cut.webp'));
+        const urls = [...art.segments, ...heroList, ...runList, ...enemyIds.map(id => ENEMY_ART[id]).filter(Boolean)];
 
         // 如果之前有旧的 ticker，先移除
         if (state.tickerFn && pixiApp) pixiApp.ticker.remove(state.tickerFn);
@@ -436,6 +440,7 @@
         this.mapScene.pxPerUnitZ = (state.mapper.walkMax - state.mapper.walkMin) / (SIZES.PLAYER_BOUNDARY * 2);
 
         if (mapLayer) mapLayer.destroy({ children: true });
+        state.dustFx.length = 0;   // 旧尘土随旧 mapLayer 销毁：清列表（同 engine.dispose，防残留条目撞已销毁对象）
         mapLayer = new PIXI.Container();
         pixiApp.stage.addChild(mapLayer);
         this.mapScene.layer = mapLayer;   // 壳字段：表现层叠层用（qchapter.js 章节色调 / 标题卡挂在它上面），逻辑层不读
@@ -882,8 +887,13 @@
         const m = s.mapper, b3d = this.mapScene;
 
         // ---- S8.2 落步尘土：短命特效推进（进度 = (now-t0)/dur，过期移除 + destroy）----
+        // e.g.destroyed 守卫（2026-12-28 玩家 report「地图上走路 Uncaught TypeError」）：进战斗 / 重建场景时
+        // mapLayer.destroy({children:true}) 连尘土一起销毁，但 320ms 生命窗内的残留条目会被新场景的 ticker
+        // 撞上——update 闭包里 e.g.scale 已被 destroy 置 null → TypeError。dispose / buildScene 都清 dustFx，
+        // 这里再兜一层（真实 PIXI / 假 PIXI 都有 .destroyed 标）。
         for (let i = s.dustFx.length - 1; i >= 0; i--) {
             const e = s.dustFx[i];
+            if (e.g.destroyed) { s.dustFx.splice(i, 1); continue; }
             const p = Math.min(1, (time * 1000 - e.t0) / e.dur);
             if (p >= 1) { if (e.g.parent) e.g.parent.removeChild(e.g); try { e.g.destroy(); } catch (_) {} s.dustFx.splice(i, 1); }
             else e.update(p, e);
@@ -892,13 +902,16 @@
         const p = b3d.player.position;
         const px = m.toPx(p.x, p.z);
         s.hero.position.set(px.x, px.y);
-        // 境界突破 / 换形象：热切换立绘（纹理已在缓存里才切，避免闪烁）
-        const wantUrl = QArt.heroUrl(this);
+        // 境界突破 / 换形象 / 跑动姿势：热切换立绘（纹理已在缓存里才切，避免闪烁）
+        // S8.4b（2026-12-28 用户 report「地图上跑看不出来人在跑」）：isMoving 时切 run 姿势图
+        //（岔开腿的跑步姿，S8-B 10 张 × run），停下回 idle。单帧立绘 + 程序起伏读不出「跑」，姿势图才行
+        const wantUrl = QArt.heroUrl(this, this.isMoving ? 'run' : undefined);
         if (wantUrl !== s.heroUrl) {
             const t = PIXI.Assets.get(wantUrl);
             if (t) { s.heroSprite.texture = t; s.heroUrl = wantUrl; }
-            else loadTex(wantUrl);
+            else { loadTex(wantUrl); }
         }
+        // run 图未到（弱网/旧包）：纹理还挂在 idle 上 → 按 idle 登记算镜像；姿势图加载失败不拖垮行走
         const hh = m.heroHeight(p.z);
         const scale = hh / s.heroSprite.texture.height;
         s.heroSprite.scale.set(scale * s.heroFacing * artScaleX(s.heroUrl, 1), scale);
