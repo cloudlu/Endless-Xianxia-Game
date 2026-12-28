@@ -2873,7 +2873,7 @@
         // ---- 新号初始化（走真实链路：initialStats / 技能默认装备 / 装备效果）----
         // player.skills 结构在真实链路里由服务器 /api/load 补（server.js L507：存档缺 skills → 补 levels/equipped）；
         // demo 的 loadFromServer 短路成 null，这里等效补齐，否则 initializeNewPlayer 第 4 步读 skills.levels 直接炸
-        P.skills = { levels: {}, equipped: { attack: null, defense: null, recovery: null, special: null } };
+        game.persistentState.player.skills = { levels: {}, equipped: { attack: null, defense: null, recovery: null, special: null } };
         game.initializeNewPlayer();
 
         // ---- 满级木桩面板：境界档 5（male-5/female-5）+ 属性拉满 ----
