@@ -781,6 +781,12 @@ EndlessCultivationGame.prototype.enemyDefeated = function() {
 
 // 玩家被击败
 EndlessCultivationGame.prototype.playerDefeated = function() {
+    // 幂等守卫（2026-12-29 多敌死亡结算补齐后需要）：同步路径（checkMultiBattleEnd defeat 分支）与
+    // 反击队尾结算可能都触发——重复调用会重复发 battle:defeat、重复扣 20% 经验、重复弹 defeat 演出。
+    // 首次调用即置 playerDefeated 标志，再进直接 no-op。
+    if (this.battleScene?.playerDefeated) return;
+    if (this.transientState.battle.inBattle === false) return;   // 副本败北链 onBattleDefeat 已把 inBattle 复位
+
     // ✅ 触发事件
     if (typeof eventManager !== 'undefined' && eventManager) {
         eventManager.emit('battle:defeat', {
@@ -1345,9 +1351,16 @@ EndlessCultivationGame.prototype.processAllEnemyCounterAttacks = function() {
     if (aliveEnemies.length === 0) return;
 
     // 依次反击（串行动画，每个敌人之间间隔800ms）
+    // 2026-12-29 玩家 report「玩家血扣光了还站着」：多敌反击链此前没有任何死亡结算——
+    // attackEnemyTargeted 里的 checkMultiBattleEnd 是同步执行，反击还是 setTimeout 排队（800ms/只），
+    // 查的还是反击前的满血；之后每只敌人的扣血散在各自回调里，没有任何人再看玩家 hp。
+    // 修法 = 队列门 + 队尾结算：每只敌人出手前查玩家 hp（≤0 直接跳过，不再鞭尸），
+    // 全部反击 + 能量回复之后统一做死亡检查（playerDefeated 幂等，inBattle 已复位时 no-op）。
     const delayBetweenAttacks = 800;
     aliveEnemies.forEach(({ enemy, index }, queuePos) => {
         setTimeout(() => {
+            // 玩家已被先前的反击打死：后续敌人不再出手（与单敌链同语义——倒地即战斗结束）
+            if (this.persistentState.player.hp <= 0) return;
             if (enemy.hp <= 0) return; // 可能在等待期间被杀死
 
             // Boss/精英检查是否使用技能
@@ -1373,6 +1386,10 @@ EndlessCultivationGame.prototype.processAllEnemyCounterAttacks = function() {
                 enemy.energy = Math.min(enemy.maxEnergy, (enemy.energy || 0) + 20);
             }
         }
+        // 统一死亡结算（2026-12-29）：反击全部落地后看一眼玩家 hp——被反击打死必须进败北链
+        // （playerDefeated：battle:defeat 事件 / 倒地动画 / 副本 onBattleDefeat 强制退出）。
+        // 单敌链在命中回调尾查（L583），多敌链此前漏了这一眼。
+        if (this.persistentState.player.hp <= 0) this.playerDefeated();
     }, aliveEnemies.length * delayBetweenAttacks + 200);
 
     // 宠物自动攻击（在敌人反击和能量恢复之后）

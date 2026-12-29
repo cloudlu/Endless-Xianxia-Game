@@ -1397,3 +1397,93 @@ describe('useSkill 拆函数 · 源码结构 + 行为契约（2026-12-28）', ()
         expect(g.logs.some(l => /恢复了0点/.test(l))).toBe(false);
     });
 });
+
+// ==================== 多敌反击死亡结算（2026-12-29 玩家 report「玩家血扣光了还站着」）====================
+// 多敌反击链（attackEnemyTargeted → processAllEnemyCounterAttacks → setTimeout 排队反击）此前没有
+// 任何死亡结算：checkMultiBattleEnd 是同步执行（反击还没落地）、executeSingleEnemyAttack 扣血无检查、
+// 之后没有任何人再看玩家 hp → 血条空了战斗还在打。修法 = 队列门 + 队尾结算 + playerDefeated 幂等。
+describe('多敌反击死亡结算（2026-12-29）', () => {
+    /** 多敌环境：两只敌人都必然命中、固定伤害；玩家 hp 可配置 */
+    function mkMultiGame(env, { playerHp = 100, damage = 50 } = {}) {
+        const g = createGameInstance(env.Game);
+        g.transientState = {
+            battle: { inBattle: true, battleMode: 'multi', selectedTargetIndex: 0 },
+            enemies: [{ name: 'A', hp: 100, maxHp: 100 }, { name: 'B', hp: 100, maxHp: 100 }],
+            // playerDefeated 结算会读 enemy.name / 回满 enemy.hp——给个真对象（多敌模式下这是「当前目标」兼容字段）
+            enemy: { name: 'A', hp: 100, maxHp: 100, maxEnergy: 50 },
+            pets: [],
+        };
+        g.persistentState = { player: { hp: playerHp, maxHp: 100, energy: 100, maxEnergy: 100, exp: 1000, shieldValue: 0, defenseActive: false, dodgeActive: false } };
+        g.combatContextBuilder = { buildMultiEnemy: vi.fn(() => ({ enemies: g.transientState.enemies, player: g.persistentState.player, pets: [] })) };
+        g.combatEngine = {
+            calculateEnemyAttack: vi.fn(() => ({ success: true, data: { isHit: true, damage, isCrit: false, critResult: null, tenacityReduction: 0 } })),
+            decideEnemyAction: vi.fn(() => ({ action: 'attack' })),
+            calculateEnemySkillAttack: vi.fn(() => ({ success: false })),
+        };
+        // 动画桩：同步完成命中 + 完成（真实动画异步走 rAF；这里只关心结算链）
+        g.playEnemyAttackAnimation = vi.fn((hit, end) => { hit(); end(); });
+        g.playPlayerHitAnimation = vi.fn();
+        g.showDamage = vi.fn();
+        g.showDodge = vi.fn();
+        g.updateHealthBars = vi.fn();
+        g.addBattleLog = vi.fn(l => (g.logs = g.logs || []).push(l));
+        // 队尾结算走真实 playerDefeated：表现 / 收尾步骤打桩（2s 后的 closeBattleModal 定时器也别踩 undefined）
+        g.showPlayerDefeatedAnimation = vi.fn();
+        g.closeBattleModal = vi.fn();
+        g.getActualStats = () => ({ maxHp: 100 });
+        g.battleScene = { enemy: null, player: { position: { clone: () => ({ x: 0, y: 0 }) } } };
+        return g;
+    }
+
+    it('队尾结算：反击把玩家打死 → 能量回复定时器里触发 playerDefeated（败北链不再漏）', async () => {
+        const env = loadRealGame({ files: ['combatlogic.js'] });
+        const g = mkMultiGame(env, { playerHp: 60, damage: 50 });
+        eventManager.clear();
+        env.sandbox.eventManager = eventManager;
+        const cb = vi.fn(); eventManager.on('battle:defeat', cb);
+        g.processAllEnemyCounterAttacks();   // 启动反击队列（第一只 t=0 setTimeout、第二只 t=800）
+        await new Promise(r => setTimeout(r, 2100));  // 两只反击（t=0 / t=800）+ 能量回复+死亡结算定时器（t = 2×800+200 = 1800）
+        // 两只 50 伤：60 → 10 → 0 → 队尾 playerDefeated（HP 回满 100、扣 20% 经验）
+        expect(cb).toHaveBeenCalledTimes(1);
+        expect(g.persistentState.player.exp).toBe(800);
+        expect(g.persistentState.player.hp).toBe(100);   // playerDefeated 结算里 HP 回满
+        eventManager.clear();
+    });
+
+    it('队列门：玩家被打死后，排队在后面的敌人不再出手（不再鞭尸）', async () => {
+        const env = loadRealGame({ files: ['combatlogic.js'] });
+        const g = mkMultiGame(env, { playerHp: 50, damage: 50 });
+        eventManager.clear();
+        env.sandbox.eventManager = eventManager;
+        const cb = vi.fn(); eventManager.on('battle:defeat', cb);
+        g.processAllEnemyCounterAttacks();   // 启动反击队列（第一只 t=0 setTimeout、第二只 t=800）
+        await new Promise(r => setTimeout(r, 2100));  // 队列门拦下第二只的窗口（t=800 后玩家 hp=0 → return）
+        // 第一只 50 伤直接打死（50 → 0），队列门拦下第二只：动画只放了一次
+        expect(g.playEnemyAttackAnimation).toHaveBeenCalledTimes(1);
+        expect(cb).toHaveBeenCalledTimes(1);
+        eventManager.clear();
+    });
+
+    it('playerDefeated 幂等：同步路径（checkMultiBattleEnd）与队尾结算双触发也不重复结算（重复 battle:defeat / 重复扣经验都不发生）', () => {
+        const env = loadRealGame({ files: ['combatlogic.js'] });
+        eventManager.clear();
+        env.sandbox.eventManager = eventManager;
+        const g = createGameInstance(env.Game);
+        g.transientState = { battle: { inBattle: true, battleMode: 'multi' }, enemies: [{ name: 'A', hp: 10 }], enemy: { name: 'A', hp: 10, maxHp: 10, maxEnergy: 50 }, pets: [] };
+        g.persistentState = { player: { hp: 0, maxHp: 100, energy: 0, maxEnergy: 100, exp: 1000 } };
+        g.battleScene = {};
+        g.showPlayerDefeatedAnimation = vi.fn();
+        g.closeBattleModal = vi.fn();
+        g.getActualStats = () => ({ maxHp: 100 });
+        const cb = vi.fn(); eventManager.on('battle:defeat', cb);
+        try {
+            g.playerDefeated();
+            g.playerDefeated();   // 第二次应被幂等守卫拦下
+            expect(cb).toHaveBeenCalledTimes(1);
+            expect(g.persistentState.player.exp).toBe(800);   // 只扣一次 20%（1000 → 800）
+            expect(g.persistentState.player.hp).toBe(100);    // 结算仍完整执行（HP 回满）
+        } finally {
+            eventManager.clear();
+        }
+    });
+});
