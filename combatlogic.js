@@ -1624,10 +1624,6 @@ EndlessCultivationGame.prototype.autoSelectNextTarget = function() {
             if (typeof this.highlightTarget === 'function') {
                 this.highlightTarget(i);
             }
-            // 更新多敌人UI面板
-            if (this.uiManager) {
-                this.uiManager.updateMultiEnemyPanel();
-            }
             return;
         }
     }

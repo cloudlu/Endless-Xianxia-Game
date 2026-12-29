@@ -959,11 +959,10 @@ class DungeonSystem {
         const exitBtn = document.getElementById('exit-dungeon-btn');
         if (exitBtn) exitBtn.classList.remove('hidden');
 
-        // 显示多敌人UI面板
-        if (this.game.uiManager) {
-            this.game.uiManager.updateMultiEnemyPanel();
-        }
-
+        // （2026-12-29 死链清理补漏）updateMultiEnemyPanel 已随 #multi-enemy-panel 删除（ac4dcb4：
+        // 3D 时代残留，真实游戏里从未显示过；多敌人血条/切目标高亮由 createMultiEnemyBattleScene
+        // 的 createHealthBars / highlightTarget 负责）——startWave 里的直接调用漏删，进悟道秘境必炸
+        // TypeError，玩家 report「多敌人场景悟道秘境出问题」即此。
         // 进度写在顶部进度贴（常驻）+ 战斗日志；不再弹模态框（同 startNextBattle）
         this.showDungeonProgress();
         this.game.addBattleLog(`第 ${this.currentWave}/${this.totalWaves} 轮 — ${waveEnemies.length} 个敌人！`);
