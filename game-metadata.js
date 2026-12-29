@@ -5480,15 +5480,9 @@ const gameMetadata = {
     // action：点击建筑开什么（game.js::_sectOpen 按名字调系统方法）。2026-12-19 起「办事」功能只在宗门：
     //   商店 / 主线 / 每日 / 副本 / 图鉴 / 仙玉（含充值卡密）的 dock 按钮已删，建筑是唯一入口；技能 / 灵兽 野外 dock 也留
     //   宗门大殿 = 宗门建设入口（功能未做，点了提示「建设中」）；放最右是为了 11 个建筑以掌门为中心左右对称
-    // 灵兽园灵石蛋价（2026-12-29 灵兽园玩法；key = PetSystem.PET_EGGS[].id）：仙玉蛋 200~300 仙玉（仙品保底），
-    // 灵石蛋对齐同档灵石经济（副本一轮灵石产出几百），凡品保底走 PetSystem.PET_EGGS[].minQuality；ConfigValidator 不校验（展示价）
-    sectPetEggs: {
-        egg_fox:       800,
-        egg_turtle:    800,
-        egg_crow:      1000,
-        egg_butterfly: 1000,
-        egg_eagle:     1200
-    },
+    // 灵石蛋在坊市 metadata.shop.items（type: 'pet_egg'，买即孵化，2026-12-29 从灵兽园移入）；
+    // 仙玉蛋在仙玉阁 jadeShop.SHOP_ITEMS（type: 'pet'）。品质通道分化：灵石走量（凡80/灵18/仙1.9/神0.1）、
+    // 仙玉灵品保底（灵70/仙27/神3），保住仙玉的价值锚点
 
     sect: {
         type: 'sect',
@@ -6949,6 +6943,51 @@ const gameMetadata = {
                 type: "random_equipment",
                 rarity: "white",
                 image: "Images/qstyle/shop-box-white-cut.webp"
+            },
+            {
+                id: "stone_egg_fox",
+                name: "灵狐蛋",
+                description: "速度暴击型 | 品质随机(凡80%/灵18%/仙1.9%/神0.1%)",
+                price: 800,
+                type: "pet_egg",
+                petTypeId: "spirit_fox",
+                image: "Images/qstyle/shop-egg-fox-cut.webp"
+            },
+            {
+                id: "stone_egg_turtle",
+                name: "玄龟蛋",
+                description: "防御生命型 | 品质随机(凡80%/灵18%/仙1.9%/神0.1%)",
+                price: 800,
+                type: "pet_egg",
+                petTypeId: "mystic_turtle",
+                image: "Images/qstyle/shop-egg-turtle-cut.webp"
+            },
+            {
+                id: "stone_egg_crow",
+                name: "火鸦蛋",
+                description: "高攻型 | 品质随机(凡80%/灵18%/仙1.9%/神0.1%)",
+                price: 1000,
+                type: "pet_egg",
+                petTypeId: "fire_crow",
+                image: "Images/qstyle/shop-egg-crow-cut.webp"
+            },
+            {
+                id: "stone_egg_butterfly",
+                name: "冰蝶蛋",
+                description: "暴击速度型 | 品质随机(凡80%/灵18%/仙1.9%/神0.1%)",
+                price: 1000,
+                type: "pet_egg",
+                petTypeId: "ice_butterfly",
+                image: "Images/qstyle/shop-egg-butterfly-cut.webp"
+            },
+            {
+                id: "stone_egg_eagle",
+                name: "雷鹰蛋",
+                description: "攻速兼备 | 品质随机(凡80%/灵18%/仙1.9%/神0.1%)",
+                price: 1200,
+                type: "pet_egg",
+                petTypeId: "thunder_eagle",
+                image: "Images/qstyle/shop-egg-eagle-cut.webp"
             }
         ]
     },

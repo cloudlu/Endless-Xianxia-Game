@@ -1948,12 +1948,11 @@
             });
         }
         // 灵兽卡片：一次 click 事件委托（旧版每张卡 / 每个按钮 inline onclick 拼实例 ID）
-        // 按钮 data-action 分发；点卡片其它区域 = 预览
+        // 按钮 data-action 分发；点卡片其它区域 = 预览。买蛋在坊市（buyShopItem），这里只管养
         bindEvent('#pet-management-content', 'click', (e) => {
             const btn = e.target.closest('[data-action]');
             if (btn) {
-                const { action, petId, eggId, feedTimes } = btn.dataset;
-                if (action === 'hatch') { this.petSystem._handleHatch(eggId); return; }            // 灵兽园孵化（2026-12-29）
+                const { action, petId, feedTimes } = btn.dataset;
                 if (action === 'stoneFeed') { this.petSystem._handleStoneFeed(petId, Number(feedTimes) || 1); return; }
                 if (action === 'active') this.petSystem.setActivePet(petId);
                 else if (action === 'rest') this.petSystem.setActivePet(null);

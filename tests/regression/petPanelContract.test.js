@@ -113,7 +113,7 @@ describe('灵兽面板 · renderPetManagementPanel 不拼样式 / 不 inline onc
         expect(body).not.toMatch(/style="width:/);
     });
 
-    test('点击走事件委托：#pet-management-content 一次 click → data-action 分发（active / rest / feed / release / stoneFeed / hatch）→ 否则卡片预览', () => {
+    test('点击走事件委托：#pet-management-content 一次 click → data-action 分发（active / rest / feed / release / stoneFeed）→ 否则卡片预览', () => {
         expect(GAME).toContain("bindEvent('#pet-management-content', 'click'");
         const i = GAME.indexOf("bindEvent('#pet-management-content', 'click'");
         const body = GAME.slice(i, i + 1500);
@@ -123,7 +123,7 @@ describe('灵兽面板 · renderPetManagementPanel 不拼样式 / 不 inline onc
         expect(body).toMatch(/_handleFeed\(/);
         expect(body).toMatch(/_handleRelease\(/);
         expect(body).toMatch(/_handleStoneFeed\(/);      // 灵石喂养（2026-12-29 灵兽园）
-        expect(body).toMatch(/_handleHatch\(/);          // 灵兽蛋孵化（2026-12-29 灵兽园）
+        expect(body).not.toMatch(/_handleHatch\(/);      // 买蛋已移坊市（2026-12-29 修订）
         expect(body).toMatch(/showPetPreview\(/);
     });
 });
@@ -143,16 +143,19 @@ describe('灵兽面板 · 其它入口', () => {
     });
 });
 
-describe('灵兽园玩法（2026-12-29）：灵石喂养 + 蛋孵化 + 图鉴加成', () => {
-    test('孵化区 _renderEggShopHtml：q-pet-egg-* 词汇 + .q-buy（买不起 .q-buy-disabled）+ data-egg-id + .q-shop-price 灵石价签；价表 metadata.sectPetEggs', () => {
-        const body = method(PET, '_renderEggShopHtml(');
-        expect(body).toContain('q-pet-egg-item');
-        expect(body).toContain('q-pet-egg-img');
-        expect(body).toMatch(/data-egg-id="\$\{egg\.id\}"/);
-        expect(body).toContain('q-shop-price');
-        expect(body).toMatch(/q-buy\$\{canAfford \? '' : ' q-buy-disabled'\}/);
-        expect(body).toContain('sectPetEggs');
-        expect(body).toContain('shop-egg-');                          // 沿用仙玉阁蛋图素材（EGG_IMG 映射拼 URL）
+describe('灵兽园玩法（2026-12-29 修订）：买蛋在坊市、灵兽园只管养', () => {
+    test('灵兽园无孵化区：renderPetManagementPanel 不再调 _renderEggShopHtml / _handleHatch / hatchEgg（买蛋职责已移坊市）', () => {
+        const body = method(PET, 'renderPetManagementPanel() {');
+        expect(body).not.toContain('_renderEggShopHtml');
+        expect(PET).not.toContain('_handleHatch');
+        expect(PET).not.toContain('hatchEgg');
+        expect(PET).not.toContain('PET_EGGS');
+    });
+
+    test('空状态指路坊市；喂食说明保留（喂养 = 灵石买经验 / 喂灵兽 = 狗粮）', () => {
+        const body = method(PET, 'renderPetManagementPanel() {');
+        expect(PET).toMatch(/还没有灵兽，去坊市买一颗灵兽蛋吧/);
+        expect(body).toContain('q-pet-feed-hint');
     });
 
     test('灵石喂养：卡片「喂养」data-action="stoneFeed" + 「喂灵兽」data-action="feed" 并存；确认走 feedPetWithStones', () => {
@@ -164,17 +167,7 @@ describe('灵兽园玩法（2026-12-29）：灵石喂养 + 蛋孵化 + 图鉴加
         const handle = method(PET, '_handleStoneFeed(');
         expect(handle).toContain('feedPetWithStones');
         expect(handle).toContain('_petFeedCost');
-        // feedPetWithStones 真实逻辑在 petSystem.js（16 条单测见 tests/shop/petGarden.test.js）
         expect(PET).toContain('feedPetWithStones(instanceId, times = 1)');
-    });
-
-    test('孵化确认走 _handleHatch → hatchEgg；孵化成功后预览新灵兽；灵兽不存在时空状态也给孵化区', () => {
-        const handle = method(PET, '_handleHatch(');
-        expect(handle).toContain('hatchEgg');
-        expect(handle).toContain('showPetPreview');
-        const body = method(PET, 'renderPetManagementPanel() {');
-        expect(body).toContain('_renderEggShopHtml');                // 空状态也要能看到蛋
-        expect(PET).toMatch(/还没有灵兽，去灵兽园孵一颗蛋试试/);
     });
 
     test('图鉴加成接线：getPetStats 调 getPetCodexBonus（只乘攻 / 血）；collectionSystem.js 有该方法', () => {
@@ -184,16 +177,32 @@ describe('灵兽园玩法（2026-12-29）：灵石喂养 + 蛋孵化 + 图鉴加
         expect(CODEx).toMatch(/atkPct: groups \* 0\.03/);
     });
 
-    test('CSS：.q-pet-egg-item / .q-pet-egg-img / .q-pet-feed-hint 存在', () => {
-        for (const sel of ['.q-pet-egg-item', '.q-pet-egg-img']) {
-            expect(HTML, sel).toMatch(new RegExp('\\n\\s*' + sel.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '\\s*\\{'));
+    test('坊市上架灵石蛋：shop.items 有 5 颗 type="pet_egg"（买即孵化）；价表 sectPetEggs 已删（职责已移）', () => {
+        const META = norm(readFileSync(new URL('../../game-metadata.js', import.meta.url), 'utf8'));
+        for (const id of ['stone_egg_fox', 'stone_egg_turtle', 'stone_egg_crow', 'stone_egg_butterfly', 'stone_egg_eagle']) {
+            expect(META, id).toMatch(new RegExp(`id:\\s*"${id}"`));
+            expect(META, id).toMatch(new RegExp(`"${id}"[^}]*type:\\s*"pet_egg"`));
         }
+        expect(META).not.toContain('sectPetEggs');
     });
 
-    test('价表与蛋表一致性：PET_EGGS 5 种全部在 metadata.sectPetEggs 里有价（漂移直接红）', () => {
-        const META = norm(readFileSync(new URL('../../game-metadata.js', import.meta.url), 'utf8'));
-        for (const id of ['egg_fox', 'egg_turtle', 'egg_crow', 'egg_butterfly', 'egg_eagle']) {
-            expect(META, id).toMatch(new RegExp(`${id}:\\s*\\d+`));
-        }
+    test('buyShopItem 有 pet_egg 分支：买即孵化（createPetInstance 传 stone 通道），第一只自动出战，失败退灵石', () => {
+        const INV = norm(readFileSync(new URL('../../game-inventory.js', import.meta.url), 'utf8'));
+        const i = INV.indexOf("item.type === 'pet_egg'");
+        expect(i, 'pet_egg 分支缺失').toBeGreaterThan(0);
+        const body = INV.slice(i, INV.indexOf("} else if (item.type === 'equipment')", i));
+        expect(body).toContain("createPetInstance(item.petTypeId, undefined, 'stone')");
+        expect(body).toContain('addPet(pet)');
+        expect(body).toContain('setActivePet(pet.instanceId)');
+        expect(body).toContain('resources.spiritStones += item.price');
+    });
+
+    test('品质通道分化：jadeShop 仙玉蛋走 jade 通道（灵品保底）；desc 文案写灵品保底', () => {
+        const JADE = norm(readFileSync(new URL('../../jadeShop.js', import.meta.url), 'utf8'));
+        expect(JADE).toContain("createPetInstance(item.petTypeId, undefined, 'jade')");
+        expect(JADE).toMatch(/灵品保底\(灵70%\/仙27%\/神3%\)/);
+        const PETx = norm(readFileSync(new URL('../../petSystem.js', import.meta.url), 'utf8'));
+        expect(PETx).toMatch(/QUALITY_WEIGHTS = \[80, 18, 1\.9, 0\.1\]/);
+        expect(PETx).toMatch(/QUALITY_WEIGHTS_JADE = \[0, 70, 27, 3\]/);
     });
 });

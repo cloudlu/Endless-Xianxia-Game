@@ -18,8 +18,12 @@ class PetSystem {
     // 12 ≈ 同级野怪经验的 5%——喂 20 次 ≈ 打 1 只怪，刷资源不如刷怪、应急补差价够用
     static FEED_EXP_PER = 12;
 
-    // 品质抽取概率 (凡品60% / 灵品25% / 仙品12% / 神品3%)
-    static QUALITY_WEIGHTS = [60, 25, 12, 3];
+    // 品质权重：普通通道（坊市灵石蛋 / 灵石孵化）——高品质被刻意压低，保住仙玉的价值锚点：
+    // 高品质合计 2%（仙1.9% + 神0.1%，神品千分之一），灵石蛋的定位 = 走量凑图鉴 / 彩票
+    static QUALITY_WEIGHTS = [80, 18, 1.9, 0.1];
+    // 品质权重：仙玉通道（仙玉阁仙玉蛋）——灵品保底 + 仙品几率显著提高（灵70/仙27/神3），
+    // 最差灵品 1.3 倍率起步，神品仍是 3% 概率
+    static QUALITY_WEIGHTS_JADE = [0, 70, 27, 3];
 
     /**
      * 初始化（旧存档兼容）
@@ -44,30 +48,38 @@ class PetSystem {
     // ========== 宠物创建 ==========
 
     /**
-     * 随机抽取品质（加权随机）
+     * 随机抽取品质（加权随机）。channel：'stone'（默认，坊市灵石蛋走量通道）| 'jade'（仙玉蛋通道，灵品保底 + 仙品加成）
      */
-    _rollQuality() {
-        const weights = PetSystem.QUALITY_WEIGHTS;
+    _rollQuality(channel = 'stone') {
+        const weights = channel === 'jade' ? PetSystem.QUALITY_WEIGHTS_JADE : PetSystem.QUALITY_WEIGHTS;
         const total = weights.reduce((s, w) => s + w, 0);
         let roll = CombatEngine.rand() * total;
         for (let i = 0; i < weights.length; i++) {
+            if (weights[i] <= 0) continue;              // 0 权重档摇不出来（jade 通道凡品权重 0 = 灵品保底）
             roll -= weights[i];
             if (roll <= 0) return i;
+        }
+        // 浮点兜底：取最后一个非零权重档（保底语义下绝不掉回 0 权重的凡品）
+        for (let i = weights.length - 1; i >= 0; i--) {
+            if (weights[i] > 0) return i;
         }
         return 0;
     }
 
     /**
      * 从元数据创建宠物实例
+     * @param {string} petTypeId     宠物类型 id
+     * @param {number} [forceQuality] 指定品质（测试 / 图鉴补录用）；缺省走通道随机
+     * @param {string} [channel='stone'] 品质通道：'stone'（灵石蛋走量）| 'jade'（仙玉蛋，灵品保底 + 仙品加成）
      */
-    createPetInstance(petTypeId, forceQuality) {
+    createPetInstance(petTypeId, forceQuality, channel = 'stone') {
         const petType = this.game.metadata.petTypes?.find(p => p.id === petTypeId);
         if (!petType) {
             console.error(`❌ 宠物类型未找到: ${petTypeId}`);
             return null;
         }
 
-        const quality = forceQuality !== undefined ? forceQuality : this._rollQuality();
+        const quality = forceQuality !== undefined ? forceQuality : this._rollQuality(channel);
 
         const instance = {
             instanceId: 'pet_' + Date.now() + '_' + Math.floor(CombatEngine.rand() * 10000),
@@ -169,15 +181,7 @@ class PetSystem {
     }
 
     // ========== 灵兽园玩法（2026-12-29） ==========
-
-    // 灵兽蛋配置：id ↔ petTypeId ↔ 保底品质。价格在 metadata.sectPetEggs（单一数据源，ConfigValidator 校验）
-    static PET_EGGS = [
-        { id: 'egg_fox',      petTypeId: 'spirit_fox',    minQuality: 0, desc: '速度暴击型 | 品质随机(凡60%/灵25%/仙12%/神3%)' },
-        { id: 'egg_turtle',   petTypeId: 'mystic_turtle', minQuality: 0, desc: '防御生命型 | 品质随机(凡60%/灵25%/仙12%/神3%)' },
-        { id: 'egg_crow',     petTypeId: 'fire_crow',     minQuality: 0, desc: '高攻型 | 品质随机(凡60%/灵25%/仙12%/神3%)' },
-        { id: 'egg_butterfly',petTypeId: 'ice_butterfly', minQuality: 0, desc: '暴击速度型 | 品质随机(凡60%/灵25%/仙12%/神3%)' },
-        { id: 'egg_eagle',    petTypeId: 'thunder_eagle', minQuality: 0, desc: '攻速兼备 | 品质随机(凡60%/灵25%/仙12%/神3%)' }
-    ];
+    // 买蛋在坊市 metadata.shop.items（type: 'pet_egg'，买即孵化）；灵兽园只管养：喂养 / 喂灵兽 / 放生
 
     /**
      * 灵石喂食：花灵石养**当前点选的**灵兽（灵兽园专属，和「喂灵兽」= 吃同类不同）。
@@ -240,42 +244,6 @@ class PetSystem {
             const stats = this.getPetStats(pet);
             this.game.addBattleLog?.(`宠物【${pet.name}】升级到 Lv.${pet.level}！HP:${stats.hp} 攻击:${stats.attack}`);
         }
-    }
-
-    /**
-     * 孵化灵兽蛋（灵石版，灵兽园专属）：品质随机后按蛋的 minQuality 保底。
-     * 与 JadeShop 的仙玉蛋（仙品保底，minQuality=2）同一套 createPetInstance 流程；价格在 metadata.sectPetEggs。
-     * @param {string} eggId PetSystem.PET_EGGS[].id
-     * @returns {{success: boolean, message: string, pet?: object}}
-     */
-    hatchEgg(eggId) {
-        const egg = PetSystem.PET_EGGS.find(e => e.id === eggId);
-        if (!egg) return { success: false, message: '没有这种灵兽蛋。' };
-        const price = this.game.metadata.sectPetEggs?.[eggId];
-        if (!price) return { success: false, message: '灵兽蛋未配置价格。' };
-
-        const stones = this.game.persistentState.resources?.spiritStones || 0;
-        if (stones < price) {
-            return { success: false, message: `灵石不足！需要${price}灵石，当前${stones}灵石` };
-        }
-        this.game.persistentState.resources.spiritStones = stones - price;
-
-        // 保底品质：品质随机结果 < minQuality 时抬到 minQuality（仙玉蛋 minQuality=2 = 仙品保底的同款语义）
-        let quality = this._rollQuality();
-        if (quality < egg.minQuality) quality = egg.minQuality;
-        const petInstance = this.createPetInstance(egg.petTypeId, quality);
-        if (!petInstance) {
-            // 创建失败（配置漂移）：退灵石
-            this.game.persistentState.resources.spiritStones += price;
-            return { success: false, message: '灵兽蛋孵化失败（配置异常），灵石已退还。' };
-        }
-        this.addPet(petInstance);
-        const qualityInfo = PetSystem.QUALITIES[petInstance.quality || 0];
-        return {
-            success: true,
-            message: `孵化成功！获得【${qualityInfo.name} ${petInstance.name}】！`,
-            pet: petInstance
-        };
     }
 
     /**
@@ -576,8 +544,8 @@ class PetSystem {
         if (!container) return;
 
         if (!pets.owned || pets.owned.length === 0) {
-            container.innerHTML = '<p class="text-ink-soft text-sm text-center py-4">还没有灵兽，去灵兽园孵一颗蛋试试</p>'
-                + this._renderEggShopHtml();
+            // 买蛋在坊市（type: 'pet_egg'，买即孵化）——空状态只指路
+            container.innerHTML = '<p class="text-ink-soft text-sm text-center py-4">还没有灵兽，去坊市买一颗灵兽蛋吧</p>';
             if (this._preview) this._preview.clear();
             return;
         }
@@ -632,13 +600,12 @@ class PetSystem {
             </div>`;
         });
         html += '</div>';
-        // 灵兽蛋孵化区（2026-12-29 灵兽园玩法）：灵石蛋 + 仙玉蛋同款流程；喂食说明
+        // 喂食说明（2026-12-29：买蛋在坊市，灵兽园只管养——喂养 / 喂灵兽 / 放生）
         html += `
             <div class="q-pet-feed-hint text-xs text-ink-soft mt-3">
                 <i class="fa fa-coins text-gold-ink"></i> 喂养 = 花灵石买经验（+${PetSystem.FEED_EXP_PER}/次，价随等级涨）；喂灵兽 = 用多余灵兽当狗粮
             </div>
         `;
-        html += this._renderEggShopHtml();
         container.innerHTML = html;
 
         // 初始化 2D 预览并自动展示出战灵兽
@@ -661,54 +628,7 @@ class PetSystem {
     }
 
     /**
-     * 灵兽蛋孵化区（2026-12-29 灵兽园玩法）：仙玉蛋 5 种挪到灵兽园 + 灵石价签；
-     * 价格单一数据源 metadata.sectPetEggs（key = PET_EGGS[].id），图沿用 shop-egg-*-cut.webp（仙玉阁同一张素材）
-     */
-    _renderEggShopHtml() {
-        const eggs = PetSystem.PET_EGGS || [];
-        if (!eggs.length) return '';
-        const prices = this.game.metadata.sectPetEggs || {};
-        const stones = this.game.persistentState.resources?.spiritStones || 0;
-        // 蛋图文件名映射（仙玉阁 shop-egg-{name}-cut.webp 同素材）：petTypeId → 文件名
-        const EGG_IMG = {
-            spirit_fox: 'fox', mystic_turtle: 'turtle', fire_crow: 'crow', ice_butterfly: 'butterfly', thunder_eagle: 'eagle'
-        };
-        const rows = eggs.map(egg => {
-            const price = prices[egg.id];
-            if (!price) return '';                                  // 没配价的蛋不展示（防配置漂移）
-            const canAfford = stones >= price;
-            const img = `Images/qstyle/shop-egg-${EGG_IMG[egg.petTypeId] || 'fox'}-cut.webp`;
-            return `
-                <div class="q-pet-egg-item">
-                    <img class="q-pet-egg-img" src="${img}" alt="" data-fa="<i class='fa fa-egg'></i>" onerror="this.outerHTML=this.dataset.fa">
-                    <div class="flex-1 min-w-0">
-                        <div class="text-sm font-bold text-ink">${this.game.metadata.petTypes?.find(t => t.id === egg.petTypeId)?.name || egg.petTypeId}蛋</div>
-                        <div class="text-xs text-ink-soft leading-snug">${egg.desc}</div>
-                    </div>
-                    <button class="q-buy${canAfford ? '' : ' q-buy-disabled'}" data-action="hatch" data-egg-id="${egg.id}" ${canAfford ? '' : 'disabled'}>
-                        <span class="q-shop-price">${this._stoneIconHtml()}${price}</span>孵化
-                    </button>
-                </div>
-            `;
-        }).join('');
-        if (!rows) return '';
-        return `
-            <div class="q-pet-egg-shop mt-3 pt-3 border-t-2 border-ink/10">
-                <div class="text-sm font-bold text-ink mb-2"><i class="fa fa-egg text-gold-ink"></i> 灵兽蛋孵化 <span class="text-xs font-normal text-ink-soft">品质随机 · 孵化即入图鉴</span></div>
-                <div class="flex flex-col gap-2">${rows}</div>
-            </div>
-        `;
-    }
-
-    /** 灵石小图（孵化价签用）：QArt 挂着 → Q 版灵石图（404 回退 data-fa），没挂 → FA coins */
-    _stoneIconHtml() {
-        const QArt = (typeof window !== 'undefined') ? window.QArt : null;
-        if (QArt && typeof QArt.resIconImg === 'function') return QArt.resIconImg('spirit-stone', 'fa-coins');
-        return '<i class="fa fa-coins"></i>';
-    }
-
-    /**
-     * 灵石喂养入口（灵兽园卡片「喂养」按钮 / _handleFeedFeed 选择后调）：确认框标价，确认走 feedPetWithStones
+     * 灵石喂养入口（灵兽园卡片「喂养」按钮）：确认框标价，确认走 feedPetWithStones
      */
     _handleStoneFeed(instanceId, times = 1) {
         const pets = this.game.persistentState.player.pets;
@@ -722,26 +642,6 @@ class PetSystem {
             const result = this.feedPetWithStones(instanceId, times);
             this._notifyResult(result);
             this.renderPetManagementPanel();
-        });
-    }
-
-    /**
-     * 孵化灵兽蛋（灵兽园「孵化」按钮）：确认框标价 → hatchEgg；成功后刷新面板并预览新灵兽
-     */
-    _handleHatch(eggId) {
-        const egg = PetSystem.PET_EGGS.find(e => e.id === eggId);
-        const price = egg && (this.game.metadata.sectPetEggs || {})[eggId];
-        if (!egg || !price) return;
-        const typeName = this.game.metadata.petTypes?.find(t => t.id === egg.petTypeId)?.name || egg.petTypeId;
-        return this._confirm('孵化灵兽蛋', `孵化【${typeName}蛋】？\n消耗灵石 ${price}，品质随机（凡60%/灵25%/仙12%/神3%）`,
-            { confirmText: '孵化' }).then((confirmed) => {
-            if (!confirmed) return;
-            const result = this.hatchEgg(eggId);
-            this._notifyResult(result);
-            this.renderPetManagementPanel();
-            if (result.success && result.pet) {
-                requestAnimationFrame(() => this.showPetPreview(result.pet));
-            }
         });
     }
 

@@ -1,14 +1,14 @@
 /**
- * petSystem.js 灵兽园玩法（2026-12-29）—— 灵石喂养 / 灵兽蛋孵化 / 图鉴收集加成
+ * petSystem.js 灵兽园玩法（2026-12-29）—— 灵石喂养 / 品质通道分化 / 图鉴收集加成
  *
- * 背景：灵兽园原来只是重复打开 dock 的灵兽管理面板；本轮给它宗门专属功能：
- *   1. feedPetWithStones   花灵石买灵兽经验（+FEED_EXP_PER/次，价 = 2.5 × 等级²），不限出战
- *   2. hatchEgg            灵石孵化灵兽蛋（metadata.sectPetEggs 价表 + PET_EGGS[].minQuality 保底）
- *   3. getPetCodexBonus    图鉴每收集齐一个种类全品质 → 全体灵兽攻 / 血 +3%（getPetStats 接线）
+ * 背景：灵兽园只管养（喂养 / 喂灵兽 / 放生），买蛋在坊市 metadata.shop.items（type: 'pet_egg'，买即孵化），
+ * 仙玉蛋在仙玉阁 jadeShop（type: 'pet'）。两条获取途径的品质通道分化（2026-12-29 用户定案）：
+ *   - 灵石通道 QUALITY_WEIGHTS      凡80/灵18/仙1.9/神0.1 —— 高品质合计 2%，神品千分之一
+ *   - 仙玉通道 QUALITY_WEIGHTS_JADE 灵70/仙27/神3（灵品保底）—— 充值价值锚点
  *
  * 全部走真实 PetSystem / CollectionSystem（真实 metadata.petTypes），随机源走 CombatEngine 可注入 PRNG。
  */
-import { describe, it, expect, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, afterEach } from 'vitest';
 import { PetSystem } from '../../petSystem.js';
 import { CollectionSystem } from '../../collectionSystem.js';
 import { CombatEngine } from '../../src/combat/CombatEngine.js';
@@ -125,68 +125,64 @@ describe('灵兽园 · 灵石喂养 feedPetWithStones（真实 PetSystem）', ()
     });
 });
 
-describe('灵兽园 · 孵化 hatchEgg（真实 PetSystem + 真实价表）', () => {
-    it('价表完整性：PET_EGGS 5 种都在 metadata.sectPetEggs 里有价、petTypeId 都在 metadata.petTypes 里', () => {
-        expect(PetSystem.PET_EGGS).toHaveLength(5);
-        const typeIds = gameMetadata.petTypes.map(t => t.id);
-        for (const egg of PetSystem.PET_EGGS) {
-            expect(gameMetadata.sectPetEggs[egg.id], egg.id).toBeGreaterThan(0);
-            expect(typeIds, egg.petTypeId).toContain(egg.petTypeId);
+describe('品质通道分化（2026-12-29 用户定案：保住仙玉的价值锚点）', () => {
+    it('权重表：灵石通道 [80,18,1.9,0.1]（高品质 2%）、仙玉通道 [0,70,27,3]（灵品保底）', () => {
+        expect(PetSystem.QUALITY_WEIGHTS).toEqual([80, 18, 1.9, 0.1]);
+        expect(PetSystem.QUALITY_WEIGHTS_JADE).toEqual([0, 70, 27, 3]);
+    });
+
+    it('灵石通道：rng 注入验证边界——0→凡、0.8→灵、0.981→仙、0.999→神', () => {
+        const g = makeGame();
+        // roll = rand()×100 依次减权重；[80,18,1.9,0.1] 累计 80 / 98 / 99.9 / 100。
+        // roll 恰好落在累计边界（如 0.98×100=98）→ 剩 0 ≤ 0 归上一档（灵品），仙品从 0.981 起
+        CombatEngine.rng = () => 0.0;      // roll 0    → 凡品
+        expect(g.petSystem._rollQuality('stone')).toBe(0);
+        CombatEngine.rng = () => 0.799;    // roll 79.9 → 凡品
+        expect(g.petSystem._rollQuality('stone')).toBe(0);
+        CombatEngine.rng = () => 0.801;    // roll 80.1 → 灵品
+        expect(g.petSystem._rollQuality('stone')).toBe(1);
+        CombatEngine.rng = () => 0.981;    // roll 98.1 → 仙品
+        expect(g.petSystem._rollQuality('stone')).toBe(2);
+        CombatEngine.rng = () => 0.999;    // roll 99.9 → 神品
+        expect(g.petSystem._rollQuality('stone')).toBe(3);
+    });
+
+    it('仙玉通道：rng 注入验证——0→灵（凡品权重 0，摇不出来）、0.701→仙、0.971→神', () => {
+        const g = makeGame();
+        CombatEngine.rng = () => 0.0;      // roll 0    → 灵品（保底语义：凡品权重 0）
+        expect(g.petSystem._rollQuality('jade')).toBe(1);
+        CombatEngine.rng = () => 0.699;    // roll 69.9 → 灵品
+        expect(g.petSystem._rollQuality('jade')).toBe(1);
+        CombatEngine.rng = () => 0.701;    // roll 70.1 → 仙品
+        expect(g.petSystem._rollQuality('jade')).toBe(2);
+        CombatEngine.rng = () => 0.971;    // roll 97.1 → 神品
+        expect(g.petSystem._rollQuality('jade')).toBe(3);
+    });
+
+    it('createPetInstance：channel 透传 _rollQuality；forceQuality 仍优先', () => {
+        const g = makeGame();
+        CombatEngine.rng = () => 0.0;      // stone 通道 → 凡品
+        expect(g.petSystem.createPetInstance('spirit_fox', undefined, 'stone').quality).toBe(0);
+        CombatEngine.rng = () => 0.0;      // jade 通道 → 灵品（凡品权重 0）
+        expect(g.petSystem.createPetInstance('spirit_fox', undefined, 'jade').quality).toBe(1);
+        CombatEngine.rng = () => 0.999;    // forceQuality 优先于通道
+        expect(g.petSystem.createPetInstance('spirit_fox', 2, 'jade').quality).toBe(2);
+    });
+
+    it('大样本蒙特洛：jade 通道 3000 只 0 凡品、仙品率 ≈ 27%±5、stone 通道神品率 ≤ 1%', () => {
+        const g = makeGame();
+        let jade0 = 0, jade2 = 0, jade3 = 0, stone3 = 0;
+        const N = 3000;
+        for (let i = 0; i < N; i++) {
+            if (g.petSystem.createPetInstance('spirit_fox', undefined, 'jade').quality === 0) jade0++;
+            if (g.petSystem.createPetInstance('spirit_fox', undefined, 'jade').quality === 2) jade2++;
+            if (g.petSystem.createPetInstance('spirit_fox', undefined, 'jade').quality === 3) jade3++;
+            if (g.petSystem.createPetInstance('spirit_fox', undefined, 'stone').quality === 3) stone3++;
         }
-    });
-
-    it('正常孵化：扣灵石、灵兽入 owned、记录进图鉴、存档', () => {
-        CombatEngine.rng = () => 0.999999;                            // _rollQuality → 神品（roll 最末档）
-        const g = makeGame({ stones: 1000 });
-        const price = g.metadata.sectPetEggs.egg_fox;
-        const r = g.petSystem.hatchEgg('egg_fox');
-        expect(r.success).toBe(true);
-        expect(g.persistentState.resources.spiritStones).toBe(1000 - price);
-        expect(g.persistentState.player.pets.owned).toHaveLength(1);
-        expect(g.persistentState.player.pets.owned[0].typeId).toBe('spirit_fox');
-        expect(g.persistentState.player.pets.owned[0].quality).toBe(3);
-        expect(g.persistentState.collection.pets).toContain('spirit_fox_3');
-        expect(g.saved).toBe(1);
-    });
-
-    it('minQuality 保底：rng 摇到凡品（< 保底）→ 抬到保底品质', () => {
-        // 造一颗仙品保底蛋验证抬升逻辑（minQuality=2 = JadeShop 仙玉蛋同款语义）
-        const g = makeGame({ stones: 1000 });
-        CombatEngine.rng = () => 0.0;                                 // roll → 凡品(0)
-        g.petSystem.hatchEgg('egg_fox');
-        // egg_fox minQuality=0 → 凡品照常
-        expect(g.persistentState.player.pets.owned[0].quality).toBe(0);
-        // minQuality=2 的蛋：摇 0 → 抬 2
-        g.petSystem.persistentState = g.persistentState;
-        const egg = { id: 'egg_test', petTypeId: 'spirit_fox', minQuality: 2 };
-        PetSystem.PET_EGGS.push(egg);
-        g.metadata.sectPetEggs.egg_test = 100;
-        CombatEngine.rng = () => 0.0;
-        const r = g.petSystem.hatchEgg('egg_test');
-        expect(r.success).toBe(true);
-        expect(r.pet.quality).toBe(2);
-        PetSystem.PET_EGGS.pop();                                     // 还原静态表
-        delete g.metadata.sectPetEggs.egg_test;
-    });
-
-    it('灵石不足 → 失败不扣；未知蛋 / 未配价 → 失败', () => {
-        const g = makeGame({ stones: 0 });
-        expect(g.petSystem.hatchEgg('egg_fox').success).toBe(false);
-        const g2 = makeGame({ stones: 1000 });
-        expect(g2.petSystem.hatchEgg('no_such_egg').success).toBe(false);
-        delete g2.metadata.sectPetEggs.egg_fox;
-        expect(g2.petSystem.hatchEgg('egg_fox').success).toBe(false); // 价表漂移防御
-    });
-
-    it('孵化失败（配置漂移 petTypeId 不存在）→ 退灵石', () => {
-        const g = makeGame({ stones: 500 });
-        PetSystem.PET_EGGS.push({ id: 'egg_bad', petTypeId: 'ghost_pet', minQuality: 0 });
-        g.metadata.sectPetEggs.egg_bad = 100;
-        const r = g.petSystem.hatchEgg('egg_bad');
-        expect(r.success).toBe(false);
-        expect(g.persistentState.resources.spiritStones).toBe(500);   // 全额退还
-        PetSystem.PET_EGGS.pop();
-        delete g.metadata.sectPetEggs.egg_bad;
+        expect(jade0).toBe(0);                                            // 灵品保底：凡品权重 0
+        expect(Math.abs(jade2 / N - 0.27)).toBeLessThan(0.05);            // 仙品 27%
+        expect(jade3 / N).toBeGreaterThan(0.01);                          // 神品 ~3%
+        expect(stone3 / N).toBeLessThan(0.01);                            // 神品 ~0.1%
     });
 });
 

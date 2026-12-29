@@ -844,6 +844,24 @@
                 this.renderShop();
             });
             return; // 提前返回，UI更新在回调中处理
+        } else if (item.type === 'pet_egg') {
+            // 灵兽蛋（2026-12-29 从灵兽园移入坊市，买即孵化）：品质走灵石通道 QUALITY_WEIGHTS（凡80/灵18/仙1.9/神0.1），
+            // 仙玉蛋（jadeShop type:'pet'）走仙玉通道灵品保底——两条获取途径的价值分层在这里分岔
+            const pet = this.petSystem?.createPetInstance(item.petTypeId, undefined, 'stone');
+            if (!pet) {
+                // 创建失败（配置漂移）：退灵石
+                this.persistentState.resources.spiritStones += item.price;
+                this.addBattleLog('灵兽蛋孵化失败，灵石已退还！');
+                return;
+            }
+            this.petSystem.addPet(pet);
+            // 第一只灵兽自动出战
+            const pets = this.persistentState.player.pets;
+            if (pets.owned.length === 1) {
+                this.petSystem.setActivePet(pet.instanceId);
+            }
+            const qualityInfo = this.petSystem.constructor.QUALITIES[pet.quality || 0];
+            this.addBattleLog(`孵化成功！获得【${qualityInfo.name} ${pet.name}】，已入灵兽园！`);
         } else if (item.type === 'equipment') {
             // 固定装备类物品（保留兼容性）
             const equipment = {

@@ -436,19 +436,21 @@ describe('B4 · 灵石商店白装宝箱（game.js::renderShop ← metadata.shop
         expect(body).toContain(`data-fa="<i class='fa \${faIcon}'></i>" onerror="this.outerHTML=this.dataset.fa"`);
     });
 
-    test('真实方法：真实 shop.items → 6 药水 <img>（POTION_IMAGES）+ 白装宝箱 <img src=shop-box-white-cut.webp>（item.image），0 个裸 FA（FA 只在 data-fa 兜底属性里）', () => {
+    test('真实方法：真实 shop.items → 6 药水 + 白装宝箱 + 5 灵石蛋全 <img>（item.image / POTION_IMAGES），0 个裸 FA（FA 只在 data-fa 兜底属性里）', () => {
         const items = gameMetadata.shop.items;
-        expect(items).toHaveLength(7);
+        expect(items).toHaveLength(12);                               // 6 药水 + 白装宝箱 + 5 灵石蛋（2026-12-29 坊市上架）
         const box = items.find(i => i.id === 'white_equipment_box');
         expect(box.type).toBe('random_equipment');
         expect(box.image).toBe('Images/qstyle/shop-box-white-cut.webp');
         expect(existsSync(new URL(box.image, ROOT)), box.image).toBe(true);
+        const eggs = items.filter(i => i.type === 'pet_egg');
+        expect(eggs).toHaveLength(5);
         const html = renderShop(items);
-        expect((html.match(/<img class="q-shop-icon-img" src="/g) || []).length).toBe(7);
+        expect((html.match(/<img class="q-shop-icon-img" src="/g) || []).length).toBe(12);
         expect(html).toContain(`src="Images/qstyle/shop-box-white-cut.webp"`);
         expect(html).not.toMatch(/q-shop-icon q-shop-icon-\w+"><i class="fa /);   // 外壳里直接是 FA = 没走图
-        // 7 商品兜底 + 7 价签灵石图兜底（2026-12-29 价签换 Q 版灵石图，resIconImg 的 FA 兜底也带 data-fa）
-        expect((html.match(/data-fa="/g) || []).length).toBe(14);
+        // 12 商品兜底 + 12 价签灵石图兜底（2026-12-29 价签换 Q 版灵石图，resIconImg 的 FA 兜底也带 data-fa）
+        expect((html.match(/data-fa="/g) || []).length).toBe(24);
     });
 
     test('真实方法：item 没有 image（老 metadata）→ 宝箱回退 fa-box-open FA；药水仍走 POTION_IMAGES', () => {
