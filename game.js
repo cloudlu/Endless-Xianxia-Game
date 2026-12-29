@@ -7968,12 +7968,33 @@ class EndlessCultivationGame {
         const menu = document.createElement('div');
         menu.id = 'battle-potion-menu';
         menu.className = 'absolute bottom-20 right-4 z-50 bg-dark-card rounded-xl border-2 border-spirit/50 shadow-2xl p-2.5 w-72';
+        // 战斗内顶部用量统计（2026-12-29 用户「先做没有提醒用了多少」）：回血/回蓝 各「已用 N/3」，
+        // 本回合已用的类别标黄点。非战斗打开没有场限概念，不显示这行。
+        const inBattleNow = !!this.transientState?.battle?.inBattle;
+        const pu = inBattleNow ? (this.transientState.battle.potionsUsed || {}) : null;
+        const usageRow = inBattleNow ? `
+            <div class="flex items-center gap-3 text-[10px] text-ink-soft px-1 pb-1.5">
+                <span class="font-bold text-ink">本场已用</span>
+                <span class="${pu.heal > 0 ? 'text-red-400 font-bold' : ''}">回血 ${pu.heal || 0}/3</span>
+                <span class="${pu.energy > 0 ? 'text-spirit font-bold' : ''}">回蓝 ${pu.energy || 0}/3</span>
+                <span class="flex items-center gap-1 ${pu.healThisTurn ? 'text-yellow-400' : ''}">${pu.healThisTurn ? '<span class="w-1.5 h-1.5 rounded-full bg-yellow-400 inline-block"></span>' : ''}本回合</span>
+            </div>` : '';
         // 图标卡片网格（2026-12-29：长列表 → 2 列卡片；同名合并 ×N 徽章；点卡即用一瓶）
         menu.innerHTML =
             `<div class="text-xs text-ink-soft px-1 pb-1.5">背包药剂（点卡使用一瓶）</div>` +
+            usageRow +
             `<div class="grid grid-cols-2 gap-1.5">` +
             items.map((it, i) => {
                 const iconUrl = this._potionIconUrl(it.potion);
+                // 卡片副行：战斗内回复类药显示「本回合已用 / 本场还能喝 N」；其余显示描述
+                let sub = it.description || '';
+                if (inBattleNow) {
+                    const kind = it.potion.effect === 'heal' ? 'heal' : it.potion.effect === 'energy' ? 'energy' : null;
+                    if (kind) {
+                        const left = Math.max(0, 3 - (pu[kind] || 0));
+                        sub = it.disabled ? '不可用' : `本场还能喝 ${left} 瓶`;
+                    }
+                }
                 return `
                 <button data-idx="${i}" ${it.disabled ? 'disabled' : ''}
                     class="relative text-left px-2 py-1.5 rounded-lg border border-ink/15 ${it.disabled ? 'opacity-40 cursor-not-allowed' : 'hover:bg-paper-3 active:translate-y-px'} bg-paper flex items-center gap-2">
@@ -7982,7 +8003,7 @@ class EndlessCultivationGame {
                         : `<span class="w-8 h-8 rounded-md q-inset flex items-center justify-center shrink-0"><i class="fa fa-flask text-spirit text-sm"></i></span>`}
                     <span class="min-w-0">
                         <span class="block text-xs font-bold text-ink truncate">${it.name}</span>
-                        <span class="block text-[10px] text-ink-soft truncate">${it.disabled ? '不可用' : (it.description || '')}</span>
+                        <span class="block text-[10px] text-ink-soft truncate">${sub}</span>
                     </span>
                     ${it.count > 1 ? `<span class="absolute -top-1.5 -right-1.5 min-w-[18px] h-[18px] px-1 rounded-full bg-spirit text-white text-[10px] font-bold flex items-center justify-center shadow">×${it.count}</span>` : ''}
                 </button>`;

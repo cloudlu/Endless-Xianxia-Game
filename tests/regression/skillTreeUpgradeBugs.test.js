@@ -603,9 +603,19 @@ describe('战斗选药菜单重排（2026-12-29 用户 report「药水多了后�
         expect(body).toMatch(/count\+\+|count \+= 1/);        // 计数
         expect(GAME_SRC).toMatch(/_potionIconUrl\(potion\) \{/);
         expect(GAME_SRC).toMatch(/potion-\$\{key\}-cut\.webp/);   // Q 版药水图
-        const menuBody = GAME_SRC.slice(GAME_SRC.indexOf('_showBattlePotionMenu(items) {'), GAME_SRC.indexOf('_showBattlePotionMenu(items) {') + 2400);
+        const menuStart = GAME_SRC.indexOf('_showBattlePotionMenu(items) {');
+        const menuBody = GAME_SRC.slice(menuStart, GAME_SRC.indexOf('_consumePotionInBattle(potion) {'));   // 方法体到下一个方法为止
         expect(menuBody).toMatch(/grid grid-cols-2/);          // 网格
         expect(menuBody).toMatch(/×\$\{it\.count\}/);          // 数量徽章
+    });
+
+    it('源码契约：菜单标题实时显示各类用量（2026-12-29 用户「先做没有提醒用了多少」）：heal/energy 已用 N/3 + 本回合已用标记', () => {
+        const menuBody = GAME_SRC.slice(GAME_SRC.indexOf('_showBattlePotionMenu(items) {'), GAME_SRC.indexOf('_showBattlePotionMenu(items) {') + 3200);
+        // 战斗内（inBattle）才显示用量行；标题带「本场已用」
+        expect(menuBody).toMatch(/本场已用/);
+        expect(menuBody).toMatch(/potionsUsed/);
+        // 卡片副行显示该类剩余场限（「本场还能喝 N」）
+        expect(menuBody).toMatch(/left\d*/);
     });
 
     it('源码契约：药水按钮换背包图（q-potion-btn-img + dock-inventory-cut.webp），FA 烧瓶 onerror 降级兜底；「去修炼」入口已删', () => {
