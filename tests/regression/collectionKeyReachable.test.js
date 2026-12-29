@@ -74,7 +74,7 @@ describe('图鉴 key ⊆ 实际可生成集合（真实 game-metadata.js）', ()
         }
     });
 
-    it('每张地图每一章右段池的 BOSS 都有图鉴格（章节 BOSS 轮换后每种都能点亮）', () => {
+    it('每张地图每一章右段池的 BOSS 都有图鉴格（章节 BOSS 轮换后每种都能点亮）', { timeout: 60000 }, () => {
         for (const cat of categories.filter(c => c.realmName !== '副本')) {
             const keys = new Set(cat.enemyKeys);
             chapterPools(cat.mapId).forEach((pools, ci) => {

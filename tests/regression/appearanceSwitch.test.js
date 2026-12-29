@@ -78,7 +78,7 @@ describe('人物形象自由切换：qart 决策层（appearance.tier 覆盖）'
         expect(env.sandbox.QArt.heroUrl(g)).toContain('female-3-cut');
     });
 
-    it('行为：heroTierUrl 按指定档出 URL（不走校验——切换器预览未解锁档用）', () => {
+    it('行为：heroTierUrl 按指定档出 URL（不走校验——存档手改越权档时 renderAppearanceSwitcher 兜底出图用）', () => {
         const g = mkGame(env, { realm: 0, appearance: { tier: null } });
         expect(env.sandbox.QArt.heroTierUrl(g, 4)).toContain('male-5-cut');
         expect(env.sandbox.QArt.heroTierUrl(g, 0)).toContain('male-1-cut');
@@ -94,14 +94,12 @@ describe('人物形象自由切换：存档迁移 + 面板方法', () => {
         expect(read('game.js')).toMatch(/appearance/);
     });
 
-    it('行为：setAppearanceTier 写档 + 越权拒绝；clearAppearanceTier 回自动', () => {
+    it('行为：setAppearanceTier 写档 + 越权拒绝', () => {
         const g = mkGame(env, { realm: 6, appearance: null });
         g.setAppearanceTier(2);
         expect(g.persistentState.player.appearance.tier).toBe(2);
         g.setAppearanceTier(4);                                // realm 6 解锁到档3（index 2）→ 拒绝
         expect(g.persistentState.player.appearance.tier).toBe(2);
-        g.clearAppearanceTier();
-        expect(g.persistentState.player.appearance.tier).toBeNull();
     });
 });
 
@@ -115,31 +113,39 @@ describe('人物形象自由切换：人物面板左右按钮 UI', () => {
         expect(HTML_SRC).toMatch(/id="appearance-status"/);
     });
 
-    it('源码契约：game-ui-modal.js 有循环导航 + 渲染 + 穿上三件套', () => {
+    it('源码契约：game-ui-modal.js 有循环导航 + 渲染 + 穿上；无自动/固定模式、无预览机制（三次定案收敛）', () => {
         expect(GAME_UI_SRC).toMatch(/_appearanceCycle/);
         expect(GAME_UI_SRC).toMatch(/P\.renderAppearanceSwitcher = function/);
         expect(GAME_UI_SRC).toMatch(/P\.setAppearanceTier = function/);
-        expect(GAME_UI_SRC).toMatch(/P\.clearAppearanceTier = function/);
+        expect(GAME_UI_SRC).not.toMatch(/_appearancePreviewTier/);
+        expect(GAME_UI_SRC).not.toMatch(/_appearanceCycleLength/);
+        expect(GAME_UI_SRC).not.toMatch(/_appearanceCyclePos/);
+        expect(GAME_UI_SRC).not.toMatch(/clearAppearanceTier/);
+        expect(GAME_UI_SRC).not.toMatch(/自动跟随/);
+        expect(GAME_UI_SRC).not.toMatch(/已固定/);
+        expect(GAME_UI_SRC).not.toMatch(/grayscale/);
     });
 
-    it('行为：prev/next 在「自动+5档」循环里环绕，未解锁档只预览不穿上', () => {
+    it('行为：prev/next 只在已解锁档里环绕（起点=生效档），未解锁档与「自动位」都不存在', () => {
         const g = mkGame(env, { realm: 3, appearance: { tier: null } });   // 解锁档 index 0..1（realm 3 < HERO_TIERS[1]=4）
         g.updateCharacterBodyImageModal = () => {};              // UI 刷新桩
         g.renderAppearanceSwitcher = () => {};
         g._skillConfigToast = () => {};
         g.updateCharacterBodyImage = () => {};
-        g._appearanceCyclePrev();                                // 自动往左 → 环绕到档5（未解锁 → 只预览不穿上）
-        expect(g.persistentState.player.appearance.tier).toBeNull();
-        expect(g._appearancePreviewTier).toBe(4);                // 预览态
-        g._appearanceCycleNext();                                // 回绕到自动
-        expect(g.persistentState.player.appearance.tier).toBeNull();
-        expect(g._appearancePreviewTier).toBeUndefined();
-        g._appearanceCycleNext();                                // 自动 → 档1（已解锁，穿上）
+        // 生效档 = 档2 index 1（存档 null → 境界推导：realm 3 ≥ 阈值2 → 档2）；循环列表 = [档1, 档2]
+        g._appearanceCycleNext();                                // 档2 → 档1
         expect(g.persistentState.player.appearance.tier).toBe(0);
-        g._appearanceCycleNext();                                // 档1 → 档2（realm 3 已解锁档2? HERO_TIERS=[2,4,..]，realm3 → unlocked=1 → 档2(index1) 已解锁）
+        g._appearanceCycleNext();                                // 档1 → 档2
         expect(g.persistentState.player.appearance.tier).toBe(1);
-        g._appearanceCycleNext();                                // 档2 → 档3（未解锁 → 只预览）
+        g._appearanceCycleNext();                                // 档2 → 环绕回档1（不能到未解锁的档3）
+        expect(g.persistentState.player.appearance.tier).toBe(0);
+        g._appearanceCyclePrev();                                // 档1 → 档2
         expect(g.persistentState.player.appearance.tier).toBe(1);
-        expect(g._appearancePreviewTier).toBe(2);
+        g._appearanceCyclePrev();                                // 档2 → 环绕回档1（没有「自动位」可停）
+        expect(g.persistentState.player.appearance.tier).toBe(0);
+        // 存档层 null 语义：从未手动选过 → 境界提升自动跟随新形象；手动选过 → 固定（不被顶掉）
+        const g2 = mkGame(env, { realm: 3, appearance: { tier: null } });
+        g2._appearanceCycleNext();
+        expect(g2.persistentState.player.appearance.tier).toBe(0);   // 第一次手动选择 → 写档
     });
 });

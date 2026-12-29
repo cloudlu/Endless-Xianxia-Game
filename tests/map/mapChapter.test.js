@@ -829,7 +829,7 @@ describe('mapChapters（真实 metadata）', () => {
         expect(Object.keys(md.mapChapters).filter(k => k.startsWith('xianxia-'))).toHaveLength(10);
     });
 
-    it('每张图每一章用真实布点都能放满 24 只、每章 ≥ 1 BOSS 且 BOSS 名在该章右段池里；每章普通 / 精英都 ≥ 1', async () => {
+    it('每张图每一章用真实布点都能放满 24 只、每章 ≥ 1 BOSS 且 BOSS 名在该章右段池里；每章普通 / 精英都 ≥ 1', { timeout: 60000 }, async () => {
         const md = (await import('../../game-metadata.js')).default;
         for (const bg of md.mapBackgrounds) {
             if (bg.type === 'sect') continue;

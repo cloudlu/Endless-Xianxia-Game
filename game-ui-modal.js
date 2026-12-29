@@ -201,8 +201,7 @@
             modal.classList.remove('hidden');
             // 更新弹框内的数据
             this.updateCharacterModal();
-            // 「形象切换器」复位预览态（上次按到未解锁档没确认，重开面板不该残留灰度预览）
-            this._appearancePreviewTier = undefined;
+            // 「形象切换器」状态行 + 大图对齐当前形象（面板关闭期间可能升过级换过档）
             this.renderAppearanceSwitcher();
             // 面板关闭期间可能已升级 / 获得突破石，重新计算突破按钮状态
             this.updateBreakthroughState();
@@ -407,45 +406,24 @@
         }
     }
 
-    // ==================== 人物形象自由切换（2026-12-29 用户定案） ====================
-    // 交互：人物面板立绘左右按钮循环「自动 → 档1..档5」；大图实时预览（所见即所得）；
-    // 未解锁档只灰度预览不穿上；入口只在人物面板（战斗弹窗全屏天然挡住，无锁代码）。
-
-    /** 形象循环长度：1 个「自动」位 + 5 个档位（QArt.HERO_TIERS 4 个阈值 → 5 档；取不到时兜底 4 档） */
-    P._appearanceCycleLength = function () {
-        const QArt = typeof window !== 'undefined' ? window.QArt : null;
-        const tiers = QArt && QArt.HERO_TIERS ? QArt.HERO_TIERS.length : 4;
-        return 1 + tiers + 1;
-    }
-
-    /** 当前循环位置：预览态（按到未解锁档）→ preview+1；否则 appearance.tier null/缺 → 0（自动）、tier+1 */
-    P._appearanceCyclePos = function () {
-        if (this._appearancePreviewTier !== undefined && this._appearancePreviewTier !== null) {
-            return this._appearancePreviewTier + 1;
-        }
-        const tier = this.persistentState?.player?.appearance?.tier;
-        return (tier === null || tier === undefined) ? 0 : tier + 1;
-    }
+    // ==================== 人物形象自由切换（2026-12-29 用户三次定案收敛） ====================
+    // ① 形象可以自由切换自己已解锁的；② 未解锁档左右键**选不到**（不在循环里）；
+    // ③ 不区分「自动/固定」——循环列表就是已解锁档，选中的即「当前」，UI 不出现自动/固定字样。
+    // 存档层 appearance.tier: null（从未手动选过 → 跟随境界）/ 0..4（手动选过 → 生效档），
+    // 语义只体现在境界提升时（选过的不被新形象顶掉），UI 永远只显示「当前：xx」。
 
     /**
-     * 左右按钮循环（dir = -1 / +1，环绕）。
-     * 位置 → 档：0 = 自动（清 tier 回跟随）；1..5 = 固定档 0..4 —— **已解锁才写档**（越权档只预览：
-     * 大图灰度 + 状态行锁标提示，再按一下就过去，不弹提示打断）。
+     * 左右按钮循环（dir = -1 / +1，环绕）。循环列表 = **已解锁档**。
+     * 起点 = 生效档（effectiveHeroTier：存档 null 时即境界推导档），左右在解锁档列表里环绕。
      */
     P._appearanceCycle = function (dir) {
-        const len = this._appearanceCycleLength();
         const QArt = typeof window !== 'undefined' ? window.QArt : null;
         const realm = this.persistentState?.player?.realm?.currentRealm || 0;
         const unlockedMax = QArt && QArt.heroTier ? QArt.heroTier(realm) : 0;   // 已解锁最高档 index
-        const pos = (this._appearanceCyclePos() + dir + len) % len;
-        const wantTier = pos - 1;                          // -1 = 自动位
-        if (wantTier >= 0 && wantTier > unlockedMax) {
-            this._appearancePreviewTier = wantTier;        // 未解锁：只预览，不写 appearance
-        } else {
-            this._appearancePreviewTier = undefined;
-            if (wantTier < 0) this.clearAppearanceTier();
-            else this.setAppearanceTier(wantTier);
-        }
+        const len = unlockedMax + 1;
+        const current = QArt && QArt.effectiveHeroTier ? QArt.effectiveHeroTier(this) : 0;
+        const target = (current + dir + len) % len;
+        this.setAppearanceTier(target);
         this.updateCharacterBodyImageModal();
         this.renderAppearanceSwitcher();
     }
@@ -454,8 +432,8 @@
     P._appearanceCycleNext = function () { this._appearanceCycle(1); }
 
     /**
-     * 渲染切换器状态行：进度点 ●○○○○（当前档金色）+ 模式文字（自动跟随 / 已固定：xx / 🔒 上级境界解锁）。
-     * 大图灰度也在这里同步（预览未解锁档时 grayscale）。
+     * 渲染切换器状态行：进度点 ●（当前形象金色）+ 「当前：xx」。档名取 realmConfig 境界名
+     * （档 t 的代表境界：t=0 → realm 0；t>0 → 阈值 HERO_TIERS[t-1]），与境界显示同源。
      */
     P.renderAppearanceSwitcher = function () {
         const statusEl = document.getElementById('appearance-status');
@@ -463,30 +441,21 @@
         const QArt = typeof window !== 'undefined' ? window.QArt : null;
         const realm = this.persistentState?.player?.realm?.currentRealm || 0;
         const unlockedMax = QArt && QArt.heroTier ? QArt.heroTier(realm) : 0;
-        const preview = this._appearancePreviewTier;
-        const activeTier = (preview !== undefined && preview !== null) ? preview
-            : (QArt && QArt.effectiveHeroTier ? QArt.effectiveHeroTier(this) : 0);
-        const tierName = (t) => ['凡人', '炼气', '筑基', '金丹', '元婴', '化神'][t + 1] || ('档' + (t + 1));
-        const dots = Array.from({ length: 5 }, (_, i) =>
+        const activeTier = QArt && QArt.effectiveHeroTier ? QArt.effectiveHeroTier(this) : 0;
+        const thresholds = QArt && QArt.HERO_TIERS ? QArt.HERO_TIERS : [2, 4, 6, 8];
+        const tierLabel = (t) => this.metadata?.realmConfig?.[t === 0 ? 0 : thresholds[t - 1]]?.name || ('档' + (t + 1));
+        const dots = Array.from({ length: unlockedMax + 1 }, (_, i) =>
             `<span class="${i === activeTier ? 'text-gold-ink' : 'text-ink-faint'}">●</span>`).join('');
-        const locked = preview !== undefined && preview !== null && preview > unlockedMax;
-        const tierNow = this.persistentState?.player?.appearance?.tier;
-        const modeText = locked
-            ? `<span class="text-ink-soft">🔒 ${tierName(preview)}形象 · 上级境界解锁</span>`
-            : (tierNow === null || tierNow === undefined)
-                ? `自动跟随境界（当前 ${tierName(unlockedMax)}）`
-                : `已固定：${tierName(tierNow)}`;
-        statusEl.innerHTML = `<span class="flex items-center gap-0.5 text-[10px]">${dots}</span><span class="text-[11px] text-ink-soft">${modeText}</span>`;
-        // 大图：预览未解锁档 → 直接换那张立绘的灰度版（玩家提前看到下一形态长什么样，再按一下就过去，不打断）；其它 → 真实形象
+        statusEl.innerHTML = `<span class="flex items-center gap-0.5 text-[10px]">${dots}</span><span class="text-[11px] text-ink-soft">当前：${tierLabel(activeTier)}</span>`;
+        // 大图始终真实形象
         const img = document.getElementById('character-body-modal');
         if (img && QArt && QArt.heroTierUrl) {
-            const url = (locked && preview !== null) ? QArt.heroTierUrl(this, preview) : this.getCharacterArtUrl();
+            const url = this.getCharacterArtUrl();
             if (img.dataset.appearanceUrl !== url) {
                 img.dataset.appearanceUrl = url;
                 img.src = url;
             }
         }
-        if (img) img.style.filter = locked ? 'grayscale(1) opacity(0.55)' : '';
     }
 
     /**
@@ -503,14 +472,6 @@
         p.appearance.tier = tier;
         this.updateCharacterBodyImage();               // 面板外立绘 + 头像同步
         this._skillConfigToast('形象已切换', '地图立即更换，战斗下一场生效', 'spirit', 'fa-wand-magic-sparkles');
-    }
-
-    /** 回到自动跟随境界 */
-    P.clearAppearanceTier = function () {
-        const p = this.persistentState.player;
-        if (!p.appearance || typeof p.appearance !== 'object') p.appearance = { tier: null };
-        p.appearance.tier = null;
-        this.updateCharacterBodyImage();
     }
 
     // 更新技能树模态窗口内容
