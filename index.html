@@ -10,6 +10,55 @@
          生成方式见 docs/guides/development.md「字体子集」。font-display:swap 保证弱网不阻塞渲染，回退到系统字体栈。 -->
     <link rel="preload" href="lib/fonts/RHR-CN-Regular.woff2" as="font" type="font/woff2" crossorigin>
     <link rel="preload" href="lib/fonts/RHR-CN-Bold.woff2" as="font" type="font/woff2" crossorigin>
+    <!-- 启动遮罩（2026-12-29 玩家「刷新变快了，但 load 过程中都是乱的布局」）：boot 提前 ~3 秒后，
+         defer 脚本执行期 / 存档拉取期裸布局外露。样式放 head（body 解析前就绪）、遮罩 div = body
+         第一个子元素，浏览器立即渲染：只见 Q 版背景图 + loading 印记。全部内联 CSS，不依赖
+         tailwind-play 运行时（那正是「乱」的来源）。游戏就绪（initAfterLogin 尾段 UI 首帧完）
+         由 game-world.js::revealGameIfSplashed 加 .boot-reveal 淡出揭出；未登录跳转 login.html
+         前也揭（不把跳转前页面锁死在背景图上）。背景用宗门第一段 map-sect-1.webp（出生图，
+         server.js 缓存分级里已有）。 -->
+    <style>
+        #boot-splash {
+            position: fixed;
+            inset: 0;
+            z-index: 9999;
+            background-color: #FFF8EC;
+            background-image:
+                radial-gradient(ellipse at 15% 85%, rgba(47, 181, 176, 0.14) 0%, transparent 55%),
+                radial-gradient(ellipse at 85% 10%, rgba(246, 183, 60, 0.16) 0%, transparent 55%),
+                url('Images/qstyle/map-sect-1.webp');
+            background-size: cover;
+            background-position: center;
+            transition: opacity 0.4s ease;
+        }
+        #boot-splash.boot-reveal {
+            opacity: 0;
+            pointer-events: none;
+        }
+        #boot-splash .boot-mark {
+            position: absolute;
+            left: 50%;
+            bottom: 12%;
+            transform: translateX(-50%);
+            font: 500 15px/1.6 "GameFont", system-ui, sans-serif;
+            color: #7A6560;
+            letter-spacing: 0.2em;
+            animation: boot-pulse 1.6s ease-in-out infinite;
+        }
+        #boot-splash .boot-mark::after {
+            content: '';
+            display: block;
+            margin: 10px auto 0;
+            width: 46px;
+            height: 3px;
+            border-radius: 2px;
+            background: linear-gradient(90deg, transparent, #2FB5B0, transparent);
+        }
+        @keyframes boot-pulse {
+            0%, 100% { opacity: 0.45; }
+            50% { opacity: 1; }
+        }
+    </style>
     <style>
         @font-face {
             font-family: 'Resource Han Rounded CN';
@@ -1307,6 +1356,9 @@
     </style>
 </head>
 <body class="font-game text-light overflow-x-hidden">
+    <div id="boot-splash" aria-hidden="true">
+        <div class="boot-mark">入 定 中</div>
+    </div>
     <div class="game-container flex flex-col min-h-screen">
         <!-- ===== 顶部状态条（44px，手游式；背包 / 技能 / 灵兽 / 自动 随身入口都在这里，地图铺满全屏） ===== -->
         <nav class="bg-paper-2 border-b-2 border-ink/80">

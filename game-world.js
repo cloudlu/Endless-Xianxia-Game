@@ -1108,6 +1108,7 @@
         if (redirectCount > 3) {
             console.error('检测到跳转循环，停止自动跳转');
             sessionStorage.removeItem('redirectCount');
+            this.revealGameIfSplashed();   // 停在错误提示页时不锁遮罩
             this.addBattleLog('登录状态异常，请刷新页面或手动登录');
             return;
         }
@@ -1133,9 +1134,10 @@
                     // 加载游戏状态（等待完成）
                     const loadResult = await this.loadGame();
 
-                    // ✅ 如果加载失败，停止后续初始化
+                    // ✅ 如果加载失败，停止后续初始化（揭遮罩——失败页不能锁死在背景图上）
                     if (loadResult === null) {
                         console.error('游戏加载失败，停止初始化');
+                        this.revealGameIfSplashed();
                         return;
                     }
 
@@ -1165,7 +1167,8 @@
                     // 记录跳转次数
                     sessionStorage.setItem('redirectCount', (redirectCount + 1).toString());
 
-                    // 延迟跳转，避免循环
+                    // 延迟跳转，避免循环（跳转前揭遮罩——不把失效页锁死在背景图上）
+                    this.revealGameIfSplashed();
                     setTimeout(() => {
                         window.location.href = 'login.html';
                     }, 2000);
@@ -1175,6 +1178,8 @@
                 console.log('未找到登录信息，2秒后跳转到登录页面');
                 sessionStorage.setItem('redirectCount', (redirectCount + 1).toString());
 
+                // 跳转前揭遮罩
+                this.revealGameIfSplashed();
                 setTimeout(() => {
                     window.location.href = 'login.html';
                 }, 2000);
@@ -1186,10 +1191,24 @@
             localStorage.removeItem('cultivationUser');
             sessionStorage.setItem('redirectCount', (redirectCount + 1).toString());
 
+            // 跳转前揭遮罩
+            this.revealGameIfSplashed();
             setTimeout(() => {
                 window.location.href = 'login.html';
             }, 2000);
         }
+    }
+
+    /**
+     * 揭开启动遮罩 #boot-splash（2026-12-29）：加 .boot-reveal 淡出、400ms 后移除节点。
+     * 幂等（已揭开就跳过）；遮罩不存在（测试沙箱 / 已移除）无害。
+     * 调用点：initAfterLogin 尾段（UI 首帧 + bindEvents 完）与 loadUserFromSession 的各跳转分支前。
+     */
+    P.revealGameIfSplashed = function () {
+        const splash = typeof document !== 'undefined' ? document.getElementById('boot-splash') : null;
+        if (!splash || splash.classList.contains('boot-reveal')) return;
+        splash.classList.add('boot-reveal');
+        setTimeout(() => splash.remove(), 450);
     }
     
     // 更新管理员控制按钮的显示状态

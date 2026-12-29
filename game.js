@@ -368,6 +368,8 @@ class EndlessCultivationGame {
             this.updateUI();
             this.updateAdminControls(); // 根据用户角色更新管理控制按钮
             this.bindEvents();
+            // 启动遮罩揭开（2026-12-29）：UI 首帧 + 事件绑定完 = 游戏就绪，淡出 #boot-splash
+            this.revealGameIfSplashed();
             // 从存档恢复自动战斗：同步 dock 按钮状态，已开启则启动调度器（进战斗后由 Policy 判定是否出手）
             this.syncAutoBattleDockButton();
             // 速度档同步（2026-12-28）：存档 intervalMs → 调度器（undefined → 1000 标准档）
