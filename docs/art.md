@@ -1,9 +1,30 @@
 # 美术资源总览
 
-**最后更新**: 2026-12-26
-**资源目录**: `Images/qstyle/`（Q 版 webp，进 git）、`assets/characters/`（剧情角色立绘 jpg）
-**处理脚本**: `scripts/art/`（抠图 / 缩放 / 转 WebP）
+**最后更新**: 2026-12-29
+**资源目录**: `Images/qstyle/`（Q 版 webp，进 git）、`assets/characters/`（剧情角色立绘 jpg）、**`art-sources/`（全部 AI 出图原图，git 不入库——2026-12-29 起）**
+**处理脚本**: `scripts/art/`（抠图 / 缩放 / 转 WebP；原图源路径已改指 `art-sources/`）
 **相关文档**: [地图系统](./systems/map-system.md) | [主线剧情](./systems/main-story.md) | [角色清单见下](#一剧情角色立绘)
+
+## 〇、事故档案：740 张原图丢失（2026-12-29）⚠️
+
+**经过**：清理「未引用图片」时，`.gitignore` 里「AI 美术原始素材：原图不入库」被误读为「可以物理删除」——`Images/raw/`（地图段图原图 10 张）与 `Images/qstyle/` 全部绿幕原图 png/jpg（约 570 张）及 `-cut.png` 中间产物（约 160 张）被 rmSync 直删（不进回收站）。`C:\Cloud` 非云同步盘、无 VSS 快照、无其他副本，**永久丢失**。
+
+**影响**：
+- 游戏运行**零影响**（运行时只读 `-cut.webp` 成品，435 个全在）。
+- 受影响的是**再处理能力**：`build_assets.py`（调抠图参数 / 新增档位）、`process_maps.py`（重拼接缝 / 重投影）没有源图无法重跑——要改这批资产只能向元宝（AI 出图端）重新要图。
+- **无法从 `-cut.webp` 反推原图**：管线是 缩到≤900px（像素丢弃）→ webp q90（有损）→ 抠图（背景信息根本不在成品里），三道不可逆。
+
+**丢失清单**（向元宝端要图时照单找回，优先 fx ×13 + 角色绿幕系）：
+- `Images/raw/01~10.png`：地图分段原图
+- `fx-*` ×13：特效绿幕原图（array/aura/burst/clone/fire-pillar/lotus/pillar/ring/slash/sparkle/taiji/thunder/wing）
+- `male-*` / `female-*`（10 档立绘）/ `enemy-*` / `pet-*` / `equip-*` / `potion-*` / `sect-*` ×11 / `shop-*` ×14 / `dock-*` ×6 / `res-*` ×6 / `portal-*` ×2 / `skill-0~24` ×25 / `map.png`、`map.fengdu.png`、`world-map(+east/nether/starry).png` ×6，及全部 `-cut.png`
+
+**规矩（防再犯）**：
+1. **原图只放 `art-sources/`**（`qstyle/` 绿幕与图标、`maps/` 地图、`characters/` 剧情立绘原稿）——git 不入库，但**绝不物理删除**。
+2. `.gitignore` 的「不入库」= 不进版本库，**不是**「可以删」。删除任何未跟踪文件前必须先确认它不能由 tracked 资产 + 脚本再生。
+3. `build_assets.py` / `process_maps.py` 的源路径已改指 `art-sources/`，成品仍输出到 `Images/qstyle/`（游戏加载路径不变）。元宝新图直接落 `art-sources/` 对应子目录再跑管线。
+
+---
 
 > 本文合并自原 `character-system.md`（10 个剧情角色）与 `ai-art-prompts.md`（Q 版资源提示词库）。原 `character-system.md` 中的 HTML 结构、CSS 特效、对话统计与「未来扩展」段已删除——实现以 `story-engine.js` / `index.html` 为准。后续新增：小霜（`character_12_xiaoshuang.jpg`，已生成）与神秘旅者二阶段形象（`character_03` 初遇遮脸版、`character_11` 外传真容版，均已生成转 JPG）。
 

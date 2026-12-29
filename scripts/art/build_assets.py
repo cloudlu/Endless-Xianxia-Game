@@ -1,4 +1,4 @@
-# Q 版美术资源一键处理：发现 Images/qstyle 里的原图 → 抠图 → 缩放 → WebP
+# Q 版美术资源一键处理：发现 art-sources/qstyle 里的原图 → 抠图 → 缩放 → WebP 输出到 Images/qstyle
 #
 # 用法（在项目根目录）：
 #   python scripts/art/build_assets.py            # 处理全部原图（角色/怪物/灵宠/装备/药水）
@@ -9,7 +9,7 @@
 #
 # 依赖：Pillow、numpy   （pip install -r scripts/art/requirements.txt）
 # 原图命名：male-{1..5} / female-{1..5} / enemy-{拼音} / pet-{typeId}-{1..3} / equip-{槽位} / potion-{药水} / fx-{光效键}，jpg 或 png 均可
-# 输出：同名 -cut.png（中间产物）和 -cut.webp（游戏加载）
+# 输出：Images/qstyle/ 同名 -cut.png（中间产物）和 -cut.webp（游戏加载）
 # 不带参数 = 增量模式：只处理"原图比 -cut.webp 新"的，旧图不重复跑
 # 抠图脚本：角色/怪物/图标走 chroma_green.py；fx-* 光效走 chroma_fx.py（alpha-only，见该脚本头注释）
 import glob
@@ -19,7 +19,11 @@ import subprocess
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-SRC = "Images/qstyle"
+# 原图源目录（2026-12-29 起）：绿幕/原图统一放 art-sources/qstyle/（git 不入库）。
+# 教训：此前原图放 Images/qstyle 被 .gitignore「原图不入库」误读为可物理删除，740 张已丢（docs/art.md §0）。
+# 成品（-cut.webp / .webp）仍输出到 Images/qstyle（游戏加载路径不变）。
+SRC = "art-sources/qstyle"
+OUT = "Images/qstyle"
 # 绿幕原图前缀：这些开头的 jpg/png 走 chroma_green → -cut.webp。加新前缀时 docs/art.md §2.9 命名表同步
 PREFIXES = ("male-", "female-", "enemy-", "pet-", "equip-", "potion-", "sect-", "shop-", "dock-", "res-", "skill-")
 # 光效贴图前缀：大面积半透明光晕，走 chroma_fx（alpha-only：实心保留原色、半透明转白，颜色交给运行时 tint）。
@@ -58,8 +62,8 @@ def discover(names=None):
             if base not in names and not any(base.endswith("-" + n) or base == n for n in names):
                 continue
         else:
-            # 增量：已有输出 webp 且不比原图旧 → 跳过（不透明图标输出同名 .webp，绿幕图输出 -cut.webp）
-            out = os.path.join(SRC, f"{base}{'' if opaque else '-cut'}.webp")
+            # 增量：已有输出 webp 且不比原图旧 → 跳过（不透明图标输出 OUT 同名 .webp，绿幕图输出 OUT -cut.webp）
+            out = os.path.join(OUT, f"{base}{'' if opaque else '-cut'}.webp")
             if os.path.exists(out) and os.path.getmtime(out) >= os.path.getmtime(p):
                 continue
         found[base] = (p, keyer)
@@ -90,12 +94,12 @@ def main(argv):
     cuts, flats = [], []
     for base, (src, keyer) in sorted(files.items()):
         if keyer is None:
-            # 不透明图标（自带底牌，裁满圆钮）：不走绿幕；复制成 png 再缩放 + 转 webp，输出同名 .webp
-            dst = os.path.join(SRC, f"{base}.png")
+            # 不透明图标（自带底牌，裁满圆钮）：不走绿幕；复制成 png 再缩放 + 转 webp，输出 OUT 同名 .webp
+            dst = os.path.join(OUT, f"{base}.png")
             shutil.copyfile(src, dst)
             flats.append(dst)
         else:
-            dst = os.path.join(SRC, f"{base}-cut.png")
+            dst = os.path.join(OUT, f"{base}-cut.png")
             if run(keyer, src, dst):
                 cuts.append(dst)
     if cuts:

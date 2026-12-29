@@ -14,7 +14,7 @@ try:
 except ImportError as e:
     sys.exit(f"[scripts/art] Missing dependency: {e.name}.  Install with:  pip install -r scripts/art/requirements.txt")
 
-SRC = "Images/qstyle"
+SRC = "art-sources/maps"   # 原图源（2026-12-29 起，git 不入库）；输出仍是 Images/qstyle 同名 .webp
 # 野外 / 宗门三段统一输出尺寸（16:9）。元宝常出 2720x1536 或 2048x1152，游戏里都是拉伸铺满，
 # 统一到 2048x1152 省下载量；不同尺寸的三段必须在同一比例下缩放，否则接缝会错位。
 TARGET_SIZE = (2048, 1152)
