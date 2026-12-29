@@ -688,6 +688,16 @@
             return true;
         }
 
+        // 战力打平 → 高境界优先（2026-12-29 亮亮账号 bug：玉佩/灵宝类「小数值装备」的属性不随境界
+        // 缩放（只有攻/防/血走 growthMultiplier、百分比走 pctFactor），同品质下武者玉佩与筑基玉佩
+        // 数值完全一样 → 旧规则「严格更高才提示」永远不换，观感「武者玉佩 ≥ 筑基玉佩」。
+        // realm 高者视为更好（换装备没损失还解锁更高精炼 cap），低境界候选不反向降级）
+        if (newItemPower === currentItemPower
+            && Number(item.realm) > Number(currentItem.realm ?? (Number(currentItem.level) - 1))) {
+            this.showEquipReplacePrompt(item, currentItem);
+            return true;
+        }
+
         // 总战力打平但基础更高 → 提示潜力装备
         const newItemBase = this.calculateEquipmentCombatPower(item, { ignoreRefine: true });
         const currentItemBase = this.calculateEquipmentCombatPower(currentItem, { ignoreRefine: true });
@@ -730,6 +740,14 @@
 
         if (newItemPower > currentItemPower) {
             // 新装备战力更高，显示替换提示
+            this.showEquipReplacePrompt(item, currentItem);
+            return true;
+        }
+
+        // 战力打平 → 高境界优先（2026-12-29 亮亮 bug：小数值装备境界不涨属性，打平时高境界应提示换——
+        // 换装备没损失还解锁更高精炼 cap；低境界候选不反向降级）
+        if (newItemPower === currentItemPower
+            && Number(item.realm) > Number(currentItem.realm ?? (Number(currentItem.level) - 1))) {
             this.showEquipReplacePrompt(item, currentItem);
             return true;
         }
