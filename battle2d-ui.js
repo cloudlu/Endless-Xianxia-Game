@@ -409,27 +409,32 @@
                 skillButton.innerHTML = `<img src="${skillImg(cfg.imageId)}" alt="${cfg.defaultName}" class="q-skill-btn-img q-skill-btn-img-off">`;
             }
 
-            // 左键点击 - 使用技能（或提示选择技能）
+            // 左键点击 - 使用技能
+            // （2026-12-29 用户定案：战斗内锁定技能配置——冷却按技能树 id 记录，战斗中换技能
+            // 等于新技能带干净冷却上场，冷却系统有漏勺。战前配置走顶部「技能」按钮/修炼室。）
             skillButton.addEventListener('click', (e) => {
                 if (skill) this.useSkill(skillType);
-                else this.showSkillSelectionMenu(skillType, e);
             });
-            // 右键点击 - 显示技能选择菜单
-            skillButton.addEventListener('contextmenu', (e) => {
-                e.preventDefault();
-                this.showSkillSelectionMenu(skillType, e);
-            });
+            // 右键换技能已移除（同上）：战斗内只使用，不换装
 
             attackSkillsContainer.appendChild(skillButton);
         }
 
         // 药剂（2026-12-23 资源墙 §10.1⑤）：战斗内回复手段只剩装备回蓝 + 药剂——弹出纸贴选药，
-        // 回血/回蓝药每场各 3 瓶、每回合 1 瓶（usePotionInBattle 里计数拦截），buff 药不受场限（30 秒时长自带限制）
+        // 回血/回蓝药每场各 3 瓶、每回合 1 瓶（usePotionInBattle 里计数拦截），buff 药不受场限（30 秒时长自带限制）。
+        // 图标（2026-12-29 用户「药水按钮改成背包图片」）：复用背包 Q 版图（dock-inventory-cut.webp，qart.js::DOCK_ART
+        // 同款资源），404 时 onerror 自动回退 FA 烧瓶——与顶部按钮同一降级套路。
         const potionButton = document.createElement('button');
         potionButton.id = 'battle-potion-btn';
         potionButton.className = 'btn-primary bg-paper-2 hover:bg-paper-3 text-ink w-12 h-12 rounded-full flex items-center justify-center shadow-md hover:shadow-lg transition-all relative border-2 border-ink';
         potionButton.setAttribute('data-tooltip', '药剂：使用背包里的药水（回血/回蓝每场限 3 瓶，每回合 1 瓶）');
         potionButton.innerHTML = `<i class="fa fa-flask text-base"></i>`;
+        const potionImg = document.createElement('img');
+        potionImg.src = 'Images/qstyle/dock-inventory-cut.webp';
+        potionImg.alt = '';
+        potionImg.className = 'q-potion-btn-img';
+        potionImg.onerror = () => potionImg.remove();   // 404 → FA 烧瓶回来
+        potionButton.appendChild(potionImg);
         potionButton.addEventListener('click', () => this.usePotionInBattle());
         attackSkillsContainer.appendChild(potionButton);
 
@@ -589,13 +594,12 @@
             const eq = B2D.equippedSkill(this, skillType);
             if (eq) {
                 const { skill, skillTree } = eq;
-                const realmName = (this.metadata.realmConfig && this.metadata.realmConfig[skillTree.realmRequired] && this.metadata.realmConfig[skillTree.realmRequired].name) || '未知境界';
                 const skillDisplayName = skill.displayName || skill.name;
-                button.setAttribute('data-tooltip', `${skillDisplayName}: ${skill.description || ''}，消耗${skill.energyCost}灵力，${realmName} (右键切换)`);
+                button.setAttribute('data-tooltip', `${skillDisplayName}: ${skill.description || ''}，消耗${skill.energyCost}灵力${skill.cooldown ? `，冷却${skill.cooldown}回合` : ''}`);
                 button.innerHTML = `<img src="${skillIcon(skill, skillTree, skillType)}" alt="${skillDisplayName}" class="q-skill-btn-img">`;
             } else {
                 const cfg = SKILL_TYPES.find(c => c.type === skillType) || SKILL_TYPES[0];
-                button.setAttribute('data-tooltip', `${cfg.defaultName}（未装备）- 点击或右键选择技能`);
+                button.setAttribute('data-tooltip', `${cfg.defaultName}（未装备）- 战前在顶部「技能」中配置`);
                 button.innerHTML = `<img src="${skillImg(cfg.imageId)}" alt="${cfg.defaultName}" class="q-skill-btn-img q-skill-btn-img-off">`;
             }
         });

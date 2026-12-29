@@ -36,7 +36,9 @@ function loadStoryScenes() {
 }
 
 const SECT_ONLY = ['shop', 'mainQuest', 'dailyQuest', 'dungeon', 'collection', 'jade'];
-const TOP_IDS = ['open-inventory-btn', 'skill-tree-btn', 'pet-manage-btn', 'auto-battle-btn'];
+// 2026-12-29 用户定案：顶部 5 键 = 背包 / 突破（可突破亮、灰态点击开确认弹窗） / 技能配置 / 灵兽 / 自动
+// （原 4 键的 #skill-tree-btn 改名 #skill-config-btn，新增 #breakthrough-hud-btn）
+const TOP_IDS = ['open-inventory-btn', 'breakthrough-hud-btn', 'skill-config-btn', 'pet-manage-btn', 'auto-battle-btn'];
 /** 这些 dock 按钮 id 在 2026-12-19 之前存在，现在删了；index.html 里不应再出现（2026-12-20 底部 dock 整体移除） */
 const REMOVED_DOCK_IDS = ['shop-btn', 'main-quest-btn', 'daily-quest-btn', 'dungeon-btn', 'collection-btn', 'vip-shop-btn', 'recharge-btn', 'dock-attack-btn'];
 
@@ -259,7 +261,7 @@ describe('宗门功能归属 · index.html', () => {
         const nav = INDEX_SRC.slice(INDEX_SRC.indexOf('<nav'), INDEX_SRC.indexOf('</nav>'));
         for (const id of TOP_IDS) expect(nav, `顶部缺 ${id}`).toMatch(new RegExp(`id="${id}"`));
         expect(nav).toMatch(/class="hud-top-actions"/);
-        expect((nav.match(/class="hud-top-btn/g) || []).length).toBe(4);
+        expect((nav.match(/class="hud-top-btn/g) || []).length).toBe(5);
         expect(INDEX_SRC).not.toContain('id="hud-dock"');
         expect(INDEX_SRC).not.toContain('class="dock-btn');
         for (const id of REMOVED_DOCK_IDS) expect(INDEX_SRC, `${id} 还在 index.html 里`).not.toMatch(new RegExp(`id="${id}"`));

@@ -41,7 +41,8 @@ describe('角色面板 · HTML ↔ JS id 契约', () => {
         // 不属于角色面板的 id（其它弹窗 / 已知的死引用）。
         // 死引用：max-hp-attr-modal（game.js:3423 查找，新旧 HTML 都没有）、refine-info-modal（equipment.js:651 赋值后从未使用）
         const others = new Set([
-            'auto-battle-modal', 'delete-account-modal', 'skill-tree-modal', 'shop-modal', 'recharge-modal', 'vip-shop-modal',
+            'auto-battle-modal', 'delete-account-modal', 'skill-tree-modal', 'skill-config-modal', 'shop-modal', 'recharge-modal', 'vip-shop-modal',
+            'breakthrough-confirm-modal',
             'settings-modal', 'close-settings-modal',
             'collection-modal', 'pet-management-modal', 'selection-modal', 'close-selection-modal', 'alert-modal', 'close-alert-modal', 'cancel-alert-modal',
             'equipment-obtain-modal', 'password-modal', 'disassemble-modal', 'inventory-modal', 'refresh-confirm-modal',
@@ -86,9 +87,9 @@ describe('角色面板 · HTML ↔ JS id 契约', () => {
 describe('角色面板 · Q 版词汇契约', () => {
     test('共享件：关闭按钮 .q-close、操作按钮 .q-btn、属性卡 .q-stat、装备槽 .q-slot、凹陷层 .q-inset', () => {
         expect(PANEL).toMatch(/id="close-character-modal" class="q-close"/);
-        // 突破按钮 2026-12-23 迁入修炼室（技能树面板头部），人物面板不再有 breakthrough-btn-modal
-        expect(HTML).toMatch(/id="breakthrough-btn-skilltree" class="q-btn q-btn-gold q-btn-sm" disabled/);
-        expect(HTML).toContain('id="breakthrough-requirement-skilltree"');
+        // 突破按钮 2026-12-29 迁顶部 HUD（#breakthrough-hud-btn 独立确认弹窗），技能树面板头部按钮已删
+        expect(HTML).toMatch(/id="breakthrough-hud-btn" class="hud-top-btn" data-tooltip="境界突破" aria-label="境界突破" disabled/);
+        expect(HTML).toContain('id="breakthrough-confirm-modal"');
         expect(PANEL).toMatch(/id="auto-equip-btn-modal" class="q-btn q-btn-sm"/);
         expect(PANEL).toMatch(/id="refine-weapon-btn-modal" class="q-btn q-btn-gold/);
         expect(PANEL).toMatch(/id="refresh-equipment-btn-modal" class="q-btn q-btn-primary/);
@@ -167,7 +168,7 @@ describe('角色面板 · 精炼 / 背包 页签（2026-12-21 B 方案：换装�
         for (const fn of ['switchEquipTab(tabId) {', 'renderEquipBagList() {', 'getEquipBagItems(slot) {', 'unequipSelectedSlot(slot) {']) {
             expect(GAME, fn).toContain(fn);
         }
-        for (const sel of ["'#equip-tab-btn-refine'", "'#equip-tab-btn-bag'", "'#unequip-slot-btn-modal'", "'#auto-equip-btn-modal'", "'#breakthrough-btn-skilltree'"]) {
+        for (const sel of ["'#equip-tab-btn-refine'", "'#equip-tab-btn-bag'", "'#unequip-slot-btn-modal'", "'#auto-equip-btn-modal'", "'#breakthrough-hud-btn'"]) {
             expect(GAME, sel).toContain(`bindEvent(${sel}, 'click'`);
         }
         expect(GAME).toContain("this.switchEquipTab(this.equipTab || 'refine')");     // openCharacterModal

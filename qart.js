@@ -467,14 +467,15 @@
         return (key && HUD_ART[key]) || null;
     }
 
-    // 顶部随身按钮图标（B9，沿用 DOCK_ART 命名）：key = index.html 里 `.hud-top-btn` 的 id。出一张登记一行；没登记 → FA 原样顶着（_applyDockArt 不注入 img）。
-    // 'dock-attack-btn' 是 2026-12-20 前底部 dock 攻击按钮的旧图；攻击按钮已改成敌人身旁的双剑按钮（FA），此条仅留兼容不加载。
+    // 顶部随身按钮图（B9，沿用 DOCK_ART 命名）：key = index.html 里 `.hud-top-btn` 的 id。出一张登记一行；没登记 → FA 原样顶着（_applyDockArt 不注入 img）。
+    // 'dock-attack-btn' 是 2026-12-20 前底部 dock 攻击按钮的旧图 404 后 img 自删（图未生成时的降级路径），FA 顶着。
     const DOCK_ART = {
-        'open-inventory-btn': 'Images/qstyle/dock-inventory-cut.webp',
-        'skill-tree-btn':     'Images/qstyle/dock-skill-tree-cut.webp',
-        'pet-manage-btn':     'Images/qstyle/dock-pet-manage-cut.webp',
-        'auto-battle-btn':    'Images/qstyle/dock-auto-battle-cut.webp',
-        'dock-attack-btn':    'Images/qstyle/dock-attack-cut.webp',
+        'open-inventory-btn':    'Images/qstyle/dock-inventory-cut.webp',
+        'skill-config-btn':      'Images/qstyle/dock-skill-tree-cut.webp',      // 2026-12-29 改名：技能装备配置入口（复用原技能树图：功法书）
+        'pet-manage-btn':        'Images/qstyle/dock-pet-manage-cut.webp',
+        'auto-battle-btn':       'Images/qstyle/dock-auto-battle-cut.webp',
+        'breakthrough-hud-btn':  'Images/qstyle/dock-breakthrough-cut.webp',    // 2026-12-29 出图接入（绿幕抠图走 scripts/art/build_assets.py dock-breakthrough）
+        // 'dock-attack-btn':    'Images/qstyle/dock-attack-cut.webp',          // 2026-12-20 起攻击按钮改 FA 双剑（敌人身旁），旧图停用
     };
     function dockUrl(btnId) {
         return (btnId && DOCK_ART[btnId]) || null;

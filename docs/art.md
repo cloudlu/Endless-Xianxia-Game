@@ -1022,7 +1022,8 @@ python scripts/art/seam_probe.py snow                   # 诊断：每段边缘�
 | id | 按钮 | 物件 |
 |---|---|---|
 | `dock-inventory` | `open-inventory-btn` 背包 | 一只棕色布质行囊背包，袋口用麻绳系着，旁边露出一个瓷瓶口 |
-| `dock-skill-tree` | `skill-tree-btn` 技能 | 一本蓝色封皮的功法书，翻开一页，页上有发光符文 |
+| `dock-breakthrough` | `breakthrough-hud-btn` 突破（2026-12-29 出图接入） | 一颗悬浮的金色六棱晶柱（突破石放大版），柱身有金色流光旋转，顶部飘出一缕升腾的金色烟气 |
+| `dock-skill-config` | `skill-config-btn` 技能配置（2026-12-29 由 `skill-tree-btn` 改名） | （复用 `dock-skill-tree` 图：蓝色封皮功法书） |
 | `dock-pet-manage` | `pet-manage-btn` 灵兽 | 一只Q版小灵狐头（橙色、大眼睛、耳朵尖黑色） |
 | `dock-auto-battle` | `auto-battle-btn` 自动 | 两把交叉的小剑，外面套一圈金色齿轮 |
 | `dock-attack` | `dock-attack-btn` 攻击 | 一只握紧的拳头，拳头外有红色冲击波（按钮底是红色圆，图标主体用亮色 / 白描边才看得清） |

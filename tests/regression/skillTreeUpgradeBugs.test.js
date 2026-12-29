@@ -292,3 +292,366 @@ describe('面板卫生：#close-skill-tree-modal 重复绑定 + #skill-points �
         expect(html).not.toContain('skill-points');
     });
 });
+
+describe('bug⑤ 关过一次技能树后右侧详情面板永远消失（2026-12-29 玩家 report「技能提示可以升级，却看不到升级，要刷新界面才可以升级」）', () => {
+    // 根因：closeSkillTreeModal 给整个 #skill-detail-panel 加 hidden，而 openSkillTreeModal /
+    // showSkillDetail 都不会摘掉它 → 重开面板后右栏 display:none（宽 320px 的栏整个没了），
+    // 点节点角标亮「可升级」但右侧没有按钮可点。刷新页面 = DOM 重置 = 面板回来，正是
+    // 「要刷新才可以升级」。突破只是让玩家恰好需要关掉重开面板，才暴露这个 v1.16 老 bug。
+
+    let env;
+    beforeEach(() => { env = loadRealGame(); });
+
+    it('源码契约：closeSkillTreeModal 不再动 #skill-detail-panel 的显隐（面板永远可见，只有内部 placeholder/content 切换）', () => {
+        const i = GAME_SRC.indexOf('closeSkillTreeModal() {');
+        expect(i).toBeGreaterThan(0);
+        const body = GAME_SRC.slice(i, GAME_SRC.indexOf('openCharacterModal() {'));
+        expect(body).not.toMatch(/getElementById\('skill-detail-panel'\)/);
+        // 关闭时把面板内部复位到默认提示态（替代原来「隐藏整个面板」的错误实现）
+        expect(body).toMatch(/skill-detail-placeholder/);
+        expect(body).toMatch(/skill-detail-content/);
+    });
+
+    it('源码契约：openSkillTreeModal 打开时确保详情面板可见（remove hidden，自愈历史脏状态）', () => {
+        const i = GAME_SRC.indexOf('openSkillTreeModal() {');
+        expect(i).toBeGreaterThan(0);
+        const body = GAME_SRC.slice(i, GAME_SRC.indexOf('closeSkillTreeModal() {'));
+        expect(body).toMatch(/getElementById\('skill-detail-panel'\)/);
+        expect(body).toMatch(/classList\.remove\('hidden'\)/);
+    });
+
+    it('源码契约：#close-skill-detail 死绑定已删除（按钮在 HTML 里不存在，bindEvent 静默跳过 = 死代码）', () => {
+        expect(GAME_SRC).not.toContain('close-skill-detail');
+    });
+
+    it('行为：面板带历史 hidden（上次 close 遗留）→ open 自愈可见；close 复位内部态而不是藏面板', () => {
+        const g = mkGame(env);
+        const els = {};
+        const mkEl = () => ({ classList: { _s: new Set(), add(...c) { c.forEach(x => this._s.add(x)); }, remove(...c) { c.forEach(x => this._s.delete(x)); }, contains(c) { return this._s.has(c); } } });
+        for (const id of ['skill-tree-modal', 'skill-detail-panel', 'skill-detail-placeholder', 'skill-detail-content']) els[id] = mkEl();
+        env.sandbox.document.getElementById = (id) => els[id] || null;
+        g.updateSkillTreeModal = () => {};   // 桩掉：聚焦 open/close 对面板 classList 的操作
+        g.updateBreakthroughState = () => {};
+
+        els['skill-detail-panel'].classList.add('hidden');   // 模拟旧版 close 留下的脏状态
+        els['skill-detail-content'].classList.add('hidden');
+        els['skill-detail-placeholder'].classList.remove('hidden');
+
+        g.openSkillTreeModal();
+        expect(els['skill-detail-panel'].classList.contains('hidden')).toBe(false);   // ★ 自愈：重开面板右栏在
+
+        g.closeSkillTreeModal();
+        expect(els['skill-detail-panel'].classList.contains('hidden')).toBe(false);   // ★ 不再藏整个面板
+        expect(els['skill-detail-content'].classList.contains('hidden')).toBe(true);  // 内部复位到提示态
+        expect(els['skill-detail-placeholder'].classList.contains('hidden')).toBe(false);
+
+        g.openSkillTreeModal();
+        expect(els['skill-detail-panel'].classList.contains('hidden')).toBe(false);   // 再开仍在
+    });
+});
+
+describe('突破入口迁顶部 HUD（2026-12-29 用户定案：突破与技能修炼分离）', () => {
+    let env;
+    beforeEach(() => { env = loadRealGame(); });
+
+    it('源码契约：updateBreakthroughState 驱动顶部 #breakthrough-hud-btn（disabled + hud-top-btn-ready 高亮 + tooltip 三态）', () => {
+        const i = GAME_SRC.indexOf('updateBreakthroughState() {');
+        expect(i).toBeGreaterThan(0);
+        // 方法体切片：锚到下一个方法定义（showBreakthroughReadyNotification 定义在本方法之前，不能直接 indexOf）
+        const end = GAME_SRC.indexOf('\n    /**\n     * 顶部 HUD 突破按钮', i);
+        const body = GAME_SRC.slice(i, end > i ? end : GAME_SRC.length);
+        expect(body).toContain("getElementById('breakthrough-hud-btn')");
+        expect(body).toMatch(/classList\.toggle\('hud-top-btn-ready', canBreakthrough\)/);
+        expect(body).toMatch(/getBreakthroughHint\(\)/);                       // 等级不足态 tooltip
+        expect(body).toMatch(/突破石不足/);                                     // 石头不足态 tooltip
+        expect(body).toMatch(/已满足突破条件/);                                 // 就绪态 tooltip
+        expect(body).not.toContain('breakthrough-btn-skilltree');              // 旧面板头部按钮引用清干净
+    });
+
+    it('源码契约：独立确认弹窗三件套存在（open / close / update）+ 确认按钮绑定 attemptBreakthrough，成功才关弹窗', () => {
+        for (const fn of ['openBreakthroughConfirmModal() {', 'closeBreakthroughConfirmModal() {', 'updateBreakthroughConfirmModal() {']) {
+            expect(GAME_SRC, fn).toContain(fn);
+        }
+        const bind = GAME_SRC.match(/bindEvent\('#breakthrough-confirm-btn',[\s\S]*?\}\);/);
+        expect(bind, '确认按钮没绑定').not.toBeNull();
+        expect(bind[0]).toContain('attemptBreakthrough()');
+        expect(bind[0]).toMatch(/closeBreakthroughConfirmModal\(\)/);
+    });
+
+    it('源码契约：#breakthrough-btn-skilltree 绑定已删（按钮随面板头部移除，死绑定不留）', () => {
+        expect(GAME_SRC).not.toContain("bindEvent('#breakthrough-btn-skilltree'");
+    });
+
+    it('源码契约：index.html 有顶部突破按钮 + 独立确认弹窗壳（from/to/requirements/confirm-btn 四 id）', () => {
+        const html = norm(read('index.html'));
+        expect(html).toMatch(/id="breakthrough-hud-btn"/);
+        expect(html).toMatch(/id="breakthrough-confirm-modal"/);
+        for (const id of ['breakthrough-confirm-from', 'breakthrough-confirm-to', 'breakthrough-confirm-requirements', 'breakthrough-confirm-btn']) {
+            expect(html, id).toContain(`id="${id}"`);
+        }
+    });
+
+    it('行为：条件不足 → HUD 按钮 disabled + 无高亮 + tooltip 提示缺什么；条件齐 → 亮（hud-top-btn-ready）', () => {
+        const g = mkGame(env);
+        const els = {};
+        const mkEl = () => ({ classList: { _s: new Set(), add(...c) { c.forEach(x => this._s.add(x)); }, remove(...c) { c.forEach(x => this._s.delete(x)); }, toggle(c, force) { force ? this._s.add(c) : this._s.delete(c); }, contains(c) { return this._s.has(c); } }, disabled: false, attrs: {}, setAttribute(k, v) { this.attrs[k] = v; } });
+        for (const id of ['breakthrough-hud-btn', 'breakthrough-requirement-modal']) els[id] = mkEl();
+        env.sandbox.document.getElementById = (id) => els[id] || null;
+        g.metadata = gameMetadata;
+        g.persistentState.player.realm = { currentRealm: 1, currentStage: 4, currentLevel: 1 };
+        g.persistentState.resources.breakthroughStones = 0;
+
+        // 等级不够
+        let st = g.updateBreakthroughState();
+        expect(st.canBreakthrough).toBe(false);
+        expect(els['breakthrough-hud-btn'].disabled).toBe(true);
+        expect(els['breakthrough-hud-btn'].classList.contains('hud-top-btn-ready')).toBe(false);
+        expect(els['breakthrough-hud-btn'].attrs['data-tooltip']).toMatch(/才能突破/);
+
+        // 等级够、石头不够
+        g.persistentState.player.realm.currentLevel = 15;      // 炼气4阶 levelCap 15
+        st = g.updateBreakthroughState();
+        expect(st.hasEnoughLevel).toBe(true);
+        expect(els['breakthrough-hud-btn'].attrs['data-tooltip']).toMatch(/突破石不足/);
+
+        // 全齐 → 亮
+        g.persistentState.resources.breakthroughStones = 100;
+        st = g.updateBreakthroughState();
+        expect(st.canBreakthrough).toBe(true);
+        expect(els['breakthrough-hud-btn'].disabled).toBe(false);
+        expect(els['breakthrough-hud-btn'].classList.contains('hud-top-btn-ready')).toBe(true);
+        expect(els['breakthrough-hud-btn'].attrs['data-tooltip']).toMatch(/已满足突破条件/);
+    });
+
+    it('行为：确认弹窗打开 → 内容填充 + 按钮按条件亮灰；突破成功 → 弹窗内容同步到新境界，close 正常关窗', () => {
+        const g = mkGame(env);
+        const els = {};
+        const mkEl = () => ({ classList: { _s: new Set(), add(...c) { c.forEach(x => this._s.add(x)); }, remove(...c) { c.forEach(x => this._s.delete(x)); }, toggle(c, force) { force ? this._s.add(c) : this._s.delete(c); }, contains(c) { return this._s.has(c); } }, disabled: false, attrs: {}, setAttribute(k, v) { this.attrs[k] = v; }, textContent: '', innerHTML: '' });
+        for (const id of ['breakthrough-confirm-modal', 'breakthrough-confirm-from', 'breakthrough-confirm-to', 'breakthrough-confirm-requirements', 'breakthrough-confirm-btn', 'breakthrough-hud-btn', 'breakthrough-requirement-modal']) els[id] = mkEl();
+        env.sandbox.document.getElementById = (id) => els[id] || null;
+        g.metadata = gameMetadata;
+        g.persistentState.player.realm = { currentRealm: 1, currentStage: 4, currentLevel: 15 };
+        g.persistentState.resources.breakthroughStones = 100;
+        g.persistentState.player.exp = 0;
+        g.persistentState.player.maxExp = 100;
+        g.calculateTotalLevel = () => 30;
+        g.getExpRequiredForLevel = () => 100;
+        g.showAlertModal = () => {};
+        g.addBattleLog = () => {};
+        g.showNotification = () => {};
+        g.updateCharacterModal = () => {};
+        g.updateSkillTreeModal = () => {};
+        g.playBreakthroughFx = () => {};
+        g.updateCharacterBodyImage = () => {};
+        g.refreshMapDiscovery = () => [];
+        g.getLevelDisplay = () => ({ total: 30, inStage: 1, cap: 20 });
+        g.mainQuestSystem = { initMainQuest: () => {}, initLevelQuests: () => {} };
+
+        g.openBreakthroughConfirmModal();
+        expect(els['breakthrough-confirm-modal'].classList.contains('hidden')).toBe(false);
+        expect(els['breakthrough-confirm-from'].textContent).toContain('炼气');
+        expect(els['breakthrough-confirm-to'].textContent).toContain('炼气');   // 同境界内突破：4阶(中期) → 5阶(中期)
+        expect(els['breakthrough-confirm-btn'].disabled).toBe(false);          // 条件齐 → 按钮亮
+        expect(els['breakthrough-confirm-requirements'].innerHTML).toMatch(/fa-check/);
+
+        // 开窗期间突破成功（炼气10阶满 → 跨大境界）→ attemptBreakthrough 内 updateBreakthroughState
+        // → 弹窗内容同步到新境界（from 变筑基）
+        g.persistentState.player.realm.currentStage = 10;
+        g.persistentState.player.realm.currentLevel = 25;                      // 炼气10阶 levelCap 25
+        g.persistentState.player.realm.currentRealm = 1;
+        g.updateBreakthroughConfirmModal();
+        expect(els['breakthrough-confirm-from'].textContent).toContain('炼气');
+        expect(els['breakthrough-confirm-to'].textContent).toContain('筑基');
+        expect(g.attemptBreakthrough()).toBe(true);
+        expect(g.persistentState.player.realm.currentRealm).toBe(2);           // 跨到筑基
+        expect(els['breakthrough-confirm-from'].textContent).toContain('筑基');  // ★ 弹窗同步
+
+        g.closeBreakthroughConfirmModal();
+        expect(els['breakthrough-confirm-modal'].classList.contains('hidden')).toBe(true);
+    });
+});
+
+describe('战斗内锁定技能配置（2026-12-29 用户定案：换装走战前，冷却漏勺一并堵上）', () => {
+    it('源码契约：battle2d-ui 技能按钮不再绑 contextmenu / 不再调 showSkillSelectionMenu（战斗内只使用不换装）', () => {
+        // 取 updateBattleSkillButtons 所在的按钮构建方法切片（含 click 绑定那段）
+        const i = B2DUI_SRC.indexOf('左键点击 - 使用技能');
+        expect(i).toBeGreaterThan(0);
+        const body = B2DUI_SRC.slice(i, i + 400);
+        expect(body).not.toMatch(/contextmenu/);
+        expect(body).not.toMatch(/showSkillSelectionMenu/);
+    });
+
+    it('源码契约：qmap 修炼室建筑 skills action 保留（野外顶部「技能」只管装备配置，升级仍在宗门）', () => {
+        expect(QMAP_SRC).toMatch(/f\.action === 'skills'/);
+    });
+});
+
+describe('独立技能装备配置面板（2026-12-29 用户 report「点击主页面的技能按钮还是旧的界面，没有看到配置界面」）', () => {
+    // 根因：#skill-config-btn 只改名没换行为，仍绑 openSkillTreeModal() → 点「技能」
+    // 打开的是修炼室面板，「配置界面」不存在。定案：顶部「技能」= 独立配置面板
+    // （四槽位 × 已学功法卡，点卡即装备）；修炼升级仍在宗门修炼室（技能树面板）。
+
+    let env;
+    beforeEach(() => { env = loadRealGame(); });
+
+    it('源码契约：#skill-config-btn 绑 openSkillConfigModal（不再直开修炼室面板）', () => {
+        const bind = GAME_SRC.match(/bindEvent\('#skill-config-btn',[\s\S]*?\}\);/);
+        expect(bind, '#skill-config-btn 没绑定').not.toBeNull();
+        expect(bind[0]).toContain('openSkillConfigModal()');
+        expect(bind[0]).not.toContain('openSkillTreeModal()');
+    });
+
+    it('源码契约：index.html 有独立配置面板壳（modal/close/slots/energy/realm 五 id）；「去修炼」按钮已删（2026-12-29 用户定案：野外不修炼，修炼入口只在宗门地图建筑）', () => {
+        const html = norm(read('index.html'));
+        expect(html).toMatch(/id="skill-config-modal"/);
+        for (const id of ['close-skill-config-modal', 'skill-config-slots', 'skill-config-energy', 'skill-config-realm']) {
+            expect(html, id).toContain(`id="${id}"`);
+        }
+        expect(html).not.toContain('skill-config-goto-tree');   // 去修炼入口不回来
+        expect(GAME_SRC).not.toContain("bindEvent('#skill-config-goto-tree'");
+    });
+
+    it('源码契约：三件套方法存在 + 装备写 skills.equipped[type]（换装=覆盖）+ 战斗中锁入口', () => {
+        for (const fn of ['openSkillConfigModal() {', 'closeSkillConfigModal() {', 'renderSkillConfigModal() {', 'equipSkillToSlot(type, skillTreeId) {']) {
+            expect(GAME_SRC, fn).toContain(fn);
+        }
+        const i = GAME_SRC.indexOf('equipSkillToSlot(type, skillTreeId) {');
+        const body = GAME_SRC.slice(i, i + 900);
+        expect(body).toMatch(/skills\.equipped\[type\] = skillTreeId/);
+        const openBody = GAME_SRC.slice(GAME_SRC.indexOf('openSkillConfigModal() {'), GAME_SRC.indexOf('openSkillConfigModal() {') + 500);
+        expect(openBody).toMatch(/inBattle/);   // 战斗中锁入口
+    });
+
+    it('行为：renderSkillConfigModal 四槽齐全、已学功法成卡、当前装备标出战；equipSkillToSlot 换装写状态并刷新战斗栏', () => {
+        const g = mkGame(env);
+        const els = {};
+        const mkEl = () => ({ classList: { _s: new Set(), add(...c) { c.forEach(x => this._s.add(x)); }, remove(...c) { c.forEach(x => this._s.delete(x)); }, toggle(c, force) { force ? this._s.add(c) : this._s.delete(c); }, contains(c) { return this._s.has(c); } }, disabled: false, attrs: {}, setAttribute(k, v) { this.attrs[k] = v; }, textContent: '', innerHTML: '', children: [], appendChild(c) { this.children.push(c); } });
+        for (const id of ['skill-config-modal', 'skill-config-slots', 'skill-config-energy', 'skill-config-realm']) els[id] = mkEl();
+        // renderSkillConfigModal 里 createElement 出的槽位/卡片对象也要支持 setAttribute / addEventListener
+        env.sandbox.document.createElement = () => ({ className: '', style: {}, dataset: {}, attrs: {}, setAttribute(k, v) { this.attrs[k] = v; }, addEventListener() {}, classList: { add() {}, remove() {} }, children: [], appendChild(c) { this.children.push(c); return c; }, innerHTML: '' });
+        env.sandbox.document.getElementById = (id) => els[id] || null;
+        g.metadata = gameMetadata;
+        // 学两门攻击功法 + 一门恢复；装备槽 attack=A
+        const realmSkills = gameMetadata.realmSkills;
+        g.persistentState.player.skills.levels = {};
+        const atk = realmSkills.filter(t => t.type === 'attack').slice(0, 2);
+        const rec = realmSkills.find(t => t.type === 'recovery');
+        for (const t of [...atk, rec]) g.persistentState.player.skills.levels[t.id] = 1;
+        g.persistentState.player.skills.equipped = { attack: atk[0].id, defense: null, recovery: null, special: null };
+        g.persistentState.player.energy = 50;
+        g.persistentState.player.maxEnergy = 100;
+        let battleRefreshed = 0;
+        g.updateBattleSkillButtons = () => { battleRefreshed++; };
+        g.showNotification = () => {};
+
+        g.renderSkillConfigModal();
+        const dump = [];
+        const walk = (el) => { dump.push(el.innerHTML || ''); (el.children || []).forEach(walk); };
+        walk({ children: els['skill-config-slots'].children, innerHTML: '' });
+        const html = dump.join('\n');
+        for (const name of ['攻击槽位', '防御槽位', '恢复槽位', '特殊槽位']) expect(html, name).toContain(name);
+        expect(html).toContain('✓ 出战中');
+        expect(html).toContain('还没有已学的防御功法');     // 空态指路修炼室
+
+        // 换装：attack 槽 A → B
+        g.equipSkillToSlot('attack', atk[1].id);
+        expect(g.persistentState.player.skills.equipped.attack).toBe(atk[1].id);
+        expect(battleRefreshed).toBe(1);                    // 战斗栏即时刷新
+        expect(els['skill-config-slots'].children.length).toBeGreaterThan(0);   // 面板重渲染
+    });
+
+    it('行为：战斗中 openSkillConfigModal 被锁（提示 + 不开面板）；未学功法不能装备', () => {
+        const g = mkGame(env);
+        const els = {};
+        const mkEl = () => ({ classList: { _s: new Set(['hidden']), add(...c) { c.forEach(x => this._s.add(x)); }, remove(...c) { c.forEach(x => this._s.delete(x)); }, contains(c) { return this._s.has(c); } }, textContent: '', innerHTML: '', children: [], appendChild() {} });
+        for (const id of ['skill-config-modal', 'skill-config-slots']) els[id] = mkEl();
+        env.sandbox.document.getElementById = (id) => els[id] || null;
+        g.metadata = gameMetadata;
+        const notes = [];
+        g._skillConfigToast = (title, sub) => notes.push(`${title}:${sub}`);
+
+        g.transientState.battle = { inBattle: true };
+        g.openSkillConfigModal();
+        expect(els['skill-config-modal'].classList.contains('hidden')).toBe(true);   // 没开（hidden 仍在）
+        expect(notes.join()).toMatch(/战斗中/);
+
+        g.transientState.battle = { inBattle: false };
+        env.sandbox.document.getElementById = (id) => els[id] || null;
+        g.persistentState.player.skills.levels = {};
+        g.persistentState.player.skills.equipped = { attack: null, defense: null, recovery: null, special: null };
+        const someTree = gameMetadata.realmSkills.find(t => t.type === 'attack');
+        const notes2 = [];
+        g._skillConfigToast = (title) => notes2.push(title);
+        g.equipSkillToSlot('attack', someTree.id);
+        expect(g.persistentState.player.skills.equipped.attack).toBeNull();          // 未学 → 拒绝
+        expect(notes2.join()).toMatch(/还没学会/);
+    });
+});
+
+describe('战斗选药菜单重排（2026-12-29 用户 report「药水多了后点击弹出一个长长的列表，很难选择」+「药水按钮改成背包图片」）', () => {
+    // 根因：菜单每瓶一行不合并——10 瓶同种药水 = 10 行滚动列表。修：同名合并 ×N 徽章 +
+    // 图标卡片网格（2 列，6 种药水 = 3 行）；按钮图标换背包 Q 版图（FA 烧瓶降级兜底）。
+
+    let env;
+    beforeEach(() => { env = loadRealGame(); });
+
+    it('源码契约：usePotionInBattle 按名字合并（byName Map）+ _potionIconUrl 图标映射 + _showBattlePotionMenu 网格类名', () => {
+        const i = GAME_SRC.indexOf('usePotionInBattle() {');
+        expect(i).toBeGreaterThan(0);
+        const body = GAME_SRC.slice(i, GAME_SRC.indexOf('_potionIconUrl(potion)'));
+        expect(body).toMatch(/byName/);                       // 同名合并
+        expect(body).toMatch(/count\+\+|count \+= 1/);        // 计数
+        expect(GAME_SRC).toMatch(/_potionIconUrl\(potion\) \{/);
+        expect(GAME_SRC).toMatch(/potion-\$\{key\}-cut\.webp/);   // Q 版药水图
+        const menuBody = GAME_SRC.slice(GAME_SRC.indexOf('_showBattlePotionMenu(items) {'), GAME_SRC.indexOf('_showBattlePotionMenu(items) {') + 2400);
+        expect(menuBody).toMatch(/grid grid-cols-2/);          // 网格
+        expect(menuBody).toMatch(/×\$\{it\.count\}/);          // 数量徽章
+    });
+
+    it('源码契约：药水按钮换背包图（q-potion-btn-img + dock-inventory-cut.webp），FA 烧瓶 onerror 降级兜底；「去修炼」入口已删', () => {
+        expect(B2DUI_SRC).toMatch(/q-potion-btn-img/);
+        expect(B2DUI_SRC).toContain('Images/qstyle/dock-inventory-cut.webp');
+        expect(B2DUI_SRC).toMatch(/potionImg\.onerror/);       // 404 → FA 回来
+    });
+
+    it('行为：同名 3 瓶合并成 1 项 ×3；_consumePotionInBattle 消耗后背包少一瓶', () => {
+        const g = mkGame(env);
+        const mkPotion = (name, effect) => ({ name, description: '测试药水', type: 'consumable', effect, value: 0.5 });
+        g.persistentState.player.inventory = [mkPotion('生命药水', 'heal'), mkPotion('生命药水', 'heal'), mkPotion('生命药水', 'heal'), mkPotion('灵力药水', 'energy')];
+        g.transientState.battle = { inBattle: false, battleLog: [], potionsUsed: { heal: 0, energy: 0 } };
+        g.useConsumable = () => {};
+
+        // 合并口径（usePotion 与 usePotionInBattle 同一份逻辑，直接验证 usePotion 传给菜单的 items）
+        const captured = [];
+        g._showNonBattlePotionMenu = (items) => captured.push(...items);
+        g.usePotion();
+        expect(captured).toHaveLength(2);                      // 4 瓶 → 2 种
+        const heal = captured.find(it => it.name === '生命药水');
+        expect(heal.count).toBe(3);
+
+        // 消耗：从背包移除一瓶
+        const before = g.persistentState.player.inventory.length;
+        g._consumePotionInBattle(captured[0].potion);
+        expect(g.persistentState.player.inventory.length).toBe(before - 1);
+    });
+
+    it('行为：战斗中 heal 用满 3 瓶 → 第 4 次菜单里该项置灰；非战斗消耗不受场限', () => {
+        const g = mkGame(env);
+        const mkPotion = (name, effect) => ({ name, description: '', type: 'consumable', effect, value: 0.5 });
+        g.persistentState.player.inventory = [mkPotion('生命药水', 'heal')];
+        g.transientState.battle = { inBattle: true, battleLog: [], potionsUsed: { heal: 3, energy: 0, healThisTurn: true } };
+        g.useConsumable = () => {};
+        g.addBattleLog = () => {};
+
+        // 战斗内：已用满 → 消耗被拒
+        const before = g.persistentState.player.inventory.length;
+        g._consumePotionInBattle(g.persistentState.player.inventory[0]);
+        expect(g.persistentState.player.inventory.length).toBe(before);   // 没消耗
+
+        // 非战斗：不受场限
+        g.transientState.battle.inBattle = false;
+        g.transientState.battle.potionsUsed = { heal: 3, energy: 0, healThisTurn: true };
+        g._consumePotionInBattle(g.persistentState.player.inventory[0]);
+        expect(g.persistentState.player.inventory.length).toBe(before - 1);   // 消耗成功
+    });
+});

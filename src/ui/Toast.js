@@ -206,4 +206,20 @@ if (typeof module !== 'undefined' && module.exports) {
 } else if (typeof window !== 'undefined') {
     window.Toast = Toast;
     window.TOAST_RULES = TOAST_RULES;
+    // 便捷全局入口：任何系统不经过事件总线直接弹轻提示（非阻塞、自动消失）。
+    // game.showNotification 是阻塞式 alert（要点确定），高频轻反馈（装备成功、入口锁定说明）
+    // 改走这里——2026-12-29 技能配置面板接入时定案：操作反馈不打断玩家。
+    window.showToastMessage = function (title, sub, tone = 'spirit', icon = 'fa-bell') {
+        try {
+            const t = window.Toast ? new Toast() : null;
+            if (!t) return null;
+            // root 每次 show 时从 document 取（面板重排后 #toast-layer 常驻，构造时取一次即可）
+            t.document = document;
+            t.root = document.getElementById('toast-layer');
+            return t.show({ icon, title, sub, tone });
+        } catch (e) {
+            console.warn('showToastMessage 失败（不影响主流程）:', e);
+            return null;
+        }
+    };
 }

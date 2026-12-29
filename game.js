@@ -2755,12 +2755,42 @@ class EndlessCultivationGame {
             this.mainQuestSystem.nextStoryPage();
         });
 
-        // 突破按钮：主界面 #breakthrough-btn 已随突破入口迁入修炼室删除（2026-12-23），绑定见下方 #breakthrough-btn-skilltree
-
-        // 技能树按钮
-        bindEvent('#skill-tree-btn', 'click', () => {
-            this.openSkillTreeModal();
+        // 境界突破（2026-12-29 用户定案：突破从技能树面板迁出 → 顶部 HUD 独立按钮 + 独立确认弹窗）
+        bindEvent('#breakthrough-hud-btn', 'click', () => {
+            this.openBreakthroughConfirmModal();
         });
+        bindEvent('#close-breakthrough-confirm', 'click', () => {
+            this.closeBreakthroughConfirmModal();
+        });
+        const breakthroughConfirmModal = document.getElementById('breakthrough-confirm-modal');
+        if (breakthroughConfirmModal) {
+            breakthroughConfirmModal.addEventListener('click', (e) => {
+                if (e.target === breakthroughConfirmModal) this.closeBreakthroughConfirmModal();
+            });
+        }
+        bindEvent('#breakthrough-confirm-btn', 'click', () => {
+            const ok = this.attemptBreakthrough();
+            if (ok) this.closeBreakthroughConfirmModal();
+            // 失败：attemptBreakthrough 自己弹 warning，弹窗保持打开（需求清单已说明缺什么）
+        });
+
+        // 技能装备配置（2026-12-29 用户定案：顶部「技能」= 独立配置界面，四槽位点选即装备；
+        // 修炼升级走宗门修炼室建筑——地图上修炼室有可升级「!」角标，点建筑进技能树面板）
+        bindEvent('#skill-config-btn', 'click', () => {
+            this.openSkillConfigModal();
+        });
+        bindEvent('#close-skill-config-modal', 'click', () => {
+            this.closeSkillConfigModal();
+        });
+        // 点击遮罩关闭
+        const skillConfigModal = document.getElementById('skill-config-modal');
+        if (skillConfigModal) {
+            skillConfigModal.addEventListener('click', (e) => {
+                if (e.target === skillConfigModal) {
+                    this.closeSkillConfigModal();
+                }
+            });
+        }
 
         // 关闭技能树模态窗口（2026-12-27：删掉下面的重复绑定块——关一次面板走两遍 close）
         bindEvent('#close-skill-tree-modal', 'click', () => {
@@ -2840,24 +2870,16 @@ class EndlessCultivationGame {
             this.equipmentSystem.previewRefreshStats(slot);
         });
 
-        // 修炼室（技能树面板）内的突破按钮（2026-12-23：突破入口从人物面板迁入修炼室，闭关突破）
-        bindEvent('#breakthrough-btn-skilltree', 'click', () => {
-            this.attemptBreakthrough();
-        });
+        // 修炼室（技能树面板）内的突破按钮已随「突破/技能修炼分离」删除（2026-12-29 用户定案）：
+        // 突破走顶部 HUD 按钮 + 独立确认弹窗
 
         // 人物弹框内的自动装备按钮
         bindEvent('#auto-equip-btn-modal', 'click', () => {
             this.equipmentSystem.autoEquipBestGear();
         });
 
-        // 关闭技能详情面板
-        bindEvent('#close-skill-detail', 'click', () => {
-            const placeholder = document.getElementById('skill-detail-placeholder');
-            const content = document.getElementById('skill-detail-content');
-
-            if (content) content.classList.add('hidden');
-            if (placeholder) placeholder.classList.remove('hidden');
-        });
+        // 关闭技能详情面板（2026-12-29 删除死绑定：原详情关闭按钮 id 在 HTML 里不存在，
+        // bindEvent 对缺失元素静默跳过；详情面板的复位现在只由 closeSkillTreeModal 统一做）
 
         // 为装备槽位添加点击事件
         try {
@@ -4088,6 +4110,94 @@ class EndlessCultivationGame {
     }
 
     // 尝试突破
+
+    /**
+     * 顶部 HUD 突破按钮 → 独立确认弹窗（2026-12-29 用户定案：突破与技能修炼分离）。
+     * 打开时按当下状态填充内容 + 决定按钮亮灰；条件不满足也允许打开（按钮灰 + 需求列表
+     * 说明缺什么——玩家不用再猜「按钮为什么灰」）。
+     */
+    openBreakthroughConfirmModal() {
+        const modal = document.getElementById('breakthrough-confirm-modal');
+        if (!modal) return;
+        this._breakthroughConfirmOpen = true;
+        this.updateBreakthroughConfirmModal();
+        modal.classList.remove('hidden');
+    }
+
+    closeBreakthroughConfirmModal() {
+        const modal = document.getElementById('breakthrough-confirm-modal');
+        if (modal) modal.classList.add('hidden');
+        this._breakthroughConfirmOpen = false;
+    }
+
+    /**
+     * 突破资格判定（纯查询，无 DOM 写入）：updateBreakthroughState（驱动 UI）与
+     * updateBreakthroughConfirmModal（填充弹窗）共用——两个方法互相调用会无限递归
+     * （state 开窗时回调弹窗刷新、弹窗又要读状态），状态读取必须走这条无副作用通道。
+     */
+    _getBreakthroughEligibility() {
+        if (!this.metadata.realmConfig) {
+            return { canBreakthrough: false, hasEnoughLevel: false, hasEnoughStones: false, requiredStones: 0, levelCap: 0 };
+        }
+        const realm = this.persistentState.player.realm;
+        const currentStageConfig = this.metadata.realmConfig[realm.currentRealm].stages[realm.currentStage - 1];
+        const levelCap = currentStageConfig.levelCap;
+        const requiredStones = this.getRequiredBreakthroughStones(realm.currentRealm, realm.currentStage);
+        const hasEnoughLevel = realm.currentLevel >= levelCap;
+        const hasEnoughStones = (this.persistentState.resources.breakthroughStones || 0) >= requiredStones;
+        return { canBreakthrough: hasEnoughLevel && hasEnoughStones, hasEnoughLevel, hasEnoughStones, requiredStones, levelCap };
+    }
+
+    /**
+     * 突破确认弹窗内容：当前境界 → 下一境界 / 需求清单（等级 / 突破石）/ 确认按钮亮灰。
+     * updateBreakthroughState 在弹窗开着时会回调本方法同步（等级/石头变化即时反映）。
+     */
+    updateBreakthroughConfirmModal() {
+        const fromEl = document.getElementById('breakthrough-confirm-from');
+        const toEl = document.getElementById('breakthrough-confirm-to');
+        const reqEl = document.getElementById('breakthrough-confirm-requirements');
+        const btn = document.getElementById('breakthrough-confirm-btn');
+        if (!fromEl || !toEl || !reqEl || !btn) return;
+
+        const realm = this.persistentState.player.realm;
+        const cfg = this.metadata.realmConfig;
+
+        // 阶段名以 metadata 的 stages[n].name 为准（游戏实际划分：1-3 初期 / 4-6 中期 / 7-9 后期 / 10 巅峰，
+        // 但个别境界可能不同——写死数学分段会和面板/顶栏对不上）。最高境界之后的「阶段」是「圆满」。
+        const stageLabel = (ri, si) => {
+            if (si >= 10) return '圆满';
+            return cfg[ri]?.stages?.[si - 1]?.name || `${si}阶`;
+        };
+        const fromText = `${cfg[realm.currentRealm]?.name || '未知'}·${stageLabel(realm.currentRealm, realm.currentStage)}`;
+        let toStage = realm.currentStage + 1, toRealm = realm.currentRealm, toText;
+        if (toStage > 10) { toStage = 1; toRealm += 1; }
+        if (toRealm >= cfg.length) {
+            toText = '已臻化神巅峰（圆满）';
+        } else {
+            toText = `${cfg[toRealm]?.name || '未知'}·${stageLabel(toRealm, toStage)}`;
+        }
+        fromEl.textContent = fromText;
+        toEl.textContent = toText;
+
+        // 需求清单：等级 / 突破石，各自 ✓ / ✗
+        const st = this._getBreakthroughEligibility();
+        const levelCap = st.levelCap;
+        const requiredStones = st.requiredStones;
+        const stones = Math.floor(this.persistentState.resources.breakthroughStones || 0);
+        const rows = [
+            st.hasEnoughLevel
+                ? `<div class="text-green-400"><i class="fa fa-check"></i> 等级已达标（${this.getBreakthroughTargetText()}）</div>`
+                : `<div class="text-red-400"><i class="fa fa-xmark"></i> 等级未达：${this.getBreakthroughHint()}</div>`,
+            st.hasEnoughStones
+                ? `<div class="text-green-400"><i class="fa fa-check"></i> 突破石已备齐（${requiredStones} 个）</div>`
+                : `<div class="text-red-400"><i class="fa fa-xmark"></i> 突破石不足：需要 ${requiredStones}，当前 ${stones}</div>`,
+        ];
+        reqEl.innerHTML = rows.join('');
+
+        btn.disabled = !st.canBreakthrough;
+    }
+
+    // 尝试突破
     attemptBreakthrough() {
         const realm = this.persistentState.player.realm;
         const currentRealmConfig = this.metadata.realmConfig[realm.currentRealm];
@@ -4148,11 +4258,12 @@ class EndlessCultivationGame {
             this.updateCharacterModal();
         }
 
-        // 技能树面板开着时立即重渲染（2026-12-27 bug fix 根因 C）：突破入口就在修炼室面板头部
-        // （#breakthrough-btn-skilltree），玩家全程在同一个面板里「点突破 → 升技能」。突破成功后
-        // 阶段变了，但面板的节点角标 / 详情按钮 / 头部境界还停在旧状态，必须刷新页面才重新计算
+        // 技能树面板开着时立即重渲染（2026-12-27 bug fix 根因 C）：突破成功后阶段变了，但
+        // 面板的节点角标 / 详情按钮 / 头部境界还停在旧状态，必须刷新页面才重新计算
         // =「刚开始可以升级时点击无效」。三重守卫：方法存在 + metadata 完整（realmSkills，
         // mock metadata 的测试环境自然跳过）+ 面板在 DOM 里（头部元素存在）。
+        // （2026-12-29 注：突破入口已迁顶部 HUD 按钮，面板开着时的同步重渲染仍然保留——
+        // 玩家完全可能开着修炼室面板时从顶部按钮突破。）
         if (typeof this.updateSkillTreeModal === 'function'
             && this.metadata?.realmSkills
             && document.getElementById('skill-tree-realm')) {
@@ -4185,6 +4296,9 @@ class EndlessCultivationGame {
 
         // 突破表现（2026-12-27 用户 report「应该有声音动画」）：光环动画 + 专属音效（player:breakthrough 事件驱动）
         this.playBreakthroughFx(realm.currentRealm, realm.currentStage);
+
+        // 顶部 HUD 突破按钮 / 确认弹窗同步（2026-12-29 迁顶后必接：按钮转灰、弹窗内容刷新到新境界）
+        this.updateBreakthroughState();
 
         // 主线任务 - 境界提升时启动下一境任务
         if (realm.currentStage === 1 && this.mainQuestSystem) {
@@ -4240,34 +4354,31 @@ class EndlessCultivationGame {
      * @returns {object} { canBreakthrough, hasEnoughLevel, hasEnoughStones, requiredStones, levelCap }
      */
     updateBreakthroughState() {
-        const breakthroughBtnModal = document.getElementById('breakthrough-btn-skilltree');
-        const breakthroughRequirement = document.getElementById('breakthrough-requirement-skilltree');
+        // 顶部 HUD 突破按钮（2026-12-29 用户定案：突破从技能树面板迁出，随身入口——
+        // 可突破时亮（金色高亮），否则灰；tooltip 说明缺什么。原技能树面板头部按钮随
+        // 「突破/技能修炼分离」从面板删除。）
+        const hudBtn = document.getElementById('breakthrough-hud-btn');
+        // 旧面板头部提示行已删；#breakthrough-requirement-modal 保留为 hidden 容器兼容写入
+        const breakthroughRequirement = document.getElementById('breakthrough-requirement-modal');
 
         if (!this.metadata.realmConfig) {
             return { canBreakthrough: false, hasEnoughLevel: false, hasEnoughStones: false };
         }
 
-        const realm = this.persistentState.player.realm;
-        const currentStageConfig = this.metadata.realmConfig[realm.currentRealm].stages[realm.currentStage - 1];
-        const levelCap = currentStageConfig.levelCap;
-        const requiredStones = this.getRequiredBreakthroughStones(realm.currentRealm, realm.currentStage);
-        const hasEnoughLevel = realm.currentLevel >= levelCap;
-        const hasEnoughStones = (this.persistentState.resources.breakthroughStones || 0) >= requiredStones;
-        const canBreakthrough = hasEnoughLevel && hasEnoughStones;
+        const st = this._getBreakthroughEligibility();
+        const { canBreakthrough, hasEnoughLevel, hasEnoughStones, requiredStones, levelCap } = st;
 
-        // 修炼室突破按钮（2026-12-23 迁入技能树面板；原 #breakthrough-btn / #breakthrough-btn-modal 已随 HTML 删除）
-        if (breakthroughBtnModal) {
-            breakthroughBtnModal.disabled = !canBreakthrough;
-            if (!hasEnoughLevel) {
-                breakthroughBtnModal.setAttribute('data-tooltip', this.getBreakthroughHint());
-            } else if (!hasEnoughStones) {
-                breakthroughBtnModal.setAttribute('data-tooltip', `需要 ${requiredStones} 个突破石才能突破`);
-            } else {
-                breakthroughBtnModal.setAttribute('data-tooltip', `点击突破到下一阶段`);
-            }
+        // 顶部按钮：灰态 = disabled + 去高亮；亮态 = 金色高亮（.hud-top-btn-ready，CSS 负责外观）
+        if (hudBtn) {
+            hudBtn.disabled = !canBreakthrough;
+            hudBtn.classList.toggle('hud-top-btn-ready', canBreakthrough);
+            hudBtn.setAttribute('data-tooltip',
+                !hasEnoughLevel ? this.getBreakthroughHint()
+                    : !hasEnoughStones ? `突破石不足：需要 ${requiredStones}，当前 ${Math.floor(this.persistentState.resources.breakthroughStones || 0)}`
+                        : '已满足突破条件！点击闭关突破');
         }
 
-        // 更新弹框中的突破需求提示
+        // 兼容写入旧提示容器（hidden，无视觉；#breakthrough-requirement-skilltree 随面板头部删除）
         if (breakthroughRequirement) {
             const currentStones = this.persistentState.resources.breakthroughStones || 0;
             if (hasEnoughLevel && hasEnoughStones) {
@@ -4282,6 +4393,11 @@ class EndlessCultivationGame {
             }
         }
 
+        // 突破确认弹窗开着时同步刷新（等级/石头在弹窗开着期间变化是边缘情况，但刷新免费）
+        if (this._breakthroughConfirmOpen && typeof this.updateBreakthroughConfirmModal === 'function') {
+            this.updateBreakthroughConfirmModal();
+        }
+
         // 满足突破条件时显示提示（只提示一次）
         if (canBreakthrough && !this._breakthroughNotified) {
             this._breakthroughNotified = true;
@@ -4291,6 +4407,153 @@ class EndlessCultivationGame {
         }
 
         return { canBreakthrough, hasEnoughLevel, hasEnoughStones, requiredStones, levelCap };
+    }
+
+    // ==================== 技能装备配置（2026-12-29 用户定案：顶部「技能」= 独立配置界面） ====================
+    // 战斗技能栏是 attack/defense/recovery/special 四个槽位（battle2d-ui.js::SKILL_TYPES），
+    // 每槽从已学功法（skills.levels[id] > 0）里装备一个（skills.equipped[type] = 功法 id）。
+    // 本面板只管「装备哪门功法」；升级/学习仍在宗门修炼室（技能树面板）。
+
+    /**
+     * 打开技能装备配置面板。战斗中锁入口（战斗内锁定配置是「突破/配置分离」定案的另一半——
+     * 右键换技能已删，这个面板入口同理不许在战斗中开，堵住「战斗中换技能带干净冷却上场」的漏勺）。
+     */
+    openSkillConfigModal() {
+        if (this.transientState?.battle?.inBattle) {
+            this._skillConfigToast('战斗中无法更换技能配置', '请战前在顶部「技能」中配置', 'gold', 'fa-shield-halved');
+            return;
+        }
+        const modal = document.getElementById('skill-config-modal');
+        if (!modal) return;
+        this.renderSkillConfigModal();
+        modal.classList.remove('hidden');
+    }
+
+    closeSkillConfigModal() {
+        const modal = document.getElementById('skill-config-modal');
+        if (modal) modal.classList.add('hidden');
+    }
+
+    /**
+     * 渲染四槽位配置界面：每槽列出该类型的**已学**功法卡（未学的不显示——学功法去修炼室），
+     * 当前装备的高亮 + 「出战中」角标；点卡即装备（换装 = 覆盖该槽）。槽位无已学功法时给
+     * 指路修炼室的空态。装备后重渲染本面板 + 刷新战斗技能栏（下一场战斗用新配置）。
+     */
+    renderSkillConfigModal() {
+        const slotsEl = document.getElementById('skill-config-slots');
+        if (!slotsEl) return;
+        const realm = this.persistentState.player.realm;
+        const realmName = this.metadata.realmConfig?.[realm.currentRealm]?.name || '未知';
+        const realmHeader = document.getElementById('skill-config-realm');
+        const energyHeader = document.getElementById('skill-config-energy');
+        if (realmHeader) realmHeader.textContent = `${realmName}期`;
+        if (energyHeader) energyHeader.textContent = `${Math.floor(this.persistentState.player.energy)}/${this.persistentState.player.maxEnergy}`;
+
+        const SKILL_TYPE_NAME = { attack: '攻击', defense: '防御', recovery: '恢复', special: '特殊' };
+        const SKILL_TYPE_ICON = { attack: 'fa-khanda', defense: 'fa-shield-halved', recovery: 'fa-heart', special: 'fa-star' };
+        const trees = this.metadata.realmSkills || [];
+        const levels = this.persistentState.player.skills.levels || {};
+        const equipped = this.persistentState.player.skills.equipped || {};
+
+        slotsEl.innerHTML = '';
+        for (const type of ['attack', 'defense', 'recovery', 'special']) {
+            const learned = trees.filter(t => t.type === type && (levels[t.id] || 0) > 0);
+            const equippedId = equipped[type];
+            const slot = document.createElement('div');
+            slot.className = 'q-skill-cfg-slot q-card rounded-xl p-3';
+            const cur = learned.find(t => t.id === equippedId);
+            const curLv = cur ? (levels[cur.id] || 0) : 0;
+            const curLvData = cur?.levels?.[curLv - 1];
+            const curName = cur ? (curLvData?.displayName || cur.baseDisplayName || cur.name || '？') : null;
+            slot.innerHTML = `
+                <div class="flex items-center justify-between mb-2">
+                    <div class="flex items-center gap-2">
+                        <span class="w-7 h-7 rounded-lg q-inset flex items-center justify-center"><i class="fa ${SKILL_TYPE_ICON[type]} text-spirit text-sm"></i></span>
+                        <span class="font-bold text-ink">${SKILL_TYPE_NAME[type]}槽位</span>
+                    </div>
+                    <span class="text-xs ${cur ? 'text-green-700 font-bold' : 'text-ink-soft'}">${cur ? `出战：${curName} Lv.${curLv}` : '未装备'}</span>
+                </div>
+            `;
+            if (!learned.length) {
+                const empty = document.createElement('div');
+                empty.className = 'text-sm text-ink-soft q-inset rounded-lg p-3 flex items-center gap-2';
+                empty.innerHTML = `<i class="fa fa-seedling text-spirit"></i>还没有已学的${SKILL_TYPE_NAME[type]}功法——去宗门「修炼室」学习。`;
+                slot.appendChild(empty);
+            } else {
+                const row = document.createElement('div');
+                row.className = 'flex gap-2 flex-wrap';
+                for (const tree of learned) {
+                    const lv = levels[tree.id] || 0;
+                    const lvData = tree.levels[lv - 1];
+                    const isEq = tree.id === equippedId;
+                    // 名称口径与 realmSkillSystem.getCurrentSkill 一致：等级 displayName → 功法 baseDisplayName（玩家可读技能名）
+                    // → 功法名。等级的 name 是内部 id（heavyStrike_lv1），绝不能见人。
+                    const name = lvData?.displayName || tree.baseDisplayName || tree.name;
+                    const desc = lvData?.description || '';
+                    const card = document.createElement('button');
+                    card.className = `q-skill-cfg-card flex-1 min-w-[180px] text-left rounded-xl p-2.5 border-2 transition-all ${isEq ? 'border-spirit bg-paper-2 shadow-[0_2px_0_0_#3D2B2B]' : 'border-line/40 bg-paper hover:border-spirit/50'}`;
+                    card.setAttribute('data-tooltip', `${name} Lv.${lv}${desc ? '：' + desc : ''}${isEq ? '（出战中）' : '（点击装备）'}`);
+                    card.innerHTML = `
+                        <div class="flex items-center gap-2">
+                            <img src="${this._skillConfigIconUrl(tree)}" alt="${name}" class="w-9 h-9 object-contain shrink-0" onerror="this.style.display='none'">
+                            <div class="min-w-0">
+                                <div class="text-sm font-bold text-ink truncate">${name} <span class="text-xs text-spirit-ink">Lv.${lv}</span></div>
+                                <div class="text-xs text-ink-soft truncate">${isEq ? '✓ 出战中' : (desc || '点击装备')}</div>
+                            </div>
+                        </div>
+                    `;
+                    card.addEventListener('click', () => {
+                        this.equipSkillToSlot(type, tree.id);
+                    });
+                    row.appendChild(card);
+                }
+                slot.appendChild(row);
+            }
+            slotsEl.appendChild(slot);
+        }
+    }
+
+    /** 功法卡小图标：复用战斗技能栏同款 Q 版图（skill-{imageId}-cut.webp），取当前等级或功法底图。 */
+    _skillConfigIconUrl(tree) {
+        const lv = this.persistentState.player.skills.levels?.[tree.id] || 0;
+        const imageId = tree.levels?.[lv - 1]?.imageId ?? tree.baseImageId;
+        const QArt = typeof window !== 'undefined' && window.QArt;
+        return (QArt && typeof QArt.skillUrl === 'function') ? QArt.skillUrl(imageId) : `Images/skill-${imageId == null ? 1 : imageId}.jpg`;
+    }
+
+    /**
+     * 装备功法到槽位（换装 = 覆盖）：写 skills.equipped[type]，提示 + 双面板刷新
+     * （配置面板重渲染、战斗技能栏即时换图标——下一场战斗生效；战斗中走不到这里，入口已锁）。
+     */
+    equipSkillToSlot(type, skillTreeId) {
+        const tree = (this.metadata.realmSkills || []).find(t => t.id === skillTreeId);
+        if (!tree || tree.type !== type) return;
+        if ((this.persistentState.player.skills.levels?.[skillTreeId] || 0) <= 0) {
+            this._skillConfigToast('还没学会这门功法', '先到宗门「修炼室」学习', 'gold', 'fa-seedling');
+            return;
+        }
+        if (!this.persistentState.player.skills.equipped) {
+            this.persistentState.player.skills.equipped = { attack: null, defense: null, recovery: null, special: null };
+        }
+        this.persistentState.player.skills.equipped[type] = skillTreeId;
+        const lv = this.persistentState.player.skills.levels[skillTreeId] || 0;
+        const name = tree.levels?.[lv - 1]?.displayName || tree.baseDisplayName || tree.name;
+        this._skillConfigToast(`${name} 已装备`, '下一场战斗生效', 'spirit', 'fa-hand-sparkles');
+        this.renderSkillConfigModal();
+        // 战斗技能栏按钮即时刷新（关面板就能看到新功法顶上去）
+        if (typeof this.updateBattleSkillButtons === 'function') this.updateBattleSkillButtons();
+    }
+
+    /**
+     * 技能配置的轻提示：走 Toast 非阻塞（操作反馈不打断玩家——换装/锁定说明不需要玩家点确定）。
+     * Toast 未挂（单测沙箱 / 脚本时序）→ 退回 console，主流程不受影响。
+     */
+    _skillConfigToast(title, sub, tone, icon) {
+        if (typeof window !== 'undefined' && typeof window.showToastMessage === 'function') {
+            window.showToastMessage(title, sub, tone, icon);
+        } else {
+            console.log(`[技能配置] ${title} ${sub || ''}`);
+        }
     }
 
     // ==================== 技能树系统 ====================
@@ -4307,6 +4570,12 @@ class EndlessCultivationGame {
         this.updateSkillTreeModal();
         // 修炼室头部有突破按钮（2026-12-23 迁入）：打开时刷新等级/突破石状态
         this.updateBreakthroughState();
+        // 右侧详情面板确保可见（2026-12-29 bug⑤ fix：旧版 close 会给整个面板藏 hidden 且没人
+        // 摘掉 → 关过一次面板右栏就永久消失。这里自愈历史脏状态，兜住升级前刷新过的会话。）
+        const detailPanel = document.getElementById('skill-detail-panel');
+        if (detailPanel) {
+            detailPanel.classList.remove('hidden');
+        }
 
         // 显示模态窗口
         modal.classList.remove('hidden');
@@ -4318,11 +4587,14 @@ class EndlessCultivationGame {
         if (modal) {
             modal.classList.add('hidden');
         }
-        // 隐藏技能详情面板
-        const detailPanel = document.getElementById('skill-detail-panel');
-        if (detailPanel) {
-            detailPanel.classList.add('hidden');
-        }
+        // 详情面板复位到默认提示态（2026-12-29 bug⑤ fix：旧实现给整个 #skill-detail-panel 加
+        // hidden——但重开面板的 openSkillTreeModal / 点节点的 showSkillDetail 都不会摘掉它，
+        // 关过一次面板右栏就永远 display:none（320px 的栏整个消失），玩家看到「左侧角标提示
+        // 可升级、右边却没有升级按钮，刷新才能升」。面板本身永远可见，显隐只在内部两块切换。）
+        const placeholder = document.getElementById('skill-detail-placeholder');
+        const content = document.getElementById('skill-detail-content');
+        if (content) content.classList.add('hidden');
+        if (placeholder) placeholder.classList.remove('hidden');
     }
 
     // 打开人物详情弹框
@@ -7661,31 +7933,62 @@ class EndlessCultivationGame {
         const used = this.transientState.battle.potionsUsed
             || (this.transientState.battle.potionsUsed = { heal: 0, energy: 0 });
         const LIMIT = 3;
-        // 战斗内列表：限制状态的药水置灰（走专用纸贴菜单——showSelectionModal 是面板级弹窗，战斗中层级不对）
-        const items = potions.map(potion => {
+        // 战斗内菜单：**按药水种类合并**（2026-12-29 用户「药水多了之后长长的列表很难选择」）——
+        // 同名药水叠成一张卡 ×N，卡面带 Q 版图标 + 数量徽章；限制状态整卡置灰。
+        // （走专用纸贴菜单——showSelectionModal 是面板级弹窗，战斗中层级不对）
+        const byName = new Map();
+        for (const potion of potions) {
+            if (!byName.has(potion.name)) byName.set(potion.name, { potion, count: 0 });
+            byName.get(potion.name).count++;
+        }
+        const items = [...byName.values()].map(({ potion, count }) => {
             const kind = potion.effect === 'heal' ? 'heal' : potion.effect === 'energy' ? 'energy' : null;
             const capped = kind && used[kind] >= LIMIT;
             const perTurnBlocked = kind && used[`${kind}ThisTurn`];
             const suffix = capped ? '（本场已用完）' : perTurnBlocked ? '（本回合已用过）' : '';
-            return { name: potion.name + suffix, description: potion.description || '', disabled: !!(capped || perTurnBlocked), potion };
+            return { name: potion.name + suffix, description: potion.description || '', disabled: !!(capped || perTurnBlocked), potion, count };
         });
         this._showBattlePotionMenu(items);
     }
 
-    /** 战斗内选药纸贴：轻量列表浮层（复用技能选择菜单的样式），点选可用项即消耗 */
+    /** 药水种类 → Q 版图标（Images/qstyle/potion-{key}-cut.webp，qart.js 同款资源）；未知种类回退烧瓶 FA 由调用方兜底 */
+    _potionIconUrl(potion) {
+        const key = { heal: 'health', energy: 'energy', attack: 'attack', defense: 'defense', speed: 'speed', luck: 'luck' }[potion.effect];
+        return key ? `Images/qstyle/potion-${key}-cut.webp` : null;
+    }
+
+    /**
+     * 战斗内选药纸贴（2026-12-29 重排：长列表 → 图标卡片网格）。
+     * 同名药水一张卡：图标 + 名字 + ×N 数量徽章；最多 6 种 = 网格 2×3，不再滚动。
+     * 点卡直接消耗一瓶（同名多瓶时从背包移除第一瓶）；置灰卡不可点。
+     */
     _showBattlePotionMenu(items) {
         const existing = document.getElementById('battle-potion-menu');
         if (existing) existing.remove();
         const menu = document.createElement('div');
         menu.id = 'battle-potion-menu';
-        menu.className = 'absolute bottom-20 right-4 z-50 bg-dark-card rounded-xl border-2 border-spirit/50 shadow-2xl p-2 w-56';
-        menu.innerHTML = items.map((it, i) => `
-            <button data-idx="${i}" ${it.disabled ? 'disabled' : ''}
-                class="w-full text-left px-3 py-2 rounded-lg ${it.disabled ? 'opacity-40 cursor-not-allowed' : 'hover:bg-paper-3'} text-sm text-ink">
-                <div class="font-medium">${it.name}</div>
-                ${it.description ? `<div class="text-xs text-ink-soft">${it.description}</div>` : ''}
-            </button>`).join('') +
-            `<button data-idx="-1" class="w-full text-center px-3 py-1.5 rounded-lg hover:bg-paper-3 text-xs text-ink-soft mt-1">取消</button>`;
+        menu.className = 'absolute bottom-20 right-4 z-50 bg-dark-card rounded-xl border-2 border-spirit/50 shadow-2xl p-2.5 w-72';
+        // 图标卡片网格（2026-12-29：长列表 → 2 列卡片；同名合并 ×N 徽章；点卡即用一瓶）
+        menu.innerHTML =
+            `<div class="text-xs text-ink-soft px-1 pb-1.5">背包药剂（点卡使用一瓶）</div>` +
+            `<div class="grid grid-cols-2 gap-1.5">` +
+            items.map((it, i) => {
+                const iconUrl = this._potionIconUrl(it.potion);
+                return `
+                <button data-idx="${i}" ${it.disabled ? 'disabled' : ''}
+                    class="relative text-left px-2 py-1.5 rounded-lg border border-ink/15 ${it.disabled ? 'opacity-40 cursor-not-allowed' : 'hover:bg-paper-3 active:translate-y-px'} bg-paper flex items-center gap-2">
+                    ${iconUrl
+                        ? `<img src="${iconUrl}" alt="" class="w-8 h-8 object-contain shrink-0" onerror="this.remove()">`
+                        : `<span class="w-8 h-8 rounded-md q-inset flex items-center justify-center shrink-0"><i class="fa fa-flask text-spirit text-sm"></i></span>`}
+                    <span class="min-w-0">
+                        <span class="block text-xs font-bold text-ink truncate">${it.name}</span>
+                        <span class="block text-[10px] text-ink-soft truncate">${it.disabled ? '不可用' : (it.description || '')}</span>
+                    </span>
+                    ${it.count > 1 ? `<span class="absolute -top-1.5 -right-1.5 min-w-[18px] h-[18px] px-1 rounded-full bg-spirit text-white text-[10px] font-bold flex items-center justify-center shadow">×${it.count}</span>` : ''}
+                </button>`;
+            }).join('') +
+            `</div>` +
+            `<button data-idx="-1" class="w-full text-center px-3 py-1.5 rounded-lg hover:bg-paper-3 text-xs text-ink-soft mt-1.5">取消</button>`;
         menu.addEventListener('click', (e) => {
             const btn = e.target.closest('button[data-idx]');
             if (!btn) return;
@@ -7711,23 +8014,24 @@ class EndlessCultivationGame {
     _consumePotionInBattle(potion) {
         if (!potion) return;
         const kind = potion.effect === 'heal' ? 'heal' : potion.effect === 'energy' ? 'energy' : null;
+        const inBattle = !!this.transientState?.battle?.inBattle;
         const LIMIT = 3;
         const used = this.transientState.battle.potionsUsed
             || (this.transientState.battle.potionsUsed = { heal: 0, energy: 0 });
-        if (kind) {
+        if (kind && inBattle) {   // 场限/回限只在战斗内生效（非战斗打开没有「本场」概念）
             if (used[kind] >= LIMIT) { this.addBattleLog(`${potion.name}本场已用完（限 ${LIMIT} 瓶）！`); return; }
             if (used[`${kind}ThisTurn`]) { this.addBattleLog(`本回合已经用过${potion.name}了！`); return; }
         }
         const inventoryIndex = this.persistentState.player.inventory.indexOf(potion);
         if (inventoryIndex > -1) this.persistentState.player.inventory.splice(inventoryIndex, 1);
         this.useConsumable(potion);   // 复用原效果链（回血/回蓝/buff + 战斗日志）
-        if (kind) {
+        if (kind && inBattle) {
             used[kind]++;
             used[`${kind}ThisTurn`] = true;
         }
     }
 
-    // 使用药水
+    // 使用药水（非战斗，2026-12-29 与战斗内菜单统一：同名合并 ×N + 图标卡片网格，替代 showSelectionModal 长列表）
     usePotion() {
         // 过滤背包中的药水
         const potions = this.persistentState.player.inventory.filter(
@@ -7739,25 +8043,29 @@ class EndlessCultivationGame {
             return;
         }
 
-        // 创建选项列表
-        const items = potions.map(potion => ({
-            name: potion.name,
-            description: potion.description || ''
+        // 同名合并成一张卡 ×N（与战斗内选药菜单同一份数据口径）
+        const byName = new Map();
+        for (const potion of potions) {
+            if (!byName.has(potion.name)) byName.set(potion.name, { potion, count: 0 });
+            byName.get(potion.name).count++;
+        }
+        const items = [...byName.values()].map(({ potion, count }) => ({
+            name: potion.name, description: potion.description || '', disabled: false, potion, count
         }));
+        this._showNonBattlePotionMenu(items);
+    }
 
-        // 显示选择模态框
-        this.showSelectionModal('选择要使用的药水', '点击选择要使用的药水', items, (index) => {
-            const selectedPotion = potions[index];
-            // 从背包中移除药水
-            const inventoryIndex = this.persistentState.player.inventory.indexOf(selectedPotion);
-            if (inventoryIndex > -1) {
-                this.persistentState.player.inventory.splice(inventoryIndex, 1);
-            }
-            // 使用药水
-            this.useConsumable(selectedPotion);
-            // 更新UI
-            this.updateUI();
-        });
+    /** 非战斗选药浮层：复用战斗菜单的网格卡片，但挂 body 居中（无战斗根容器），消耗走同一条 _consumePotionInBattle（限次计数只在战斗生效） */
+    _showNonBattlePotionMenu(items) {
+        const existing = document.getElementById('battle-potion-menu');
+        if (existing) existing.remove();
+        this._showBattlePotionMenu(items);
+        // 战斗菜单挂在 battle-modal（或 body）右下；非战斗改成屏幕居中的普通浮层
+        const menu = document.getElementById('battle-potion-menu');
+        if (!menu) return;
+        menu.classList.remove('absolute', 'bottom-20', 'right-4');
+        menu.classList.add('fixed', 'left-1/2', 'top-1/2', '-translate-x-1/2', '-translate-y-1/2', 'z-[60]');
+        if (menu.parentElement !== document.body) document.body.appendChild(menu);
     }
 
     // 显示分解确认模态框

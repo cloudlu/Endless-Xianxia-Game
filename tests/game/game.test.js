@@ -75,10 +75,10 @@ function mkLevelGame(realm = { currentRealm: 0, currentStage: 3, currentLevel: 6
 const stubDom = (g) => {
     const els = {};
     g.__sandbox.document = {
-        getElementById: (id) => els[id] ??= { textContent: '', innerHTML: '', className: '', dataset: {}, classList: { add: vi.fn(), remove: vi.fn() }, style: {}, disabled: false, setAttribute: vi.fn(), removeAttribute: vi.fn(), addEventListener: vi.fn(), appendChild: vi.fn() },
+        getElementById: (id) => els[id] ??= { textContent: '', innerHTML: '', className: '', dataset: {}, classList: { add: vi.fn(), remove: vi.fn(), toggle: vi.fn(), contains: () => false }, style: {}, disabled: false, setAttribute: vi.fn(), removeAttribute: vi.fn(), addEventListener: vi.fn(), appendChild: vi.fn() },
         // 2026-12-27：attemptBreakthrough 成功路径新增 updateSkillTreeModal 调用（根因 C）→
         // generateRealmTabs / generateSkillNodes 需要 createElement
-        createElement: () => ({ textContent: '', innerHTML: '', className: '', dataset: {}, classList: { add: vi.fn(), remove: vi.fn() }, style: {}, setAttribute: vi.fn(), addEventListener: vi.fn(), appendChild: vi.fn() }),
+        createElement: () => ({ textContent: '', innerHTML: '', className: '', dataset: {}, classList: { add: vi.fn(), remove: vi.fn(), toggle: vi.fn(), contains: () => false }, style: {}, setAttribute: vi.fn(), addEventListener: vi.fn(), appendChild: vi.fn() }),
         querySelector: () => null, querySelectorAll: () => []
     };
     return els;
@@ -150,12 +150,13 @@ describe('玩家可见出口都走总等级（真实 game.js 行为）', () => {
         expect(msg).toMatch(/^恭喜你升级到27级/);
     });
 
-    test('突破提示 = 总等级门槛 + 阶段内进度：「需要达到 Lv.50（圆满 20/20）才能突破」（2026-12-23 提示迁修炼室）', () => {
+    test('突破提示 = 总等级门槛 + 阶段内进度，写在顶部 HUD 突破按钮 tooltip（2026-12-29 提示迁顶部按钮）', () => {
         const g = mkLevelGame({ currentRealm: 0, currentStage: 4, currentLevel: 7 });
         const els = stubDom(g);
         g.updateBreakthroughState();
-        expect(els['breakthrough-requirement-skilltree'].textContent).toBe('需要达到 Lv.50（圆满 20/20）才能突破');
-        expect(els['breakthrough-btn-skilltree'].setAttribute).toHaveBeenCalledWith('data-tooltip', '需要达到 Lv.50（圆满 20/20）才能突破');
+        expect(els['breakthrough-requirement-modal'].textContent).toBe('需要达到 Lv.50（圆满 20/20）才能突破');
+        expect(els['breakthrough-hud-btn'].setAttribute).toHaveBeenCalledWith('data-tooltip', '需要达到 Lv.50（圆满 20/20）才能突破');
+        expect(els['breakthrough-hud-btn'].disabled).toBe(true);
     });
 
     test('等级不够时 attemptBreakthrough 的 warning 也带总等级门槛（旧版「Lv.20」是阶段内数字）', () => {

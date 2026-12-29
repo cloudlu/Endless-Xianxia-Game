@@ -282,11 +282,35 @@
         }
         .hud-top-btn:has(.dock-icon-img) i.fa { visibility: hidden; }
         .hud-top-btn:has(.dock-icon-img) > span { visibility: hidden; }
+        /* 战斗药剂按钮（battle2d-ui 注入 <img class="q-potion-btn-img">）：同 dock-icon-img 套路——图盖 FA，404 自删 FA 回来 */
+        #battle-potion-btn .q-potion-btn-img {
+            width: 30px;
+            height: 30px;
+            object-fit: contain;
+            display: block;
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            translate: -50% -50%;
+            pointer-events: none;
+        }
+        #battle-potion-btn:has(.q-potion-btn-img) i.fa { visibility: hidden; }
         .hud-top-btn:hover { background: #FFF8EC; transform: translateY(-1px); box-shadow: 0 3px 0 0 #3D2B2B; }
         .hud-top-btn:active { transform: translateY(1px); box-shadow: 0 1px 0 0 #3D2B2B; }
         .hud-top-btn.auto-on { background: #4CC38A; box-shadow: 0 2px 0 0 #2E8A5F; }
         .hud-top-btn.auto-on i, .hud-top-btn.auto-on span { color: #FFFFFF; }
         .hud-top-btn.auto-on:hover { background: #5BD39A; }
+        /* 境界突破就绪态（2026-12-29 用户定案：可突破时亮，否则灰）：金色纸贴高亮，向玩家喊「点我」 */
+        .hud-top-btn.hud-top-btn-ready { background: #F6B73C; box-shadow: 0 2px 0 0 #8A5A0B; animation: hud-ready-pulse 1.6s ease-in-out infinite; }
+        .hud-top-btn.hud-top-btn-ready i, .hud-top-btn.hud-top-btn-ready span { color: #3D2B2B; }
+        .hud-top-btn.hud-top-btn-ready:hover { background: #FFC94F; }
+        @keyframes hud-ready-pulse {
+            0%, 100% { transform: translateY(0); }
+            50% { transform: translateY(-2px); }
+        }
+        /* disabled（未满足条件）：压灰、去点击态（tooltip 仍可读——data-tooltip 在 disabled 时照常显示） */
+        .hud-top-btn:disabled { opacity: 0.45; cursor: not-allowed; }
+        .hud-top-btn:disabled:hover { transform: none; box-shadow: 0 2px 0 0 #3D2B2B; background: #FFFFFF; }
         /* 顶部按钮 tooltip 默认向下弹一点会被状态条挡住：改成向上弹（状态条本身 z 50，tooltip z 9999） */
         .hud-top-btn[data-tooltip]::after { top: auto; bottom: -38px; }
         .hud-top-btn[data-tooltip]::before { top: auto; bottom: -14px; transform: translateX(-50%) rotate(180deg); }
@@ -1343,14 +1367,20 @@
                     <div class="hud-pill hidden md:flex" data-art="res-jade"><i class="fa fa-gem text-purple-400"></i><span id="jade" class="text-purple-300">0</span></div>
                 </div>
 
-                <!-- 随身功能入口（2026-12-20 顶部按钮，替代原 dock）：背包 / 技能 / 灵兽 / 自动 -->
+                <!-- 随身功能入口（2026-12-20 顶部按钮，替代原 dock）：背包 / 突破 / 技能配置 / 灵兽 / 自动 -->
                 <div class="hud-sep hidden lg:block"></div>
                 <div class="hud-top-actions">
                     <button id="open-inventory-btn" class="hud-top-btn" data-tooltip="背包" aria-label="背包">
                         <i class="fa fa-box-open text-primary"></i><span>背包</span>
                     </button>
-                    <button id="skill-tree-btn" class="hud-top-btn" data-tooltip="技能树" aria-label="技能树">
-                        <i class="fa fa-star text-spirit"></i><span>技能</span>
+                    <!-- 境界突破（2026-12-29 用户定案：突破从技能树面板迁出，独立随身入口——
+                         可突破时亮（金色高亮），否则灰；点击弹独立确认弹窗。状态刷新在 updateBreakthroughState） -->
+                    <button id="breakthrough-hud-btn" class="hud-top-btn" data-tooltip="境界突破" aria-label="境界突破" disabled>
+                        <i class="fa fa-crown text-gold"></i><span>突破</span>
+                    </button>
+                    <!-- 技能配置（2026-12-29 用户定案：随身入口只管「装备哪几个技能」，修炼升级在宗门修炼室） -->
+                    <button id="skill-config-btn" class="hud-top-btn" data-tooltip="技能配置" aria-label="技能配置">
+                        <i class="fa fa-magic text-spirit"></i><span>技能</span>
                     </button>
                     <button id="pet-manage-btn" class="hud-top-btn" data-tooltip="灵兽" aria-label="灵兽">
                         <i class="fa fa-paw text-teal-700"></i><span>灵兽</span>
@@ -2411,13 +2441,8 @@
                         <h2 class="text-xl font-bold text-ink flex items-center gap-2">
                             <i class="fa fa-magic text-spirit"></i> 技能树 <span class="text-xs font-normal text-ink-soft ml-1">修炼功法与技能</span>
                         </h2>
-                        <!-- 境界突破（2026-12-23 从人物面板迁入修炼室：闭关突破，主题贴合；原 #breakthrough-btn 已随人物面板精简删除） -->
-                        <div class="flex items-center gap-2 ml-2 pl-3 border-l border-ink/15">
-                            <button id="breakthrough-btn-skilltree" class="q-btn q-btn-gold q-btn-sm" disabled>
-                                <i class="fa fa-arrow-up"></i> 境界突破
-                            </button>
-                            <div id="breakthrough-requirement-skilltree" class="text-xs text-ink-soft max-w-[280px] leading-snug"></div>
-                        </div>
+                        <!-- 境界突破（2026-12-29 用户定案：突破与技能修炼分离——面板头部突破按钮/需求行删除，
+                             突破走顶部 HUD 突破按钮（独立确认弹窗）；本面板回归纯技能修炼 + 装备配置） -->
                     </div>
                     <button id="close-skill-tree-modal" class="q-close" aria-label="关闭">
                         <i class="fa fa-times"></i>
@@ -2497,6 +2522,41 @@
                         </div>
                     </div>
                 </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ========== 技能装备配置（2026-12-29 用户定案：顶部「技能」= 独立配置界面，四槽位点选即装备；
+         修炼升级仍在宗门修炼室 = 技能树面板） ========== -->
+    <div id="skill-config-modal" class="modal hidden fixed inset-0 bg-ink/40 flex items-center justify-center z-50">
+        <div class="bg-paper rounded-2xl w-11/12 max-w-3xl max-h-[85vh] flex flex-col overflow-hidden border-2 border-ink/80 shadow-[0_8px_0_0_#3D2B2B]">
+            <!-- 头部 -->
+            <div class="flex items-center justify-between px-5 py-3.5 border-b-2 border-ink/10 shrink-0">
+                <h2 class="text-xl font-bold text-ink flex items-center gap-2">
+                    <i class="fa fa-magic text-spirit"></i> 技能配置 <span class="text-xs font-normal text-ink-soft ml-1">战前装备 · 每类一功法</span>
+                </h2>
+                <button id="close-skill-config-modal" class="q-close" aria-label="关闭">
+                    <i class="fa fa-times"></i>
+                </button>
+            </div>
+
+            <!-- 说明行 -->
+            <div class="px-5 py-2.5 border-b-2 border-ink/10 text-sm text-ink-soft flex items-center justify-between shrink-0">
+                <span><i class="fa fa-circle-info text-gold mr-1"></i>点击功法卡装备到对应槽位，下一场战斗生效。</span>
+                <span class="flex items-center gap-2">
+                    <i class="fa fa-bolt text-spirit"></i>
+                    <span class="text-ink-soft">灵力：</span>
+                    <span id="skill-config-energy" class="text-spirit-ink font-bold tabular-nums">0/0</span>
+                </span>
+                <span class="flex items-center gap-2">
+                    <i class="fa fa-star text-gold"></i>
+                    <span class="text-ink-soft">境界：</span>
+                    <span id="skill-config-realm" class="text-gold-ink font-bold">武者期</span>
+                </span>
+            </div>
+            <!-- 四槽位（game.renderSkillConfigModal 生成 .q-skill-cfg-slot） -->
+            <div id="skill-config-slots" class="flex-1 overflow-y-auto p-5 flex flex-col gap-4">
+                <!-- 动态生成 -->
             </div>
         </div>
     </div>
@@ -2622,7 +2682,38 @@
         <div class="q-card q-card-pop px-6 py-4">
             <div class="text-base font-bold text-gold-ink text-center mb-1 flex items-center justify-center gap-2"><i class="fa fa-crown text-gold"></i>境界任务线完成！</div>
             <div class="text-sm text-ink text-center">你已可以突破到<strong id="next-realm-name" class="text-primary-ink"></strong>境</div>
-            <div class="text-ink-soft text-xs text-center mt-1">请前往角色面板进行突破</div>
+            <div class="text-ink-soft text-xs text-center mt-1">点击顶部「突破」按钮即可闭关突破</div>
+        </div>
+    </div>
+
+    <!-- ========== 境界突破确认弹窗（2026-12-29 用户定案：突破与技能修炼分离，独立随身入口 + 独立弹窗。
+         低频仪式操作：展示 当前境界 → 下一境界 / 突破石消耗 / 灵力重置说明，确认后才走 attemptBreakthrough） ========== -->
+    <div id="breakthrough-confirm-modal" class="modal hidden fixed inset-0 bg-ink/40 flex items-center justify-center z-50">
+        <div class="bg-paper rounded-2xl w-11/12 max-w-md overflow-hidden border-2 border-ink/80 shadow-[0_8px_0_0_#3D2B2B]">
+            <!-- 标题栏 -->
+            <div class="flex items-center justify-between px-5 py-3.5 border-b-2 border-ink/10">
+                <h2 class="text-xl font-bold text-ink flex items-center gap-2">
+                    <i class="fa fa-crown text-gold"></i> 闭关突破 <span class="text-xs font-normal text-ink-soft ml-1">凝气突破 · 水到渠成</span>
+                </h2>
+                <button id="close-breakthrough-confirm" class="q-close" aria-label="关闭">
+                    <i class="fa fa-times"></i>
+                </button>
+            </div>
+            <!-- 内容（game.updateBreakthroughConfirmModal 动态填充） -->
+            <div class="px-5 py-4 text-center">
+                <div class="text-sm text-ink-soft mb-2">当前境界</div>
+                <div id="breakthrough-confirm-from" class="text-lg font-bold text-ink mb-3">—</div>
+                <div class="text-2xl my-1"><i class="fa fa-arrow-down text-gold"></i></div>
+                <div class="text-sm text-ink-soft mt-2 mb-2">突破至</div>
+                <div id="breakthrough-confirm-to" class="text-xl font-bold text-gold-ink mb-4">—</div>
+                <div id="breakthrough-confirm-requirements" class="q-card px-4 py-3 text-sm text-ink-soft space-y-1.5 text-left"></div>
+            </div>
+            <!-- 确认按钮（初始灰：打开时按条件点亮） -->
+            <div class="px-5 pb-5">
+                <button id="breakthrough-confirm-btn" class="q-btn q-btn-gold w-full" disabled>
+                    <i class="fa fa-arrow-up"></i> 开始突破
+                </button>
+            </div>
         </div>
     </div>
 
