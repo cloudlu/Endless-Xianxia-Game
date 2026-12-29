@@ -22,7 +22,7 @@ import gameMetadata from '../../game-metadata.js';
 const ROOT = new URL('../../', import.meta.url);
 const read = (f) => readFileSync(new URL(f, ROOT), 'utf8');
 const GAME_SRC = read('game.js');
-const MAP_SRC = read('map.js');
+const MAP_SRC = ['map.js', 'map-spawn.js', 'map-minimap.js', 'map-nav.js'].map(read).join('\n;\n');   // 2026-12-29 拆分：4 文件拼接
 const INDEX_SRC = read('index.html');
 const DAILY_SRC = read('dailyQuest.js');
 const QART_SRC = read('qart.js');

@@ -95,7 +95,14 @@ export function loadRealGame({ frameMs = 250, files = [], without = [] } = {}) {
     // 这两个文件只要求 PIXI 存在（占位即可），loadTex 在被调用时才会碰 PIXI.Assets。
     // EnemyScaling.js / SkillFx.js（2026-12-20）：怪物标尺 / 技能表现配置表，纯数据经典脚本；浏览器里由 index.html 加载并挂 window。
     // qmap-core → qmap-input/sect/actors（2026-12-29 拆分，TODO L107）：core 建 QM 命名空间必须最先，与 index.html 顺序一致。
-    for (const f of ['qart.js', 'qfacing.js', 'qbar.js', 'battle2d.js', 'src/combat/EnemyScaling.js', 'src/combat/SkillFx.js', 'src/combat/CombatEngine.js', 'qmap-core.js', 'qmap-input.js', 'qmap-sect.js', 'qmap-actors.js', ...files]) {
+    // map → map-spawn/minimap/nav（2026-12-29 拆分，TODO L116）：map.js 场景生命周期最先，与 index.html 顺序一致。
+    // Set 去重：调用方显式传 files: ['map.js', …] 时不再重复加载（vm 里顶层 const 重复声明会直接 SyntaxError）。
+    const scriptList = [
+        'qart.js', 'qfacing.js', 'qbar.js', 'battle2d.js', 'src/combat/EnemyScaling.js', 'src/combat/SkillFx.js', 'src/combat/CombatEngine.js',
+        'qmap-core.js', 'qmap-input.js', 'qmap-sect.js', 'qmap-actors.js',
+        'map.js', 'map-spawn.js', 'map-minimap.js', 'map-nav.js', ...files,
+    ];
+    for (const f of [...new Set(scriptList)]) {
         if (without.includes(f)) continue;
         vm.runInContext(readFileSync(join(ROOT, f), 'utf8'), context, { filename: f });
     }

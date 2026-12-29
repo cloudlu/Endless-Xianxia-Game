@@ -21,11 +21,13 @@ const COMBAT_ENGINE = (() => {
     return s.window.CombatEngine;
 })();
 
-// 在沙箱里跑一个浏览器全局脚本，返回 EndlessCultivationGame.prototype（方法都挂在上面）
+// 在沙箱里跑一个浏览器全局脚本，返回 EndlessCultivationGame.prototype（方法都挂在上面）。
+// 2026-12-29 map 拆分（TODO L116）：'map.js' 会连带载入 map-spawn/minimap/nav（布点 / 小地图 / 寻路碰撞在其上）。
 function loadPrototype(file, extra = {}) {
     const sandbox = { console, Math, Date, performance, SIZES: { MAP_HALF_WIDTH: 117, PLAYER_BOUNDARY: 117 }, EndlessCultivationGame: function () {}, window: { EnemyScaling: ENEMY_SCALING, CombatEngine: COMBAT_ENGINE }, CombatEngine: COMBAT_ENGINE, ...extra };
     vm.createContext(sandbox);
-    vm.runInContext(readFileSync(new URL('../../' + file, import.meta.url), 'utf8'), sandbox, { filename: file });
+    const files = file === 'map.js' ? ['map.js', 'map-spawn.js', 'map-minimap.js', 'map-nav.js'] : [file];
+    for (const f of files) vm.runInContext(readFileSync(new URL('../../' + f, import.meta.url), 'utf8'), sandbox, { filename: f });
     return sandbox.EndlessCultivationGame.prototype;
 }
 

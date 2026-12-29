@@ -2900,7 +2900,13 @@
     <script src="qart.js"></script>
     <script src="qfacing.js"></script>
     <script src="qbar.js"></script>
+    <!-- 探险场景逻辑层（2026-12-29 TODO L116 自 map.js 1790 行拆 4 文件，行为零变化）：
+         map.js = 敌人信息卡 / 遭遇进战斗 / 场景状态保存恢复 / 任务 BOSS（最先，三模块只往其原型挂方法）；
+         map-spawn = 分段布点 / 出生点 / 种族池 / createEnemy；map-minimap = 小地图长条绘制；map-nav = 移动 / 寻路 / 碰撞 -->
     <script src="map.js"></script>
+    <script src="map-spawn.js"></script>
+    <script src="map-minimap.js"></script>
+    <script src="map-nav.js"></script>
     <!-- 章节化逻辑层（2026-12-19）：每张野外图 N 章、每章一套三段种族池；走到边界切章 + 首通奖励。存档 mapChapter / clearedChapters -->
     <script src="mapChapter.js"></script>
     <!-- 2D Q 版战斗场景（PixiJS）：替换原 Babylon 3D 战斗。壳挂在 this.battleScene，逻辑层零改动。

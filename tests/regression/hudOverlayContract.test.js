@@ -20,7 +20,7 @@ import { readFileSync } from 'node:fs';
 const norm = s => s.replace(/\r\n/g, '\n');
 const HTML = readFileSync(new URL('../../index.html', import.meta.url), 'utf8');
 const GAME = norm(readFileSync(new URL('../../game.js', import.meta.url), 'utf8'));
-const MAP = norm(readFileSync(new URL('../../map.js', import.meta.url), 'utf8'));
+const MAP = norm(['map.js', 'map-spawn.js', 'map-minimap.js', 'map-nav.js'].map(f => readFileSync(new URL(`../../${f}`, import.meta.url), 'utf8')).join('\n;\n'));   // 2026-12-29 拆分：4 文件拼接
 // 2026-12-29 qmap 拆分：QMAP 涉及输入拾取（input）与每帧驱动（actors）两文件，拼接断言
 const QMAP = norm(['qmap-input.js', 'qmap-actors.js'].map(f => readFileSync(new URL(`../../${f}`, import.meta.url), 'utf8')).join('\n'));
 

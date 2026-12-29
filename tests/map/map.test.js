@@ -18,8 +18,6 @@ import { createMockGame } from '../utils/TestHelper.js';
 import { loadRealGame, createGameInstance } from '../utils/loadRealGame.js';
 import gameMetadata from '../../game-metadata.js';
 
-const SRC = readFileSync(new URL('../../map.js', import.meta.url), 'utf8');
-
 // 加载真实 sizes.js：浏览器全局脚本，沙箱里给个 module 让它导出
 function loadRealSizes() {
     const sandbox = { console, Math };
@@ -44,6 +42,13 @@ function loadCombatEngine() {
     vm.createContext(s);
     vm.runInContext(readFileSync(new URL('../../src/combat/CombatEngine.js', import.meta.url), 'utf8'), s, { filename: 'CombatEngine.js' });
     return s.window.CombatEngine;
+}
+
+// map 系 4 文件（2026-12-29 拆分 TODO L116）：map.js 场景生命周期最先，spawn/minimap/nav 只往其原型挂方法。
+// 顺序与 index.html / loadRealGame 一致；文件名透传给 vm.runInContext 的堆栈。
+const MAP_FILES = ['map.js', 'map-spawn.js', 'map-minimap.js', 'map-nav.js'];
+function runMapFiles(ctx) {
+    for (const f of MAP_FILES) vm.runInContext(readFileSync(new URL(`../../${f}`, import.meta.url), 'utf8'), ctx, { filename: f });
 }
 
 // generateMiniMap 用到的、map.js 原型上的纯逻辑方法（不碰渲染库/DOM）
@@ -91,7 +96,7 @@ function loadMap() {
     ctx.window = { EnemyScaling: ES, CombatEngine: CE };
     ctx.CombatEngine = CE;   // 源码裸引用查 sandbox 顶层（vm 全局），window.X 是浏览器形状的镜像
     vm.createContext(ctx);
-    vm.runInContext(SRC, ctx, { filename: 'map.js' });
+    runMapFiles(ctx);   // 4 文件连载（map → spawn/minimap/nav）
     const P = ctx.EndlessCultivationGame.prototype;
     P.__drawCalls = drawCalls;   // 测试可读取小地图绘制调用
     P.__canvas = canvas;
@@ -1204,7 +1209,6 @@ describe('卷轴地图 · 碰撞按屏幕距离（z 方向被压缩 14×，欧�
 // ==================== 敌人关注目标：头顶详情卡 + 地图高亮 + dock 攻击按钮（L2 ② 删除常驻敌人面板之后）====================
 /** 单独加载 map.js，沙箱带记录式 DOM（enemy-hover-card / enemy-attack-btn 等都是带 classList 的假元素） */
 function loadMapWithDom() {
-    const src = readFileSync(new URL('../../map.js', import.meta.url), 'utf8');
     const sizes = loadRealSizes();
     const els = {};
     const el = (id, extra) => (els[id] = Object.assign({
@@ -1228,7 +1232,7 @@ function loadMapWithDom() {
         SIZES: sizes,
     };
     vm.createContext(ctx);
-    vm.runInContext(src, ctx, { filename: 'map.js' });
+    runMapFiles(ctx);
     return { P: ctx.EndlessCultivationGame.prototype, els, ctx };
 }
 

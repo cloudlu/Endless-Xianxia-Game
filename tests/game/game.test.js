@@ -777,7 +777,13 @@ describe('世界地图解锁条件可见（真实 game.js 行为）', () => {
         expect(mq.ensureCurrentQuestState()).toBe(true);
         const state = mq.getCurrentQuestState();
         expect(state.objectives[0].targetMap).toBe('xianxia-beach');                  // 武者后期 → 海滩（能进）
-        expect(g.updateMapBackground).toBeUndefined();                               // 没碰场景
+        // 没碰场景（哨兵：包一层 spy，map 系脚本已在 loadRealGame 默认清单里，原型上有 updateMapBackground——
+        // 2026-12-29 map 拆分后不能再用「属性不存在」当哨兵，改为断言「没被调用」）
+        const origUMB = g.updateMapBackground;
+        let umbCalled = false;
+        g.updateMapBackground = (...a) => { umbCalled = true; return origUMB.apply(g, a); };
+        expect(g.updateMapBackground).toBeDefined();
+        expect(umbCalled).toBe(false);
         expect(mq.ensureCurrentQuestState()).toBe(false);                             // 幂等
         // game.js 登录流程「同等级恢复进度」分支里调了 ensureCurrentQuestState
         const src = readFileSync(new URL('../../game.js', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
