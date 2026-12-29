@@ -599,6 +599,69 @@ describe('DungeonSystem 收尾路径必须经由 closeBattleModal（真实 dunge
         expect(g.persistentState.player.skillPoints).toBe(1);
         expect(g.persistentState.player.exp).toBe(4000);
     });
+
+    it('战斗中不升级（2026-12-29 玩家「秘境战斗过程中不应该升级」）：enemyDefeated 在副本内每杀一只怪不再当场 checkLevelUp——exp 累加但升级检查只发生在收尾（giveReward / completeWaveDungeon）', () => {
+        // 链路：副本单挑链（spirit_stone_mine 类）每杀一只怪走 enemyDefeated → 原版 L763 无条件 checkLevelUp
+        // → 战斗中弹升级音效 / 动画 / 属性变化。改法：enemyDefeated 读 game.dungeon 现场判定，副本内跳过。
+        const els = fakeDom(sandbox, ['exit-dungeon-btn']);
+        g.checkLevelUp = vi.fn();
+        g.persistentState.player.exp = 0; g.persistentState.player.maxExp = 999999;
+        // 组一个「副本内多敌杀完最后一只」的现场：副本在挂 + multi 模式
+        d.currentDungeon = 'exp_dungeon';
+        d.currentDifficulty = 'easy';
+        g.transientState.battle.battleMode = 'multi';
+        g.transientState.enemies = [{ name: 'a', hp: 0 }];
+        g.transientState.enemy = null;
+        g.dungeon = d;
+        g.combatEngine = { calculateEnemyDefeat: vi.fn(() => ({ data: { expGained: 5000, spiritStonesGained: 0, ironGained: 0, herbsGained: 0 } })), rand: () => 0.5 };
+        g.combatContextBuilder = { build: vi.fn(() => ({})) };
+        g.metadata = {};
+        g.persistentState.resources = { herbs: 0, iron: 0, spiritStones: 0, breakthroughStones: 0 };
+        g.equipmentSystem = { generateEquipmentDrop: vi.fn(() => null) };
+        g.removeEnemyModel = vi.fn();
+        g.autoSelectNextTarget = vi.fn();
+        g.showDamage = vi.fn();
+        g.petSystem = null;
+        // 多敌链会走 processAllEnemiesDefeated → dungeon.onWaveBattleVictory（波次奖励累加 + 下一波启动）——补齐所需现场
+        d.accumulatedRewards = { exp: 0, spiritStones: 0, iron: 0, herbs: 0, breakthroughStones: 0 };
+        d.currentWave = 1; d.totalWaves = 3;
+        d.playDungeonMusic = vi.fn();
+        d.generateWaveEnemies = vi.fn(() => [{ name: 'x', hp: 1 }]);
+        d.showDungeonProgress = vi.fn();
+        d.startWave = vi.fn();
+        g.createMultiEnemyBattleScene = vi.fn();
+        g.getActualStats = vi.fn(() => ({ maxHp: 100, maxEnergy: 100 }));
+        g.transientState.battle.inBattle = true;
+        g.enemyDefeated();
+        expect(g.checkLevelUp, '副本波次战斗中每杀怪不应触发升级检查').not.toHaveBeenCalled();
+        // exp 照常累加（奖励不丢，只是升级检查延后）
+        expect(g.persistentState.player.exp).toBeGreaterThan(0);
+    });
+
+    it('单挑副本同理（spirit_stone_mine）：每杀一只当场升级改为收尾结算——enemyDefeated 副本现场跳过 checkLevelUp，通关 giveReward 时统一结算', () => {
+        fakeDom(sandbox, ['exit-dungeon-btn']);
+        g.checkLevelUp = vi.fn();
+        g.persistentState.player.exp = 0; g.persistentState.player.maxExp = 999999;
+        d.currentDungeon = 'spirit_stone_mine';
+        d.currentDifficulty = 'normal';
+        // 单挑现场：battleMode=single、enemies=[]、enemy 是当前怪
+        g.transientState.battle.battleMode = 'single';
+        g.transientState.enemies = [];
+        g.transientState.enemy = { name: '石巨人', hp: 0, level: 20, expMultiplier: 1, resourceMultiplier: 1, maxHp: 100, maxEnergy: 50 };
+        g.dungeon = d;
+        g.combatEngine = { calculateEnemyDefeat: vi.fn(() => ({ data: { expGained: 3000, spiritStonesGained: 0, ironGained: 0, herbsGained: 0 } })), rand: () => 0.5 };
+        g.combatContextBuilder = { build: vi.fn(() => ({})) };
+        g.metadata = {};
+        g.persistentState.resources = { herbs: 0, iron: 0, spiritStones: 0, breakthroughStones: 0 };
+        g.equipmentSystem = { generateEquipmentDrop: vi.fn(() => null) };
+        g.showEnemyDefeatedAnimation = vi.fn();
+        g.showDamage = vi.fn();
+        g.getActualStats = vi.fn(() => ({ maxHp: 100, maxEnergy: 100 }));
+        g.petSystem = null;
+        g.enemyDefeated();
+        expect(g.checkLevelUp, '单挑副本内每杀怪也不应当场升级').not.toHaveBeenCalled();
+        expect(g.persistentState.player.exp).toBeGreaterThan(0);
+    });
 });
 
 // ==================== 2026-12-19 玩家 report：秘境「退出后宗门刷怪 + 人跑到左边」「弹窗第 N 个敌人出戏」 ====================

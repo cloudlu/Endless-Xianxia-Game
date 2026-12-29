@@ -1966,7 +1966,7 @@ describe('battle2d · S4b 技能光效贴图 · motion 默认层 + fxKey 专属�
         expect(seen.get('fx-slash').g.tint).toBe(0x42a5f5);                 // 不传色 → rush-multi 默认蓝
     });
 
-    it('projectile：落点那一刻 fx-burst（技能色 / 暴击金，敌人躯干）叠在 Graphics 光圈之上；图标当飞行物不变', async () => {
+    it('projectile：落点只有 S8.1 命中包（火花/尘环/定格），不再放 fx-burst 爆点层（2026-12-29 玩家「飞行物到达后的爆点还在」——v3.11 爆点退场后 S8.4d 又以「命中光圈」形式回来了）；图标当飞行物不变', async () => {
         const r = await s4bSetup(SK13);
         const { game, b3d, st } = r;
         const eA = st.actors.get(b3d.enemy);
@@ -1977,29 +1977,23 @@ describe('battle2d · S4b 技能光效贴图 · motion 默认层 + fxKey 专属�
         expect(fxKeys(st)).toEqual([]);
         s3Run(r, 2);                                                        // 850ms：落地
         expect(hit).toHaveBeenCalledTimes(1);
-        const b = fxAt(st, 'fx-burst');
-        expect(b.length).toBe(1);
-        expect(b[0].g.tint).toBe(0xff8000);
-        expect(b[0].g.x).toBeCloseTo(eA.container.x, 0);
-        expect(b[0].g.y).toBeCloseTo(torsoY(eA), 0);
-        expect(b[0].g.texture, 'fx-burst 在 HIT_FX_KEYS 里预热 → 真 Sprite').toBeTruthy();
-        // 只放一次（光圈 step.burst 同一帧；后面几帧不再放）
+        // 落点反馈只有 S8.1 命中包（Graphics 火花/尘环），无贴图爆点
+        expect(fxAt(st, 'fx-burst').length).toBe(0);
+        // 后续帧也不再冒爆点
         const seen = runCollect(r, 20, () => end.mock.calls.length > 0);
-        expect(seen.get('fx-burst').n).toBe(1);
-        // 暴击 → 金。S8.1 hit-stop 会把第一轮特效的存活顺延 70ms（定格 = 特效也定格），
-        // 先把战斗时钟推过第一轮特效的过期点，再开第二轮（否则旧 fx-burst 混进 seen2 → n=2）
+        expect(seen.get('fx-burst')).toBeUndefined();
+        // 暴击路径同样不放
         s3Run(r, 2);
         const end2 = vi.fn();
         game.playSkillAnimationByMotion('projectile', { fxKey: null }, true, null, vi.fn(), end2, 13);
         const seen2 = runCollect(r, 40, () => end2.mock.calls.length > 0);
-        expect(seen2.get('fx-burst').n).toBe(1);
-        expect(seen2.get('fx-burst').g.tint).toBe(0xffd54f);
-        // 元素色也走 projectile：fire 元素 + S3 fallback 蓝 → 0xff5722（默认蓝 0x42a5f5 之外）；先等上一轮的 fx-burst 过期
+        expect(seen2.get('fx-burst')).toBeUndefined();
+        // fire 元素路径同样不放
         s3Run(r, 4);
         const end3 = vi.fn();
         game.playSkillAnimationByMotion('projectile', { fxKey: null, element: 'fire' }, false, { r: 0, g: 0.5, b: 1 }, vi.fn(), end3, 13);
         const seen3 = runCollect(r, 40, () => end3.mock.calls.length > 0);
-        expect(seen3.get('fx-burst').g.tint).toBe(0xff5722);
+        expect(seen3.get('fx-burst')).toBeUndefined();
     });
 
     it('sword-rain：落完那一刻每个敌人躯干 fx-ring + 手绘光柱（v3.6：金贴图 pillar 移除——tint 压不死金色）；单敌人不抛', async () => {

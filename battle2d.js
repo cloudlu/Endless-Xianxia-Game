@@ -1469,17 +1469,11 @@
                 // 命中后的余韵：技能色光圈在敌人躯干扩散（只放一次）
                 if (!step.burst) {
                     step.burst = true;
-                    const bg = new PIXI.Graphics();
-                    bg.position.set(toX, toY);
-                    // S8.4d：命中光圈按身份缩放（heavy 大而沉 / quick 小而快）；heavy 命中那下带抖屏（重锤落地感）
-                    B2D.pushFx(b3d, bg, SETTLE, (q) => {
-                        bg.clear();
-                        bg.circle(0, 0, 20 * IDIOM.settle + q * (eA.width || 60) * 1.2 * IDIOM.settle).stroke({ width: Math.max(1, 8 * (1 - q)), color: lucky ? 0xffd54f : col, alpha: 1 - q });
-                        bg.circle(0, 0, 10 * IDIOM.settle + q * 30 * IDIOM.settle).stroke({ width: 2, color: 0xffffff, alpha: (1 - q) * 0.8 });
-                    });
+                    // v3.12（2026-12-29 玩家「飞行物到达后的爆点还在」）：命中光圈 + fx-burst 贴图层删除——
+                    // v3.11 已按用户要求让命中元素爆点退场（环扩散+粒子+斜切线），但 S8.4d 的 projectile
+                    // 落点反馈（Graphics 光圈扩散 + S4b fx-burst 贴图）读感上就是同一层「招式结束后的元素
+                    // 特效」。落点反馈保留 S8.1 命中包（火花/尘环/定格），heavy 的落地抖屏（重锤落地感）不动。
                     if (idiom === 'heavy' && game.cameraShake) game.cameraShake(IDIOM.shake, 180);
-                    // S4b 默认层：fx-burst 盖在光圈上（暴击金 / 技能色）
-                    game._b2dSkillFx(b3d, B2D.MOTION_FX.projectile, eA, 'torso', { tint: lucky ? 0xffd54f : col, dur: SETTLE, grow: 1.4 * IDIOM.settle });
                 }
                 if (elapsed >= CHARGE + FLY + SETTLE) {
                     b3d.isAttacking = false;

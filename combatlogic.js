@@ -759,8 +759,12 @@ EndlessCultivationGame.prototype.enemyDefeated = function() {
 
     // ✅ 主线任务和每日任务进度追踪由对应系统通过battle:victory事件自动处理
 
-    // 检查升级
-    this.checkLevelUp();
+    // 检查升级（2026-12-29 玩家「秘境战斗过程中不应该升级」：副本内每杀一只怪不再当场升级——
+    // exp 照常累加，升级检查延后到副本收尾统一结算（单挑通关 giveReward / 波次通关 completeWaveDungeon，
+    // 两处本就调 checkLevelUp）。野外战斗不受影响，保持当场升级。副本判定与下方胜利转发同源：this.dungeon.currentDungeon）
+    if (!(this.dungeon && this.dungeon.currentDungeon)) {
+        this.checkLevelUp();
+    }
 
     // ✅ UI更新由UIManager通过battle:victory事件自动处理
 
