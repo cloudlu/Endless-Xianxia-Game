@@ -119,7 +119,7 @@ describe('表现层共享资源 · 源码契约（qart.js / qfacing.js / qbar.js
 
     it('index.html：qart.js / qfacing.js / qbar.js 在 map.js 和 battle2d.js 之前加载', () => {
         const html = read('index.html');
-        const scripts = [...html.matchAll(/<script src="([^"]+)"><\/script>/g)].map(m => m[1]).filter(s => !s.startsWith('lib/') && !s.startsWith('src/'));
+        const scripts = [...html.matchAll(/<script[^>]*src="([^"]+)"[^>]*>[\s\S]*?<\/script>/g)].map(m => m[1]).filter(s => !s.startsWith('lib/') && !s.startsWith('src/'));
         const i = (f) => scripts.indexOf(f);
         expect(i('qart.js')).toBeGreaterThanOrEqual(0);
         expect(i('qfacing.js')).toBeGreaterThanOrEqual(0);

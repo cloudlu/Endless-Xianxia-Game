@@ -56,11 +56,11 @@ describe('SkillFx - 技能表现配置表（battle-presentation.md §一）', ()
             expect(typeof F.getSkillFx).toBe('function');
         });
         it('index.html 用经典 <script src> 加载（非 module，同步执行），且在 combatlogic.js 之前；AudioManager.js 是 module 天然 defer，运行时一定晚于它', () => {
-            const tag = '<script src="src/combat/SkillFx.js">';
+            const tag = '<script defer src="src/combat/SkillFx.js">';
             const i = html.indexOf(tag);
             expect(i).toBeGreaterThan(0);
             expect(html).not.toMatch(/<script type="module" src="src\/combat\/SkillFx\.js">/);   // 经典脚本才能挂 window 给逻辑层用
-            expect(html.indexOf('<script src="combatlogic.js">')).toBeGreaterThan(i);
+            expect(html.indexOf('<script defer src="combatlogic.js">')).toBeGreaterThan(i);
         });
     });
 

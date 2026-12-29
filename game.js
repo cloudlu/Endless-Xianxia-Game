@@ -1081,6 +1081,14 @@ function checkRenderLibLoaded() {
 }
 
 // 初始化游戏
-window.onload = function() {
-    checkRenderLibLoaded();
-};
+// 2026-12-29 刷新性能：原挂 window.onload——要等全部 61 张图 + 46 个音频下载完才 boot，
+// 存档 api/load 被拖到 4.6s（perf8 实测）。挂 DOMContentLoaded：游戏初始化与图片/音频下载并行，
+// boot 提前 ~3 秒；defer 脚本全部执行完才触发 DCL（此时 PIXI / EquipmentSystem / 各补丁原型都已就绪）。
+//   readyState 判断（interactive 分支）是给「脚本在 defer 窗口执行」场景的：此时 DCL 必然未触发，
+//   注册即可；不能走 else 直接 boot——game.js 是 defer 链第一个游戏文件，此时 game-world.js 等
+//   补丁尚未执行（loadUserFromSession 还不在原型上，实机 100% 复现 ReferenceError）。
+//   vm 测试沙箱（loadRealGame）：document 无 addEventListener → 跳过、不 boot。
+//     沙箱从不自动实例化（旧 window.onload 赋值同样从不被触发；测试用 createGameInstance / new Game 自行构造）。
+if (typeof document !== 'undefined' && typeof document.addEventListener === 'function') {
+    document.addEventListener('DOMContentLoaded', checkRenderLibLoaded);
+}

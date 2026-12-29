@@ -34,6 +34,20 @@ describe('game.js 拆分（2026-12-29）：类壳 + world/combat-flow/inventory/
         expect(html.indexOf('src="qart.js"'), 'qart 在补丁之后').toBeGreaterThan(idx[4]);
     });
 
+    it('defer 时序契约（2026-12-29 刷新优化）：外链脚本全部 defer/module；内联 tailwind.config 必须挂 DCL（库 defer 后立即执行会 ReferenceError）', () => {
+        const html = read('index.html');
+        // 1) 所有 <script src= 必须带 defer（type="module" 天然 defer 语义，豁免）
+        const srcTags = html.match(/<script[^>]*src="[^"]*"[^>]*>/g) || [];
+        const bad = srcTags.filter(t => !/defer|type="module"/.test(t));
+        expect(bad, '所有外链脚本都该 defer（解析器阻塞会退回串行加载）').toEqual([]);
+        // 2) 内联 tailwind.config 块必须在 DCL 回调里（defer 库执行完才触发 DCL）
+        const inlineCfg = html.indexOf('tailwind.config = {');
+        expect(inlineCfg, 'tailwind.config 存在').toBeGreaterThan(0);
+        const wrap = html.lastIndexOf('DOMContentLoaded', inlineCfg);
+        expect(wrap, 'config 前面最近的 DOMContentLoaded 挂载').toBeGreaterThan(0);
+        expect(wrap, 'DCL 挂载在 config 之前且在同块内（<3000 字符）').toBeGreaterThan(inlineCfg - 3000);
+    });
+
     it('loadRealGame 默认清单：5 文件按序载入（game.js 类壳最先）', () => {
         const src = read('tests/utils/loadRealGame.js');
         const idx = GAME_FILES.map(f => src.indexOf(`'${f}'`));

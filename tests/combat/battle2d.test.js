@@ -2330,7 +2330,7 @@ describe('3D 时代残留清理（Babylon / 3D 模型全部移除）', () => {
     const ROOT = new URL('../../', import.meta.url);
     const read = (f) => readFileSync(new URL(f, ROOT), 'utf8');
     // index.html 实际加载的根目录页面脚本（排除 lib/ 和 src/）
-    const pageScripts = [...read('index.html').matchAll(/<script src="([^"]+)"><\/script>/g)].map(m => m[1])
+    const pageScripts = [...read('index.html').matchAll(/<script[^>]*src="([^"]+)"[^>]*>[\s\S]*?<\/script>/g)].map(m => m[1])
         .filter(s => !s.startsWith('lib/') && !s.startsWith('src/') && !s.startsWith('http'));
 
     it('index.html 加载 qart / qfacing / qbar（在 map.js 之前）和 battle2d 三件套（在 map.js 之后、qmap-core 之前）；不再加载 Babylon / 3D 脚本', () => {

@@ -752,8 +752,22 @@ app.post('/api/recharge', verifyToken, rechargeLimiter, (req, res) => {
 // 其余路径（config、data、users、saves、docs、tests、.git、.idea、.claude…）一律 404。
 // src/server/ 是服务端模块（RechargeCodes 等），虽然不含密钥，也不该对外暴露。
 app.use('/src/server', (req, res) => { res.status(404).json({ error: 'Not found' }); });
+// 缓存分级（2026-12-29 刷新性能：60 个同步 script + max-age=0 协商缓存 → 刷新整页 60+ RTT 串行）：
+//   lib/     三方库基本不变（pixi 694KB / FA / 字体）→ 一年 immutable（文件名不带 hash，升级时手动改路径或清缓存）
+//   src/     前端模块低频改动 → 1 天
+//   Images/  图片按内容更新（qstyle 改图换路径）→ 7 天；HTML/根目录 JS 保持协商（304）随时生效
+const STATIC_CACHE = {
+    '/lib': 'public, max-age=31536000, immutable',
+    '/src': 'public, max-age=86400',
+    '/Images': 'public, max-age=604800',
+};
 const STATIC_DIRS = ['assets', 'Images', 'lib', 'src'].forEach(dir => {
-    app.use(`/${dir}`, express.static(path.join(__dirname, dir), { index: false }));
+    app.use(`/${dir}`, express.static(path.join(__dirname, dir), {
+        index: false,
+        setHeaders(res) {
+            if (STATIC_CACHE['/' + dir]) res.setHeader('Cache-Control', STATIC_CACHE['/' + dir]);
+        },
+    }));
 });
 // 根目录只放行 .html / .js，但排除非页面脚本（服务端 / 工具 / 配置文件）
 const ROOT_JS_DENYLIST = new Set([

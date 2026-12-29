@@ -31,8 +31,8 @@ describe('EquipmentPanel：装备 DOM 渲染层（E7）', () => {
 
     it('接线：index.html 在 game.js 之前加载 src/ui/EquipmentPanel.js；Game 构造器创建 this.equipmentPanel', () => {
         const html = readFileSync(new URL('../../index.html', import.meta.url), 'utf8');
-        const panelIdx = html.indexOf('<script src="src/ui/EquipmentPanel.js"></script>');
-        const gameIdx = html.indexOf('<script src="game.js"></script>');
+        const panelIdx = html.search(/<script[^>]*src="src\/ui\/EquipmentPanel.js"/);
+        const gameIdx = html.search(/<script[^>]*src="game.js"/);
         expect(panelIdx).toBeGreaterThan(0);
         expect(gameIdx).toBeGreaterThan(panelIdx);
         const gm = strip(readFileSync(new URL('../../game.js', import.meta.url), 'utf8'));
