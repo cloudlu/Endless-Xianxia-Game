@@ -489,7 +489,7 @@ describe('DungeonSystem 收尾路径必须经由 closeBattleModal（真实 dunge
     let env, g, d, sandbox;
     beforeEach(() => { env = loadDungeon(); g = mkGame(env.Game); d = mkDungeon(env.DungeonSystem, g); sandbox = env.sandbox; });
 
-    it('completeDungeon：停副本音乐 → 消耗次数 → 奖励 → 标记 → 事件 → 清 enemy → closeBattleModal → 隐藏退出按钮 → 通关界面；不恢复玩家状态', () => {
+    it('completeDungeon：停副本音乐 → 奖励 → 标记 → 事件 → 清 enemy → closeBattleModal → 隐藏退出按钮 → 通关界面；不恢复玩家状态（2026-12-29 起次数在进本时预扣，通关出口不再扣）', () => {
         const els = fakeDom(sandbox, ['exit-dungeon-btn']);
         const emits = [];
         sandbox.window = { eventManager: { emit: (...a) => emits.push(a) } };
@@ -498,7 +498,7 @@ describe('DungeonSystem 收尾路径必须经由 closeBattleModal（真实 dunge
         d.giveReward = vi.fn(() => order.push('reward'));
         d.completeDungeon();
         expect(d.stopAllDungeonMusic).toHaveBeenCalledTimes(1);
-        expect(d.consumeAttempt).toHaveBeenCalledWith('spirit_stone_mine', 'normal');
+        expect(d.consumeAttempt, '次数已在进本预扣，通关出口不再扣').not.toHaveBeenCalled();
         expect(order).toEqual(['reward', 'close']);
         expect(emits[0][0]).toBe('dungeon:complete');
         expect(emits[0][1]).toMatchObject({ dungeonId: 'spirit_stone_mine', difficulty: 'normal', reward: { spiritStones: 10 } });
@@ -556,11 +556,11 @@ describe('DungeonSystem 收尾路径必须经由 closeBattleModal（真实 dunge
         } finally { vi.useRealTimers(); }
     });
 
-    it('onBattleDefeat：消耗次数 → 停音乐 → exitDungeon(不恢复状态)', () => {
+    it('onBattleDefeat：停音乐 → exitDungeon(不恢复状态)；次数在进本预扣、失败出口不再扣（2026-12-29 防刷新白嫖）', () => {
         fakeDom(sandbox, []);
         g.closeBattleModal = vi.fn();
         d.onBattleDefeat();
-        expect(d.consumeAttempt).toHaveBeenCalledWith('spirit_stone_mine', 'normal');
+        expect(d.consumeAttempt, '次数已在进本预扣').not.toHaveBeenCalled();
         expect(d.stopAllDungeonMusic).toHaveBeenCalledTimes(1);
         expect(d.restorePlayerState).not.toHaveBeenCalled();
         expect(g.closeBattleModal).toHaveBeenCalledTimes(1);
@@ -578,7 +578,7 @@ describe('DungeonSystem 收尾路径必须经由 closeBattleModal（真实 dunge
         d.currentWave = 2; d.totalWaves = 2;
         d.accumulatedRewards = { exp: 16000, spiritStones: 0, iron: 0, herbs: 0, breakthroughStones: 0 };
         d.completeWaveDungeon();
-        expect(d.consumeAttempt).toHaveBeenCalledWith('exp_dungeon', 'easy');
+        expect(d.consumeAttempt, '次数已在进本预扣，通关出口不再扣').not.toHaveBeenCalled();
         expect(d.checkFirstClearBonus).toHaveBeenCalledWith('exp_dungeon', 'easy');
         expect(d.markDungeonCleared).toHaveBeenCalledWith('exp_dungeon', 'easy');
         expect(emits[0][0]).toBe('dungeon:complete');
@@ -696,6 +696,7 @@ describe('副本进度与返回点（玩家：秘境弹窗出戏 / 退出后宗�
             const d = new DungeonSystem(game);
             d.checkLevelRequirement = () => true;
             d.hasRemainingAttempts = () => true;
+            d.consumeAttempt = vi.fn();            // 2026-12-29 进本预扣：enter 现在会扣次数，打桩隔离
             d.backupPlayerState = () => ({ hp: 100 });
             d.generateEnemyQueue = () => [{ name: 'A' }];
             d.startNextBattle = vi.fn(); d.startWave = vi.fn();
@@ -791,5 +792,89 @@ describe('副本进度与返回点（玩家：秘境弹窗出戏 / 退出后宗�
         fakeDom(sandbox, ['game-area-container', 'battle-modal', 'exit-dungeon-btn']);
         const d = mkDungeon(game);
         expect(() => d.startNextBattle()).not.toThrow();
+    });
+});
+
+// =====================================================================
+// 副本次数防白嫖（2026-12-29 玩家 report「副本战斗过程中刷新退出没有扣次数」）
+//
+// 原设计：进本不扣，胜利 / 失败 / 主动退出三个出口扣。副本进行中刷新页面 =
+// 第四条出口，直接绕过全部扣减——次数永远不扣，可无限白嫖。
+// 修复：改为**进本预扣**（enterDungeon / enterWaveDungeon 检查次数后立即
+// consumeAttempt，内部 saveGameState 落盘）→ 刷新恢复后次数已扣；三个出口
+// 不再重复扣（胜利/失败/退出都只补 UI 与状态清理，不再动次数）。
+// =====================================================================
+describe('副本次数：进本预扣（刷新退出也扣次数——2026-12-29 玩家 report）', () => {
+    let env, g, d, sandbox;
+    beforeEach(() => { env = loadDungeon(); g = mkGame(env.Game); d = mkDungeon(env.DungeonSystem, g); sandbox = env.sandbox; });
+
+    it('红→绿：enterDungeon 检查通过后立即 consumeAttempt（预扣 + saveGameState 落盘防刷新）', () => {
+        d.consumeAttempt = vi.fn();
+        g.saveGameState = vi.fn();
+        g.saveMapState = vi.fn();
+        d.checkLevelRequirement = () => true;
+        d.hasRemainingAttempts = () => true;
+        d.generateEnemyQueue = () => [{ name: 'A' }];
+        d.startNextBattle = vi.fn();
+        d.enterDungeon('spirit_stone_mine', 'normal');
+        expect(d.consumeAttempt).toHaveBeenCalledWith('spirit_stone_mine', 'normal');   // 进本即扣（真实 consumeAttempt 内部 saveGameState 落盘）
+        expect(d.currentDungeon).toBe('spirit_stone_mine');                              // 流程照常进入
+        expect(d.startNextBattle).toHaveBeenCalledTimes(1);
+    });
+
+    it('红→绿：enterWaveDungeon 同样进本预扣（悟道秘境）', () => {
+        d.consumeAttempt = vi.fn();
+        g.saveGameState = vi.fn();
+        g.saveMapState = vi.fn();
+        d.checkLevelRequirement = () => true;
+        d.hasRemainingAttempts = () => true;
+        d.startWave = vi.fn();
+        d.enterWaveDungeon('exp_dungeon', 'easy');
+        expect(d.consumeAttempt).toHaveBeenCalledWith('exp_dungeon', 'easy');   // 进本即扣（真实 consumeAttempt 内部 saveGameState 落盘）
+        expect(d.currentDungeon).toBe('exp_dungeon');
+        expect(d.startWave).toHaveBeenCalledTimes(1);
+    });
+
+    it('老行为保持：次数不足时 enterDungeon 不进入也不扣（提示后直接 return）', () => {
+        d.consumeAttempt = vi.fn();
+        d.checkLevelRequirement = () => true;
+        d.hasRemainingAttempts = () => false;
+        d.enterDungeon('spirit_stone_mine', 'normal');
+        expect(d.consumeAttempt).not.toHaveBeenCalled();
+        expect(g.showNotification).toHaveBeenCalledWith('今日挑战次数已用完', 'error');
+    });
+
+    it('老行为保持：扫荡 sweepDungeon 批量扣次数不变（attempts.count 直接设为已用满）', () => {
+        g.persistentState.vip = { level: 3 };
+        g.persistentState.player.resourceDungeons = {
+            spirit_stone_mine: {
+                attempts: { normal: { count: 2, lastReset: d.getServerDayString() } },
+                cleared: { normal: true },
+            },
+        };
+        g.saveGameState = vi.fn();
+        d.getMaxAttempts = () => 5;
+        d.canSweep = () => true;
+        d.calculateReward = vi.fn(() => ({}));
+        d.giveReward = vi.fn();
+        d.initPlayerDungeonData = vi.fn();
+        d.sweepDungeon('spirit_stone_mine', 'normal');
+        expect(g.persistentState.player.resourceDungeons.spirit_stone_mine.attempts.normal.count).toBe(5);
+    });
+
+    it('老行为保持：失败/胜利出口不再重复扣次数——扣减已前移到进本（预扣制）', () => {
+        fakeDom(sandbox, ['exit-dungeon-btn']);
+        g.closeBattleModal = vi.fn();
+        d.onBattleDefeat();
+        d.completeDungeon();
+        expect(d.consumeAttempt, '失败/胜利出口不再扣（预扣制）').not.toHaveBeenCalled();
+    });
+
+    it('exitDungeonManually 确认退出也不重复扣（预扣制）', async () => {
+        fakeDom(sandbox, ['exit-dungeon-btn']);
+        g.closeBattleModal = vi.fn();
+        g.showConfirmModal = vi.fn(() => Promise.resolve(true));
+        await d.exitDungeonManually();
+        expect(d.consumeAttempt, '主动退出出口不再扣（预扣制）').not.toHaveBeenCalled();
     });
 });

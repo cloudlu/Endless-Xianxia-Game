@@ -493,6 +493,12 @@ class DungeonSystem {
             return;
         }
 
+        // 消耗次数（2026-12-29 改为**进本预扣**：原「出口扣减」制下副本进行中刷新页面
+        // 会绕过胜利/失败/主动退出全部三个扣减出口——次数永远不扣，可无限白嫖。
+        // 进本即扣 + consumeAttempt 内部 saveGameState 落盘，刷新恢复后次数已扣；
+        // 三个出口不再重复扣。对玩家的语义不变：进去就打一场，退不退出都算一次）
+        this.consumeAttempt(dungeonId, difficulty);
+
         // 记返回点：进副本前的地图 + 玩家位置 + 场景怪。退出 / 通关走 closeBattleModal → restoreMapScene，
         // 恢复的就是这里存的（站在秘境门口）；不存的话恢复的是上次野外遇怪的旧 mapState（山峰的怪刷进宗门、
         // 人站到别处）或者干脆走 generateMiniMap 回村口（2026-12-19 玩家 report）
@@ -623,8 +629,7 @@ class DungeonSystem {
      * 战斗失败 - 强制退出
      */
     onBattleDefeat() {
-        // 消耗次数
-        this.consumeAttempt(this.currentDungeon, this.currentDifficulty);
+        // 次数已在进本时预扣（2026-12-29 防刷新白嫖），失败出口不再重复扣
 
         // 停止音乐
         this.stopAllDungeonMusic();
@@ -643,8 +648,7 @@ class DungeonSystem {
             : Promise.resolve(true);   // 无宿主 UI（单测 / 无 game）时直接退出
         return ask.then((ok) => {
             if (!ok) return false;
-            // 消耗次数
-            this.consumeAttempt(this.currentDungeon, this.currentDifficulty);
+            // 次数已在进本时预扣（2026-12-29 防刷新白嫖），主动退出出口不再重复扣
 
             // 停止音乐
             this.stopAllDungeonMusic();
@@ -697,8 +701,7 @@ class DungeonSystem {
         // 停止音乐
         this.stopAllDungeonMusic();
 
-        // 消耗次数
-        this.consumeAttempt(this.currentDungeon, this.currentDifficulty);
+        // 次数已在进本时预扣（2026-12-29 防刷新白嫖），通关出口不再重复扣
 
         // 计算奖励（含境界加成）
         const reward = this.calculateReward(this.currentDungeon, this.currentDifficulty);
@@ -925,6 +928,9 @@ class DungeonSystem {
             return;
         }
 
+        // 消耗次数（进本预扣，同 enterDungeon——2026-12-29 防战斗中刷新白嫖）
+        this.consumeAttempt(dungeonId, difficulty);
+
         // 记返回点（同 enterDungeon）
         if (typeof this.game.saveMapState === 'function') this.game.saveMapState();
 
@@ -1150,10 +1156,7 @@ class DungeonSystem {
         // 停止音乐
         this.stopAllDungeonMusic();
 
-        // 消耗次数
-        this.consumeAttempt(this.currentDungeon, this.currentDifficulty);
-
-        // 检查首次通关奖励 + 标记为已通关（扫荡按钮的解锁条件）
+        // 次数已在进本时预扣（2026-12-29 防刷新白嫖），通关出口不再重复扣
         this.checkFirstClearBonus(this.currentDungeon, this.currentDifficulty);
         this.markDungeonCleared(this.currentDungeon, this.currentDifficulty);
 
