@@ -97,8 +97,9 @@ export function loadRealGame({ frameMs = 250, files = [], without = [] } = {}) {
     // qmap-core → qmap-input/sect/actors（2026-12-29 拆分，TODO L107）：core 建 QM 命名空间必须最先，与 index.html 顺序一致。
     // map → map-spawn/minimap/nav（2026-12-29 拆分，TODO L116）：map.js 场景生命周期最先，与 index.html 顺序一致。
     // Set 去重：调用方显式传 files: ['map.js', …] 时不再重复加载（vm 里顶层 const 重复声明会直接 SyntaxError）。
+    // battle2d → battle2d-anim/combat（2026-12-29 拆分，TODO L120）：battle2d.js 建 B2D 命名空间最先，与 index.html 顺序一致。
     const scriptList = [
-        'qart.js', 'qfacing.js', 'qbar.js', 'battle2d.js', 'src/combat/EnemyScaling.js', 'src/combat/SkillFx.js', 'src/combat/CombatEngine.js',
+        'qart.js', 'qfacing.js', 'qbar.js', 'battle2d.js', 'battle2d-anim.js', 'battle2d-combat.js', 'src/combat/EnemyScaling.js', 'src/combat/SkillFx.js', 'src/combat/CombatEngine.js',
         'qmap-core.js', 'qmap-input.js', 'qmap-sect.js', 'qmap-actors.js',
         'map.js', 'map-spawn.js', 'map-minimap.js', 'map-nav.js', ...files,
     ];

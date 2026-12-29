@@ -2910,9 +2910,13 @@
     <!-- 章节化逻辑层（2026-12-19）：每张野外图 N 章、每章一套三段种族池；走到边界切章 + 首通奖励。存档 mapChapter / clearedChapters -->
     <script src="mapChapter.js"></script>
     <!-- 2D Q 版战斗场景（PixiJS）：替换原 Babylon 3D 战斗。壳挂在 this.battleScene，逻辑层零改动。
-         顺序：qart / qbar → core → fx → ui（fx / ui 通过 window.B2D 取 core 的工具）。
-         地图壳 this.mapScene 由 qmap.js 负责，和战斗壳是两个属性（互斥存在）。 -->
+         顺序：qart / qbar → core（B2D 命名空间）→ anim → combat → fx → ui（fx / ui / anim / combat 通过 window.B2D 取 core 的工具）。
+         2026-12-29 拆分（TODO L120）：core = 场景生命周期 / 帧循环 / 血条 / 防御特效；
+         anim = play*Animation 全家 + 施法/motion 通道；combat = 多敌 / 副本连战 / 灵宠入战。
+         地图壳 this.mapScene 由 qmap 系负责，和战斗壳是两个属性（互斥存在）。 -->
     <script src="battle2d.js"></script>
+    <script src="battle2d-anim.js"></script>
+    <script src="battle2d-combat.js"></script>
     <script src="battle2d-fx.js"></script>
     <script src="battle2d-ui.js"></script>
     <!-- 2D Q版地图渲染层：覆盖 map.js 的地图渲染方法（逻辑层不变）；资源来自 qart.js / qbar.js -->

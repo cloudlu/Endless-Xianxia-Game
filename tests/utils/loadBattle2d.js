@@ -185,8 +185,8 @@ export function loadBattle2d({ frameMs = 100, failUrls = null, holdUrls = null, 
         };
     }
     const ctx = vm.createContext(sandbox);
-    // 脚本顺序与 index.html 一致：qart / qfacing / qbar 在 battle2d 之前，然后 battle2d.js → battle2d-fx.js → battle2d-ui.js
-    for (const f of ['qart.js', 'qfacing.js', 'qbar.js', 'battle2d.js', 'battle2d-fx.js', 'battle2d-ui.js', ...files]) vm.runInContext(read(f), ctx, { filename: f });
+    // 脚本顺序与 index.html 一致：qart / qfacing / qbar 在 battle2d 之前，然后 battle2d.js → battle2d-anim.js → battle2d-combat.js（2026-12-29 拆分）→ battle2d-fx.js → battle2d-ui.js
+    for (const f of ['qart.js', 'qfacing.js', 'qbar.js', 'battle2d.js', 'battle2d-anim.js', 'battle2d-combat.js', 'battle2d-fx.js', 'battle2d-ui.js', ...files]) vm.runInContext(read(f), ctx, { filename: f });
     const Game = vm.runInContext('EndlessCultivationGame', ctx);
     const flushRaf = () => { let g = 0; while (rafQueue.length && g++ < 200) { const cbs = rafQueue.splice(0, rafQueue.length); cbs.forEach(cb => cb()); } };
     const flushTimers = () => { let g = 0; while (timerQueue.length && g++ < 200) { const fns = timerQueue.splice(0, timerQueue.length); fns.forEach(fn => fn()); } };
