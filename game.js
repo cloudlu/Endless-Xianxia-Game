@@ -132,7 +132,6 @@ class EndlessCultivationGame {
         // 游戏计时器
         this.timers = {
             resourceTimer: null,
-            afkTimer: null
         };
 
         // 初始化装备系统（浏览器环境使用window，Node环境使用require的模块）
@@ -759,6 +758,13 @@ class EndlessCultivationGame {
             Object.assign(this.persistentState.player, this.metadata.player.initialStats);
         }
 
+        // 1b. 人物形象切换（2026-12-29）：默认自动跟随境界（appearance.tier = null）
+        if (typeof window !== 'undefined' && window.SaveMigration) {
+            window.SaveMigration.ensureAppearance(this.persistentState.player);
+        } else {
+            this.persistentState.player.appearance = { tier: null };
+        }
+
         // 2. 初始化资源（v2.0资源系统重构 - 统一到 resources）
         if (!this.persistentState.resources) {
             this.persistentState.resources = {
@@ -889,6 +895,8 @@ class EndlessCultivationGame {
             window.SaveMigration.normalizePlayerInventory(player);
             // 怪物改名（图鉴 key / 剧情 key）迁移，幂等
             window.SaveMigration.migrateEnemyNames(this.persistentState);
+            // 形象切换字段（2026-12-29）：老存档补 player.appearance = { tier: null }（自动跟随境界），幂等
+            window.SaveMigration.ensureAppearance(player);
             // 装备补 realm / itemLevel（2026-12-20 平衡重构 §3.3：装备按掉落时的玩家等级缩放）；老装备 stats 只升不降。
             // 要准确的总等级 → metadata 没到（loadGame 第一遍）时跳过，loadGame 第二遍 _migrateEquipmentFields 补
             if (this.metadata?.realmConfig) {

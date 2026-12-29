@@ -6,10 +6,6 @@
     if (typeof EndlessCultivationGame === 'undefined') return;
     const P = EndlessCultivationGame.prototype;
 
-    P.showCraftMenu = function () {
-        // 直接打开背包，因为合成功能已经整合到背包中
-        this.showInventory();
-    }
     
     // 初始化合成界面
     P.initCraftInterface = function () {
@@ -469,39 +465,6 @@
     
     // 检查装备是否正在穿戴
 
-    // 检查可合成的装备
-    P.checkCraftableEquipment = function () {
-        const inventory = this.persistentState.player.inventory || [];
-        const equipmentByTypeLevelRarity = {};
-        
-        // 按类型、等级和品质分组装备
-        inventory.forEach(item => {
-            // 检查是否是装备类型
-            if (this.equipmentSystem.isEquipmentType(item.type) || item.type === 'equipment' || item.equipmentType) {
-                const equipmentType = item.equipmentType || item.type;
-                const level = item.level || 1;
-                const rarity = item.rarity || 'white';
-                const key = `${equipmentType}_${level}_${rarity}`;
-                
-                if (!equipmentByTypeLevelRarity[key]) {
-                    equipmentByTypeLevelRarity[key] = {
-                        type: equipmentType,
-                        level: level,
-                        rarity: rarity,
-                        items: [],
-                        typeName: this.getEquipmentTypeName(equipmentType)
-                    };
-                }
-                
-                equipmentByTypeLevelRarity[key].items.push(item);
-            }
-        });
-        
-        // 筛选出有至少3个同类型、同等级、同品质装备的组合
-        return Object.values(equipmentByTypeLevelRarity).filter(craftable => {
-            return craftable.items.length >= 3;
-        });
-    }
     
     // 获取装备类型的中文名称
     P.getEquipmentTypeName = function (type) {
@@ -705,43 +668,6 @@
         return this.equipmentSystem.unequip(slot).ok;
     }
     
-    // 比较装备好坏
-    P.compareEquipment = function (newItem, currentItem) {
-        if (!currentItem) {
-            // 当前没有装备，新装备更好
-            return true;
-        }
-        
-        // 计算装备评分
-        const calculateScore = (item) => {
-            let score = 0;
-            if (item.stats) {
-                // 权重设置
-                const weights = {
-                    attack: 2,     // 攻击权重最高
-                    defense: 1.5,  // 防御次之
-                    hp: 0.5,       // 生命值次之
-                    luck: 1        // 幸运值
-                };
-                
-                for (const stat in item.stats) {
-                    if (weights[stat]) {
-                        score += item.stats[stat] * weights[stat];
-                    }
-                }
-            }
-            // 考虑装备品质加成
-            if (item.rarityMultiplier) {
-                score *= item.rarityMultiplier;
-            }
-            return score;
-        };
-        
-        const newScore = calculateScore(newItem);
-        const currentScore = calculateScore(currentItem);
-        
-        return newScore > currentScore;
-    }
     
     // 检查并自动穿戴更好的装备
     P.checkAndEquipBetterGear = function (item) {
@@ -942,25 +868,6 @@
         this.renderShop();
     }
     
-    // 重置临时状态
-    P.resetTemporaryStats = function () {
-        // 重置临时攻击和防御状态
-        if (this.persistentState.player) {
-            // 移除临时状态属性
-            delete this.persistentState.player.baseAttack;
-            delete this.persistentState.player.baseDefense;
-            delete this.persistentState.player.baseSpeed;
-            delete this.persistentState.player.baseLuck;
-            delete this.persistentState.player.tempAttack;
-            delete this.persistentState.player.tempDefense;
-            delete this.persistentState.player.tempSpeed;
-            delete this.persistentState.player.tempLuck;
-            delete this.persistentState.player.tempAttackExpires;
-            delete this.persistentState.player.tempDefenseExpires;
-            delete this.persistentState.player.tempSpeedExpires;
-            delete this.persistentState.player.tempLuckExpires;
-        }
-    }
 
     // 检查临时状态是否过期
     P.checkTemporaryStats = function () {
@@ -2068,26 +1975,6 @@
         return this.persistentState.player.inventory.length >= maxSize;
     }
 
-    /**
-     * 统一添加物品到背包（带容量检查）
-     * @param {Object} item - 要添加的物品
-     * @returns {boolean} - true表示添加成功，false表示背包已满
-     */
-    P.addToInventory = function (item) {
-        if (!this.persistentState.player.inventory) {
-            this.persistentState.player.inventory = [];
-        }
-
-        // 检查背包是否已满
-        if (this.isInventoryFull()) {
-            this.addBattleLog('⚠️ 背包已满！无法添加更多物品！');
-            return false;
-        }
-
-        // 添加物品
-        this.persistentState.player.inventory.push(item);
-        return true;
-    }
 
     /**
      * 获取背包容量信息

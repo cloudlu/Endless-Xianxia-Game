@@ -398,19 +398,9 @@ describe('宗门 · game.js 规则（真实方法）', () => {
         expect(g.persistentState.player.waypoints).toContain('xianxia-mountain');
     });
 
-    it('teleportToWaypoint(sect)：永远成功——_normalizePlayerInventory 会幂等补宗门传送点（宗门是家，不存在"没解锁"）', () => {
-        const g = mkGame(env);
-        g.persistentState.currentBackgroundIndex = 1;
-        g.persistentState.player.inventory = [];
-        g.persistentState.player.waypoints = ['xianxia-mountain'];
-        expect(g.teleportToWaypoint(SECT)).toBe(true);
-        expect(g.persistentState.player.waypoints[0]).toBe(SECT);
-        // 对照：野外图没解锁就是没解锁
-        g.persistentState.currentBackgroundIndex = 1;
-        g.persistentState.player.waypoints = ['sect', 'xianxia-mountain'];
-        g.persistentState.player.realm = { currentRealm: 5, currentStage: 1, currentLevel: 1 };
-        expect(g.teleportToWaypoint('xianxia-forest')).toBe(false);
-    });
+    // 2026-12-29 死方法清理：teleportToWaypoint 已删（传送点 UI 退役、全库零调用；
+    // 宗门传送走世界地图面板 travelToMap）。其行为锁（_normalizePlayerInventory 幂等补宗门传送点）
+    // 由上面的用例继续覆盖 waypoints 数组语义。
 });
 
 describe('宗门 · map.js：不刷怪', () => {

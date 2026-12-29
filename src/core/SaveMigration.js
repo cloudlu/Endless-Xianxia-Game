@@ -77,8 +77,20 @@ class SaveMigration {
      * @param {Object} player persistentState.player（就地修改）
      * @returns {Object} 同一个 player
      */
-    static migrateRefineToSlots(player) {
+    /**
+     * 人物形象切换字段迁移（2026-12-29 形象自由切换）：老存档没有 player.appearance——
+     * 补默认 { tier: null }（自动跟随境界）。已有合法结构不动；tier 存了非法值（存档被手改/
+     * 版本回退）也先保留，运行时 effectiveHeroTier 会越权回退自动，这里不做重复校验。
+     * @param {Object} player persistentState.player
+     * @returns {Object} 同一个 player
+     */
+    static ensureAppearance(player) {
         if (!player || typeof player !== 'object') return player;
+        if (!player.appearance || typeof player.appearance !== 'object') player.appearance = { tier: null };
+        return player;
+    }
+
+    static migrateRefineToSlots(player) {        if (!player || typeof player !== 'object') return player;
         const eq = SaveMigration._asObject(player.equipment);
         if (!player.refineLevels || typeof player.refineLevels !== 'object') player.refineLevels = {};
         for (const slot of Object.keys(eq)) {

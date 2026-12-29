@@ -201,6 +201,9 @@
             modal.classList.remove('hidden');
             // 更新弹框内的数据
             this.updateCharacterModal();
+            // 「形象切换器」复位预览态（上次按到未解锁档没确认，重开面板不该残留灰度预览）
+            this._appearancePreviewTier = undefined;
+            this.renderAppearanceSwitcher();
             // 面板关闭期间可能已升级 / 获得突破石，重新计算突破按钮状态
             this.updateBreakthroughState();
             // 「精炼 / 背包」页签：恢复上次停在的页（默认精炼），背包页数据是打开时现算的
@@ -402,6 +405,112 @@
         if (characterBodyModal) {
             characterBodyModal.src = this.getCharacterArtUrl();
         }
+    }
+
+    // ==================== 人物形象自由切换（2026-12-29 用户定案） ====================
+    // 交互：人物面板立绘左右按钮循环「自动 → 档1..档5」；大图实时预览（所见即所得）；
+    // 未解锁档只灰度预览不穿上；入口只在人物面板（战斗弹窗全屏天然挡住，无锁代码）。
+
+    /** 形象循环长度：1 个「自动」位 + 5 个档位（QArt.HERO_TIERS 4 个阈值 → 5 档；取不到时兜底 4 档） */
+    P._appearanceCycleLength = function () {
+        const QArt = typeof window !== 'undefined' ? window.QArt : null;
+        const tiers = QArt && QArt.HERO_TIERS ? QArt.HERO_TIERS.length : 4;
+        return 1 + tiers + 1;
+    }
+
+    /** 当前循环位置：预览态（按到未解锁档）→ preview+1；否则 appearance.tier null/缺 → 0（自动）、tier+1 */
+    P._appearanceCyclePos = function () {
+        if (this._appearancePreviewTier !== undefined && this._appearancePreviewTier !== null) {
+            return this._appearancePreviewTier + 1;
+        }
+        const tier = this.persistentState?.player?.appearance?.tier;
+        return (tier === null || tier === undefined) ? 0 : tier + 1;
+    }
+
+    /**
+     * 左右按钮循环（dir = -1 / +1，环绕）。
+     * 位置 → 档：0 = 自动（清 tier 回跟随）；1..5 = 固定档 0..4 —— **已解锁才写档**（越权档只预览：
+     * 大图灰度 + 状态行锁标提示，再按一下就过去，不弹提示打断）。
+     */
+    P._appearanceCycle = function (dir) {
+        const len = this._appearanceCycleLength();
+        const QArt = typeof window !== 'undefined' ? window.QArt : null;
+        const realm = this.persistentState?.player?.realm?.currentRealm || 0;
+        const unlockedMax = QArt && QArt.heroTier ? QArt.heroTier(realm) : 0;   // 已解锁最高档 index
+        const pos = (this._appearanceCyclePos() + dir + len) % len;
+        const wantTier = pos - 1;                          // -1 = 自动位
+        if (wantTier >= 0 && wantTier > unlockedMax) {
+            this._appearancePreviewTier = wantTier;        // 未解锁：只预览，不写 appearance
+        } else {
+            this._appearancePreviewTier = undefined;
+            if (wantTier < 0) this.clearAppearanceTier();
+            else this.setAppearanceTier(wantTier);
+        }
+        this.updateCharacterBodyImageModal();
+        this.renderAppearanceSwitcher();
+    }
+
+    P._appearanceCyclePrev = function () { this._appearanceCycle(-1); }
+    P._appearanceCycleNext = function () { this._appearanceCycle(1); }
+
+    /**
+     * 渲染切换器状态行：进度点 ●○○○○（当前档金色）+ 模式文字（自动跟随 / 已固定：xx / 🔒 上级境界解锁）。
+     * 大图灰度也在这里同步（预览未解锁档时 grayscale）。
+     */
+    P.renderAppearanceSwitcher = function () {
+        const statusEl = document.getElementById('appearance-status');
+        if (!statusEl) return;
+        const QArt = typeof window !== 'undefined' ? window.QArt : null;
+        const realm = this.persistentState?.player?.realm?.currentRealm || 0;
+        const unlockedMax = QArt && QArt.heroTier ? QArt.heroTier(realm) : 0;
+        const preview = this._appearancePreviewTier;
+        const activeTier = (preview !== undefined && preview !== null) ? preview
+            : (QArt && QArt.effectiveHeroTier ? QArt.effectiveHeroTier(this) : 0);
+        const tierName = (t) => ['凡人', '炼气', '筑基', '金丹', '元婴', '化神'][t + 1] || ('档' + (t + 1));
+        const dots = Array.from({ length: 5 }, (_, i) =>
+            `<span class="${i === activeTier ? 'text-gold-ink' : 'text-ink-faint'}">●</span>`).join('');
+        const locked = preview !== undefined && preview !== null && preview > unlockedMax;
+        const tierNow = this.persistentState?.player?.appearance?.tier;
+        const modeText = locked
+            ? `<span class="text-ink-soft">🔒 ${tierName(preview)}形象 · 上级境界解锁</span>`
+            : (tierNow === null || tierNow === undefined)
+                ? `自动跟随境界（当前 ${tierName(unlockedMax)}）`
+                : `已固定：${tierName(tierNow)}`;
+        statusEl.innerHTML = `<span class="flex items-center gap-0.5 text-[10px]">${dots}</span><span class="text-[11px] text-ink-soft">${modeText}</span>`;
+        // 大图：预览未解锁档 → 直接换那张立绘的灰度版（玩家提前看到下一形态长什么样，再按一下就过去，不打断）；其它 → 真实形象
+        const img = document.getElementById('character-body-modal');
+        if (img && QArt && QArt.heroTierUrl) {
+            const url = (locked && preview !== null) ? QArt.heroTierUrl(this, preview) : this.getCharacterArtUrl();
+            if (img.dataset.appearanceUrl !== url) {
+                img.dataset.appearanceUrl = url;
+                img.src = url;
+            }
+        }
+        if (img) img.style.filter = locked ? 'grayscale(1) opacity(0.55)' : '';
+    }
+
+    /**
+     * 固定形象档（越权拒绝——tier 不得高于当前境界解锁档；UI 侧不会发，防御存档手改/控制台调用）。
+     * @param {number} tier 档 index（0 起）
+     */
+    P.setAppearanceTier = function (tier) {
+        const QArt = typeof window !== 'undefined' ? window.QArt : null;
+        const p = this.persistentState.player;
+        if (!p.appearance || typeof p.appearance !== 'object') p.appearance = { tier: null };
+        const realm = p.realm?.currentRealm || 0;
+        const unlockedMax = QArt && QArt.heroTier ? QArt.heroTier(realm) : 0;
+        if (!Number.isInteger(tier) || tier < 0 || tier > unlockedMax) return;   // 越权/非法静默拒绝
+        p.appearance.tier = tier;
+        this.updateCharacterBodyImage();               // 面板外立绘 + 头像同步
+        this._skillConfigToast('形象已切换', '地图立即更换，战斗下一场生效', 'spirit', 'fa-wand-magic-sparkles');
+    }
+
+    /** 回到自动跟随境界 */
+    P.clearAppearanceTier = function () {
+        const p = this.persistentState.player;
+        if (!p.appearance || typeof p.appearance !== 'object') p.appearance = { tier: null };
+        p.appearance.tier = null;
+        this.updateCharacterBodyImage();
     }
 
     // 更新技能树模态窗口内容
@@ -1358,23 +1467,7 @@
     // ❌ 已移除自动收集资源系统（v2.0资源系统重构）
     // stopAutoCollect() { ... } - 已删除
 
-    // 开始挂机计时器
-    P.startAfkTimer = function () {
-        if (!this.timers.afkTimer) {
-            this.timers.afkTimer = setInterval(() => {
-                this.persistentState.settings.afkTime++;
-                // 不需要频繁更新UI，挂机时间不是关键显示内容
-            }, 1000);
-        }
-    }
     
-    // 停止挂机计时器
-    P.stopAfkTimer = function () {
-        if (this.timers.afkTimer) {
-            clearInterval(this.timers.afkTimer);
-            this.timers.afkTimer = null;
-        }
-    }
 
     // ❌ 已移除 collectResource() 函数（v2.0资源系统重构）
     // 资源现在只能通过资源副本获取

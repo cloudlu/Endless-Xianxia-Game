@@ -26,12 +26,30 @@
         while (tier < HERO_TIERS.length && realm >= HERO_TIERS[tier]) tier++;
         return tier;
     }
-    function heroUrl(game, pose) {
+    // 形象自由切换（2026-12-29 用户定案）：persistentState.player.appearance.tier
+    // null/缺字段 = 自动跟随境界；0..4 = 固定穿某一档（不得高于当前解锁档）。
+    // 越权/非法 → 回退自动。只改 heroUrl 一处，地图/战斗/面板/头像全跟着变。
+    function heroTierOverride(game) {
+        const app = game && game.persistentState && game.persistentState.player && game.persistentState.player.appearance;
+        const t = app && app.tier;
+        if (t === null || t === undefined) return null;
+        if (!Number.isInteger(t) || t < 0 || t >= HERO_TIERS.length + 1) return null;
+        return t;
+    }
+    // 生效档 index（0 起）：固定档合法（≤当前解锁档）则用之，否则自动档。校验单点，heroUrl / UI 共用
+    function effectiveHeroTier(game) {
         const realm = (game && game.persistentState.player && game.persistentState.player.realm && game.persistentState.player.realm.currentRealm) || 0;
-        // S8-B 姿势立绘：heroUrl(game, 'run'|'attack'|'cast'|'hit') → {tier}-run-cut.webp 等；
-        // 不带 pose（或 pose 非法）→ 原 idle 立绘。缺姿势图时由调用方回退 idle（battle2d 姿势通道已兜底）
+        const unlocked = heroTier(realm);                  // 已解锁的最高档 index
+        const want = heroTierOverride(game);
+        return (want !== null && want <= unlocked) ? want : unlocked;
+    }
+    function heroUrl(game, pose) {
+        return heroTierUrl(game, effectiveHeroTier(game), pose);
+    }
+    // 指定档的立绘 URL（不走 override/校验——形象切换器「未解锁档灰度预览」用：UI 自己保证 tier 只用于预览）
+    function heroTierUrl(game, tier, pose) {
         const suffix = HERO_POSES.includes(pose) ? `-${pose}` : '';
-        return `Images/qstyle/${heroGender(game)}-${heroTier(realm) + 1}${suffix}-cut.webp`;
+        return `Images/qstyle/${heroGender(game)}-${tier + 1}${suffix}-cut.webp`;
     }
     // 进化阶段号（1 起）：level 达到的最大 evolveLevels 下标 + 1。与 petSystem.getEvolutionStage 同规则（evolveLevels = [1,10,30]）
     function stageOf(level, evolveLevels) {
@@ -504,7 +522,7 @@
 
     const QArt = {
         MAP_ART, MAP_ART_FALLBACK, HERO_ART, HERO_TIERS, HERO_POSES, ENEMY_ART, SKILL_ART, HUD_ART, DOCK_ART, FX_ART,
-        heroGender, heroTier, heroUrl, enemyUrl, skillUrl, hudUrl, dockUrl, fxUrl, stageOf, petUrl
+        heroGender, heroTier, heroTierOverride, effectiveHeroTier, heroUrl, heroTierUrl, enemyUrl, skillUrl, hudUrl, dockUrl, fxUrl, stageOf, petUrl
     };
     window.QArt = QArt;
 })();

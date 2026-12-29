@@ -1796,6 +1796,12 @@
                             </div>
                         </div>
                         <div class="mt-2 px-1">
+                            <!-- 形象切换器（2026-12-29）：‹ › 循环「自动 + 5 档」，大图实时预览；状态行 = 进度点 + 模式 -->
+                            <div class="flex items-center justify-between gap-1 mb-1">
+                                <button id="appearance-prev" class="q-btn q-inset w-7 h-7 rounded-full flex items-center justify-center text-ink hover:bg-paper-3 active:translate-y-px" data-tooltip="上一个形象"><i class="fa fa-chevron-left text-xs"></i></button>
+                                <div id="appearance-status" class="flex-1 flex flex-col items-center leading-tight min-w-0"></div>
+                                <button id="appearance-next" class="q-btn q-inset w-7 h-7 rounded-full flex items-center justify-center text-ink hover:bg-paper-3 active:translate-y-px" data-tooltip="下一个形象"><i class="fa fa-chevron-right text-xs"></i></button>
+                            </div>
                             <div class="flex items-baseline justify-between">
                                 <div id="realm-display-modal" class="text-base font-bold text-gold-ink">武者期 · 初期</div>
                                 <div class="text-xs text-ink-soft"><span id="realm-stage-modal">1</span>阶 · Lv.<span id="level-modal">1</span></div>

@@ -71,6 +71,7 @@ function makeGame(realm, { attempts = 0, maxAttempts = 3, cleared = false, withS
         SANDBOX.SaveMigration = {
             normalizePlayerInventory() {},
             migrateEnemyNames() {},
+            ensureAppearance() {},   // 形象切换字段迁移（2026-12-29）——本组用例不关心它，但要防 TypeError
             migrateEquipmentFields(player, totalLevel) { game.__migrateEquipmentCalls++; game.__migrateEquipmentArgs.push(totalLevel); },
         };
     } else if (SANDBOX.SaveMigration) {

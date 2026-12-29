@@ -38,17 +38,6 @@
         return adjacencyMap;
     }
 
-    // 检查两个地图是否相邻
-    P.isAdjacentMap = function (currentMapType, targetMapType) {
-        if (currentMapType === targetMapType) return false;
-
-        if (!this.adjacencyMap) {
-            this.adjacencyMap = this.buildAdjacencyMap(this.getConnections());
-        }
-
-        const adjacentMaps = this.adjacencyMap[currentMapType] || [];
-        return adjacentMaps.includes(targetMapType);
-    }
 
     // 宗门（mapBackgrounds[0].type === 'sect'）：可行走、无怪的枢纽。不传参看当前图；传 type 按类型判断
     P.isSectMap = function (type) {
@@ -578,27 +567,6 @@
         }
     }
 
-    // 传送到已解锁的传送点
-    P.teleportToWaypoint = function (mapType) {
-        // 确保传送点数据结构已统一
-        this._normalizePlayerInventory();
-        const waypoints = this.persistentState.player?.waypoints || [];
-
-        if (!waypoints.length) {
-            this.addBattleLog('尚未解锁任何传送点！');
-            return false;
-        }
-
-        if (!waypoints.includes(mapType)) {
-            this.addBattleLog('尚未解锁该地图的传送点！');
-            return false;
-        }
-
-        return this.travelToMap(mapType, {
-            bypassAdjacentCheck: true,
-            teleportType: 'waypoint'
-        });
-    }
 
     /**
      * 世界地图（2026-12-20 迷雾版）：底图全亮是主角，上面盖一层「迷雾」按已发现的地标挖洞；节点是地标 pin（图标 + 名字），不再是圆圈 + 连线。
@@ -2176,6 +2144,10 @@
         bindEvent('#equip-tab-btn-bag', 'click', () => { this.switchEquipTab('bag'); });
         bindEvent('#unequip-slot-btn-modal', 'click', () => { this.unequipSelectedSlot(); });
         // 背包按钮：2026-12-23 移除人物面板独立入口（顶部 HUD #open-inventory-btn 已覆盖完整背包；面板内「背包」页签覆盖按部位浏览）
+
+        // 形象切换器（2026-12-29）：‹ › 循环「自动 + 5 档」，大图实时预览；入口只在人物面板（战斗外）
+        bindEvent('#appearance-prev', 'click', () => { this._appearanceCyclePrev(); });
+        bindEvent('#appearance-next', 'click', () => { this._appearanceCycleNext(); });
 
         // 人物弹框内的精炼按钮
         bindEvent('#refine-weapon-btn-modal', 'click', () => {
