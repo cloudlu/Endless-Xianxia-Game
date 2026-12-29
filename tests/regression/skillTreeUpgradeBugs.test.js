@@ -665,3 +665,127 @@ describe('战斗选药菜单重排（2026-12-29 用户 report「药水多了后�
         expect(g.persistentState.player.inventory.length).toBe(before - 1);   // 消耗成功
     });
 });
+
+describe('buff 药水回合制改造（2026-12-29 用户定案「使用了一次就应该等失效之后才可以玩家使用，应该改为回合制生效，重复使用提示无法叠加使用；幸运药水也要改描述」）', () => {
+    // 旧机制三宗罪：①「30 秒」是现实时间不是回合数（回合制游戏里手快=亏）；②重复喝只是刷新
+    // 30 秒（无提示，玩家不知道没叠加）；③幸运药水战斗中喝了没任何作用（luck 只影响战后掉落，
+    // 30 秒内打不完 = 白喝，陷阱道具）。
+    // 新机制：attack/defense/speed = 单一增益槽 + 持续 5 回合（_beginCombatTurn 递减，到 0 回收）；
+    // luck = 整场掉落增幅（战斗结束结算掉落时生效，占增益槽到战斗结束）；buff 期间重复使用 →
+    // 提示「无法叠加」不消耗；战斗外禁用（伤害只有回合内成立）。
+
+    let env;
+    beforeEach(() => { env = loadRealGame({ files: ['combatlogic.js'] }); });
+
+    it('红①：源码契约——useConsumable 的 buff 分支不再有 setTimeout/30秒，改走 _applyPotionBuff', () => {
+        const start = GAME_SRC.indexOf('useConsumable(item) {');
+        const end = GAME_SRC.indexOf('_applyPotionBuff(potion) {');
+        expect(end, '_applyPotionBuff 方法应存在').toBeGreaterThan(start);
+        const body = GAME_SRC.slice(start, end);
+        expect(body).not.toMatch(/setTimeout/);            // 现实秒计时器退场
+        expect(body).not.toMatch(/30000/);                 // 30 秒常量退场
+        expect(body).toMatch(/_applyPotionBuff/);           // 统一入口
+        expect(GAME_SRC).toMatch(/POTION_BUFF_TURNS = 5/);  // 回合时长常量
+    });
+
+    it('红②：行为——attack buff 持续 5 回合，每玩家回合 -1，第 6 回合开始时失效；期间属性已提升', () => {
+        const g = mkGame(env);
+        const potion = { name: '攻击药水', description: '', type: 'consumable', effect: 'attack', value: 0.2 };
+        const p = g.persistentState.player;
+        g.transientState.battle = { inBattle: true, battleLog: [], potionsUsed: null };
+        g.persistentState.player.inventory = [];
+        p.attack = 100;
+        g.addBattleLog = () => {};
+        g.updateUI = () => {};
+        g._skillConfigToast = () => {};
+
+        g._consumePotionInBattle(potion);
+        expect(p.attack).toBe(120);                        // 立即生效
+        expect(p.tempAttack).toBe(20);                     // 增益增量记账
+        expect(p.buffPotion.turns).toBe(5);                // 5 回合
+
+        // 回合推进 ×4：还在持续
+        for (let t = 4; t > 0; t--) {
+            g._beginCombatTurn({});                        // 默认 tickSkillCooldown=true 路径
+            expect(p.buffPotion.turns).toBe(t);
+            expect(p.attack).toBe(120);
+        }
+        // 第 5 次回合推进：到期 → 立即回收（槽位清空、属性回归）
+        g._beginCombatTurn({});
+        expect(p.buffPotion).toBeUndefined();              // 槽位清空
+        expect(p.attack).toBe(100);                        // 属性回到基础
+        expect(p.tempAttack).toBeNull();
+        // 再推进也不复活
+        g._beginCombatTurn({});
+        expect(p.buffPotion).toBeUndefined();
+        expect(p.attack).toBe(100);
+    });
+
+    it('红③：行为——增益期间重复使用同类/异类 buff 药 → 提示「无法叠加」不消耗', () => {
+        const g = mkGame(env);
+        const p = g.persistentState.player;
+        const atk = { name: '攻击药水', description: '', type: 'consumable', effect: 'attack', value: 0.2 };
+        const def = { name: '防御药水', description: '', type: 'consumable', effect: 'defense', value: 0.2 };
+        g.transientState.battle = { inBattle: true, battleLog: [], potionsUsed: null };
+        g.persistentState.player.inventory = [];
+        p.attack = 100; p.defense = 50;
+        g.addBattleLog = () => {};
+        g.updateUI = () => {};
+        const notes = [];
+        g._skillConfigToast = (t, s) => notes.push(`${t}|${s}`);
+
+        g._consumePotionInBattle(atk);   // 第一瓶：inventory 为空也照样上 buff（buff 分支不依赖背包计数）
+        const inv = g.persistentState.player.inventory;
+        inv.push(atk);
+        const n0 = inv.length;
+        g._consumePotionInBattle(atk);                     // 同类重复
+        expect(inv.length).toBe(n0);                       // 不消耗
+        expect(notes.join()).toMatch(/无法叠加/);
+        expect(p.attack).toBe(120);                        // 数值没被「刷新」也没被重算
+
+        g._consumePotionInBattle(def);                     // 异类也拒（单一增益槽）
+        expect(inv.length).toBe(n0);                       // 不消耗
+        expect(p.defense).toBe(50);                        // 防御没被加成
+        expect(notes.join()).toMatch(/无法叠加/);
+    });
+
+    it('红④：行为——luck 药战斗内使用走增益槽（+20% 生效），商店描述改「战后掉落」口径', () => {
+        const g = mkGame(env);
+        const p = g.persistentState.player;
+        const luck = { name: '幸运药水', description: '临时提升20%幸运，持续30秒', type: 'consumable', effect: 'luck', value: 0.2 };
+        g.transientState.battle = { inBattle: true, battleLog: [], potionsUsed: null };
+        g.persistentState.player.inventory = [];
+        p.luck = 30;
+        g.addBattleLog = () => {};
+        g.updateUI = () => {};
+        g._skillConfigToast = () => {};
+
+        g._consumePotionInBattle(luck);                    // 走增益槽
+        expect(p.tempLuck).toBe(6);                        // 增益增量记账
+        expect(p.luck).toBe(36);                           // +20%
+        // 商店描述改口径：不再承诺「战斗中提升幸运 30 秒」，改整场掉落增幅
+        const meta = JSON.stringify(gameMetadata);
+        expect(meta).toMatch(/战利品/);
+        expect(meta).not.toMatch(/临时提升20%幸运/);
+    });
+
+    it('红⑤：行为——buff 药战斗外不可用（提示指回战斗），不写增益槽', () => {
+        const g = mkGame(env);
+        const p = g.persistentState.player;
+        const atk = { name: '攻击药水', description: '', type: 'consumable', effect: 'attack', value: 0.2 };
+        g.transientState.battle = { inBattle: false, battleLog: [], potionsUsed: null };
+        g.persistentState.player.inventory = [atk];
+        p.attack = 100;
+        g.addBattleLog = () => {};
+        g.updateUI = () => {};
+        const notes = [];
+        g._skillConfigToast = (t, s) => notes.push(`${t}|${s}`);
+
+        g.persistentState.player.inventory = [atk];
+        g._consumePotionInBattle(atk);
+        expect(g.persistentState.player.inventory.length).toBe(1);   // 不消耗
+        expect(p.attack).toBe(100);                                  // 无加成
+        expect(p.tempAttack).toBeUndefined();
+        expect(notes.join()).toMatch(/战斗/);
+    });
+});

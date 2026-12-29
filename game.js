@@ -59,6 +59,9 @@ class EndlessCultivationGame {
     /** 逃跑消耗的灵力（与一次技能同价；不足时不能逃） */
     static FLEE_ENERGY_COST = 10;
 
+    /** buff 药水增益持续回合数（2026-12-29 用户定案「回合制生效」：attack/defense/speed 用；luck=整场不受此限） */
+    static POTION_BUFF_TURNS = 5;
+
     /** 对返回的 stats 对象按 STAT_CAPS 封顶（就地修改并返回） */
     static applyStatCaps(stats) {
         if (!stats) return stats;
@@ -7815,6 +7818,110 @@ class EndlessCultivationGame {
 
     // 使用消耗品
     useConsumable(item) {
+        // buff 药（attack/defense/speed/luck）→ 回合制增益槽（2026-12-29 用户定案：回合制生效、
+        // 失效前不可重用、重复提示无法叠加）；heal/energy 走原即时链。
+        if (item.effect === 'attack' || item.effect === 'defense' || item.effect === 'speed' || item.effect === 'luck') {
+            this._applyPotionBuff(item);
+        } else {
+            this._applyInstantPotion(item);
+        }
+    }
+
+    /**
+     * buff 药水回合制改造（2026-12-29 用户定案「使用了一次就应该等失效之后才可以玩家使用，
+     * 应该改为回合制生效，重复使用提示无法叠加使用；幸运药水也要改描述」）。
+     * 旧机制三宗罪：①「30 秒」是现实时间不是回合数（回合制游戏里手快=亏）；②重复喝只是无声
+     * 刷新 30 秒（玩家不知道没叠加）；③幸运药水战斗中喝了没任何作用（luck 只影响战后装备掉落
+     * 权重，30 秒内打不完 = 白喝，陷阱道具）。
+     * 新机制（单一增益槽 player.buffPotion，同时只能挂一份）：
+     *   attack/defense/speed —— 立即按 base×(1+value) 提升，持续 POTION_BUFF_TURNS(5) 个玩家回合
+     *     （combatlogic::_beginCombatTurn 每回合调 _tickPotionBuffs -1，到 0 按增量回收）；
+     *   luck —— 整场战斗（掉落结算在 clearBattleStates 之前，天然吃到加成；占槽到战斗结束回收）。
+     *   增益存在期间再喝任何 buff 药 → 提示「无法叠加」不消耗；战斗外禁用（加成只在回合内成立）。
+     */
+    /**
+     * buff 药水使用校验（先校验后扣药——失败不消耗）：战斗外禁用；增益槽被占 → 提示「无法叠加」。
+     * @returns {boolean} true = 可用并消耗
+     */
+    _canApplyPotionBuff(potion) {
+        const player = this.persistentState.player;
+        const KIND = ['attack', 'defense', 'speed', 'luck'];
+        if (!KIND.includes(potion.effect)) return false;
+        if (!this.transientState?.battle?.inBattle) {
+            this._skillConfigToast('战斗外无法使用', '增益只覆盖战斗回合，进战斗后再喝', 'gold', 'fa-flask');
+            return false;
+        }
+        if (player.buffPotion) {
+            this._skillConfigToast('无法叠加使用', `「${player.buffPotion.name}」还在生效中，等它失效后再喝`, 'gold', 'fa-flask');
+            return false;
+        }
+        return true;
+    }
+
+    _applyPotionBuff(potion) {
+        const player = this.persistentState.player;
+        const KIND = {
+            attack: { prop: 'attack', temp: 'tempAttack', base: 'baseAttack' },
+            defense: { prop: 'defense', temp: 'tempDefense', base: 'baseDefense' },
+            speed: { prop: 'speed', temp: 'tempSpeed', base: 'baseSpeed' },
+            luck: { prop: 'luck', temp: 'tempLuck', base: 'baseLuck' },
+        };
+        const kind = KIND[potion.effect];
+        if (!kind) return;
+        // base 缺失（测试桩/极端存档）：回退到当前值或 0，杜绝 NaN 写进属性
+        const base = (player[kind.base] !== undefined && player[kind.base] !== null) ? player[kind.base]
+            : (typeof player[kind.prop] === 'number' ? player[kind.prop] : 0);
+        const gain = Math.floor(base * potion.value);
+        // 注意：测试桩实例是 Object.create(prototype)，static 类字段必须走 this.constructor 取
+        const buffTurns = (this.constructor && this.constructor.POTION_BUFF_TURNS) || 5;
+        player.buffPotion = { effect: potion.effect, name: potion.name, value: potion.value, gain, turns: potion.effect === 'luck' ? Infinity : buffTurns };
+        player[kind.temp] = gain;                          // 增益增量记账（面板括号显示用）
+        player[kind.prop] = base + gain;                   // 立即生效
+        if (potion.effect === 'luck') {
+            this.addBattleLog(`使用了 ${potion.name}，战利品掉率提升中（本场战斗有效）！`);
+        } else {
+            this.addBattleLog(`使用了 ${potion.name}，提升了 ${Math.round(potion.value * 100)}%，持续 ${buffTurns} 回合！`);
+        }
+    }
+
+    /**
+     * 玩家回合开始时递减 buff 药水增益（combatlogic.js::_beginCombatTurn 编排，游戏本体只提供方法）。
+     * luck（turns=Infinity）永不到期，战斗结束时随槽位回收；到 0 按增量回收属性、清槽并提示。
+     */
+    _tickPotionBuffs() {
+        const player = this.persistentState.player;
+        const slot = player.buffPotion;
+        if (!slot || slot.turns === Infinity) return;
+        slot.turns--;
+        if (slot.turns <= 0) {
+            const PROP = { attack: 'attack', defense: 'defense', speed: 'speed', luck: 'luck' };
+            player[PROP[slot.effect]] -= slot.gain;        // 按增量回收（装备/升级中途变化也正确）
+            const TEMP = { attack: 'tempAttack', defense: 'tempDefense', speed: 'tempSpeed', luck: 'tempLuck' };
+            player[TEMP[slot.effect]] = null;              // temp 记账一并清（面板括号消失）
+            player.buffPotion = undefined;
+            this.addBattleLog(`${slot.name}的效果消失了！`);
+            this.updateUI();
+        }
+    }
+
+    /**
+     * buff 药水增益槽回收（clearBattleStates 调用）：按槽位记录把属性减回、清 temp 记账与槽位。
+     * 回合制改造后唯一「无视 turn 计数」的回收口——luck（整场）从这条回收；attack/defense/speed
+     * 正常走 _tickPotionBuffs 到期回收，战斗提前结束（逃跑/胜利）时也从这里兜底回收。
+     */
+    _reclaimPotionBuffSlot() {
+        const player = this.persistentState.player;
+        const slot = player.buffPotion;
+        if (!slot) return;
+        const PROP = { attack: 'attack', defense: 'defense', speed: 'speed', luck: 'luck' };
+        player[PROP[slot.effect]] -= slot.gain;
+        const TEMP = { attack: 'tempAttack', defense: 'tempDefense', speed: 'tempSpeed', luck: 'tempLuck' };
+        player[TEMP[slot.effect]] = null;
+        player.buffPotion = undefined;
+    }
+
+    /** heal/energy 即时链（原 useConsumable switch 原样搬来；buff 分支已分流到 _applyPotionBuff） */
+    _applyInstantPotion(item) {
         switch (item.effect) {
             case 'heal':
                 // 恢复生命值
@@ -7828,90 +7935,6 @@ class EndlessCultivationGame {
                 const actualMaxEnergy = this.getActualStats().maxEnergy || this.persistentState.player.maxEnergy;
                 this.persistentState.player.energy = actualMaxEnergy;
                 this.addBattleLog(`使用了 ${item.name}，灵力恢复满了！`);
-                break;
-            case 'attack':
-                // 临时提升攻击力
-                if (!this.persistentState.player.baseAttack) {
-                    this.persistentState.player.baseAttack = this.persistentState.player.attack;
-                }
-                const attackMultiplier = 1 + item.value;
-                this.persistentState.player.attack = this.persistentState.player.baseAttack * attackMultiplier;
-                this.persistentState.player.tempAttack = this.persistentState.player.attack;
-                this.persistentState.player.tempAttackExpires = Date.now() + 30000; // 30秒后过期
-                this.addBattleLog(`使用了 ${item.name}，攻击力提升了 ${item.value * 100}%，持续30秒！`);
-                // 30秒后效果消失
-                setTimeout(() => {
-                    if (this.persistentState.player.baseAttack) {
-                        this.persistentState.player.attack = this.persistentState.player.baseAttack;
-                        this.persistentState.player.tempAttack = null;
-                        this.persistentState.player.tempAttackExpires = null;
-                    }
-                    this.addBattleLog(`${item.name}的效果消失了！`);
-                    this.updateUI();
-                }, 30000);
-                break;
-            case 'defense':
-                // 临时提升防御力
-                if (!this.persistentState.player.baseDefense) {
-                    this.persistentState.player.baseDefense = this.persistentState.player.defense;
-                }
-                const defenseMultiplier = 1 + item.value;
-                this.persistentState.player.defense = this.persistentState.player.baseDefense * defenseMultiplier;
-                this.persistentState.player.tempDefense = this.persistentState.player.defense;
-                this.persistentState.player.tempDefenseExpires = Date.now() + 30000; // 30秒后过期
-                this.addBattleLog(`使用了 ${item.name}，防御力提升了 ${item.value * 100}%，持续30秒！`);
-                // 30秒后效果消失
-                setTimeout(() => {
-                    if (this.persistentState.player.baseDefense) {
-                        this.persistentState.player.defense = this.persistentState.player.baseDefense;
-                        this.persistentState.player.tempDefense = null;
-                        this.persistentState.player.tempDefenseExpires = null;
-                    }
-                    this.addBattleLog(`${item.name}的效果消失了！`);
-                    this.updateUI();
-                }, 30000);
-                break;
-            case 'speed':
-                // 临时提升速度
-                if (!this.persistentState.player.baseSpeed) {
-                    this.persistentState.player.baseSpeed = this.persistentState.player.speed;
-                }
-                const speedMultiplier = 1 + item.value;
-                this.persistentState.player.speed = this.persistentState.player.baseSpeed * speedMultiplier;
-                this.persistentState.player.tempSpeed = this.persistentState.player.speed;
-                this.persistentState.player.tempSpeedExpires = Date.now() + 30000; // 30秒后过期
-                this.addBattleLog(`使用了 ${item.name}，速度提升了 ${item.value * 100}%，持续30秒！`);
-                // 30秒后效果消失
-                setTimeout(() => {
-                    if (this.persistentState.player.baseSpeed) {
-                        this.persistentState.player.speed = this.persistentState.player.baseSpeed;
-                        this.persistentState.player.tempSpeed = null;
-                        this.persistentState.player.tempSpeedExpires = null;
-                    }
-                    this.addBattleLog(`${item.name}的效果消失了！`);
-                    this.updateUI();
-                }, 30000);
-                break;
-            case 'luck':
-                // 临时提升幸运
-                if (!this.persistentState.player.baseLuck) {
-                    this.persistentState.player.baseLuck = this.persistentState.player.luck;
-                }
-                const luckMultiplier = 1 + item.value;
-                this.persistentState.player.luck = this.persistentState.player.baseLuck * luckMultiplier;
-                this.persistentState.player.tempLuck = this.persistentState.player.luck;
-                this.persistentState.player.tempLuckExpires = Date.now() + 30000; // 30秒后过期
-                this.addBattleLog(`使用了 ${item.name}，幸运提升了 ${item.value * 100}%，持续30秒！`);
-                // 30秒后效果消失
-                setTimeout(() => {
-                    if (this.persistentState.player.baseLuck) {
-                        this.persistentState.player.luck = this.persistentState.player.baseLuck;
-                        this.persistentState.player.tempLuck = null;
-                        this.persistentState.player.tempLuckExpires = null;
-                    }
-                    this.addBattleLog(`${item.name}的效果消失了！`);
-                    this.updateUI();
-                }, 30000);
                 break;
         }
     }
@@ -8039,6 +8062,14 @@ class EndlessCultivationGame {
         const LIMIT = 3;
         const used = this.transientState.battle.potionsUsed
             || (this.transientState.battle.potionsUsed = { heal: 0, energy: 0 });
+        if (potion.effect === 'attack' || potion.effect === 'defense' || potion.effect === 'speed' || potion.effect === 'luck') {
+            // buff 药：先校验后扣药（2026-12-29 回合制改造）——校验失败不消耗
+            if (!this._canApplyPotionBuff(potion)) return;
+            const idx = this.persistentState.player.inventory.indexOf(potion);
+            if (idx > -1) this.persistentState.player.inventory.splice(idx, 1);
+            this._applyPotionBuff(potion);
+            return;
+        }
         if (kind && inBattle) {   // 场限/回限只在战斗内生效（非战斗打开没有「本场」概念）
             if (used[kind] >= LIMIT) { this.addBattleLog(`${potion.name}本场已用完（限 ${LIMIT} 瓶）！`); return; }
             if (used[`${kind}ThisTurn`]) { this.addBattleLog(`本回合已经用过${potion.name}了！`); return; }

@@ -6898,7 +6898,7 @@ const gameMetadata = {
             {
                 id: "attack_potion",
                 name: "攻击药水",
-                description: "临时提升20%攻击力，持续30秒",
+                description: "战斗中攻击力提升20%，持续5回合（生效期间不能重复使用）",
                 price: 40,
                 type: "consumable",
                 effect: "attack",
@@ -6907,7 +6907,7 @@ const gameMetadata = {
             {
                 id: "defense_potion",
                 name: "防御药水",
-                description: "临时提升20%防御力，持续30秒",
+                description: "战斗中防御力提升20%，持续5回合（生效期间不能重复使用）",
                 price: 40,
                 type: "consumable",
                 effect: "defense",
@@ -6916,7 +6916,7 @@ const gameMetadata = {
             {
                 id: "speed_potion",
                 name: "速度药水",
-                description: "临时提升20%速度，持续30秒",
+                description: "战斗中速度提升20%，持续5回合（生效期间不能重复使用）",
                 price: 40,
                 type: "consumable",
                 effect: "speed",
@@ -6925,7 +6925,7 @@ const gameMetadata = {
             {
                 id: "luck_potion",
                 name: "幸运药水",
-                description: "临时提升20%幸运，持续30秒",
+                description: "战斗胜利结算战利品时，装备掉落率提升20%（本场战斗有效）",
                 price: 40,
                 type: "consumable",
                 effect: "luck",

@@ -376,6 +376,7 @@ describe('useSkill → battle:skill 事件（真实源码）', () => {
             g.persistentState.player.inventory = [g.HEAL, g.ENERGY, g.ATTACK];
             g.persistentState.player.hp = 20; g.persistentState.player.maxHp = 100;
             g.persistentState.player.energy = 10; g.persistentState.player.maxEnergy = 100;
+            g.persistentState.player.attack = 100;   // buff 药（2026-12-29 回合制改造）按基础值算增益，桩要有基础攻击
             g.getActualStats = () => ({ maxHp: 100, maxEnergy: 100 });
             g.useConsumable = vi.fn();
             g._showBattlePotionMenu = vi.fn();
@@ -429,9 +430,16 @@ describe('useSkill → battle:skill 事件（真实源码）', () => {
             g._consumePotionInBattle(g.ENERGY);
             expect(g.transientState.battle.potionsUsed.energy).toBe(1);
             expect(g.transientState.battle.potionsUsed.heal).toBe(0);          // 独立
+            // buff 药（attack）2026-12-29 回合制改造：走「先校验后扣药」专用链（_canApplyPotionBuff →
+            // _applyPotionBuff），不再经 useConsumable / 不占 heal/energy 场限计数；
+            // 增益槽空 + 战斗内 → 校验通过、消耗背包、槽位挂上
+            const invBefore = g.persistentState.player.inventory.length;
+            g.persistentState.player.buffPotion = undefined;
             g._consumePotionInBattle(g.ATTACK);
-            expect(g.transientState.battle.potionsUsed.attack).toBeUndefined(); // buff 药不计数（30 秒时长自带限制）
-            expect(g.useConsumable).toHaveBeenCalledWith(g.ATTACK);
+            expect(g.persistentState.player.buffPotion.effect).toBe('attack');  // 槽位挂上
+            expect(g.persistentState.player.buffPotion.turns).toBe(5);          // 5 回合
+            expect(g.persistentState.player.inventory).toHaveLength(invBefore - 1); // 背包消耗
+            expect(g.persistentState.player.attack).toBe(120);                  // 立即生效（基础100×1.2）
             // 战斗外兜底：走 usePotion() 原路径（背包面板）
             g.transientState.battle.inBattle = false;
             g.usePotion = vi.fn();

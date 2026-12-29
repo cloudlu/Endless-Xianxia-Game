@@ -1119,6 +1119,7 @@ EndlessCultivationGame.prototype._beginCombatTurn = function(opts = {}) {
     // 药剂「每回合 1 瓶」标记复位（§10.1⑤）
     const pu = this.transientState?.battle?.potionsUsed;
     if (pu) { delete pu.healThisTurn; delete pu.energyThisTurn; }
+    this._tickPotionBuffs();   // buff 药水回合计时（2026-12-29 用户定案：回合制生效，attack/defense/speed 5 回合到期回收）
     this.processBuffsAtTurnStart();
 };
 
@@ -1200,6 +1201,7 @@ EndlessCultivationGame.prototype.clearBattleStates = function() {
         this.persistentState.player.dodgeBonus = 0;  // 闪避加成
         this.persistentState.player.immuneNextAttack = false;  // 免疫下次攻击
         this.persistentState.player.buffs = [];  // 持续增益
+        this._reclaimPotionBuffSlot();   // buff 药水增益槽回收（2026-12-29 回合制改造：luck 整场，战斗结束统一回收）
         this.persistentState.player.tempAttackBonus = 0;  // 临时攻击加成
         this.persistentState.player.tempDefenseBonus = 0;  // 临时防御加成
         this.persistentState.player.tempAccuracyBonus = 0;  // 临时命中加成
