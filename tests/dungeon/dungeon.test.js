@@ -288,6 +288,41 @@ describe('副本 · 每只怪都能查到 enemyTypes 行 → 有立绘、属性�
         expect(boss.name).toBe('BOSS精英石巨人');
     });
 
+    it('战斗字段：副本怪必须带 accuracy/dodgeRate/criticalRate（2026-12-29 玩家 report「悟道秘境敌人打不到玩家」）——波次链 { ...context, enemy } 直接用原始对象，缺 accuracy → NaN → 永远 miss', () => {
+        const { d, sandbox } = loadReal();
+        // 4 本 × 3 难度 × 单挑队列 + 波次队列：每只怪都要有数值型战斗字段
+        const dungeons = gameMetadata.resourceDungeons;
+        let count = 0;
+        for (const [id, cfg] of Object.entries(dungeons)) {
+            for (const diff of ['easy', 'medium', 'hard']) {
+                for (const e of d.generateEnemyQueue(id, diff)) {
+                    expect(typeof e.accuracy, `${id}/${diff} 单挑怪 ${e.name}.accuracy`).toBe('number');
+                    expect(e.accuracy, `${e.name}.accuracy 应在 5~100`).toBeGreaterThanOrEqual(5);
+                    expect(e.accuracy).toBeLessThanOrEqual(100);
+                    expect(typeof e.dodgeRate, `${e.name}.dodgeRate`).toBe('number');
+                    expect(typeof e.criticalRate, `${e.name}.criticalRate`).toBe('number');
+                    count++;
+                }
+                for (const e of d.generateWaveEnemies(id, diff, true)) {
+                    expect(typeof e.accuracy, `${id}/${diff} 波次怪 ${e.name}.accuracy`).toBe('number');
+                    expect(typeof e.dodgeRate, `${e.name}.dodgeRate`).toBe('number');
+                    count++;
+                }
+            }
+        }
+        expect(count, '覆盖怪数应 > 50').toBeGreaterThan(50);
+
+        // 端到端：原始对象（波次链的 singleContext.enemy 形状）直接喂真实引擎，不再恒 miss
+        const CE = sandbox.window.CombatEngine;
+        const wave = d.generateWaveEnemies('exp_dungeon', 'easy', false);
+        const ctx = { player: { accuracy: 0.9, dodgeRate: 0.03, defense: 20, hp: 100, maxHp: 100, dodgeActive: false, tenacity: 0 }, enemy: wave[0], config: {} };
+        let hits = 0;
+        for (let i = 0; i < 100; i++) {
+            if (CE.calculateEnemyAttack(ctx).data.isHit) hits++;
+        }
+        expect(hits, '100 次敌人攻击应能命中（修复前 0/200）').toBeGreaterThan(50);
+    });
+
     it('真实 4 本 × 3 难度：generateEnemyQueue + generateWaveEnemies 产出的每只怪都有立绘（enemyUrl 非 null）、id 在 ENEMY_ART', () => {
         const { d, enemyUrl } = loadReal();
         for (const id of Object.keys(REAL)) {

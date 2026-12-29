@@ -384,8 +384,24 @@ class DungeonSystem {
         const boostedDefense = normalized.defense;
 
         // 构造完整的敌人数据（与探险场景一致）
+        // 战斗字段（2026-12-29 玩家 report「悟道秘境敌人打不到玩家」）：此前副本怪从不生成 accuracy /
+        // dodgeRate / criticalRate / critDamage / tenacity——单挑链经 getEnemyActualStats 的 || 90 兜底
+        // 侥幸命中；波次链 executeSingleEnemyAttack 用 { ...context, enemy } 直接把原始对象塞回上下文，
+        // accuracy=undefined → hitChance=NaN → rand()*100 < NaN 恒 false → 永远打不中。这里从 enemyTypes
+        // 行的 baseAccuracy / baseDodge / baseCriticalRate 同源取值（与野外怪同一张表），缺行时标准档兜底。
+        const _row = selectedEnemyType || {};
+        // enemyTypes 表只有 baseAccuracy / baseDodge 两个战斗字段（criticalRate / critDamage / tenacity
+        // 表里没有——按标准档兜底，与 buildEnemiesContext 的 || 5 / || 1.5 / || 0 同口径）
+        const battleFields = {
+            accuracy: Number(_row.baseAccuracy) || 90,
+            dodgeRate: Number(_row.baseDodge) || 3,
+            criticalRate: 5,
+            critDamage: 0,
+            tenacity: 0,
+        };
         const enemyData = {
             level: enemyLevel,
+            ...battleFields,
             hp: boostedHp,
             maxHp: boostedHp,
             attack: boostedAttack,
