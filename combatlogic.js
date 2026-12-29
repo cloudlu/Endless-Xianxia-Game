@@ -1,4 +1,4 @@
-// 战斗逻辑模块 (combatlogic.js)
+﻿// 战斗逻辑模块 (combatlogic.js)
 // 包含战斗计算、技能系统、伤害计算、升级检查等
 
 // ==================== 战斗控制 ====================
@@ -40,6 +40,153 @@ EndlessCultivationGame.prototype.useSkill = function(skillType = 'attack', opts 
 };
 
 // 技能结算实现（攻击 / 防御 / 恢复 / 特殊；单体；多敌人转 useSkillMultiEnemy）
+// 2026-12-28 拆函数（TODO 架构收口 D）：原 ~408 行单方法拆成 5 个 prototype 方法——
+//   _resolveSkillToUse          校验链（装备/学习/树/等级数据）+ 减耗预览 → 解析对象或 null
+//   _checkSkillGates            进回合前的门（冷却 / 灵力 / 连点守卫）
+//   _emitSkillEvent             battle:skill 事件 payload 组装 + emit
+//   _applySkillOutcomeEffects   六种通用效果（能量/免疫/护盾/effects/buffs/debuffs）——原伤害/辅助两路各一份重复块，收成单一实现
+//   _useDamageSkill / _useSupportSkill  两条技能分支各自编排（碰撞回调动画 / 施法动画）——主流程 = 纯编排层
+//   _useSkillImpl               主流程编排（薄了：校验 → 门 → 进回合 → 发事件 → 二选一分发）
+// 行为逐字段不变；「恢复了0点灵力」的空日志在辅助路径随合并消失（统一为伤害路径的 >0 守卫版）。
+EndlessCultivationGame.prototype._resolveSkillToUse = function (skillType) {
+    // 获取指定类型的装备技能
+    const equippedSkillId = this.persistentState.player.skills.equipped?.[skillType];
+    if (!equippedSkillId) {
+        const typeNames = { attack: '攻击', defense: '防御', recovery: '恢复', special: '特殊' };
+        this.addBattleLog(`${typeNames[skillType] || skillType}槽位没有装备技能！右键选择技能`);
+        return null;
+    }
+    // 获取技能等级
+    const skillLevel = this.persistentState.player.skills.levels?.[equippedSkillId] || 0;
+    if (skillLevel === 0) {
+        this.addBattleLog(`技能尚未学习！`);
+        return null;
+    }
+    // 获取技能树数据
+    const skillTree = this.metadata.realmSkills?.find(tree => tree.id === equippedSkillId);
+    if (!skillTree) {
+        this.addBattleLog(`找不到技能树：${equippedSkillId}`);
+        return null;
+    }
+    // 获取当前等级的技能数据
+    const baseSkill = skillTree.levels[skillLevel - 1];
+    if (!baseSkill) {
+        this.addBattleLog(`找不到技能数据：${equippedSkillId} Level ${skillLevel}`);
+        return null;
+    }
+    // 技能消耗减免：从当前 buff 预览减耗（幂等，不推进回合），
+    // 灵力不足时直接返回，不消耗本回合 buff 持续时间。
+    const costReduce = this.getSkillCostReduce();
+    const effectiveEnergyCost = Math.max(0, Math.ceil((baseSkill.energyCost || 0) * (1 - costReduce)));
+    const skill = { ...baseSkill, energyCost: effectiveEnergyCost };
+    // 技能显示名称（优先使用baseDisplayName，否则使用name）
+    const displayName = skillTree.baseDisplayName || skill.name || '未知技能';
+    return { skill, skillTree, skillLevel, equippedSkillId, displayName };
+};
+
+// 进回合前的门：冷却中 / 灵力不足 / 伤害技能连点守卫 → true = 放行
+EndlessCultivationGame.prototype._checkSkillGates = function (skill, skillTree, equippedSkillId, isDamageSkill) {
+    // 技能冷却（2026-12-23 领先型 VIP 平衡 §8.2③）：强攻型技能不能每回合无脑连发。
+    // 起因：灵力是每秒百分比回复（2% + 装备 energyRegen，彩装精炼下秒回满）→ 重击 14 耗蓝形同虚设，
+    // 每回合 1.3~1.4× 成为「VIP 碾压同级」的来源之一。冷却 2 回合 = 平均 1.15~1.2×，手动操作上限回归合理。
+    // 数据驱动：只拦 metadata 里配了 cooldown 的技能（当前只有重击 powerStrike 全档），防御 / 恢复 buff 不受影响。
+    // 冷却中：不扣蓝、不进回合（buff 不衰减），只提示。自动战斗不受影响（它只普攻）。
+    const skillCooldown = skill.cooldown || 0;
+    if (skillCooldown > 0) {
+        const cds = this.transientState.battle.skillCooldowns
+            || (this.transientState.battle.skillCooldowns = {});
+        const cdLeft = cds[equippedSkillId] || 0;
+        if (cdLeft > 0) {
+            this.addBattleLog(`${skillTree.baseDisplayName || skill.name || '未知技能'}调整气息中（还需 ${cdLeft} 回合）！`);
+            // 2026-12-28 用户定案：按钮灰显 + 剩余回合角标已是冷却提示，点击不再弹 toast——
+            // toast 反而打断操作（灰的就行，玩家看一眼按钮就知道状态）。战斗日志保留（战斗记录里可查）。
+            return false;
+        }
+    }
+    // 确保有足够的灵力
+    if (this.persistentState.player.energy < skill.energyCost) {
+        this.addBattleLog(`灵力不足！需要${skill.energyCost}灵力`);
+        return false;
+    }
+    // 连点守卫（2026-12-26 玩家 report「点击技能够快会发生攻击多次」）：伤害技能的上一发动画还没播完
+    // （isAttacking）又点了一发 → 在进回合之前直接拒绝。以前会照常进回合、扣蓝，走到 battle2d 的
+    // 「动画忙 → 同步结算」兜底 → 每点一次 = 多一刀伤害 + 多一整轮敌人反击。
+    // 只拦伤害技能（有动画冲刺/飞行物的）；防御/恢复走 playDefenseAnimation / playCastAnimation
+    // 不置 isAttacking，且防御要求「点下同一帧生效」，不拦。
+    if (isDamageSkill && this.battleScene && this.battleScene.isAttacking) {
+        return false;
+    }
+    return true;
+};
+
+// battle:skill 事件 payload（表现字段 battle-presentation.md §一.2）：按 imageId 查 SkillFx 表，
+// 把 soundId / motion / voice 放进 payload，AudioManager / battle2d 按 payload 分发，不再靠 type + effectColor 反推猜。
+// SkillFx 未加载 → fx 全 null（消费方自行 fallback）。只在灵力够、_beginCombatTurn 之后发。
+EndlessCultivationGame.prototype._emitSkillEvent = function ({ skillType, skill, skillTree, skillLevel, equippedSkillId, displayName, fx, manual }) {
+    const imageId = skill.imageId !== undefined ? skill.imageId : (skillTree.baseImageId ?? null);
+    // P0 修（2026-12-23）：元素单一来源 = fx.element。之前读 skill.effectColor——数值表（realmSkills[].levels[]）里没有这个字段，
+    // skillElement / 蓄力色 / 闪光色恒 fallback 蓝、getSkillElementType 恒 'wind'（命中爆点恒绿，横幅描边恒绿）。
+    // fx 没有 element（SkillFx 未加载 → fx=null；树没配 baseImageId → 回落普攻项 element=null）→ 走旧链路 getSkillElementType(skill)，行为不变。
+    const skillElement = (fx && fx.element) ? fx.element : this.getSkillElementType(skill);
+    const skillEffectColor = (fx && fx.element) ? SkillFx.elementColorOf(fx) : (skill.effectColor || { r: 0, g: 0.5, b: 1 });
+    if (typeof eventManager === 'undefined' || !eventManager) {
+        return { imageId, skillElement, skillEffectColor };   // 事件不发，表现字段照常返回（两条分支共用）
+    }
+    // getSkillFx 契约：未知 / null → 普攻项，永不 undefined（所以 imageId 缺省时 soundId / motion 也有值）
+    // S2 技能名语音：voice = 这棵树要不要念名（2026-12-23 全念模式起 24 个技能全 true，普攻 false）；voiceLine 缺省 baseDisplayName（「重击」），可配台词版；
+    // voiceKey 预录念白（S6a）→ 表现层按玩家性别拼 assets/audio/voice/skills/{m|f}/<key>.mp3，null = 走 TTS。AudioManager 只在 manual !== false 时读。
+    eventManager.emit('battle:skill', {
+        skillType,
+        skillId: equippedSkillId,
+        skillName: displayName,
+        energyCost: skill.energyCost,
+        soundUrl: skill.soundUrl || null,
+        imageId,
+        soundId: fx ? fx.soundId : null,
+        motion: fx ? fx.motion : null,
+        voice: fx ? fx.voice === true : false,
+        voiceLine: (fx && fx.voiceLine) || skillTree.baseDisplayName || displayName || null,
+        voiceKey: (fx && fx.voiceKey) || null,
+        manual,
+        skillTreeType: skillTree.type || 'attack',
+        skillElement,                                     // P0 修：= fx.element（非伤害技能路径也用；fx null 时走旧链路 getSkillElementType）
+        timestamp: Date.now()
+    });
+    return { imageId, skillElement, skillEffectColor };
+};
+
+// 六种通用技能效果（伤害路径碰撞回调尾部 / 辅助路径结算尾部原本各有一份**完全重复**的块，2026-12-28 收成单一实现）：
+// energyRecover（封顶 maxEnergy-energy，恢复 0 不记日志）/ immuneNextAttack / shield（含护盾特效）/
+// effects（processSkillEffects 分发）/ buffs（player.buffs 追加）/ debuffs（enemy.debuffs 追加）。
+EndlessCultivationGame.prototype._applySkillOutcomeEffects = function (skill) {
+    if (skill.energyRecover) {
+        const recoverAmount = Math.min(skill.energyRecover, this.persistentState.player.maxEnergy - this.persistentState.player.energy);
+        this.persistentState.player.energy += recoverAmount;
+        if (recoverAmount > 0) this.addBattleLog(`恢复了${recoverAmount}点灵力！`);
+    }
+    if (skill.immuneNextAttack) { this.persistentState.player.immuneNextAttack = true; this.addBattleLog(`你获得了免疫状态，下次攻击将被完全抵挡！`); }
+    if (skill.shield) {
+        this.persistentState.player.shieldValue = (this.persistentState.player.shieldValue || 0) + skill.shield;
+        this.addBattleLog(`获得了${skill.shield}点护盾！当前护盾：${this.persistentState.player.shieldValue}`);
+        // ✅ 创建护盾特效
+        if (typeof this.createDefenseEffect === 'function') {
+            this.createDefenseEffect();
+        }
+    }
+    if (skill.effects && skill.effects.length > 0) this.processSkillEffects(skill.effects);
+    if (skill.buffs && skill.buffs.length > 0) {
+        if (!this.persistentState.player.buffs) this.persistentState.player.buffs = [];
+        skill.buffs.forEach(b => this.persistentState.player.buffs.push({ type: b.type, value: b.value, turns: b.turns }));
+        this.addBattleLog(`获得了${skill.buffs.length}个持续增益效果！`);
+    }
+    if (skill.debuffs && skill.debuffs.length > 0) {
+        if (!this.transientState.enemy.debuffs) this.transientState.enemy.debuffs = [];
+        skill.debuffs.forEach(d => this.transientState.enemy.debuffs.push({ type: d.type, value: d.value, turns: d.turns }));
+        this.addBattleLog(`对敌人施加了${skill.debuffs.length}个减益效果！`);
+    }
+};
+
+// 主流程（拆分后 = 编排层）：校验 → 门 → 进回合 → 发事件 → 伤害 / 辅助分支
 EndlessCultivationGame.prototype._useSkillImpl = function(skillType = 'attack', opts = {}) {
     if (!this.transientState.battle.inBattle) {
         this.addBattleLog('只有在战斗模式中才能使用技能！');
@@ -57,81 +204,14 @@ EndlessCultivationGame.prototype._useSkillImpl = function(skillType = 'attack', 
         return;
     }
 
-    // 获取指定类型的装备技能
-    const equippedSkillId = this.persistentState.player.skills.equipped?.[skillType];
+    const resolved = this._resolveSkillToUse(skillType);
+    if (!resolved) return;
+    const { skill, skillTree, skillLevel, equippedSkillId, displayName } = resolved;
 
-    if (!equippedSkillId) {
-        const typeNames = { attack: '攻击', defense: '防御', recovery: '恢复', special: '特殊' };
-        this.addBattleLog(`${typeNames[skillType] || skillType}槽位没有装备技能！右键选择技能`);
-        return;
-    }
-
-    // 获取技能等级
-    const skillLevel = this.persistentState.player.skills.levels?.[equippedSkillId] || 0;
-    if (skillLevel === 0) {
-        this.addBattleLog(`技能尚未学习！`);
-        return;
-    }
-
-    // 获取技能树数据
-    const skillTree = this.metadata.realmSkills?.find(tree => tree.id === equippedSkillId);
-    if (!skillTree) {
-        this.addBattleLog(`找不到技能树：${equippedSkillId}`);
-        return;
-    }
-
-    // 获取当前等级的技能数据
-    const baseSkill = skillTree.levels[skillLevel - 1];
-    if (!baseSkill) {
-        this.addBattleLog(`找不到技能数据：${equippedSkillId} Level ${skillLevel}`);
-        return;
-    }
-
-    // 技能消耗减免：从当前 buff 预览减耗（幂等，不推进回合），
-    // 灵力不足时直接返回，不消耗本回合 buff 持续时间。
-    const costReduce = this.getSkillCostReduce();
-    const effectiveEnergyCost = Math.max(0, Math.ceil((baseSkill.energyCost || 0) * (1 - costReduce)));
-    const skill = { ...baseSkill, energyCost: effectiveEnergyCost };
-
-    // 获取技能显示名称（优先使用baseDisplayName，否则使用name）
-    const skillDisplayName = skillTree.baseDisplayName || skill.name || '未知技能';
-
-    // 技能冷却（2026-12-23 领先型 VIP 平衡 §8.2③）：强攻型技能不能每回合无脑连发。
-    // 起因：灵力是每秒百分比回复（2% + 装备 energyRegen，彩装精炼下秒回满）→ 重击 14 耗蓝形同虚设，
-    // 每回合 1.3~1.4× 成为「VIP 碾压同级」的来源之一。冷却 2 回合 = 平均 1.15~1.2×，手动操作上限回归合理。
-    // 数据驱动：只拦 metadata 里配了 cooldown 的技能（当前只有重击 powerStrike 全档），防御 / 恢复 buff 不受影响。
-    // 冷却中：不扣蓝、不进回合（buff 不衰减），只提示。自动战斗不受影响（它只普攻）。
-    const skillCooldown = baseSkill.cooldown || 0;
-    if (skillCooldown > 0) {
-        const cds = this.transientState.battle.skillCooldowns
-            || (this.transientState.battle.skillCooldowns = {});
-        const cdLeft = cds[equippedSkillId] || 0;
-        if (cdLeft > 0) {
-            this.addBattleLog(`${skillDisplayName}调整气息中（还需 ${cdLeft} 回合）！`);
-            // 2026-12-28 用户定案：按钮灰显 + 剩余回合角标已是冷却指示，点击不再弹 toast——
-            // toast 反而打断操作（灰的就行，玩家看一眼按钮就知道状态）。战斗日志保留（战斗记录里可查）。
-            return;
-        }
-    }
-
-    // 确保有足够的灵力
-    if (this.persistentState.player.energy < skill.energyCost) {
-        this.addBattleLog(`灵力不足！需要${skill.energyCost}灵力`);
-        return;
-    }
+    const isDamageSkill = !!(skill.damageMultiplier || skill.criticalMultiplier);
+    if (!this._checkSkillGates(skill, skillTree, equippedSkillId, isDamageSkill)) return;
 
     // 灵力足够：正式进入本回合（结算上一回合 buff 衰减 + 应用当前 buff）
-    // 连点守卫（2026-12-26 玩家 report「点击技能够快会发生攻击多次」）：伤害技能的上一发动画还没播完
-    // （isAttacking）又点了一发 → 在进回合之前直接拒绝。以前会照常进回合、扣蓝，走到 battle2d 的
-    // 「动画忙 → 同步结算」兜底 → 每点一次 = 多一刀伤害 + 多一整轮敌人反击。
-    // 只拦伤害技能（有动画冲刺/飞行物的）；防御/恢复走 playDefenseAnimation / playCastAnimation
-    // 不置 isAttacking，且防御要求「点下同一帧生效」，不拦。
-    const isDamageSkill = !!(skill.damageMultiplier || skill.criticalMultiplier);
-    if (isDamageSkill
-        && this.battleScene && this.battleScene.isAttacking) {
-        return;
-    }
-
     // 冷却钟只随攻击行动走（2026-12-28 玩家 report「使用一次辅助技能就会自己减少一回合冷却」）：
     // 辅助技能（防御/恢复/特殊）照常进回合（buff 衰减 / 药剂复位 / 回合开始结算不受影响），
     // 但不递减技能冷却——否则放一个辅助就白减一回合，辅助连放两下就能把强攻技的 2 回合冷却
@@ -139,48 +219,31 @@ EndlessCultivationGame.prototype._useSkillImpl = function(skillType = 'attack', 
     this._beginCombatTurn({ tickSkillCooldown: isDamageSkill });
 
     // 冷却登记放在 _beginCombatTurn 之后：递减发生在每个「新的」回合开始，本回合刚放的不能被自己消耗掉
+    const skillCooldown = skill.cooldown || 0;
     if (skillCooldown > 0) {
         this.transientState.battle.skillCooldowns[equippedSkillId] = skillCooldown;
     }
 
-    // ✅ 触发事件
-    // 表现字段（battle-presentation.md §一.2）：按 imageId 查 SkillFx 表，把 soundId / motion 放进 payload，
-    // AudioManager / battle2d 按 payload 分发，不再靠 type + effectColor 反推猜。SkillFx 未加载 → 全 null（消费方自行 fallback）。
-    const imageId = skill.imageId !== undefined ? skill.imageId : (skillTree.baseImageId ?? null);
-    const fx = (typeof SkillFx !== 'undefined' && SkillFx && typeof SkillFx.getSkillFx === 'function') ? SkillFx.getSkillFx(imageId) : null;
-    // P0 修（2026-12-23）：元素单一来源 = fx.element。之前读 skill.effectColor——数值表（realmSkills[].levels[]）里没有这个字段，
-    // skillElement / 蓄力色 / 闪光色恒 fallback 蓝、getSkillElementType 恒 'wind'（命中爆点恒绿，横幅描边恒绿）。
-    // fx 没有 element（SkillFx 未加载 → fx=null；树没配 baseImageId → 回落普攻项 element=null）→ 走旧链路 getSkillElementType(skill)，行为不变。
-    const skillElement = (fx && fx.element) ? fx.element : this.getSkillElementType(skill);
-    const skillEffectColor = (fx && fx.element) ? SkillFx.elementColorOf(fx) : (skill.effectColor || { r: 0, g: 0.5, b: 1 });
-    if (typeof eventManager !== 'undefined' && eventManager) {
-        // getSkillFx 契约：未知 / null → 普攻项，永不 undefined（所以 imageId 缺省时 soundId / motion 也有值）
-        // S2 技能名语音：voice = 这棵树要不要念名（2026-12-23 全念模式起 24 个技能全 true，普攻 false）；voiceLine 缺省 baseDisplayName（「重击」），可配台词版；
-        // voiceKey 预录念白（S6a）→ 表现层按玩家性别拼 assets/audio/voice/skills/{m|f}/<key>.mp3，null = 走 TTS。AudioManager 只在 manual !== false 时读。
-        const manual = opts.manual !== false;
-        eventManager.emit('battle:skill', {
-            skillType,
-            skillId: equippedSkillId,
-            skillName: skillDisplayName,
-            energyCost: skill.energyCost,
-            soundUrl: skill.soundUrl || null,
-            imageId,
-            soundId: fx ? fx.soundId : null,
-            motion: fx ? fx.motion : null,
-            voice: fx ? fx.voice === true : false,
-            voiceLine: (fx && fx.voiceLine) || skillTree.baseDisplayName || skillDisplayName || null,
-            voiceKey: (fx && fx.voiceKey) || null,
-            manual,
-            skillTreeType: skillTree.type || 'attack',
-            skillElement,                                     // P0 修：= fx.element（非伤害技能路径也用；fx null 时走旧链路 getSkillElementType）
-            timestamp: Date.now()
-        });
-    }
+    // ✅ 触发事件（battle:skill）；表现字段（imageId / 元素 / 颜色）由 emit 封装返回给两条分支共用
+    const fx = (typeof SkillFx !== 'undefined' && SkillFx && typeof SkillFx.getSkillFx === 'function') ? SkillFx.getSkillFx(resolved.skill.imageId !== undefined ? resolved.skill.imageId : skillTree.baseImageId) : null;
+    const manual = opts.manual !== false;
+    const presentation = this._emitSkillEvent({ skillType, skill, skillTree, skillLevel, equippedSkillId, displayName, fx, manual });
+    const imageId = presentation.imageId;
+    const skillEffectColor = presentation.skillEffectColor;
 
     // ✅ 技能音效由AudioManager通过battle:skill事件自动播放
 
-    // === 伤害类技能：使用纯函数式计算 + 碰撞回调动画 ===
-    if (skill.damageMultiplier || skill.criticalMultiplier) {
+    // 两条分支各自编排（2026-12-28 拆函数）：伤害走碰撞回调动画、辅助走施法动画
+    if (isDamageSkill) {
+        this._useDamageSkill({ skillType, skill, skillLevel, displayName, fx, imageId, skillEffectColor });
+    } else {
+        this._useSupportSkill({ skillType, skill, skillLevel, fx });
+    }
+};
+
+// === 伤害类技能分支（2026-12-28 拆函数自 _useSkillImpl）：纯函数式计算 + 碰撞回调动画 ===
+// 行为逐行不变；原外层局部变量（skillType/skill/skillLevel/displayName/fx/imageId/skillEffectColor）改为入参。
+EndlessCultivationGame.prototype._useDamageSkill = function ({ skillType, skill, skillLevel, displayName, fx, imageId, skillEffectColor }) {
         // ✅ 使用纯函数式计算伤害
         const context = this.buildCombatContext();
         if (!context) {
@@ -227,7 +290,7 @@ EndlessCultivationGame.prototype._useSkillImpl = function(skillType = 'attack', 
                     this.playEnemyHitAnimation();
                     if (playerCrit) {
                         const critPercent = Math.floor((playerCritResult.multiplier - 1) * 100);
-                        this.addBattleLog(`💥暴击！(+${critPercent}%) 你使用了${skillDisplayName}，对${this.transientState.enemy.name}造成了${playerDamage}点伤害！`);
+                        this.addBattleLog(`💥暴击！(+${critPercent}%) 你使用了${displayName}，对${this.transientState.enemy.name}造成了${playerDamage}点伤害！`);
 
                         // ✅ 暴击爆炸特效
                         if (this.battleScene && this.battleScene.enemy) {
@@ -240,7 +303,7 @@ EndlessCultivationGame.prototype._useSkillImpl = function(skillType = 'attack', 
                         this.cameraShake(0.1, 280);
                         this.lightFlash(3.5, 220, { r: 1.0, g: 0.7, b: 0.5 });
                     } else if (isLuckyStrike) {
-                        this.addBattleLog(`你使用了${skillDisplayName}，触发了暴击！对${this.transientState.enemy.name}造成了${playerDamage}点伤害！`);
+                        this.addBattleLog(`你使用了${displayName}，触发了暴击！对${this.transientState.enemy.name}造成了${playerDamage}点伤害！`);
 
                         // ✅ 暴击爆炸特效
                         if (this.battleScene && this.battleScene.enemy) {
@@ -253,10 +316,10 @@ EndlessCultivationGame.prototype._useSkillImpl = function(skillType = 'attack', 
                         this.cameraShake(0.1, 280);
                         this.lightFlash(3.5, 220, { r: 1.0, g: 0.7, b: 0.5 });
                     } else {
-                        this.addBattleLog(`你使用了${skillDisplayName}，对${this.transientState.enemy.name}造成了${playerDamage}点伤害！`);
+                        this.addBattleLog(`你使用了${displayName}，对${this.transientState.enemy.name}造成了${playerDamage}点伤害！`);
                     }
                 } else {
-                    this.addBattleLog(`你的${skillDisplayName}被${this.transientState.enemy.name}闪避了！`);
+                    this.addBattleLog(`你的${displayName}被${this.transientState.enemy.name}闪避了！`);
                     this.showDodge(this.battleScene.enemy, '闪避！');
                     // ✅ 闪避残影特效
                     if (this.battleScene && this.battleScene.enemy) {
@@ -295,41 +358,20 @@ EndlessCultivationGame.prototype._useSkillImpl = function(skillType = 'attack', 
                         }
                     }
                 }
-                // 应用buff/debuff等效果
-                if (skill.energyRecover) {
-                    const recoverAmount = Math.min(skill.energyRecover, this.persistentState.player.maxEnergy - this.persistentState.player.energy);
-                    this.persistentState.player.energy += recoverAmount;
-                    if (recoverAmount > 0) this.addBattleLog(`恢复了${recoverAmount}点灵力！`);
-                }
-                if (skill.immuneNextAttack) { this.persistentState.player.immuneNextAttack = true; this.addBattleLog(`你获得了免疫状态，下次攻击将被完全抵挡！`); }
-                if (skill.shield) {
-                    this.persistentState.player.shieldValue = (this.persistentState.player.shieldValue || 0) + skill.shield;
-                    this.addBattleLog(`获得了${skill.shield}点护盾！当前护盾：${this.persistentState.player.shieldValue}`);
-                    // ✅ 创建护盾特效
-                    if (typeof this.createDefenseEffect === 'function') {
-                        this.createDefenseEffect();
-                    }
-                }
-                if (skill.effects && skill.effects.length > 0) this.processSkillEffects(skill.effects);
-                if (skill.buffs && skill.buffs.length > 0) {
-                    if (!this.persistentState.player.buffs) this.persistentState.player.buffs = [];
-                    skill.buffs.forEach(b => this.persistentState.player.buffs.push({ type: b.type, value: b.value, turns: b.turns }));
-                    this.addBattleLog(`获得了${skill.buffs.length}个持续增益效果！`);
-                }
-                if (skill.debuffs && skill.debuffs.length > 0) {
-                    if (!this.transientState.enemy.debuffs) this.transientState.enemy.debuffs = [];
-                    skill.debuffs.forEach(d => this.transientState.enemy.debuffs.push({ type: d.type, value: d.value, turns: d.turns }));
-                    this.addBattleLog(`对敌人施加了${skill.debuffs.length}个减益效果！`);
-                }
+                // 应用buff/debuff等效果（2026-12-28 拆函数：通用效果单一实现，原两路重复块收成 _applySkillOutcomeEffects）
+                this._applySkillOutcomeEffects(skill);
                 // 敌人反击
                 this.triggerEnemyCounterattack();
             },
             imageId
         );
         return;
-    }
+};
 
-    // === 非伤害类技能：使用纯函数式计算 ===
+// === 非伤害类技能分支（2026-12-28 拆函数自 _useSkillImpl）：纯函数式组合结算 + 施法动画 ===
+// 行为逐行不变；原外层局部变量（skillType/skill/skillLevel/fx）改为入参，handleSkillEffect 闭包照旧。
+EndlessCultivationGame.prototype._useSupportSkill = function ({ skillType, skill, skillLevel, fx }) {
+
     // 技能效果处理函数
     const handleSkillEffect = () => {
         // ✅ 使用纯函数式计算
@@ -406,31 +448,9 @@ EndlessCultivationGame.prototype._useSkillImpl = function(skillType = 'attack', 
             return;
         }
 
-        // 处理其他效果（护盾、能量恢复、buff/debuff等）
-        if (skill.energyRecover) {
-            const recoverAmount = Math.min(skill.energyRecover, this.persistentState.player.maxEnergy - this.persistentState.player.energy);
-            this.persistentState.player.energy += recoverAmount;
-            this.addBattleLog(`恢复了${recoverAmount}点灵力！`);
-        }
-        if (skill.immuneNextAttack) { this.persistentState.player.immuneNextAttack = true; this.addBattleLog(`你获得了免疫状态，下次攻击将被完全抵挡！`); }
-        if (skill.shield) {
-            this.persistentState.player.shieldValue = (this.persistentState.player.shieldValue || 0) + skill.shield;
-            this.addBattleLog(`获得了${skill.shield}点护盾！当前护盾：${this.persistentState.player.shieldValue}`);
-            if (typeof this.createDefenseEffect === 'function') {
-                this.createDefenseEffect();
-            }
-        }
-        if (skill.effects && skill.effects.length > 0) this.processSkillEffects(skill.effects);
-        if (skill.buffs && skill.buffs.length > 0) {
-            if (!this.persistentState.player.buffs) this.persistentState.player.buffs = [];
-            skill.buffs.forEach(b => this.persistentState.player.buffs.push({ type: b.type, value: b.value, turns: b.turns }));
-            this.addBattleLog(`获得了${skill.buffs.length}个持续增益效果！`);
-        }
-        if (skill.debuffs && skill.debuffs.length > 0) {
-            if (!this.transientState.enemy.debuffs) this.transientState.enemy.debuffs = [];
-            skill.debuffs.forEach(d => this.transientState.enemy.debuffs.push({ type: d.type, value: d.value, turns: d.turns }));
-            this.addBattleLog(`对敌人施加了${skill.debuffs.length}个减益效果！`);
-        }
+        // 处理其他效果（护盾、能量恢复、buff/debuff等）——2026-12-28 拆函数：与伤害路径共用 _applySkillOutcomeEffects
+        // （差异收敛：辅助路径原来没有「恢复了0点灵力」的 >0 守卫，统一后不再记空日志）
+        this._applySkillOutcomeEffects(skill);
     };
 
     // S3：非伤害技能也有起手——结算完播施法动画（cast-aura / cast-heal / cast-self，玩家不出手）。

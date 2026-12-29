@@ -96,7 +96,7 @@
 - [x] ~~`this.battle3D` 改名~~ 2026-12-16：拆成 `this.mapScene`（qmap 地图壳）/ `this.battleScene`（battle2d 战斗壳）两个属性，互斥存在。源码 265 处 + 测试 85 处替换；`dungeon.js` 的 `!_qmap`、`map.js` 的 `player._qmap`、`refreshSceneEnemies` 的 `!_b2d` 全部消失；销毁统一到 `map.js::_disposeSceneShells()`。契约测试 `tests/regression/sceneShellSplit.test.js`
 - [x] ~~`battle2d.js` 各 `play*` 动画的 `!b3d._qmap` 守卫~~ 2026-12-16 已删（壳只可能是战斗壳）
 - [x] ~~`qmap.js::createHealthBar(s)` / `updateHealthBars` 仍按 `isQmap(this)` 分派到 `BATTLE_IMPL`~~ 2026-12-16：qmap 不再覆盖这三个方法（它们是 battle2d / 逻辑层的战斗血条契约），地图敌人血条改由帧循环调 `_qmapUpdateEnemyBars()`；`BATTLE_IMPL` 和 `isQmap` 删除（异步守卫改名 `hasMapScene`）。`createHealthBar(s)` 在 battle2d 之外零调用，不需要改独立名
-- [ ] `Vec3`（x/y/z + `clone/add/copyFrom`）在 2D 里只剩 x/z 有意义、y 是「半个身高的单位数」——改为明确的 2D 坐标类型，`position.y` 的下沉动画改用像素
+- [x] ~~`Vec3`（x/y/z + `clone/add/copyFrom`）在 2D 里只剩 x/z 有意义、y 是「半个身高的单位数」——改为明确的 2D 坐标类型，`position.y` 的下沉动画改用像素~~ **2026-12-28 核实：现状是自洽分层设计，暂不动**——qfacing L8 注释明示 Vec3 =「兼容 BABYLON.Vector3 的最小子集」；约定是「逻辑层用 3D 单位（1 单位 = 半个身高）、渲染层一次换算成像素」（battle2d L317 / L581 注释写明 `sh.position.y * unitY` 统一换算；combatlogic L900 胜负演出写 `-1.5` 单位；map L1160 地图壳 y 恒 = 地面+身高从不写回）。语义迁移（换算点挪到逻辑层）波及 qfacing/qmap/battle2d/combatlogic + 测试 3 处 Vec3 壳，行为不变、纯可读性收益，但帧循环改错一处即视觉 bug、单测覆盖不到必须实机冒烟——与 L43 副本实机回归合并成一次「表现层实机回归」批次再做，不单独动手
 - [x] ~~3D 时代命名清理：`initMap3DScene` / `animateMap3D` / `#battle-modal-3d-container`~~ 2026-12-16：改为 `initMapScene` / `animateMapScene` / `#battle-scene-container`（源码 + 测试 + 文档 76 处；`createHealthBars` 是 battle2d 多敌人血条的真实方法，不是遗留，不改名）
 - [x] ~~`sizes.js` 里只剩 3D 模型才用的身体尺寸常量（`QUAD_*` / `SERPENT_*` / `BIRD_BODY_*` / `AQUA_*` / `HUMANOID_*` / `PLANT_*` / `GOLEM_*` / `GHOST_*` / `HEALTH_BAR_Y_*` / `getHealthBarY` / `ENEMY_SCALE_*`）~~ 2026-12-16 删除（142 → 37 行）；`SKY_SIZE` 及其魔法系数派生（`× 0.47`）改为直接声明 `MAP_HALF_WIDTH: 117`，与 `SPAWN_X` / 测试断言的真实基准一致（此前运行时算出 118，测试按 117）。`PLAYER_BOUNDARY` 保留为同值别名
 
@@ -114,7 +114,7 @@
 
 ### D. 文件体量（开发流程 §3.1：类 ≤250 行、新文件 ≤300 行）
 - [ ] `game.js` ~8121 行（2026-12-28 刷新；Q 版化 L3 抽出 `collectionPanel.js` / `equipmentPrompts.js` 后从 8412 降下来，E 收口后又被剧情/宗门逻辑堆回）：按职责拆（状态/存档、背包/商店/合成、任务、UI 事件绑定、设置），原型方法分文件挂载
-- [ ] `combatlogic.js` 1427 行（2026-12-28 刷新）：`useSkill` 单方法 ~370 行，伤害技能/非伤害技能/效果应用拆函数；两处 `skill.effects / buffs / debuffs / shield / energyRecover` 应用块完全重复
+- [x] ~~`combatlogic.js` 1427 行（2026-12-28 刷新）：`useSkill` 单方法 ~370 行，伤害技能/非伤害技能/效果应用拆函数；两处 `skill.effects / buffs / debuffs / shield / energyRecover` 应用块完全重复~~ **2026-12-28 完成（TDD：5 条契约测试先红后绿）**：`_useSkillImpl` 原 ~408 行单方法拆成 6 个 prototype 方法——`_resolveSkillToUse`（校验链 + 减耗预览 → 解析对象或 null）/ `_checkSkillGates`（冷却/灵力/连点守卫）/ `_emitSkillEvent`（battle:skill payload 组装 + emit，**无 eventManager 也返回表现字段**——原版提前 return 会让主流程读 undefined 炸，拆分时补了行为漏洞）/ `_applySkillOutcomeEffects`（**两处完全重复的通用效果块收成单一实现**；差异收敛：辅助路径「恢复了0点灵力」空日志随统一消失）/ `_useDamageSkill` / `_useSupportSkill`（两条分支各自编排）。`_useSkillImpl` 现为 ~60 行纯编排（校验 → 门 → 进回合 → 发事件 → 二选一分发）。**行为逐字段不变**（79 文件 1890 绿 + eslint 0），无 eventManager 守卫差异被 81 条 combatlogic 测试覆盖
 - [x] ~~`equipment.js` 1572 行：生成 / 精炼 / 合成 / 图鉴拆分~~ **2026-12-28 核实完成**：E1~E8 收口全部落地（见上方 E 节逐项）——`equipment.js` 现 **1189 行**（-383），DOM 层抽到 `EquipmentPanel.js`，合成/重铸/品质查表各归其位；属性公式早已收敛到 `calculateStatsFromTemplate` 单入口。架构说明在 `docs/guides/development.md` §EquipmentSystem。
 - [ ] `map.js` 1582 行（2026-12-28 刷新）：布局生成 / 寻路碰撞 / 场景生命周期 / 小地图拆分
 - [ ] `qmap.js` 1078 行 / `battle2d.js` 2467 行（2026-12-28 刷新；S8 表现包堆进来的）：见 A / B 节

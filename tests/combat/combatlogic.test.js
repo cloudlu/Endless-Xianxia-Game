@@ -23,6 +23,7 @@
  * 只在边界打桩：audioSystem / restoreMapScene / DOM（记录式，挂在 sandbox 上——源码在 sandbox 里跑，不走宿主 globalThis）。
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { readFileSync } from 'node:fs';
 import { loadRealGame, createGameInstance } from '../utils/loadRealGame.js';
 import { eventManager } from '../../src/core/EventManager.js';
 import { CombatEngine } from '../../src/combat/CombatEngine.js';
@@ -1283,5 +1284,116 @@ describe('useSkill 结算字段写回（真实源码 + 真实引擎）', () => {
         // energyRecover 999 但 maxEnergy 100、当前 40（扣了 10）→ 恢复封顶 60 → 满蓝 100
         expect(g.persistentState.player.energy).toBe(100);
         expect(g.logs.some(l => /恢复了60点灵力/.test(l))).toBe(true);
+    });
+});
+
+// ==================== useSkill 拆函数（2026-12-28，TODO 架构收口 D）====================
+// _useSkillImpl 原 ~408 行单方法，拆成 5 个 prototype 方法。契约：
+//   1. 拆分后行为逐字段一致（下面的真实源码用例 + 既有 1883 条回归保护）
+//   2. 两处完全重复的「通用效果应用块」（伤害路径 L299-323 / 辅助路径 L410-433）收成 _applySkillOutcomeEffects
+//      单一实现（差异：伤害路径 energyRecover 日志有 >0 守卫、辅助路径没有 → 统一用有守卫版）
+//   3. 源码结构锁定：5 个方法存在、_useSkillImpl 不再内联通用效果块
+describe('useSkill 拆函数 · 源码结构 + 行为契约（2026-12-28）', () => {
+    const SRC = readFileSync(new URL('../../combatlogic.js', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
+
+    it('源码结构：6 个拆分方法存在，_useSkillImpl 主体不再内联 effects/buffs/debuffs 应用块', () => {
+        for (const m of ['_resolveSkillToUse', '_checkSkillGates', '_emitSkillEvent', '_applySkillOutcomeEffects', '_useDamageSkill', '_useSupportSkill']) {
+            expect(SRC.match(new RegExp(`prototype\\.${m} = function`)), m + ' 应存在').toBeTruthy();
+        }
+        // 通用效果块只出现一次（原两处重复）
+        expect(SRC.match(/if \(skill\.energyRecover\)/g)?.length).toBe(1);
+        expect(SRC.match(/if \(skill\.immuneNextAttack\)/g)?.length).toBe(1);
+        expect(SRC.match(/if \(skill\.debuffs && skill\.debuffs\.length > 0\)/g)?.length).toBe(1);
+    });
+
+    it('_resolveSkillToUse：没装备 / 未学习 / 找不到树 / 找不到等级数据 → 各记日志返回 null（与原内联行为一致）', () => {
+        const env = loadRealGame({ files: ['combatlogic.js'] });
+        const g = createGameInstance(env.Game);
+        g.transientState = { battle: { inBattle: true, battleMode: 'single' } };
+        g.persistentState = { player: { skills: { equipped: {}, levels: {} } } };
+        g.metadata = {};
+        g.addBattleLog = vi.fn(l => g.logs.push(l));
+        g.logs = [];
+        expect(g._resolveSkillToUse('attack')).toBeNull();
+        expect(g.logs.some(l => /没有装备技能/.test(l))).toBe(true);
+
+        g.logs = [];
+        g.persistentState.player.skills.equipped = { attack: 's1' };
+        g.persistentState.player.skills.levels = {};
+        expect(g._resolveSkillToUse('attack')).toBeNull();
+        expect(g.logs.some(l => /尚未学习/.test(l))).toBe(true);
+
+        g.logs = [];
+        g.persistentState.player.skills.levels = { s1: 1 };
+        g.metadata.realmSkills = [];
+        expect(g._resolveSkillToUse('attack')).toBeNull();
+        expect(g.logs.some(l => /找不到技能树/.test(l))).toBe(true);
+
+        g.logs = [];
+        g.metadata.realmSkills = [{ id: 's1', levels: [] }];
+        expect(g._resolveSkillToUse('attack')).toBeNull();
+        expect(g.logs.some(l => /找不到技能数据/.test(l))).toBe(true);
+    });
+
+    it('_resolveSkillToUse：减耗预览正确（costReduce 0.2、energyCost 10 → effective 8 向上取整），返回完整解析对象', () => {
+        const env = loadRealGame({ files: ['combatlogic.js'] });
+        const g = createGameInstance(env.Game);
+        g.transientState = { battle: { inBattle: true, battleMode: 'single' } };
+        g.persistentState = { player: { skills: { equipped: { attack: 's1' }, levels: { s1: 2 } } } };
+        g.metadata = { realmSkills: [{ id: 's1', baseDisplayName: '测试技', type: 'attack', levels: [{ name: 'Lv1', energyCost: 10 }, { name: 'Lv2', energyCost: 10 }] }] };
+        g.getSkillCostReduce = () => 0.2;
+        g.addBattleLog = vi.fn();
+        const r = g._resolveSkillToUse('attack');
+        expect(r).toBeTruthy();
+        expect(r.skill.energyCost).toBe(8);
+        expect(r.skillTree).toBeTruthy();
+        expect(r.skillLevel).toBe(2);
+        expect(r.equippedSkillId).toBe('s1');
+        expect(r.displayName).toBe('测试技');
+    });
+
+    it('_applySkillOutcomeEffects：六种通用效果逐字段写回（energyRecover 封顶 + immune + shield + effects + buffs + debuffs）', () => {
+        const env = loadRealGame({ files: ['combatlogic.js'] });
+        const g = createGameInstance(env.Game);
+        g.transientState = { battle: { inBattle: true, battleMode: 'single' }, enemy: { name: '狼', hp: 10 } };
+        g.persistentState = { player: { energy: 40, maxEnergy: 100, hp: 50, maxHp: 100, buffs: [] } };
+        g.addBattleLog = vi.fn(l => g.logs.push(l));
+        g.logs = [];
+        g.createDefenseEffect = vi.fn();
+        g.processSkillEffects = vi.fn((effects) => {
+            for (const e of effects) g.persistentState.player.buffs.push({ type: 'damageBonus', value: e.value, turns: e.turns });
+        });
+        g._applySkillOutcomeEffects({
+            energyRecover: 999,          // 封顶到 maxEnergy - energy = 60
+            immuneNextAttack: true,
+            shield: 30,
+            effects: [{ type: 'damageBuff', value: 0.25, turns: 3 }],
+            buffs: [{ type: 'atkBuff', value: 5, turns: 2 }],
+            debuffs: [{ type: 'defDebuff', value: 3, turns: 2 }],
+        });
+        expect(g.persistentState.player.energy).toBe(100);
+        expect(g.persistentState.player.immuneNextAttack).toBe(true);
+        expect(g.persistentState.player.shieldValue).toBe(30);
+        expect(g.createDefenseEffect).toHaveBeenCalledTimes(1);
+        expect(g.persistentState.player.buffs).toEqual([
+            { type: 'damageBonus', value: 0.25, turns: 3 },
+            { type: 'atkBuff', value: 5, turns: 2 },
+        ]);
+        expect(g.transientState.enemy.debuffs).toEqual([{ type: 'defDebuff', value: 3, turns: 2 }]);
+        expect(g.logs.some(l => /恢复了60点灵力/.test(l))).toBe(true);
+        expect(g.logs.some(l => /免疫状态/.test(l))).toBe(true);
+        expect(g.logs.some(l => /30点护盾/.test(l))).toBe(true);
+    });
+
+    it('_applySkillOutcomeEffects：energyRecover 封顶为 0 时不再记「恢复了0点灵力」（统一后的 >0 守卫）', () => {
+        const env = loadRealGame({ files: ['combatlogic.js'] });
+        const g = createGameInstance(env.Game);
+        g.transientState = { battle: { inBattle: true, battleMode: 'single' }, enemy: { name: '狼', hp: 10 } };
+        g.persistentState = { player: { energy: 100, maxEnergy: 100, hp: 50, maxHp: 100, buffs: [] } };
+        g.addBattleLog = vi.fn(l => g.logs.push(l));
+        g.logs = [];
+        g._applySkillOutcomeEffects({ energyRecover: 20 });
+        expect(g.persistentState.player.energy).toBe(100);
+        expect(g.logs.some(l => /恢复了0点/.test(l))).toBe(false);
     });
 });
