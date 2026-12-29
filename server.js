@@ -4,6 +4,7 @@ import fs from 'fs';
 import path from 'path';
 import crypto from 'crypto';
 import cors from 'cors';
+import compression from 'compression';
 import { fileURLToPath } from 'url';
 import bcrypt from 'bcrypt';
 import AuthPolicy from './src/core/AuthPolicy.js';
@@ -25,6 +26,9 @@ app.use(cors({
 }));
 // 存档体积随背包增长（当前已 60KB+），默认 100KB 会在自动保存时静默 413
 app.use(express.json({ limit: '2mb' }));
+// gzip 压缩（2026-12-29 刷新性能二梯队）：60 个 script 共 2.8MB JS，gzip 后 ~700KB；
+// compression 默认阈值 1KB、只压可压缩类型（JS/CSS/JSON/文本），图片已压缩格式自动跳过
+app.use(compression());
 // Express 5：请求没有 JSON Content-Type 时 req.body 为 undefined（v4 是 {}），后续 `const { x } = req.body` 会抛 TypeError → 500。
 // 浏览器客户端目前都带正确的头；这里兜底保证任何情况下都是 400 而不是 500。
 app.use((req, _res, next) => { if (req.body === undefined) req.body = {}; next(); });
