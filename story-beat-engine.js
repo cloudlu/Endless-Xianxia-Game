@@ -86,7 +86,7 @@ class StoryBeatEngine {
             if (!this.matchesConditions(beat.conditions, context)) continue;
 
             // 概率
-            if (beat.conditions?.chance && Math.random() > beat.conditions.chance) continue;
+            if (beat.conditions?.chance && CombatEngine.rand() > beat.conditions.chance) continue;
 
             // 触发
             this.triggerBeat(beat, context);

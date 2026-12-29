@@ -88,7 +88,7 @@ export function loadRealGame({ frameMs = 250, files = [], without = [] } = {}) {
     // qart.js / qbar.js 先于 battle2d.js 加载（与 index.html 一致）：资源表 / 立绘 URL / 纹理缓存 / 血条壳。
     // 这两个文件只要求 PIXI 存在（占位即可），loadTex 在被调用时才会碰 PIXI.Assets。
     // EnemyScaling.js / SkillFx.js（2026-12-20）：怪物标尺 / 技能表现配置表，纯数据经典脚本；浏览器里由 index.html 加载并挂 window。
-    for (const f of ['qart.js', 'qfacing.js', 'qbar.js', 'battle2d.js', 'src/combat/EnemyScaling.js', 'src/combat/SkillFx.js', ...files]) {
+    for (const f of ['qart.js', 'qfacing.js', 'qbar.js', 'battle2d.js', 'src/combat/EnemyScaling.js', 'src/combat/SkillFx.js', 'src/combat/CombatEngine.js', ...files]) {
         if (without.includes(f)) continue;
         vm.runInContext(readFileSync(join(ROOT, f), 'utf8'), context, { filename: f });
     }

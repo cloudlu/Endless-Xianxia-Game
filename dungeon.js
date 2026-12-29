@@ -293,14 +293,14 @@ class DungeonSystem {
             else if ((difficulty === 'medium' && i === config.enemies - 1) || (difficulty === 'hard' && i === config.enemies - 2)) {
                 enemyType = {
                     type: 'elite',
-                    name: '精英' + dungeon.enemy_types[Math.floor(Math.random() * dungeon.enemy_types.length)],
+                    name: '精英' + dungeon.enemy_types[Math.floor(CombatEngine.rand() * dungeon.enemy_types.length)],
                     level: difficulty === 'hard' ? playerLevel + 2 : playerLevel,
                     scale: 2.0
                 };
             }
             // 其他是普通怪
             else {
-                const randomType = dungeon.enemy_types[Math.floor(Math.random() * dungeon.enemy_types.length)];
+                const randomType = dungeon.enemy_types[Math.floor(CombatEngine.rand() * dungeon.enemy_types.length)];
                 const levelMod = difficulty === 'easy' ? -2 : difficulty === 'hard' ? 2 : 0;
 
                 enemyType = {
@@ -422,7 +422,7 @@ class DungeonSystem {
         const baseHp = 100 + playerLevel * 50;
         const baseAttack = 10 + playerLevel * 8;
         const baseDefense = 5 + playerLevel * 6;
-        const baseSpeed = 10 + Math.random() * 5;
+        const baseSpeed = 10 + CombatEngine.rand() * 5;
 
         return {
             hp: baseHp,
@@ -999,14 +999,14 @@ class DungeonSystem {
             else if ((isLastWave && difficulty === 'medium' && i === count - 1) || (isLastWave && difficulty === 'hard' && i === count - 2)) {
                 enemyType = {
                     type: 'elite',
-                    name: '精英' + dungeon.enemy_types[Math.floor(Math.random() * dungeon.enemy_types.length)],
+                    name: '精英' + dungeon.enemy_types[Math.floor(CombatEngine.rand() * dungeon.enemy_types.length)],
                     level: difficulty === 'hard' ? playerLevel + 2 : playerLevel,
                     scale: 2.0
                 };
             }
             // 普通怪
             else {
-                const randomType = dungeon.enemy_types[Math.floor(Math.random() * dungeon.enemy_types.length)];
+                const randomType = dungeon.enemy_types[Math.floor(CombatEngine.rand() * dungeon.enemy_types.length)];
                 const levelMod = difficulty === 'easy' ? -2 : difficulty === 'hard' ? 2 : 0;
                 enemyType = {
                     type: 'normal',
@@ -1038,15 +1038,11 @@ class DungeonSystem {
     }
 
     /**
-     * Fisher-Yates洗牌
+     * Fisher-Yates洗牌（2026-12-28：随机源统一走 CombatEngine.rand()——原手写版用 Math.random，
+     * 种子化回放时技能池洗牌不受控；实现转给 CombatEngine.shuffle 同一入口）
      */
     shuffleArray(arr) {
-        const a = [...arr];
-        for (let i = a.length - 1; i > 0; i--) {
-            const j = Math.floor(Math.random() * (i + 1));
-            [a[i], a[j]] = [a[j], a[i]];
-        }
-        return a;
+        return CombatEngine.shuffle(arr);
     }
 
     /**

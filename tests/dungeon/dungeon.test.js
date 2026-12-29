@@ -254,11 +254,20 @@ describe('副本 · 每只怪都能查到 enemyTypes 行 → 有立绘、属性�
         const e = d.generateDungeonEnemy({ type: 'boss', name: '精英石巨人', level: 22, scale: 3.0 }, 'hard', REAL['spirit_stone_mine'].enemy_types);
         expect(e.id).toBe(row.id);
         expect(enemyUrl(e)).toBeTruthy();
+        // 2026-12-28：loadRealGame 沙箱补加载 CombatEngine 后（对齐浏览器脚本顺序），normalizeByPowerDefault
+        // 真实执行（window.CombatEngine 在 → 归一化生效，浏览器一直如此）——期望值用同一条链复算：
+        // scaleEnemy → hard ×1.5 → normalizeByPowerDefault（getPlayerPowerProfile mock 后走裸装同级玩家 → 不变）。
         const E = sandbox.window.EnemyScaling;
         const pool = REAL['spirit_stone_mine'].enemy_types.map(n => gameMetadata.enemyTypes.find(e => e.name === n));
         const s = E.scaleEnemy(row, 22, 'boss', pool, gameMetadata.realmConfig);
-        expect(e.attack).toBe(Math.floor(s.attack * 1.5));   // hard ×1.5
-        expect(e.hp).toBe(Math.floor(s.hp * 1.5));
+        const norm = E.normalizeByPowerDefault(
+            { ...s, hp: Math.floor(s.hp * 1.5), attack: Math.floor(s.attack * 1.5), defense: s.defense },
+            22,
+            typeof d.game.getPlayerPowerProfile === 'function' ? d.game.getPlayerPowerProfile() : null,
+            gameMetadata.realmConfig
+        );
+        expect(e.attack).toBe(norm.attack);   // hard ×1.5 → 归一化
+        expect(e.hp).toBe(norm.hp);
         // 旧 typeMod（BOSS ×5）已删：BOSS 攻 ≈ 玩家攻 × 0.75 × 1.5，不是 ×5 的 6 倍攻
         const P = E.standardPlayerStats(22, gameMetadata.realmConfig);
         expect(e.attack).toBeLessThan(P.attack * 2);

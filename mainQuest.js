@@ -393,7 +393,7 @@ class MainQuestSystem {
         const templates = config.narrativeTemplates[templateType];
         if (!templates || templates.length === 0) return;
 
-        const text = templates[Math.floor(Math.random() * templates.length)];
+        const text = templates[Math.floor(CombatEngine.rand() * templates.length)];
         const theme = config.realmThemes[realmIndex];
         const stageConfig = this.game.metadata.realmConfig[realmIndex].stages[stageNum - 1];
         const stageDisplay = `${theme.name}${stageConfig.name}`;

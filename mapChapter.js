@@ -96,13 +96,13 @@ EndlessCultivationGame.prototype.rollEnemyLevel = function (opts) {
     const r = this.getEnemyLevelRange();
     if (r.fixed) {
         const band = this.getZoneLevelBand(Number.isInteger(o.zone) ? o.zone : this._lastMapZone) || r;
-        let lv = band.lo + Math.floor(Math.random() * (band.hi - band.lo + 1));
+        let lv = band.lo + Math.floor(CombatEngine.rand() * (band.hi - band.lo + 1));
         if (kind === 'elite') lv += 2;
         else if (kind === 'boss') lv = band.hi + 3;
         return Math.max(1, lv);
     }
     const playerLevel = this.calculateTotalLevel(this.persistentState.player);
-    const base = Math.min(playerLevel + 3, playerLevel + Math.floor(Math.random() * 3) - 1);
+    const base = Math.min(playerLevel + 3, playerLevel + Math.floor(CombatEngine.rand() * 3) - 1);
     return Math.max(1, base + (r.hi - playerLevel - 1) + (kind === 'boss' ? 2 : kind === 'elite' ? 1 : 0));
 };
 

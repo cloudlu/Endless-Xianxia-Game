@@ -45,7 +45,7 @@ class PetSystem {
     _rollQuality() {
         const weights = PetSystem.QUALITY_WEIGHTS;
         const total = weights.reduce((s, w) => s + w, 0);
-        let roll = Math.random() * total;
+        let roll = CombatEngine.rand() * total;
         for (let i = 0; i < weights.length; i++) {
             roll -= weights[i];
             if (roll <= 0) return i;
@@ -66,7 +66,7 @@ class PetSystem {
         const quality = forceQuality !== undefined ? forceQuality : this._rollQuality();
 
         const instance = {
-            instanceId: 'pet_' + Date.now() + '_' + Math.floor(Math.random() * 10000),
+            instanceId: 'pet_' + Date.now() + '_' + Math.floor(CombatEngine.rand() * 10000),
             typeId: petTypeId,
             name: petType.evolutionStages[0],
             quality: quality,

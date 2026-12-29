@@ -328,7 +328,7 @@ class CollectionSystem {
             const level = cat.realmIdx + 1;
             const templates = this.game.metadata.equipmentTemplates;
             if (templates && templates.length > 0) {
-                const templateIdx = Math.floor(Math.random() * templates.length);
+                const templateIdx = Math.floor(CombatEngine.rand() * templates.length);
                 const equipment = this.game.equipmentSystem.generateEquipment(
                     templates[templateIdx].type, level, cat.rarity.name
                 );

@@ -13,9 +13,17 @@ const ENEMY_SCALING = (() => {
     return s.window.EnemyScaling;
 })();
 
+// 真实 CombatEngine.js（rollEnemyLevel / createEnemy 的随机源 CombatEngine.rand()；经典脚本挂 window.CombatEngine）
+const COMBAT_ENGINE = (() => {
+    const s = { window: {}, Math, Number, Object, Array };
+    vm.createContext(s);
+    vm.runInContext(readFileSync(new URL('../../src/combat/CombatEngine.js', import.meta.url), 'utf8'), s, { filename: 'CombatEngine.js' });
+    return s.window.CombatEngine;
+})();
+
 // 在沙箱里跑一个浏览器全局脚本，返回 EndlessCultivationGame.prototype（方法都挂在上面）
 function loadPrototype(file, extra = {}) {
-    const sandbox = { console, Math, Date, performance, SIZES: { MAP_HALF_WIDTH: 117, PLAYER_BOUNDARY: 117 }, EndlessCultivationGame: function () {}, window: { EnemyScaling: ENEMY_SCALING }, ...extra };
+    const sandbox = { console, Math, Date, performance, SIZES: { MAP_HALF_WIDTH: 117, PLAYER_BOUNDARY: 117 }, EndlessCultivationGame: function () {}, window: { EnemyScaling: ENEMY_SCALING, CombatEngine: COMBAT_ENGINE }, CombatEngine: COMBAT_ENGINE, ...extra };
     vm.createContext(sandbox);
     vm.runInContext(readFileSync(new URL('../../' + file, import.meta.url), 'utf8'), sandbox, { filename: file });
     return sandbox.EndlessCultivationGame.prototype;
@@ -157,10 +165,11 @@ describe('mapChapter.js · 章节内分布（每章都有普通 / 精英 / BOSS�
     });
 
     it('章节等级偏移（未配 level 的章）：真实 createEnemy 下，第 3 章（offset 4）的怪等级 − 第 1 章 = 4（同种子随机）', () => {
-        // createEnemy 用 Math.random 决定 ±1 抖动：固定随机数，两章只差 levelOffset
-        const origRandom = Math.random;
+        // createEnemy 用 CombatEngine.rand() 决定 ±1 抖动：固定随机源，两章只差 levelOffset
+        const CE = COMBAT_ENGINE;   // 沙箱内实例（loadPrototype 挂进沙箱的那个）
+        const origRng = CE.rng;
         try {
-            Math.random = () => 0.5;
+            CE.rng = () => 0.5;
             game.calculateTotalLevel = vi.fn(() => 20);
             const levels = [0, 1, 2].map(c => {
                 game.persistentState.mapChapter = { m1: c };
@@ -168,13 +177,14 @@ describe('mapChapter.js · 章节内分布（每章都有普通 / 精英 / BOSS�
                 return game.transientState.sceneMonsters[0].level;
             });
             expect(levels).toEqual([20, 22, 24]);
-        } finally { Math.random = origRandom; }
+        } finally { CE.rng = origRng; }
     });
 
     it('2026-12-20 敌人等级固定区间 + 段带：配了 level: [lo, hi] 的章，[lo, hi] 切成三个重叠的段带（左 / 中 / 右），怪等级只在所在段的带内随机，不再跟玩家等级走', () => {
         game.metadata.mapChapters.m1[1].level = [40, 61];   // span 21 → 左 40-48 / 中 46-55 / 右 53-61（相邻段重叠 3 级）
         game.calculateTotalLevel = vi.fn(() => 200);   // 玩家远强于区间：不压
-        const origRandom = Math.random;
+        const CE = COMBAT_ENGINE;
+        const origRng = CE.rng;
         try {
             game.persistentState.mapChapter = { m1: 1 };
             expect([0, 1, 2].map(z => P.getZoneLevelBand.call(game, z))).toEqual([{ lo: 40, hi: 48 }, { lo: 46, hi: 55 }, { lo: 53, hi: 61 }]);
@@ -185,12 +195,12 @@ describe('mapChapter.js · 章节内分布（每章都有普通 / 精英 / BOSS�
             game.metadata.mapChapters.m1[1].level = [5, 5];
             expect([0, 1, 2].map(z => P.getZoneLevelBand.call(game, z))).toEqual([{ lo: 5, hi: 5 }, { lo: 5, hi: 5 }, { lo: 5, hi: 5 }]);
             game.metadata.mapChapters.m1[1].level = [40, 61];
-            Math.random = () => 0;     // 段带下限
+            CE.rng = () => 0;     // 段带下限
             P.generateChapterMonsters.call(game);
             const byZone = zone => game.transientState.sceneMonsters.filter(m => m.zone === zone && !m.isElite && !m.isBoss);
             expect(byZone(0).map(m => m.level)).toEqual(expect.arrayContaining([40]));
             expect(byZone(2).map(m => m.level)).toEqual(expect.arrayContaining([53]));
-            Math.random = () => 0.999; // 段带上限
+            CE.rng = () => 0.999; // 段带上限
             P.generateChapterMonsters.call(game);
             expect(byZone(0).map(m => m.level)).toEqual(expect.arrayContaining([48]));
             expect(byZone(2).map(m => m.level)).toEqual(expect.arrayContaining([61]));
@@ -198,18 +208,19 @@ describe('mapChapter.js · 章节内分布（每章都有普通 / 精英 / BOSS�
             for (const m of game.transientState.sceneMonsters) {
                 const b = P.getZoneLevelBand.call(game, m.zone);
                 if (m.isBoss) expect(m.level).toBe(b.hi + 3);
-                else if (m.isElite) expect(m.level).toBe(b.hi + 2);    // random 0.999 → 带上限 +2
+                else if (m.isElite) expect(m.level).toBe(b.hi + 2);    // rng 0.999 → 带上限 +2
                 else { expect(m.level).toBeGreaterThanOrEqual(b.lo); expect(m.level).toBeLessThanOrEqual(b.hi); }
             }
-        } finally { Math.random = origRandom; }
+        } finally { CE.rng = origRng; }
     });
 
     it('固定区间 · 等级压制软上限已删（2026-12-23 平衡 §8.2④）：误入高图不再压到玩家 + 5，段带等级照常——战力交给 normalizeByPower 自适应', () => {
         game.metadata.mapChapters.m1[1].level = [40, 61];
-        const origRandom = Math.random;
+        const CE = COMBAT_ENGINE;
+        const origRng = CE.rng;
         try {
             game.persistentState.mapChapter = { m1: 1 };
-            Math.random = () => 0.5;
+            CE.rng = () => 0.5;
             game.calculateTotalLevel = vi.fn(() => 45);    // 玩家 T=45 在本章推进：段带 40-61 内
             P.generateChapterMonsters.call(game);
             const normal = game.transientState.sceneMonsters.filter(m => !m.isElite && !m.isBoss);
@@ -221,13 +232,14 @@ describe('mapChapter.js · 章节内分布（每章都有普通 / 精英 / BOSS�
             // 软上限删除后：误入高图怪等级不再被压平，全图怪都在章区间内（打不打得动由 normalizeByPower 按战力自适应）
             for (const m of game.transientState.sceneMonsters) expect(m.level).toBeGreaterThanOrEqual(40);
             expect(game.transientState.sceneMonsters.every(m => m.level >= 1)).toBe(true);
-        } finally { Math.random = origRandom; }
+        } finally { CE.rng = origRng; }
     });
 
     it('旧行为（没配 level）：玩家 ± 1 + levelOffset，精英 +1 / BOSS +2（原来精英和 BOSS 同级，右段顶点不明显）', () => {
-        const origRandom = Math.random;
+        const CE = COMBAT_ENGINE;
+        const origRng = CE.rng;
         try {
-            Math.random = () => 0.9;   // floor(0.9×3) = 2 → 玩家 +1
+            CE.rng = () => 0.9;   // floor(0.9×3) = 2 → 玩家 +1
             game.calculateTotalLevel = vi.fn(() => 20);
             expect(P.rollEnemyLevel.call(game, { kind: 'normal' })).toBe(21);
             expect(P.rollEnemyLevel.call(game, { kind: 'elite' })).toBe(22);
@@ -235,7 +247,7 @@ describe('mapChapter.js · 章节内分布（每章都有普通 / 精英 / BOSS�
             game.persistentState.mapChapter = { m1: 2 };   // levelOffset 4
             expect(P.rollEnemyLevel.call(game, { kind: 'normal' })).toBe(25);
             expect(P.getZoneLevelBand.call(game, 0)).toBe(null);   // 固定区间才有段带
-        } finally { Math.random = origRandom; }
+        } finally { CE.rng = origRng; }
     });
 
     it('getEnemyLevelRange：配了 level → { lo, hi, fixed: true }；没配 → { lo: 玩家+offset−1, hi: 玩家+offset+1, fixed: false }；宗门 / 单章 → fixed false', () => {

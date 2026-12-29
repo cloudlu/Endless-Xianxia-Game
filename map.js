@@ -974,7 +974,7 @@ EndlessCultivationGame.prototype.createEnemy = function(enemyDistribution, enemy
     // 段号 / 类型喂给等级带（mapChapter.js::rollEnemyLevel）：怪等级按左 / 中 / 右递进，精英 / BOSS 再往上抬
     const enemyLevel = typeof this.rollEnemyLevel === 'function'
         ? this.rollEnemyLevel({ zone, kind: enemyType === 'boss' ? 'boss' : enemyType === 'elite' ? 'elite' : 'normal' })
-        : (() => { const p = this.calculateTotalLevel(this.persistentState.player); return Math.max(1, Math.min(p + 3, p + Math.floor(Math.random() * 3) - 1)); })();
+        : (() => { const p = this.calculateTotalLevel(this.persistentState.player); return Math.max(1, Math.min(p + 3, p + Math.floor(CombatEngine.rand() * 3) - 1)); })();
 
     let isElite = false;
     let isBoss = false;
@@ -1024,7 +1024,7 @@ EndlessCultivationGame.prototype.createEnemy = function(enemyDistribution, enemy
     }
 
     // 随机选择敌人
-    const randomEnemyName = mapEnemies[Math.floor(Math.random() * mapEnemies.length)];
+    const randomEnemyName = mapEnemies[Math.floor(CombatEngine.rand() * mapEnemies.length)];
     const selectedEnemyType = this.metadata.enemyTypes.find(enemy => enemy.name === randomEnemyName);
 
     if (!selectedEnemyType) {
@@ -1062,7 +1062,7 @@ EndlessCultivationGame.prototype.createEnemy = function(enemyDistribution, enemy
     // 飞行怪：数据驱动（enemyTypes[].flying）。飞行怪有悬浮高度、不挡路（玩家飞起来才能撞到）、2D 战斗里悬浮。
     const isFlyingEnemy = selectedEnemyType.flying === true;
     const flyHeight = isFlyingEnemy ?
-        SIZES.BIRD_MIN_HEIGHT + Math.random() * (SIZES.BIRD_MAX_HEIGHT - SIZES.BIRD_MIN_HEIGHT) : 0;
+        SIZES.BIRD_MIN_HEIGHT + CombatEngine.rand() * (SIZES.BIRD_MAX_HEIGHT - SIZES.BIRD_MIN_HEIGHT) : 0;
 
     // 压制感知档位（2026-12-23 §11）：按「怪级标准面板 ÷ 玩家级标准面板」分档（equal/warning/danger/skull），
     // 供名字牌换色（qmap.makeNameTag）、怪卡压制行（_fillEnemyCard）、确认弹窗（_attackTarget）、自动战斗过滤共用。
@@ -1515,12 +1515,12 @@ EndlessCultivationGame.prototype.forceSpawnQuestBoss = function() {
     // 飞行怪：数据驱动（enemyTypes[].flying），BOSS 也不特殊对待（按种族）
     const isFlyingEnemy = selectedEnemyType.flying === true;
     const flyHeight = isFlyingEnemy ?
-        SIZES.BIRD_MIN_HEIGHT + Math.random() * (SIZES.BIRD_MAX_HEIGHT - SIZES.BIRD_MIN_HEIGHT) : 0;
+        SIZES.BIRD_MIN_HEIGHT + CombatEngine.rand() * (SIZES.BIRD_MAX_HEIGHT - SIZES.BIRD_MIN_HEIGHT) : 0;
 
     // 在玩家前方随机位置生成（距离15-40单位）
     const playerPos = this.mapScene ? this.mapScene.player.position : null;
-    const spawnAngle = Math.random() * Math.PI * 2;
-    const spawnDist = 15 + Math.random() * 25;
+    const spawnAngle = CombatEngine.rand() * Math.PI * 2;
+    const spawnDist = 15 + CombatEngine.rand() * 25;
     let enemyX = playerPos ? playerPos.x + Math.cos(spawnAngle) * spawnDist : Math.cos(spawnAngle) * spawnDist;
     const enemyZ = playerPos ? playerPos.z + Math.sin(spawnAngle) * spawnDist : Math.sin(spawnAngle) * spawnDist;
     // 不落在右边界贴地传送阵上（qchapter.js::PORTAL_DIAMETER = 10：法阵中心离边界 6、占 x [B−11, B−1] = [106,116]）：
@@ -1534,7 +1534,7 @@ EndlessCultivationGame.prototype.forceSpawnQuestBoss = function() {
     for (let i = 0; i < 49; i++) {
         if (i === 24 || !usedCells.has(i)) { cellIndex = i; break; }
     }
-    if (cellIndex === -1) cellIndex = Math.floor(Math.random() * 48);
+    if (cellIndex === -1) cellIndex = Math.floor(CombatEngine.rand() * 48);
 
     const enemyInfo = {
         level: enemyLevel,

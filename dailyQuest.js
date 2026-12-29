@@ -207,7 +207,7 @@ class DailyQuestSystem {
                 const isSect = (t) => typeof this.game.isSectMap === 'function' && this.game.isSectMap(t);
                 const unlockedMaps = availableMaps.filter(m => m.isUnlocked && !m.isCurrent && !isSect(m.type));
                 if (unlockedMaps.length > 0) {
-                    const randomMap = unlockedMaps[Math.floor(Math.random() * unlockedMaps.length)];
+                    const randomMap = unlockedMaps[Math.floor(CombatEngine.rand() * unlockedMaps.length)];
                     target = 1;
                     description = `前往${randomMap.name}探索`;
                     return {

@@ -31,10 +31,19 @@ function loadRealSizes() {
 
 // mapChapter.js 的原型（浏览器全局脚本，依赖 EndlessCultivationGame 构造函数名）；给需要章节判断的 map.js 方法用
 function loadChapterPrototype() {
-    const sandbox = { console, Math, Date, SIZES: loadRealSizes(), EndlessCultivationGame: function () {} };
+    const CE = loadCombatEngine();
+    const sandbox = { console, Math, Date, SIZES: loadRealSizes(), EndlessCultivationGame: function () {}, CombatEngine: CE, window: { CombatEngine: CE } };
     vm.createContext(sandbox);
     vm.runInContext(readFileSync(new URL('../../mapChapter.js', import.meta.url), 'utf8'), sandbox, { filename: 'mapChapter.js' });
     return sandbox.EndlessCultivationGame.prototype;
+}
+
+// 真实 CombatEngine.js（createEnemy / rollEnemyLevel 的随机源 CombatEngine.rand()；经典脚本挂 window.CombatEngine）
+function loadCombatEngine() {
+    const s = { window: {}, Math, Number, Object, Array };
+    vm.createContext(s);
+    vm.runInContext(readFileSync(new URL('../../src/combat/CombatEngine.js', import.meta.url), 'utf8'), s, { filename: 'CombatEngine.js' });
+    return s.window.CombatEngine;
 }
 
 // generateMiniMap 用到的、map.js 原型上的纯逻辑方法（不碰渲染库/DOM）
@@ -78,7 +87,9 @@ function loadMap() {
         vm.runInContext(readFileSync(new URL('../../src/combat/EnemyScaling.js', import.meta.url), 'utf8'), s, { filename: 'EnemyScaling.js' });
         return s.window.EnemyScaling;
     })();
-    ctx.window = { EnemyScaling: ES };
+    const CE = loadCombatEngine();
+    ctx.window = { EnemyScaling: ES, CombatEngine: CE };
+    ctx.CombatEngine = CE;   // 源码裸引用查 sandbox 顶层（vm 全局），window.X 是浏览器形状的镜像
     vm.createContext(ctx);
     vm.runInContext(SRC, ctx, { filename: 'map.js' });
     const P = ctx.EndlessCultivationGame.prototype;

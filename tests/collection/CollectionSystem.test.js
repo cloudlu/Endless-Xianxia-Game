@@ -13,7 +13,11 @@
 
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { CollectionSystem } from '../../collectionSystem.js';
+import { CombatEngine } from '../../src/combat/CombatEngine.js';
 import { createMockGame, createTestEquipment, createTestEnemy } from '../utils/TestHelper.js';
+
+// collectionSystem.js 裸引用 CombatEngine.rand()（浏览器全局）；宿主 ESM 下挂 globalThis 供其解析
+if (!globalThis.CombatEngine) globalThis.CombatEngine = CombatEngine;
 
 // ==================== 来源：CollectionSystem.test.js ====================
 /**
