@@ -899,3 +899,28 @@ describe('掌门 = 剧情入口（任务归任务榜，剧情归掌门——用�
         expect(body).toContain('chapter');
     });
 });
+
+// ---------- 敌人属性封顶（2026-12-28，TODO Q 版化遗留） ----------
+// 命中公式（CombatEngine L105）：hitChance = min(95, max(5, accuracy*100 - dodgeRate*100))
+// ——命中上限恒 95%，表里 baseAccuracy > 95 的怪在数学上白多给：玩家命中被压到公式上限就封顶，
+// 怪的 96/97 永远不生效。曾挂过的 8 个终局 BOSS（妖狐/碧湖龙王/火凤/风神/元始天尊/九幽之主/
+// 天枢星君/银河龙伯，acc 96~97）2026-12-28 已全部降回 95。此测试锁表，防将来新怪再写超。
+describe('game-metadata.js · 敌人 baseAccuracy ≤ 95（命中公式封顶契约）', () => {
+    test('enemyTypes 全表无 accuracy > 95 的怪（超了也是白超——玩家命中被 min(95,…) 压顶）', () => {
+        const offenders = gameMetadata.enemyTypes
+            .filter(e => Number(e.baseAccuracy || 0) > 95)
+            .map(e => `${e.name}(acc=${e.baseAccuracy})`);
+        expect(offenders).toEqual([]);
+    });
+
+    test('曾超顶的 8 个终局 BOSS 逐个点名（防回退：新表合并/脚本生成时容易把旧值带回来）', () => {
+        const wasOver = ['fox_demon_king', 'jade_lake_king', 'fire_phoenix', 'wind_god',
+            'yuanshi_tianzun', 'jiuyouzhizhu', 'tianshuxingjun', 'yinhelongbo'];
+        for (const id of wasOver) {
+            const e = gameMetadata.enemyTypes.find(x => x.id === id);
+            expect(e, id + ' 应在表里').toBeTruthy();
+            expect(Number(e.baseAccuracy), id + ' acc 应 ≤ 95').toBeLessThanOrEqual(95);
+        }
+    });
+});
+
