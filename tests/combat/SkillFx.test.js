@@ -6,6 +6,7 @@ import { readFileSync, readdirSync, existsSync } from 'node:fs';
 import vm from 'node:vm';
 import { pathToFileURL } from 'node:url';
 import path from 'node:path';
+import { loadGameSrc, normLF } from '../utils/loadGameSrc.js';
 
 // 被测：src/combat/SkillFx.js（浏览器全局脚本，用 vm 加载；metadata / index.html 直接读）
 // 设计：docs/systems/battle-presentation.md §一.2 / §三.3 音效矩阵 / §七 测试计划
@@ -364,7 +365,7 @@ describe('SkillFx - 技能表现配置表（battle-presentation.md §一）', ()
     });
 
     describe('设置弹窗 #settings-modal（index.html ↔ game.js 契约）', () => {
-        const GAME = readFileSync('game.js', 'utf8');
+        const GAME = loadGameSrc(normLF);   // 2026-12-29 game 拆分：5 文件拼接
         const slice = (from, to) => { const i = html.indexOf(from); expect(i, from).toBeGreaterThanOrEqual(0); const j = html.indexOf(to, i); expect(j, to).toBeGreaterThan(i); return html.slice(i, j); };
         const tag = (id) => { const m = new RegExp(`<[^>]*id="${id}"[^>]*>`).exec(html); return m ? m[0] : ''; };
 
@@ -409,8 +410,9 @@ describe('SkillFx - 技能表现配置表（battle-presentation.md §一）', ()
         it('game.js 绑定：#avatar-menu-settings 开弹窗、#close-settings-modal / 点遮罩关；data-voice-mode 点选 → setAudioSetting(voiceMode)；range input → setAudioSetting(key)', () => {
             expect(GAME).toMatch(/bindEvent\('#avatar-menu-settings',\s*'click'/);
             expect(GAME).toMatch(/bindEvent\('#close-settings-modal',\s*'click'/);
-            expect(GAME).toMatch(/prototype\.openSettingsModal\s*=\s*function|^\s*openSettingsModal\(\)\s*\{/m);
-            expect(GAME).toMatch(/prototype\.closeSettingsModal\s*=\s*function|^\s*closeSettingsModal\(\)\s*\{/m);
+            // 2026-12-29 game 拆分：openSettingsModal / closeSettingsModal 在 game-ui-modal.js（挂载形态 P.xxx = function）
+            expect(GAME).toMatch(/P\.openSettingsModal\s*=\s*(async )?function|prototype\.openSettingsModal\s*=\s*function|^\s*openSettingsModal\(\)\s*\{/m);
+            expect(GAME).toMatch(/P\.closeSettingsModal\s*=\s*(async )?function|prototype\.closeSettingsModal\s*=\s*function|^\s*closeSettingsModal\(\)\s*\{/m);
             expect(GAME).toMatch(/data-voice-mode/);
             expect(GAME).toMatch(/data-audio-key/);
             expect(GAME).toMatch(/voice-preview-btn/);

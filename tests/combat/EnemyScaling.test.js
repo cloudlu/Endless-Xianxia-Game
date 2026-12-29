@@ -7,6 +7,7 @@ import vm from 'node:vm';
 import { pathToFileURL } from 'node:url';
 import path from 'node:path';
 import { loadRealGame, createGameInstance } from '../utils/loadRealGame.js';
+import { loadGameSrc, normLF } from '../utils/loadGameSrc.js';
 
 // 被测：src/combat/EnemyScaling.js（浏览器全局脚本，用 vm 加载；metadata 是 ESM，直接 import）
 const SRC = 'src/combat/EnemyScaling.js';
@@ -438,7 +439,7 @@ describe('EnemyScaling.standardPlayerStats 与真实 game.js 一致（两处一�
     });
 
     it('源码守卫：game.js checkLevelUp 的 realmBonus 表 == EnemyScaling.REALM_LEVEL_BONUS', () => {
-        const src = readFileSync('game.js', 'utf8');
+        const src = loadGameSrc(normLF);   // 2026-12-29 game 拆分：5 文件拼接
         const i = src.indexOf('{ hp: 20, atk: 3, def: 2, energy: 10 }');
         expect(i).toBeGreaterThan(0);
         const block = src.slice(i - 20, src.indexOf('};', i));

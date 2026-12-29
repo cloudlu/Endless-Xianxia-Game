@@ -10,18 +10,19 @@
  */
 import { describe, test, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
+import { loadGameSrc, normLF } from '../utils/loadGameSrc.js';
 
 const HTML = readFileSync(new URL('../../index.html', import.meta.url), 'utf8');
-const GAME = readFileSync(new URL('../../game.js', import.meta.url), 'utf8');
+const GAME = loadGameSrc(normLF);   // 2026-12-29 game 拆分：5 文件拼接
 
 const PANEL_START = HTML.indexOf('<div id="inventory-modal"');
 const PANEL_END = HTML.indexOf('<!-- 分解提示框 -->');
 const PANEL = HTML.slice(PANEL_START, PANEL_END);
 
-/** showInventory … updateInventoryCapacity 之间的背包相关 JS（L7294 起） */
-const INV_JS_START = GAME.indexOf('    showInventory() {');
-const INV_JS = GAME.slice(INV_JS_START, GAME.indexOf('    isInventoryFull() {', INV_JS_START) > 0 ? GAME.indexOf('    isInventoryFull() {', INV_JS_START) : INV_JS_START + 60000);
-const CRAFT_JS = GAME.slice(GAME.indexOf('    initCraftInterface() {'), GAME.indexOf('    performCraft('));
+/** showInventory … isInventoryFull 之间的背包相关 JS（2026-12-29 拆分后 = game-inventory.js 挂载形态） */
+const INV_JS_START = GAME.indexOf('    P.showInventory = function (');
+const INV_JS = GAME.slice(INV_JS_START, GAME.indexOf('    P.isInventoryFull = function (', INV_JS_START) > 0 ? GAME.indexOf('    P.isInventoryFull = function (', INV_JS_START) : INV_JS_START + 60000);
+const CRAFT_JS = GAME.slice(GAME.indexOf('    P.initCraftInterface = function ('), GAME.indexOf('    P.performCraft = function ('));
 
 describe('背包面板 · HTML ↔ JS id 契约', () => {
     test('面板边界存在', () => {
@@ -48,8 +49,9 @@ describe('背包面板 · HTML ↔ JS id 契约', () => {
 
 describe('背包面板 · tab 选中态不再由 JS 写样式', () => {
     test('tab-equipment / tab-consumables / .equipment-type-tab 的 onclick 只 toggle active，不 add/remove 渐变和文字色 class', () => {
-        for (const name of ['showInventory()', 'bindEquipmentTypeTabs()']) {
-            const i = GAME.indexOf('    ' + name + ' {');
+        for (const name of ['showInventory', 'bindEquipmentTypeTabs']) {
+            // 2026-12-29 game 拆分：挂载形态
+            const i = GAME.indexOf('    P.' + name + ' = function (');
             const body = GAME.slice(i, GAME.indexOf('\n    }', i));
             expect(body.length, name).toBeGreaterThan(100);
             expect(body, name).toMatch(/classList\.(toggle|add|remove)\('active'\)/);
@@ -74,7 +76,7 @@ describe('背包面板 · tab 选中态不再由 JS 写样式', () => {
 
 describe('背包面板 · JS 生成的物品格 / tooltip / 合成槽走 CSS 类', () => {
     test('createItemElement：格子 .q-item（+ 品质 border class），tooltip .q-tip；不再在 JS 里拼 bg-dark / text-light / 8px 字', () => {
-        const i = GAME.indexOf('    createItemElement(item, index, container) {');
+        const i = GAME.indexOf('    P.createItemElement = function (item, index, container)');
         const body = GAME.slice(i, GAME.indexOf('\n    }', i));
         expect(body).toMatch(/itemElement\.className = `q-item\$\{rarityBorder \? ' ' \+ rarityBorder : ''\}`/);
         expect(body).toMatch(/rarityBorder = .*getEquipmentColor\(.*'border'\)/);
@@ -110,7 +112,7 @@ describe('背包面板 · JS 生成的物品格 / tooltip / 合成槽走 CSS 类
         expect(HTML).toContain('id="context-compare"');
         expect(HTML).toContain('id="context-use-label"');
         expect(HTML).not.toContain('使用/装备');
-        const body = GAME.slice(GAME.indexOf('createItemElement(item, index, container) {'), GAME.indexOf('createItemElement(item, index, container) {') + 12000);
+        const body = GAME.slice(GAME.indexOf('    P.createItemElement = function (item, index, container)'), GAME.indexOf('    P.createItemElement = function (item, index, container)') + 12000);
         // 对比行：用 calculateEquipmentCombatPower 算两边战力、比身上强才给 ▲
         const cmpStart = body.indexOf("getElementById('context-compare')");
         expect(cmpStart).toBeGreaterThan(0);

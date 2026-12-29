@@ -23,7 +23,7 @@ import vm from 'node:vm';
 const ROOT = new URL('../../', import.meta.url);
 const norm = s => s.replace(/\r\n/g, '\n');
 const PANEL_SRC = norm(readFileSync(new URL('collectionPanel.js', ROOT), 'utf8'));
-const GAME_SRC = norm(readFileSync(new URL('game.js', ROOT), 'utf8'));
+const GAME_SRC = loadGameSrc(norm);   // 2026-12-29 game 拆分：5 文件拼接
 const HTML = norm(readFileSync(new URL('index.html', ROOT), 'utf8'));
 const QART_SRC = norm(readFileSync(new URL('qart.js', ROOT), 'utf8'));
 
@@ -41,10 +41,15 @@ function loadPanel() {
 import gameMetadata from '../../game-metadata.js';
 
 function sliceMethod(src, sig) {
-    const i = src.indexOf('    ' + sig);
-    expect(i, sig).toBeGreaterThan(0);
+    // 2026-12-29 game 拆分：壳 class 形态 `    name(…) {` 与补丁挂载形态 `    P.name = function` 都支持
+    let i = src.indexOf('    ' + sig);
+    if (i < 0) {
+        const name = sig.replace(/\(.*/, '');
+        i = src.indexOf(`    P.${name} = `);
+        expect(i, sig).toBeGreaterThan(0);
+    }
     const rest = src.slice(i + 1);
-    const m = rest.search(/\n    (?:[A-Za-z_]+\([^)]*\) \{|\/\/ ====|\/\*\*)/);
+    const m = rest.search(/\n    (?:[A-Za-z_]+\([^)]*\) \{|P\.\w+ = (?:async )?function|\/\/ ====|\/\*\*)/);
     return src.slice(i, i + 1 + (m > 0 ? m : rest.length));
 }
 
@@ -203,6 +208,7 @@ const QMAP_SRC = norm(readFileSync(new URL('qmap-sect.js', ROOT), 'utf8'));   //
 const B2D_UI_SRC = norm(readFileSync(new URL('battle2d-ui.js', ROOT), 'utf8'));
 import { JadeShop } from '../../jadeShop.js';
 import { loadRealGame, createGameInstance } from '../utils/loadRealGame.js';
+import { loadGameSrc } from '../utils/loadGameSrc.js';
 
 describe('B2 · 宗门建筑标用建筑图（qmap-sect.js::_qmapBuildSectLayer ← metadata.sect.features[].image）', () => {
     // qmap.js 把方法挂在闭包里的 P 上（8 空格缩进）；sliceMethod 认 4 空格的 `    name(`，这里把签名行改写后再切
@@ -388,7 +394,16 @@ describe('A1 · 战斗技能栏图标（battle2d-ui.js::skillIcon / 普攻 → Q
     });
 
     test('源码：Q 版图是透明菱形底牌（60% 不透明）→ 按钮 <img> 用 object-contain 不裁角，按钮底色改透明（否则露出 bg-primary / bg-accent 方底）', () => {
-        const body = sliceMethod(B2D_UI_SRC.replace('    P._b2dBuildSkillButtons = function () {', '    _b2dBuildSkillButtons() {'), '_b2dBuildSkillButtons(');
+        // 2026-12-29 game 拆分：用旧终点口径（不含 P. 分支）——battle2d-ui.js 是纯挂载文件，
+        // 旧扫描「过切」到下一挂载方法之后的区域，第 3 处 class 在过切区内；加 P. 分支会提前截断只数到 2
+        const b2dSlice = (src, sig) => {
+            const i = src.indexOf('    ' + sig);
+            expect(i, sig).toBeGreaterThan(0);
+            const rest = src.slice(i + 1);
+            const m = rest.search(/\n    (?:[A-Za-z_]+\([^)]*\) \{|\/\/ ====|\/\*\*)/);
+            return src.slice(i, i + 1 + (m > 0 ? m : rest.length));
+        };
+        const body = b2dSlice(B2D_UI_SRC.replace('    P._b2dBuildSkillButtons = function () {', '    _b2dBuildSkillButtons() {'), '_b2dBuildSkillButtons(');
         expect(body).not.toMatch(/object-cover/);
         expect((body.match(/class="q-skill-btn-img"/g) || []).length).toBe(3);
         expect(body).not.toMatch(/className = 'btn-primary bg-(?:primary|accent)/);
@@ -487,10 +502,15 @@ describe('CSS · 剪影 / 图标尺寸（index.html）', () => {
 
 describe('B9 · 顶部随身按钮图标（game.js::_applyDockArt ← qart.js::DOCK_ART）', () => {
     const sliceMethod = (src, sig) => {
-        const i = src.indexOf('    ' + sig);
-        expect(i, sig).toBeGreaterThan(0);
+        // 2026-12-29 game 拆分：壳 class 形态与补丁挂载形态都支持
+        let i = src.indexOf('    ' + sig);
+        if (i < 0) {
+            const name = sig.replace(/\(.*/, '');
+            i = src.indexOf(`    P.${name} = `);
+            expect(i, sig).toBeGreaterThan(0);
+        }
         const rest = src.slice(i + 1);
-        const m = rest.search(/\n    (?:[A-Za-z_]+\([^)]*\) \{|\/\/ ====|\/\*\*)/);
+        const m = rest.search(/\n    (?:[A-Za-z_]+\([^)]*\) \{|P\.\w+ = (?:async )?function|\/\/ ====|\/\*\*)/);
         return src.slice(i, i + 1 + (m > 0 ? m : rest.length));
     };
     const run = (dockUrl, dom) => {

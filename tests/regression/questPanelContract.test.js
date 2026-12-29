@@ -1,4 +1,4 @@
-/**
+﻿/**
  * 任务面板（#main-quest-modal：当前 / 剧情回顾 / 外传 / 人物关系 / 每日任务）HTML ↔ JS 契约
  *
  * 背景（L3 Q 版重排）：任务面板外壳是旧「深底金标题 + 关闭按钮 text-light/60」，5 个 tab 的选中态由两套 JS 各自写样式：
@@ -12,9 +12,11 @@
 import { describe, test, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 
+import { loadGameSrc } from '../utils/loadGameSrc.js';
+
 const HTML = readFileSync(new URL('../../index.html', import.meta.url), 'utf8');
 const norm = s => s.replace(/\r\n/g, '\n');
-const GAME = norm(readFileSync(new URL('../../game.js', import.meta.url), 'utf8'));
+const GAME = loadGameSrc(norm);   // 2026-12-29 game 拆分：5 文件拼接
 const MQ = norm(readFileSync(new URL('../../mainQuest.js', import.meta.url), 'utf8'));
 const DQ = norm(readFileSync(new URL('../../dailyQuest.js', import.meta.url), 'utf8'));
 const AFF = norm(readFileSync(new URL('../../affinitySystem.js', import.meta.url), 'utf8'));
@@ -25,8 +27,13 @@ const PANEL = HTML.slice(PANEL_START, PANEL_END);
 
 /** 从 JS 源里切出一个方法（4 空格缩进签名 → '\n    }\n'） */
 function method(src, sig) {
-    const i = src.indexOf('    ' + sig);
-    expect(i, sig).toBeGreaterThan(0);
+    // 2026-12-29 game 拆分：壳 class 形态与补丁挂载形态都支持
+    let i = src.indexOf('    ' + sig);
+    if (i < 0) {
+        const name = sig.replace(/^(?:async )?/, '').replace(/\(.*/, '');
+        i = src.indexOf(`    P.` + name + ` = `);
+        expect(i, sig).toBeGreaterThan(0);
+    }
     return src.slice(i, src.indexOf('\n    }\n', i));
 }
 

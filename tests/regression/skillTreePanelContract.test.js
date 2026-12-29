@@ -15,7 +15,9 @@ import { describe, test, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 
 const HTML = readFileSync(new URL('../../index.html', import.meta.url), 'utf8');
-const GAME = readFileSync(new URL('../../game.js', import.meta.url), 'utf8');
+import { loadGameSrc } from '../utils/loadGameSrc.js';
+
+const GAME = loadGameSrc();   // 2026-12-29 game 拆分：5 文件拼接
 
 const PANEL_START = HTML.indexOf('<div id="skill-tree-modal"');
 const PANEL_END = HTML.indexOf('<div id="main-quest-modal"');
@@ -23,9 +25,13 @@ const PANEL = HTML.slice(PANEL_START, PANEL_END);
 
 /** game.js 源码（规范成 LF 便于按行切片） */
 const GAME_LF = GAME.replace(/\r\n/g, '\n');
-/** game.js 里某个方法的源码切片：从 "    name(" 到下一个 "\n    }\n" */
+/** game.js 里某个方法的源码切片：class 形态 `    name(` 与补丁挂载形态 `    P.name = ` 都支持 */
 function method(sig) {
-    const i = GAME_LF.indexOf('    ' + sig);
+    let i = GAME_LF.indexOf('    ' + sig);
+    if (i < 0) {
+        const name = sig.replace(/\(.*/, '');
+        i = GAME_LF.indexOf(`    P.${name} = `);
+    }
     if (i < 0) return '';
     const end = GAME_LF.indexOf('\n    }\n', i);
     if (end < 0) return '';

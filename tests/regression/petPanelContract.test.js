@@ -1,4 +1,4 @@
-/**
+﻿/**
  * 灵兽面板（#pet-management-modal）HTML ↔ petSystem.js 契约
  *
  * 背景（L3 Q 版重排）：
@@ -12,11 +12,12 @@
  */
 import { describe, test, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
+import { loadGameSrc } from '../utils/loadGameSrc.js';
 
 const HTML = readFileSync(new URL('../../index.html', import.meta.url), 'utf8');
 const norm = s => s.replace(/\r\n/g, '\n');
 const PET = norm(readFileSync(new URL('../../petSystem.js', import.meta.url), 'utf8'));
-const GAME = norm(readFileSync(new URL('../../game.js', import.meta.url), 'utf8'));
+const GAME = loadGameSrc(norm);   // 2026-12-29 game 拆分：5 文件拼接
 
 function tag(html, id) {
     const m = html.match(new RegExp(`<\\w+[^<>]*\\bid="${id}"[^<>]*>`));
@@ -33,8 +34,13 @@ function slice(from, to) {
 }
 const PANEL = slice('<div id="pet-management-modal"', '<div id="collection-modal"');
 function method(src, sig) {
-    const i = src.indexOf('    ' + sig);
-    expect(i, sig).toBeGreaterThan(0);
+    // 2026-12-29 game 拆分：壳 class 形态与补丁挂载形态都支持
+    let i = src.indexOf('    ' + sig);
+    if (i < 0) {
+        const name = sig.replace(/^(?:async )?/, '').replace(/\(.*/, '');
+        i = src.indexOf(`    P.` + name + ` = `);
+        expect(i, sig).toBeGreaterThan(0);
+    }
     return src.slice(i, src.indexOf('\n    }\n', i));
 }
 

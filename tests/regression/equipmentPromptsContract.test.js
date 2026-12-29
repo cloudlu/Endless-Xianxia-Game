@@ -1,4 +1,4 @@
-/**
+﻿/**
  * 装备替换 / 潜力装备确认弹窗（JS 动态拼壳）HTML ↔ equipmentPrompts.js 契约
  *
  * 背景（L3 Q 版重排 ⑪）：game.js::showEquipReplacePrompt / showEquipUpgradePrompt 两个方法 ~90% 重复，
@@ -10,15 +10,21 @@
  */
 import { describe, test, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
+import { loadGameSrc } from '../utils/loadGameSrc.js';
 
 const norm = s => s.replace(/\r\n/g, '\n');
-const GAME = norm(readFileSync(new URL('../../game.js', import.meta.url), 'utf8'));
+const GAME = loadGameSrc(norm);   // 2026-12-29 game 拆分：5 文件拼接
 const PROMPTS = norm(readFileSync(new URL('../../equipmentPrompts.js', import.meta.url), 'utf8'));
 const HTML = readFileSync(new URL('../../index.html', import.meta.url), 'utf8');
 
 function method(src, sig) {
-    const i = src.indexOf('    ' + sig);
-    expect(i, sig).toBeGreaterThan(0);
+    // 2026-12-29 game 拆分：壳 class 形态与补丁挂载形态都支持
+    let i = src.indexOf('    ' + sig);
+    if (i < 0) {
+        const name = sig.replace(/^(?:async )?/, '').replace(/\(.*/, '');
+        i = src.indexOf(`    P.` + name + ` = `);
+        expect(i, sig).toBeGreaterThan(0);
+    }
     return src.slice(i, src.indexOf('\n    }\n', i));
 }
 const LIGHT = /\btext-(yellow|purple|green|blue|orange|red|indigo|pink|cyan)-[234]00\b/;

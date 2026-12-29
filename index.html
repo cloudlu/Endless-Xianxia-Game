@@ -2893,6 +2893,13 @@
     <script src="src/core/PlayerStats.js"></script>
     <!-- 游戏核心 -->
     <script src="game.js"></script>
+    <!-- game.js 拆分补丁（2026-12-29 TODO L116）：类壳（状态/生命周期/存档）之后按职责挂载 prototype 方法。
+         world = 地图/世界面板/事件绑定；combat-flow = 属性/战力/突破/attackEnemy/战斗日志；
+         inventory = 合成/背包/药水/商店购买；ui-modal = 技能树/设置/商店VIP/通用模态框/副本 UI。 -->
+    <script src="game-world.js"></script>
+    <script src="game-combat-flow.js"></script>
+    <script src="game-inventory.js"></script>
+    <script src="game-ui-modal.js"></script>
     <!-- 原型扩展模块（game.js 定义之后） -->
     <script src="sizes.js"></script>
     <!-- 2D 表现层共用：qart.js（资源表 / 立绘 URL）、qfacing.js（朝向表 / 纹理缓存 / Vec3）、qbar.js（血条壳）。

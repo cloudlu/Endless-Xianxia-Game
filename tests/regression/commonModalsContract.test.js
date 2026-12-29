@@ -11,9 +11,11 @@
 import { describe, test, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 
+import { loadGameSrc } from '../utils/loadGameSrc.js';
+
 const HTML = readFileSync(new URL('../../index.html', import.meta.url), 'utf8');
 const norm = s => s.replace(/\r\n/g, '\n');
-const GAME = norm(readFileSync(new URL('../../game.js', import.meta.url), 'utf8'));
+const GAME = loadGameSrc(norm);   // 2026-12-29 game 拆分：5 文件拼接
 const DUNGEON = norm(readFileSync(new URL('../../dungeon.js', import.meta.url), 'utf8'));
 const PET = norm(readFileSync(new URL('../../petSystem.js', import.meta.url), 'utf8'));
 
@@ -36,8 +38,14 @@ const ALERT = slice('<div id="alert-modal"', '<!-- 战斗模态窗口');
 const SELECTION = slice('<div id="selection-modal"', '<!-- 通用提示模态框');
 
 function method(src, sig) {
-    const i = src.indexOf('    ' + sig);
-    expect(i, sig).toBeGreaterThan(0);
+    // 2026-12-29 game 拆分：壳里方法仍是 class 形态 `    name(…) {`；补丁里是挂载形态
+    // `    P.name = function (…) {` / `    P.name = async function (…) {`——两种都试
+    let i = src.indexOf('    ' + sig);
+    if (i < 0) {
+        const name = sig.replace(/^(?:async )?/, '').replace(/\(.*/, '');
+        i = src.indexOf(`    P.${name} = `);
+        expect(i, sig).toBeGreaterThan(0);
+    }
     return src.slice(i, src.indexOf('\n    }\n', i));
 }
 

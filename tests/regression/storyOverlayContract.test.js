@@ -1,4 +1,4 @@
-/**
+﻿/**
  * 剧情覆盖层（#story-overlay）Q 版化契约：index.html 壳 + story-engine.js 行为
  *
  * 背景（2026-12-17 L3 ⑬）：全站最后一处旧壳。覆盖层是整页 bg-paper 不透明（没有场景层），
@@ -13,11 +13,12 @@
 import { describe, test, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
+import { loadGameSrc } from '../utils/loadGameSrc.js';
 
 const norm = s => s.replace(/\r\n/g, '\n');
 const HTML = readFileSync(new URL('../../index.html', import.meta.url), 'utf8');
 const ENGINE = norm(readFileSync(new URL('../../story-engine.js', import.meta.url), 'utf8'));
-const GAME = norm(readFileSync(new URL('../../game.js', import.meta.url), 'utf8'));
+const GAME = loadGameSrc(norm);   // 2026-12-29 game 拆分：5 文件拼接
 
 const slice = (start, endMarker, from = 0) => {
     const i = HTML.indexOf(start, from);

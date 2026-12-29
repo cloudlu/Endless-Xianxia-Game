@@ -25,13 +25,14 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { loadRealGame, createGameInstance } from '../utils/loadRealGame.js';
+import { loadGameSrc, normLF } from '../utils/loadGameSrc.js';
 import RealmSkillSystem from '../../realmSkillSystem.js';
 import gameMetadata from '../../game-metadata.js';
 
 const ROOT = new URL('../../', import.meta.url);
 const read = (f) => readFileSync(new URL(f, ROOT), 'utf8');
 const norm = (s) => s.replace(/\r\n/g, '\n');
-const GAME_SRC = norm(read('game.js'));
+const GAME_SRC = loadGameSrc(normLF);   // 2026-12-29 game 拆分：5 文件拼接
 const RSS_SRC = norm(read('realmSkillSystem.js'));
 const QMAP_SRC = norm(read('qmap-sect.js'));   // 2026-12-29 拆分：宗门建筑角标循环归 sect
 const B2DUI_SRC = norm(read('battle2d-ui.js'));
@@ -94,9 +95,9 @@ describe('bug① 节点层重渲染前必须清空（升级一次叠加 4 个节
     });
 
     it('源码契约：generateSkillNodes 开头清空节点层（innerHTML = ""）', () => {
-        const i = GAME_SRC.indexOf('generateSkillNodes(realmIndex) {');
+        const i = GAME_SRC.indexOf('P.generateSkillNodes = function (realmIndex)');
         expect(i).toBeGreaterThan(0);
-        const body = GAME_SRC.slice(i, GAME_SRC.indexOf('showSkillDetail(skillTree, realmIndex, nodeElement) {'));
+        const body = GAME_SRC.slice(i, GAME_SRC.indexOf('P.showSkillDetail = function (skillTree, realmIndex, nodeElement)'));
         expect(body).toMatch(/innerHTML\s*=\s*['"`]['"`]/);
     });
 });
@@ -149,7 +150,8 @@ describe('bug② 升级成功后头部灵力必须刷新（#skill-tree-energy �
     beforeEach(() => { env = loadRealGame(); });
 
     it('源码契约：存在 _refreshSkillTreeHeader（写 #skill-tree-energy）且升级回调里被调用', () => {
-        expect(GAME_SRC).toMatch(/_refreshSkillTreeHeader\(\)\s*\{/);
+        // 2026-12-29 game 拆分：_refreshSkillTreeHeader 在 game-ui-modal.js（挂载形态）
+        expect(GAME_SRC).toMatch(/P\._refreshSkillTreeHeader = function \(/);
         // 升级点击回调（showSkillDetail 里 addEventListener 的那个）要调它
         const cbStart = GAME_SRC.indexOf("newUpgradeBtn.addEventListener('click'");
         expect(cbStart).toBeGreaterThan(0);
@@ -218,9 +220,9 @@ describe('bug① 根因 C：突破成功后技能树面板不重渲染（修炼�
     beforeEach(() => { env = loadRealGame(); });
 
     it('源码契约：attemptBreakthrough 成功后调 updateSkillTreeModal（面板开着就重渲染节点/角标/头部）', () => {
-        const i = GAME_SRC.indexOf('attemptBreakthrough() {');
+        const i = GAME_SRC.indexOf('P.attemptBreakthrough = function (');
         expect(i).toBeGreaterThan(0);
-        const body = GAME_SRC.slice(i, GAME_SRC.indexOf('updateBreakthroughState() {'));
+        const body = GAME_SRC.slice(i, GAME_SRC.indexOf('P.updateBreakthroughState = function ('));
         expect(body).toMatch(/updateSkillTreeModal\(\)/);
     });
 
@@ -303,9 +305,9 @@ describe('bug⑤ 关过一次技能树后右侧详情面板永远消失（2026-1
     beforeEach(() => { env = loadRealGame(); });
 
     it('源码契约：closeSkillTreeModal 不再动 #skill-detail-panel 的显隐（面板永远可见，只有内部 placeholder/content 切换）', () => {
-        const i = GAME_SRC.indexOf('closeSkillTreeModal() {');
+        const i = GAME_SRC.indexOf('P.closeSkillTreeModal = function (');
         expect(i).toBeGreaterThan(0);
-        const body = GAME_SRC.slice(i, GAME_SRC.indexOf('openCharacterModal() {'));
+        const body = GAME_SRC.slice(i, GAME_SRC.indexOf('P.openCharacterModal = function ('));
         expect(body).not.toMatch(/getElementById\('skill-detail-panel'\)/);
         // 关闭时把面板内部复位到默认提示态（替代原来「隐藏整个面板」的错误实现）
         expect(body).toMatch(/skill-detail-placeholder/);
@@ -313,9 +315,9 @@ describe('bug⑤ 关过一次技能树后右侧详情面板永远消失（2026-1
     });
 
     it('源码契约：openSkillTreeModal 打开时确保详情面板可见（remove hidden，自愈历史脏状态）', () => {
-        const i = GAME_SRC.indexOf('openSkillTreeModal() {');
+        const i = GAME_SRC.indexOf('P.openSkillTreeModal = function (');
         expect(i).toBeGreaterThan(0);
-        const body = GAME_SRC.slice(i, GAME_SRC.indexOf('closeSkillTreeModal() {'));
+        const body = GAME_SRC.slice(i, GAME_SRC.indexOf('P.closeSkillTreeModal = function ('));
         expect(body).toMatch(/getElementById\('skill-detail-panel'\)/);
         expect(body).toMatch(/classList\.remove\('hidden'\)/);
     });
@@ -355,7 +357,7 @@ describe('突破入口迁顶部 HUD（2026-12-29 用户定案：突破与技能�
     beforeEach(() => { env = loadRealGame(); });
 
     it('源码契约：updateBreakthroughState 驱动顶部 #breakthrough-hud-btn（disabled + hud-top-btn-ready 高亮 + tooltip 三态）', () => {
-        const i = GAME_SRC.indexOf('updateBreakthroughState() {');
+        const i = GAME_SRC.indexOf('P.updateBreakthroughState = function (');
         expect(i).toBeGreaterThan(0);
         // 方法体切片：锚到下一个方法定义（showBreakthroughReadyNotification 定义在本方法之前，不能直接 indexOf）
         const end = GAME_SRC.indexOf('\n    /**\n     * 顶部 HUD 突破按钮', i);
@@ -369,8 +371,9 @@ describe('突破入口迁顶部 HUD（2026-12-29 用户定案：突破与技能�
     });
 
     it('源码契约：独立确认弹窗三件套存在（open / close / update）+ 确认按钮绑定 attemptBreakthrough，成功才关弹窗', () => {
-        for (const fn of ['openBreakthroughConfirmModal() {', 'closeBreakthroughConfirmModal() {', 'updateBreakthroughConfirmModal() {']) {
-            expect(GAME_SRC, fn).toContain(fn);
+        // 2026-12-29 game 拆分：三件套在 game-combat-flow.js（挂载形态 P.xxx = function）
+        for (const fn of ['openBreakthroughConfirmModal', 'closeBreakthroughConfirmModal', 'updateBreakthroughConfirmModal']) {
+            expect(GAME_SRC, fn).toContain(`P.${fn} = function (`);
         }
         const bind = GAME_SRC.match(/bindEvent\('#breakthrough-confirm-btn',[\s\S]*?\}\);/);
         expect(bind, '确认按钮没绑定').not.toBeNull();
@@ -512,13 +515,14 @@ describe('独立技能装备配置面板（2026-12-29 用户 report「点击主�
     });
 
     it('源码契约：三件套方法存在 + 装备写 skills.equipped[type]（换装=覆盖）+ 战斗中锁入口', () => {
-        for (const fn of ['openSkillConfigModal() {', 'closeSkillConfigModal() {', 'renderSkillConfigModal() {', 'equipSkillToSlot(type, skillTreeId) {']) {
-            expect(GAME_SRC, fn).toContain(fn);
+        // 2026-12-29 game 拆分：三件套在 game-ui-modal.js（挂载形态）
+        for (const fn of ['openSkillConfigModal', 'closeSkillConfigModal', 'renderSkillConfigModal', 'equipSkillToSlot']) {
+            expect(GAME_SRC, fn).toContain(`P.${fn} = function (`);
         }
-        const i = GAME_SRC.indexOf('equipSkillToSlot(type, skillTreeId) {');
+        const i = GAME_SRC.indexOf('P.equipSkillToSlot = function (type, skillTreeId)');
         const body = GAME_SRC.slice(i, i + 900);
         expect(body).toMatch(/skills\.equipped\[type\] = skillTreeId/);
-        const openBody = GAME_SRC.slice(GAME_SRC.indexOf('openSkillConfigModal() {'), GAME_SRC.indexOf('openSkillConfigModal() {') + 500);
+        const openBody = GAME_SRC.slice(GAME_SRC.indexOf('P.openSkillConfigModal = function ('), GAME_SRC.indexOf('P.openSkillConfigModal = function (') + 500);
         expect(openBody).toMatch(/inBattle/);   // 战斗中锁入口
     });
 
@@ -596,21 +600,21 @@ describe('战斗选药菜单重排（2026-12-29 用户 report「药水多了后�
     beforeEach(() => { env = loadRealGame(); });
 
     it('源码契约：usePotionInBattle 按名字合并（byName Map）+ _potionIconUrl 图标映射 + _showBattlePotionMenu 网格类名', () => {
-        const i = GAME_SRC.indexOf('usePotionInBattle() {');
+        const i = GAME_SRC.indexOf('P.usePotionInBattle = function (');
         expect(i).toBeGreaterThan(0);
-        const body = GAME_SRC.slice(i, GAME_SRC.indexOf('_potionIconUrl(potion)'));
+        const body = GAME_SRC.slice(i, GAME_SRC.indexOf('P._potionIconUrl = function (potion)'));
         expect(body).toMatch(/byName/);                       // 同名合并
         expect(body).toMatch(/count\+\+|count \+= 1/);        // 计数
-        expect(GAME_SRC).toMatch(/_potionIconUrl\(potion\) \{/);
+        expect(GAME_SRC).toMatch(/P\._potionIconUrl = function \(potion\)/);
         expect(GAME_SRC).toMatch(/potion-\$\{key\}-cut\.webp/);   // Q 版药水图
-        const menuStart = GAME_SRC.indexOf('_showBattlePotionMenu(items) {');
-        const menuBody = GAME_SRC.slice(menuStart, GAME_SRC.indexOf('_consumePotionInBattle(potion) {'));   // 方法体到下一个方法为止
+        const menuStart = GAME_SRC.indexOf('P._showBattlePotionMenu = function (items)');
+        const menuBody = GAME_SRC.slice(menuStart, GAME_SRC.indexOf('P._consumePotionInBattle = function (potion)'));   // 方法体到下一个方法为止
         expect(menuBody).toMatch(/grid grid-cols-2/);          // 网格
         expect(menuBody).toMatch(/×\$\{it\.count\}/);          // 数量徽章
     });
 
     it('源码契约：菜单标题实时显示各类用量（2026-12-29 用户「先做没有提醒用了多少」）：heal/energy 已用 N/3 + 本回合已用标记', () => {
-        const menuBody = GAME_SRC.slice(GAME_SRC.indexOf('_showBattlePotionMenu(items) {'), GAME_SRC.indexOf('_showBattlePotionMenu(items) {') + 3200);
+        const menuBody = GAME_SRC.slice(GAME_SRC.indexOf('P._showBattlePotionMenu = function (items)'), GAME_SRC.indexOf('P._showBattlePotionMenu = function (items)') + 3200);
         // 战斗内（inBattle）才显示用量行；标题带「本场已用」
         expect(menuBody).toMatch(/本场已用/);
         expect(menuBody).toMatch(/potionsUsed/);
@@ -678,8 +682,8 @@ describe('buff 药水回合制改造（2026-12-29 用户定案「使用了一次
     beforeEach(() => { env = loadRealGame({ files: ['combatlogic.js'] }); });
 
     it('红①：源码契约——useConsumable 的 buff 分支不再有 setTimeout/30秒，改走 _applyPotionBuff', () => {
-        const start = GAME_SRC.indexOf('useConsumable(item) {');
-        const end = GAME_SRC.indexOf('_applyPotionBuff(potion) {');
+        const start = GAME_SRC.indexOf('P.useConsumable = function (item)');
+        const end = GAME_SRC.indexOf('P._applyPotionBuff = function (potion)');
         expect(end, '_applyPotionBuff 方法应存在').toBeGreaterThan(start);
         const body = GAME_SRC.slice(start, end);
         expect(body).not.toMatch(/setTimeout/);            // 现实秒计时器退场

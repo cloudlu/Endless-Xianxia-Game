@@ -25,7 +25,9 @@ import gameMetadata from '../../game-metadata.js';
 const ROOT = new URL('../../', import.meta.url);
 const read = (f) => readFileSync(new URL(f, ROOT), 'utf8');
 const norm = (s) => s.replace(/\r\n/g, '\n');
-const GAME_SRC = norm(read('game.js'));
+import { loadGameSrc } from '../utils/loadGameSrc.js';
+
+const GAME_SRC = loadGameSrc(norm);   // 2026-12-29 game 拆分：5 文件拼接
 const INDEX_SRC = norm(read('index.html'));
 const MQ_SRC = norm(read('mainQuest.js'));
 const DQ_SRC = norm(read('dailyQuest.js'));
@@ -43,10 +45,15 @@ const TOP_IDS = ['open-inventory-btn', 'breakthrough-hud-btn', 'skill-config-btn
 const REMOVED_DOCK_IDS = ['shop-btn', 'main-quest-btn', 'daily-quest-btn', 'dungeon-btn', 'collection-btn', 'vip-shop-btn', 'recharge-btn', 'dock-attack-btn'];
 
 function sliceMethod(src, sig) {
-    const i = src.indexOf('    ' + sig);
-    expect(i, sig).toBeGreaterThan(0);
+    // 2026-12-29 game 拆分：壳 class 形态 `    name(…) {` 与补丁挂载形态 `    P.name = function` 都支持
+    let i = src.indexOf('    ' + sig);
+    if (i < 0) {
+        const name = sig.replace(/\(.*/, '');
+        i = src.indexOf(`    P.${name} = `);
+        expect(i, sig).toBeGreaterThan(0);
+    }
     const rest = src.slice(i + 1);
-    const m = rest.search(/\n    (?:[A-Za-z_]+\([^)]*\) \{|\/\/ ====|\/\*\*)/);
+    const m = rest.search(/\n    (?:[A-Za-z_]+\([^)]*\) \{|P\.\w+ = (?:async )?function|\/\/ ====|\/\*\*)/);
     return src.slice(i, i + 1 + (m > 0 ? m : rest.length));
 }
 
@@ -91,7 +98,7 @@ describe('宗门功能归属 · game-metadata.js', () => {
         expect(hall.id).toBe('sect-hall');
         expect(hall.x).toBe(72);
         expect(hall.image).toBe('Images/qstyle/sect-sect-hall-cut.webp');
-        const opener = sliceMethod(norm(read('game.js')), '_sectOpen(');
+        const opener = sliceMethod(GAME_SRC, '_sectOpen(');   // 2026-12-29 拆分：复用拼接源
         expect(opener).toMatch(/sectHall:[\s\S]*建设中/);
     });
 

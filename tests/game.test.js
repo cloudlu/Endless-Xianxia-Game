@@ -22,6 +22,7 @@ import { describe, it, expect, test, vi, beforeEach, afterEach } from 'vitest';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
 import { loadRealGame, createGameInstance } from './utils/loadRealGame.js';
+import { loadGameSrc } from './utils/loadGameSrc.js';
 import metadata from '../game-metadata.js';
 import EquipmentSystem from '../equipment.js';
 import { CombatEngine } from '../src/combat/CombatEngine.js';
@@ -35,8 +36,8 @@ const SANDBOX = env.sandbox;
 /** 真实 sizes.js（EquipmentSystem 读浏览器全局 SIZES；顶层 const 是词法绑定，用独立 vm 加载后从 module.exports 取） */
 const SIZES = (() => { const ctx = { module: { exports: {} } }; vm.runInNewContext(readFileSync(new URL('../sizes.js', import.meta.url), 'utf8'), ctx); return ctx.module.exports; })();
 
-/** game.js 源码（源码契约用：比如「成功率表只有一份」） */
-const GAME = readFileSync(new URL('../game.js', import.meta.url), 'utf8');
+/** game.js 源码（源码契约用：比如「成功率表只有一份」；2026-12-29 拆分后 = 5 文件拼接） */
+const GAME = loadGameSrc();
 
 /** mulberry32：确定性 [0, 1) PRNG */
 function seeded(seed) { let a = seed >>> 0; return () => { a = (a + 0x6D2B79F5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
@@ -535,8 +536,10 @@ describe('performCraft（真实源码）—— 合成成功率表 + 随机源', 
         expect(EquipmentSystem.CRAFT_FUSION_STONE_BONUS).toBe(20);
         expect(EquipmentSystem.RARITY_ORDER).toEqual(['white', 'blue', 'purple', 'gold', 'rainbow']);
         // 源码契约：game.js 预览调 previewCraft、结算调 craft，不再自己算成功率 / 手抄表；实现在 equipment.js
-        const preview = GAME.slice(GAME.indexOf('updateCraftSuccessRate() {'), GAME.indexOf('performCraft('));
-        const settle = GAME.slice(GAME.indexOf('performCraft('), GAME.indexOf('getNextRarity('));
+        // 2026-12-29 game 拆分：updateCraftSuccessRate / performCraft / getNextRarity 都在 game-inventory.js（挂载形态）
+        const invIdx = (sig) => GAME.indexOf(`    P.${sig.replace(/\(.*/, '')} = `);
+        const preview = GAME.slice(invIdx('updateCraftSuccessRate('), invIdx('performCraft('));
+        const settle = GAME.slice(invIdx('performCraft('), invIdx('getNextRarity('));
         expect(preview).toContain('previewCraft(');
         expect(settle).toContain('.craft(');
         expect(preview).not.toContain('craftSuccessRate(');

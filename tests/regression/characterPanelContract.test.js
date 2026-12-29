@@ -13,7 +13,9 @@ import { describe, test, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 
 const HTML = readFileSync(new URL('../../index.html', import.meta.url), 'utf8');
-const GAME = readFileSync(new URL('../../game.js', import.meta.url), 'utf8');
+import { loadGameSrc } from '../utils/loadGameSrc.js';
+
+const GAME = loadGameSrc(s => s.replace(/\r\n/g, '\n'));   // 2026-12-29 game 拆分：5 文件拼接
 const EQUIP = readFileSync(new URL('../../equipment.js', import.meta.url), 'utf8');
 const EQUIP_PANEL = readFileSync(new URL('../../src/ui/EquipmentPanel.js', import.meta.url), 'utf8');
 
@@ -165,8 +167,9 @@ describe('角色面板 · 精炼 / 背包 页签（2026-12-21 B 方案：换装�
     });
 
     test('JS：switchEquipTab / renderEquipBagList / unequipSelectedSlot 存在；页签 / 卸下 / 背包入口有绑定；槽位单击切背包页时跟刷；打开面板恢复页签', () => {
-        for (const fn of ['switchEquipTab(tabId) {', 'renderEquipBagList() {', 'getEquipBagItems(slot) {', 'unequipSelectedSlot(slot) {']) {
-            expect(GAME, fn).toContain(fn);
+        // 2026-12-29 game 拆分：四个方法在 game-ui-modal.js / game-inventory.js（挂载形态）
+        for (const fn of ['switchEquipTab', 'renderEquipBagList', 'getEquipBagItems', 'unequipSelectedSlot']) {
+            expect(GAME, fn).toContain(`P.${fn} = function (`);
         }
         for (const sel of ["'#equip-tab-btn-refine'", "'#equip-tab-btn-bag'", "'#unequip-slot-btn-modal'", "'#auto-equip-btn-modal'", "'#breakthrough-hud-btn'"]) {
             expect(GAME, sel).toContain(`bindEvent(${sel}, 'click'`);
@@ -174,7 +177,8 @@ describe('角色面板 · 精炼 / 背包 页签（2026-12-21 B 方案：换装�
         expect(GAME).toContain("this.switchEquipTab(this.equipTab || 'refine')");     // openCharacterModal
         expect(GAME).toContain("if (this.equipTab === 'bag') this.renderEquipBagList()");
         // 背包页每行：装备走唯一入口 es.equip(item)；分解复用 showDisassembleModal 且 after 回调刷列表（不弹背包面板）
-        const render = GAME.slice(GAME.indexOf('getEquipBagItems(slot) {'), GAME.indexOf('unequipSelectedSlot(slot) {'));
+        // 2026-12-29 拆分：getEquipBagItems → unequipSelectedSlot 在拼接源码里仍是相邻方法（挂载形态）
+        const render = GAME.slice(GAME.indexOf('P.getEquipBagItems = function (slot)'), GAME.indexOf('P.unequipSelectedSlot = function (slot)'));
         expect(render).toContain('es.equip(item)');
         expect(render).toContain('calculateEquipmentCombatPower(item)');                // getEquipBagItems 算每件战力
         expect(render).toContain('calculateEquipmentCombatPower(wearing)');             // 身上基准

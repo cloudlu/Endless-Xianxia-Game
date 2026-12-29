@@ -36,6 +36,10 @@ import EquipmentPanel from '../../src/ui/EquipmentPanel.js';
 import { CombatEngine } from '../../src/combat/CombatEngine.js';
 import { eventManager } from '../../src/core/EventManager.js';
 import { loadRealGame, createGameInstance } from '../utils/loadRealGame.js';
+import { loadGameSrc } from '../utils/loadGameSrc.js';
+
+/** 2026-12-29 game 拆分：源码契约对象 = 5 文件拼接 */
+const GAME_ALL_SRC = loadGameSrc();
 
 // ==================== 共享 fixture ====================
 
@@ -541,7 +545,7 @@ describe('EquipmentSystem.refineBonus：精炼加成唯一公式（三处调用�
     it('源码契约：equipment.js / game.js 不再手抄精炼公式（旧公式常数只许出现在 refineBonus 里；战力签名含 opts）', () => {
         const strip = (src) => src.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:])\/\/[^\n]*/g, '$1');
         const eq = strip(readFileSync(new URL('../../equipment.js', import.meta.url), 'utf8'));
-        const gm = strip(readFileSync(new URL('../../game.js', import.meta.url), 'utf8'));
+        const gm = strip(GAME_ALL_SRC);   // 2026-12-29 game 拆分：5 文件拼接
         const panel = strip(readFileSync(new URL('../../src/ui/EquipmentPanel.js', import.meta.url), 'utf8'));
         const eqNoRB = eq.replace(/static refineBonus[\s\S]*?\n    }/, '');
         expect(eqNoRB).not.toMatch(/0\.005\s*\*/);
@@ -554,7 +558,8 @@ describe('EquipmentSystem.refineBonus：精炼加成唯一公式（三处调用�
             expect(i, sig).toBeGreaterThan(0);
             expect(src.slice(i, src.indexOf('\n    }', i)), sig).toContain('refineBonus(');
         }
-        const i = gm.indexOf('calculateEquipmentCombatPower(item, opts = {}) {');
+        // 2026-12-29 game 拆分：calculateEquipmentCombatPower 在 game-combat-flow.js（挂载形态）
+        const i = gm.indexOf('P.calculateEquipmentCombatPower = function (item, opts = {})');
         expect(i, 'calculateEquipmentCombatPower 签名应含 opts（ignoreRefine 潜力比较用）').toBeGreaterThan(0);
         expect(gm.slice(i, gm.indexOf('\n    }', i)), 'calculateEquipmentCombatPower').toContain('refineBonus(');
     });
@@ -1227,13 +1232,13 @@ describe('previewRefreshStats：刷新保留 itemLevel（不按当前等级重�
 
 describe('死代码删除：showEquipMenu / showUnequipMenu（唯一入口 #equip-item-btn / #unequip-item-btn 在 index.html 里从未存在）', () => {
     it('game.js 里不再有这两个方法和它们的绑定', () => {
-        const src = codeOnly(readFileSync(new URL('../../game.js', import.meta.url), 'utf8'));
+        const src = codeOnly(GAME_ALL_SRC);
         expect(src).not.toMatch(/showEquipMenu\s*\(/);
         expect(src).not.toMatch(/showUnequipMenu\s*\(/);
         expect(src).not.toMatch(/equip-item-btn|unequip-item-btn/);
     });
     it('它们原来那条 item.level <= calculateTotalLevel() 死过滤也随方法一起没了（equipment.js 那条同理）', () => {
-        const g = codeOnly(readFileSync(new URL('../../game.js', import.meta.url), 'utf8'));
+        const g = codeOnly(GAME_ALL_SRC);
         const e = codeOnly(readFileSync(new URL('../../equipment.js', import.meta.url), 'utf8'));
         expect(g).not.toMatch(/item\.level\s*<=\s*this\.calculateTotalLevel\(\)/);
         expect(e).not.toMatch(/item\.level\s*<=\s*this\.game\.calculateTotalLevel\(\)/);
@@ -1242,8 +1247,8 @@ describe('死代码删除：showEquipMenu / showUnequipMenu（唯一入口 #equi
 
 describe('UI 拼串：背包格子 / 装备槽 / tooltip / 获得弹窗 / 装备菜单 都带境界', () => {
     it('createItemElement 的 innerHTML 含 q-realm-badge q-realm-N；tooltip 行是「境界: 武者」', () => {
-        const src = readFileSync(new URL('../../game.js', import.meta.url), 'utf8');
-        const fn = src.slice(src.indexOf('createItemElement(item, index, container) {'), src.indexOf('createItemElement(item, index, container) {') + 3500);
+        const src = GAME_ALL_SRC;
+        const fn = src.slice(src.indexOf('P.createItemElement = function (item, index, container)'), src.indexOf('P.createItemElement = function (item, index, container)') + 3500);
         expect(fn).toMatch(/\$\{realmBadge\.className\}/);
         expect(fn).toMatch(/境界: /);
         expect(fn).not.toMatch(/等级: \$\{item\.realmName/);
@@ -1349,7 +1354,7 @@ describe('SaveMigration.migrateEquipmentFields(player, totalLevel, metadata)：�
         expect(() => SaveMigration.migrateEquipmentFields(null, 100, md, ES)).not.toThrow();
     });
     it('game.js 加载存档时调用了它（在 normalizePlayerInventory 之后，传 metadata）', () => {
-        const src = codeOnly(readFileSync(new URL('../../game.js', import.meta.url), 'utf8'));
+        const src = codeOnly(GAME_ALL_SRC);
         expect(src).toMatch(/SaveMigration\.migrateEquipmentFields\(\s*player[\s\S]{0,120}metadata/);
     });
 });
@@ -1629,7 +1634,7 @@ describe('E8：品质扩展字段（craftSuccess / craftNext / disassemble / ref
 
     it('源码契约：equipment.js 不再手抄品质返还 switch / 刷新系数表；game.js 不再手抄 rarityNames', () => {
         const eq = codeOnly(readFileSync(new URL('../../equipment.js', import.meta.url), 'utf8'));
-        const gm = codeOnly(readFileSync(new URL('../../game.js', import.meta.url), 'utf8'));
+        const gm = codeOnly(GAME_ALL_SRC);
         expect(eq).not.toMatch(/case 'white':\s*qualitySpiritStones/);
         expect(eq).not.toMatch(/rarityMultipliers\s*=\s*\{/);
         expect(gm).not.toMatch(/rarityNames\s*=\s*\{/);

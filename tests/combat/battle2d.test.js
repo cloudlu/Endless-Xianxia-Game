@@ -69,6 +69,7 @@ describe('battle2d · 场景生命周期与句柄形状', () => {
     });
 
     it('S7+MapBgm：开战 BGM 接线——MapBgm 在 → playBattle（副本传 id / 野外 null）；不在 → battle-music 兜底（TDZ 回归锁）', async () => {
+        // timeout 加大（2026-12-29 game 拆分后全量 83 worker 并发，这条 3 次 createBattleScene 最重，10s 默认会被资源竞争拖爆；单跑 <3s）
         const { sandbox, Game, flushAll } = await setup();
         const mb = { playBattle: vi.fn(), playMap: vi.fn(), stopAll: vi.fn(), setVolumeSettings: vi.fn() };
         sandbox.window.MapBgm = function () { return mb; };
@@ -95,7 +96,7 @@ describe('battle2d · 场景生命周期与句柄形状', () => {
         await flushAll();
         expect(ps).toHaveBeenCalledWith('battle-music');
         sandbox.window.MapBgm = function () { return mb; };   // 还原（其实每个用例都是新沙箱，这里防手误）
-    });
+    }, 30000);
 
     it('标题 = 怪物所在地图名；背景取该地图对应分段的底图', async () => {
         const { els, texLoaded, game } = await setup({ frameMs: 100 }, { bgIndex: 1, enemy: { name: '龙王', id: 'dragon_king', hp: 50, maxHp: 50, position: { x: 120, z: 0 }, level: 1 } });

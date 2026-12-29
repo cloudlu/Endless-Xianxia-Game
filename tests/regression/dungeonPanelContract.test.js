@@ -1,4 +1,4 @@
-/**
+﻿/**
  * 副本面板（#dungeon-list-container + #dungeon-complete-container）HTML ↔ JS ↔ metadata 契约
  *
  * 背景（L3 Q 版重排）：副本面板是全动态的——壳在 HTML，卡片 / 难度按钮 / 通关奖励全由 game.js 拼样式字符串。
@@ -13,17 +13,24 @@
 import { describe, test, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 
+import { loadGameSrc } from '../utils/loadGameSrc.js';
+
 const HTML = readFileSync(new URL('../../index.html', import.meta.url), 'utf8');
 const norm = s => s.replace(/\r\n/g, '\n');
-const GAME = norm(readFileSync(new URL('../../game.js', import.meta.url), 'utf8'));
+const GAME = loadGameSrc(norm);   // 2026-12-29 game 拆分：5 文件拼接
 
 const START = HTML.indexOf('<div id="dungeon-list-container"');
 const END = HTML.indexOf('<!-- 商店弹窗');
 const PANEL = HTML.slice(START, END);
 
 function method(src, sig) {
-    const i = src.indexOf('    ' + sig);
-    expect(i, sig).toBeGreaterThan(0);
+    // 2026-12-29 game 拆分：壳 class 形态与补丁挂载形态都支持
+    let i = src.indexOf('    ' + sig);
+    if (i < 0) {
+        const name = sig.replace(/^(?:async )?/, '').replace(/\(.*/, '');
+        i = src.indexOf(`    P.` + name + ` = `);
+        expect(i, sig).toBeGreaterThan(0);
+    }
     return src.slice(i, src.indexOf('\n    }\n', i));
 }
 
@@ -44,7 +51,8 @@ describe('副本面板 · HTML ↔ JS id 契约', () => {
     test('关闭按钮由 game.js 绑定（不再 inline onclick 字符串）', () => {
         expect(GAME).toContain("bindEvent('#close-dungeon-list', 'click'");
         expect(GAME).toContain("bindEvent('#close-dungeon-complete', 'click'");
-        const hide = method(GAME, 'hideDungeonList() {');
+        // 2026-12-29 game 拆分：hideDungeonList 在 game-ui-modal.js（挂载形态）
+        const hide = method(GAME, 'P.hideDungeonList = function (');
         expect(hide).toContain("getElementById('dungeon-list-container')");
         expect(hide).toContain("classList.add('hidden')");
     });
@@ -107,7 +115,7 @@ describe('副本面板 · 卡片 / 难度按钮不再拼样式字符串', () => 
         const i = GAME.indexOf("e.target.closest('.dungeon-btn')");
         const body = GAME.slice(i, i + 500);
         expect(body).toMatch(/hideDungeonList\(\)/);
-        expect(GAME).toContain('    hideDungeonList() {');
+        expect(GAME).toContain('P.hideDungeonList = function (');   // 2026-12-29 拆分：挂载形态
     });
 });
 

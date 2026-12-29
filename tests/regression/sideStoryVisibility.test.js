@@ -20,10 +20,11 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { loadRealGame, createGameInstance } from '../utils/loadRealGame.js';
+import { loadGameSrc } from '../utils/loadGameSrc.js';
 import gameMetadata from '../../game-metadata.js';
 
 const MAINQUEST_SRC = readFileSync(new URL('../../mainQuest.js', import.meta.url), 'utf8');
-const GAME_SRC = readFileSync(new URL('../../game.js', import.meta.url), 'utf8');
+const GAME_SRC = loadGameSrc();   // 2026-12-29 game 拆分：5 文件拼接
 
 function mkGame(env, realm = 1, stage = 1) {
     const g = createGameInstance(env.Game);
@@ -56,8 +57,9 @@ describe('外传触达：红点 + 解锁提示', () => {
     });
 
     it('源码契约：attemptBreakthrough 成功路径调用 checkSideStoryUnlocks', () => {
-        const start = GAME_SRC.indexOf('attemptBreakthrough() {');
-        const end = GAME_SRC.indexOf('updateBreakthroughState() {', start);
+        // 2026-12-29 game 拆分：attemptBreakthrough / updateBreakthroughState 在 game-combat-flow.js（挂载形态）
+        const start = GAME_SRC.indexOf('P.attemptBreakthrough = function (');
+        const end = GAME_SRC.indexOf('P.updateBreakthroughState = function (', start);
         const body = GAME_SRC.slice(start, end);
         expect(body).toMatch(/checkSideStoryUnlocks\(/);
     });

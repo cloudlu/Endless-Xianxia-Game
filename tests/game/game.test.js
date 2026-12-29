@@ -7,17 +7,20 @@
 import { describe, test, expect, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { loadRealGame, createGameInstance } from '../utils/loadRealGame.js';
+import { loadGameSrc, normLF } from '../utils/loadGameSrc.js';
 import gameMetadata from '../../game-metadata.js';
 
-const SRC = readFileSync(new URL('../../game.js', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
+const SRC = loadGameSrc(normLF);   // 2026-12-29 game 拆分：5 文件拼接
 const MQ = readFileSync(new URL('../../mainQuest.js', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
 const UI = readFileSync(new URL('../../src/ui/UIManager.js', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
 const fnBody = (name) => {
-    const i = SRC.search(new RegExp(`\\n    (?:async )?${name}\\(`));
+    // 2026-12-29 game 拆分：壳 class 形态 `    name(` 与补丁挂载形态 `    P.name = function` 都支持
+    let i = SRC.search(new RegExp(`\\n    (?:async )?${name}\\(`));
+    if (i < 0) i = SRC.search(new RegExp(`\\n    P\\.${name} = (?:async )?function`));
     if (i < 0) return '';
-    // 到下一个 4 空格缩进的方法 / 类结束
+    // 到下一个 4 空格缩进的方法 / 类结束（含挂载形态与壳收尾）
     const rest = SRC.slice(i + 1);
-    const m = rest.slice(1).search(/\n    (?:[a-zA-Z_$][\w$]*\([^)]*\)\s*\{|\/\*\*|}\n)/);
+    const m = rest.slice(1).search(/\n    (?:[a-zA-Z_$][\w$]*\([^)]*\)\s*\{|P\.\w+ = (?:async )?function\s*\(|\/\*\*|}\n)/);
     return m < 0 ? rest : rest.slice(0, m + 1);
 };
 
@@ -786,13 +789,13 @@ describe('世界地图解锁条件可见（真实 game.js 行为）', () => {
         expect(umbCalled).toBe(false);
         expect(mq.ensureCurrentQuestState()).toBe(false);                             // 幂等
         // game.js 登录流程「同等级恢复进度」分支里调了 ensureCurrentQuestState
-        const src = readFileSync(new URL('../../game.js', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
+        const src = loadGameSrc(normLF);
         expect(src).toMatch(/恢复已有进度[\s\S]{0,400}ensureCurrentQuestState\(\)[\s\S]{0,200}updateMainQuestUI\(\)/);
         expect(src).toMatch(/ensureMapState\([\s\S]{0,400}ensureMapProgress\(this\.persistentState, this\.metadata\)/);
     });
 
     test('章节门槛接线：battle:victory{isBoss, enemy} → onChapterBossKilled(enemy)（副本 dungeonId 不算）；qchapter.js 传送门是 PIXI 场景层物件 → useMapPortal', () => {
-        const src = readFileSync(new URL('../../game.js', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
+        const src = loadGameSrc(normLF);
         expect(src).toMatch(/eventManager\.on\('battle:victory', \(e\) => \{\s*const enemy = e && e\.data && e\.data\.enemy;\s*if \(!enemy \|\| !enemy\.isBoss \|\| e\.data\.dungeonId\) return;\s*if \(typeof this\.onChapterBossKilled === 'function'\) this\.onChapterBossKilled\(enemy\);/);
         const q = readFileSync(new URL('../../qchapter.js', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
         // 地图间传送门（2026-12-22 迁入 PIXI 场景层：DOM 门永远画在 canvas 上 → 门体盖底座 / 人物走近被挡头，无解）：
@@ -851,7 +854,7 @@ describe('世界地图解锁条件可见（真实 game.js 行为）', () => {
     });
 
     test('源码契约：travelToMap / getAvailableMaps / showMapSelectionPanel 都走 getMapUnlockHint，不各拼各的', () => {
-        const src = readFileSync(new URL('../../game.js', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
+        const src = loadGameSrc(normLF);
         const travel = fnBody('travelToMap');
         expect(travel).toContain('this.getMapUnlockHint(targetMapType)');
         expect(fnBody('getAvailableMaps')).toContain('this.getMapUnlockHint(');
@@ -876,12 +879,14 @@ describe('回归：mapNames 全覆盖（图鉴地图分类名不再显示 mapId�
 });
 
 describe('掌门 = 剧情入口（任务归任务榜，剧情归掌门——用户 2026-12-28）', () => {
-    const GSRC = readFileSync(new URL('../../game.js', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
+    const GSRC = loadGameSrc(normLF);
     const gfn = (name) => {
-        const i = GSRC.search(new RegExp('\\n    (?:async )?' + name + '\\('));
+        // 2026-12-29 game 拆分：壳 class 形态与补丁挂载形态都支持
+        let i = GSRC.search(new RegExp('\\n    (?:async )?' + name + '\\('));
+        if (i < 1) i = GSRC.search(new RegExp('\\n    P\\.' + name + ' = (?:async )?function'));
         if (i < 1) return '';
         const rest = GSRC.slice(i + 1);
-        const m = rest.slice(1).search(/\n    (?:[a-zA-Z_$][\w$]*\([^)]*\)\s*\{|\/\*\*|}\n)/);
+        const m = rest.slice(1).search(/\n    (?:[a-zA-Z_$][\w$]*\([^)]*\)\s*\{|P\.\w+ = (?:async )?function\s*\(|\/\*\*|}\n)/);
         return m < 0 ? rest : rest.slice(0, m + 1);
     };
 

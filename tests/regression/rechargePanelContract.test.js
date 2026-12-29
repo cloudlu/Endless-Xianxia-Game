@@ -1,4 +1,4 @@
-/**
+﻿/**
  * 充值面板（#recharge-modal）+ 仙玉商店面板（#vip-shop-modal）HTML ↔ JS 契约
  *
  * 背景（L3 Q 版重排）：
@@ -14,9 +14,11 @@
 import { describe, test, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 
+import { loadGameSrc } from '../utils/loadGameSrc.js';
+
 const HTML = readFileSync(new URL('../../index.html', import.meta.url), 'utf8');
 const norm = s => s.replace(/\r\n/g, '\n');
-const GAME = norm(readFileSync(new URL('../../game.js', import.meta.url), 'utf8'));
+const GAME = loadGameSrc(norm);   // 2026-12-29 game 拆分：5 文件拼接
 
 function tag(html, id) {
     const m = html.match(new RegExp(`<\\w+[^<>]*\\bid="${id}"[^<>]*>`));
@@ -34,8 +36,13 @@ function slice(from, to) {
 const RECHARGE = slice('<div id="recharge-modal"', '<!-- ==================== 仙玉商店弹窗');
 const VIPSHOP = slice('<div id="vip-shop-modal"', '<!-- 图鉴弹窗');
 function method(src, sig) {
-    const i = src.indexOf('    ' + sig);
-    expect(i, sig).toBeGreaterThan(0);
+    // 2026-12-29 game 拆分：壳 class 形态与补丁挂载形态都支持；async 方法名去前缀
+    let i = src.indexOf('    ' + sig);
+    if (i < 0) {
+        const name = sig.replace(/^(?:async )?/, '').replace(/\(.*/, '');
+        i = src.indexOf(`    P.` + name + ` = `);
+        expect(i, sig).toBeGreaterThan(0);
+    }
     return src.slice(i, src.indexOf('\n    }\n', i));
 }
 const BARE_COLOR = /(?<![\w-])text-(gold|accent|spirit|primary)(?![\w-])/;

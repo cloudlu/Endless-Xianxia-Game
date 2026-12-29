@@ -17,11 +17,12 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { loadRealGame, createGameInstance } from '../utils/loadRealGame.js';
+import { loadGameSrc } from '../utils/loadGameSrc.js';
 import gameMetadata from '../../game-metadata.js';
 
 const ROOT = new URL('../../', import.meta.url);
 const read = (f) => readFileSync(new URL(f, ROOT), 'utf8');
-const GAME_SRC = read('game.js');
+const GAME_SRC = loadGameSrc();   // 2026-12-29 game 拆分：5 文件拼接
 const MAP_SRC = ['map.js', 'map-spawn.js', 'map-minimap.js', 'map-nav.js'].map(read).join('\n;\n');   // 2026-12-29 拆分：4 文件拼接
 const INDEX_SRC = read('index.html');
 const DAILY_SRC = read('dailyQuest.js');
@@ -146,7 +147,8 @@ describe('宗门 · game.js 规则（真实方法）', () => {
 
     it('showMapSelectionPanel()（迷雾版）：地标坐标 / 图标来自 metadata.worldMapLandmarks（宗门在表里、和野外同表）；没有圆圈节点 / 连线；当前在宗门 → current 且点击只关弹窗，在野外 → sect-home 且 travelToMap(sect)', () => {
         // 直接读源码：方法内不再写死坐标，全部查 metadata.worldMapLandmarks
-        const body = GAME_SRC.slice(GAME_SRC.indexOf('showMapSelectionPanel() {'), GAME_SRC.indexOf('showSimpleMapModal(html) {'));
+        // 2026-12-29 game 拆分：showMapSelectionPanel / showSimpleMapModal 都在 game-world.js（挂载形态）
+        const body = GAME_SRC.slice(GAME_SRC.indexOf('P.showMapSelectionPanel = function ('), GAME_SRC.indexOf('P.showSimpleMapModal = function ('));
         expect(body).not.toContain('mapPositions');                 // 旧的手写坐标表已删
         expect(body).not.toContain('SECT_POS');
         expect(body).toContain('this.metadata.worldMapLandmarks');

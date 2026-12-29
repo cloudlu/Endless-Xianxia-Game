@@ -1,4 +1,4 @@
-/**
+﻿/**
  * 商店面板（#shop-modal）HTML ↔ JS ↔ metadata 契约
  *
  * 背景（L3 Q 版重排）：旧商店是 7 张写死在 HTML 里的商品卡（6 瓶药 + 1 装备箱），
@@ -11,17 +11,24 @@
 import { describe, test, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 
+import { loadGameSrc } from '../utils/loadGameSrc.js';
+
 const HTML = readFileSync(new URL('../../index.html', import.meta.url), 'utf8');
 const norm = s => s.replace(/\r\n/g, '\n');
-const GAME = norm(readFileSync(new URL('../../game.js', import.meta.url), 'utf8'));
+const GAME = loadGameSrc(norm);   // 2026-12-29 game 拆分：5 文件拼接
 
 const PANEL_START = HTML.indexOf('<div id="shop-modal"');
 const PANEL_END = HTML.indexOf('<!-- 背包模态框');
 const PANEL = HTML.slice(PANEL_START, PANEL_END);
 
 function method(src, sig) {
-    const i = src.indexOf('    ' + sig);
-    expect(i, sig).toBeGreaterThan(0);
+    // 2026-12-29 game 拆分：壳 class 形态与补丁挂载形态都支持
+    let i = src.indexOf('    ' + sig);
+    if (i < 0) {
+        const name = sig.replace(/^(?:async )?/, '').replace(/\(.*/, '');
+        i = src.indexOf(`    P.` + name + ` = `);
+        expect(i, sig).toBeGreaterThan(0);
+    }
     return src.slice(i, src.indexOf('\n    }\n', i));
 }
 

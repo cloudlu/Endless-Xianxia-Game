@@ -1,4 +1,4 @@
-/**
+﻿/**
  * 主界面 HUD 两块浮层的行为 / 外观契约：战斗日志窗口 + 敌人详情卡
  *
  * 背景（2026-12-17 玩家 report）：
@@ -16,10 +16,11 @@
  */
 import { describe, test, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
+import { loadGameSrc } from '../utils/loadGameSrc.js';
 
 const norm = s => s.replace(/\r\n/g, '\n');
 const HTML = readFileSync(new URL('../../index.html', import.meta.url), 'utf8');
-const GAME = norm(readFileSync(new URL('../../game.js', import.meta.url), 'utf8'));
+const GAME = loadGameSrc(norm);   // 2026-12-29 game 拆分：5 文件拼接
 const MAP = norm(['map.js', 'map-spawn.js', 'map-minimap.js', 'map-nav.js'].map(f => readFileSync(new URL(`../../${f}`, import.meta.url), 'utf8')).join('\n;\n'));   // 2026-12-29 拆分：4 文件拼接
 // 2026-12-29 qmap 拆分：QMAP 涉及输入拾取（input）与每帧驱动（actors）两文件，拼接断言
 const QMAP = norm(['qmap-input.js', 'qmap-actors.js'].map(f => readFileSync(new URL(`../../${f}`, import.meta.url), 'utf8')).join('\n'));
@@ -80,7 +81,8 @@ describe('战斗日志 · 壳（index.html）', () => {
 
 describe('战斗日志 · 行为（game.js）', () => {
     test('toggleBattleLogWindow 是显示 / 隐藏切换（不再展开 / 最小化），不写 innerHTML 换图标', () => {
-        const i = GAME.indexOf('toggleBattleLogWindow(forceOpen) {');
+        // 2026-12-29 game 拆分：toggleBattleLogWindow 在 game-combat-flow.js（挂载形态）
+        const i = GAME.indexOf('P.toggleBattleLogWindow = function (forceOpen)');
         expect(i).toBeGreaterThan(0);
         const body = GAME.slice(i, GAME.indexOf('\n    }', i));
         expect(body).toContain("localStorage.setItem('battleLogOpen'");
@@ -92,7 +94,8 @@ describe('战斗日志 · 行为（game.js）', () => {
         expect(GAME).toContain("localStorage.getItem('battleLogOpen')");
         expect(GAME).toMatch(/this\.restoreBattleLogWindow\(\);/);
         expect(GAME).toMatch(/document\.addEventListener\('pointerdown',\s*\(event\)\s*=>\s*\{\s*this\.closeBattleLogIfOutside\(event\)/);
-        const i = GAME.indexOf('closeBattleLogIfOutside(event) {');
+        // 2026-12-29 game 拆分：closeBattleLogIfOutside 在 game-combat-flow.js（挂载形态）
+        const i = GAME.indexOf('P.closeBattleLogIfOutside = function (event)');
         expect(i).toBeGreaterThan(0);
         const body = GAME.slice(i, GAME.indexOf('\n    }', i));
         expect(body).toContain("closest('#battle-log-window, #battle-log-fab')");
@@ -249,7 +252,7 @@ describe('S8.2 战斗震荡开关（settings.cameraShake）', () => {
     });
 
     test('game.js 契约：openSettingsModal 读 settings.cameraShake 回填勾选框；bindEvent change 写回 + 存档（照抄 suppressionConfirm 模式）', () => {
-        const src = read('game.js');
+        const src = GAME;   // 2026-12-29 拆分：openSettingsModal 在 game-ui-modal.js（5 文件拼接已含）
         expect(src).toContain("getElementById('settings-camera-shake')");
         expect(src).toContain("bindEvent('#settings-camera-shake'");
         expect(src).toMatch(/settings-modal[\s\S]{0,600}settings-camera-shake/);   // openSettingsModal 段

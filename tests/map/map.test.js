@@ -16,6 +16,7 @@ import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
 import { createMockGame } from '../utils/TestHelper.js';
 import { loadRealGame, createGameInstance } from '../utils/loadRealGame.js';
+import { loadGameSrc } from '../utils/loadGameSrc.js';
 import gameMetadata from '../../game-metadata.js';
 
 // 加载真实 sizes.js：浏览器全局脚本，沙箱里给个 module 让它导出
@@ -849,15 +850,15 @@ describe('卷轴地图 · onMapChanged（切图重建场景）', () => {
     });
 
     it('"刷新敌人"按钮绑定到 refreshSceneEnemies（契约：不能只调 generateMiniMap）', () => {
-        const src = readFileSync(new URL('../../game.js', import.meta.url), 'utf8');
+        const src = loadGameSrc();
         const body = src.slice(src.indexOf("bindEvent('#refresh-enemy-btn'"), src.indexOf("bindEvent('#spawn-quest-boss-btn'"));
         expect(body).toContain('this.refreshSceneEnemies()');
         expect(body).not.toMatch(/this\.generateMiniMap\(\)/);
     });
 
     it('travelToMap 在 generateMiniMap 之后调用 onMapChanged（契约）', () => {
-        const src = readFileSync(new URL('../../game.js', import.meta.url), 'utf8');
-        const body = src.slice(src.indexOf('travelToMap(targetMapType'), src.indexOf('getAvailableMaps()'));
+        const src = loadGameSrc();
+        const body = src.slice(src.indexOf('P.travelToMap = function (targetMapType'), src.indexOf('P.getMapUnlockHint = function'));
         expect(body).toMatch(/this\.generateMiniMap\(\);[\s\S]*?this\.onMapChanged\(\)/);
     });
 });
@@ -865,7 +866,7 @@ describe('卷轴地图 · onMapChanged（切图重建场景）', () => {
 describe('卷轴地图 · 重新登录落在上次所在段的开头（persistentState.mapZone）', () => {
     const P = loadMap();
     let game;
-    const GAME_SRC = readFileSync(new URL('../../game.js', import.meta.url), 'utf8');
+    const GAME_SRC = loadGameSrc();
     class Vec3 { constructor(x, y, z) { this.x = x; this.y = y; this.z = z; } clone() { return new Vec3(this.x, this.y, this.z); } copyFrom(v) { this.x = v.x; this.y = v.y; this.z = v.z; return this; } }
     beforeEach(() => {
         game = withMapMethods(createMockGame(), P);
@@ -882,7 +883,8 @@ describe('卷轴地图 · 重新登录落在上次所在段的开头（persisten
     });
 
     it('切图（travelToMap）落点：默认 mapZone 0 + **清目标图续玩章节**（2026-12-24 用户规则「传送阵出现在出入相接的地方，地图内部只有退出重登 / 刷新才从上一次所在章节开始」——旧记忆复燃会落在图中间第 3 章）；entry: end（从下一张图的村口传送阵回来）→ 2 + mapAtEnd + 最后一章', () => {
-        const body = GAME_SRC.slice(GAME_SRC.indexOf('travelToMap(targetMapType'), GAME_SRC.indexOf('getAvailableMaps()'));
+        // 2026-12-29 game 拆分：travelToMap 在 game-world.js（挂载形态）
+        const body = GAME_SRC.slice(GAME_SRC.indexOf('P.travelToMap = function (targetMapType'), GAME_SRC.indexOf('P.getMapUnlockHint = function'));
         expect(body).toMatch(/const atEnd = entry === 'end' && !toSect;/);
         // 默认（非 atEnd）：delete mapChapter[targetMapType]——传送进图一律落村口第 1 章，不续玩上次章节
         expect(body).toMatch(/else \{[\s\S]{0,200}delete this\.persistentState\.mapChapter\[targetMapType\];\s*\}/);
@@ -923,7 +925,8 @@ describe('卷轴地图 · 重新登录落在上次所在段的开头（persisten
     });
 
     it('保存存档（saveGameState）时，在地图场景里就把当前所在段写进 persistentState.mapZone；战斗中 / 没场景时不碰旧值（契约）', () => {
-        const start = GAME_SRC.indexOf('async saveGameState(');
+        // 2026-12-29 game 拆分：saveGameState 随战斗日志区段进了 game-combat-flow.js（挂载形态）
+        const start = GAME_SRC.indexOf('P.saveGameState = async function (');
         const body = GAME_SRC.slice(start, GAME_SRC.indexOf('await response.json()', start));
         // 必须在序列化之前算好（JSON.stringify 取的是那一刻的 persistentState）
         expect(body).toMatch(/this\._recordMapZone\(\);[\s\S]*?JSON\.stringify\(\{\s*gameState:\s*this\.persistentState\s*\}\)/);

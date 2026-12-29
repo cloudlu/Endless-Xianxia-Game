@@ -16,7 +16,9 @@ import gameMetadata from '../../game-metadata.js';
 
 const TOAST_SRC = readFileSync(new URL('../../src/ui/Toast.js', import.meta.url), 'utf8');
 const AUDIO_SRC = readFileSync(new URL('../../src/audio/AudioManager.js', import.meta.url), 'utf8');
-const GAME_SRC = readFileSync(new URL('../../game.js', import.meta.url), 'utf8');
+import { loadGameSrc } from '../utils/loadGameSrc.js';
+
+const GAME_SRC = loadGameSrc(s => s.replace(/\r\n/g, '\n'));   // 2026-12-29 game 拆分：5 文件拼接
 
 describe('突破表现：小境界文案 + 声音 + 动画', () => {
     it('Toast：突破 sub 带小境界阶数「炼气5阶·中期」而不是裸段名「炼气中期」', () => {
@@ -46,22 +48,23 @@ describe('突破表现：小境界文案 + 声音 + 动画', () => {
     });
 
     it('game.js：attemptBreakthrough 成功路径调 playBreakthroughFx（动画入口）', () => {
-        const start = GAME_SRC.indexOf('attemptBreakthrough() {');
-        const body = GAME_SRC.slice(start, GAME_SRC.indexOf('updateBreakthroughState() {', start));
+        // 2026-12-29 game 拆分：attemptBreakthrough / updateBreakthroughState 在 game-combat-flow.js（挂载形态）
+        const start = GAME_SRC.indexOf('P.attemptBreakthrough = function (');
+        const body = GAME_SRC.slice(start, GAME_SRC.indexOf('P.updateBreakthroughState = function (', start));
         expect(body).toMatch(/playBreakthroughFx\(/);
     });
 
     it('game.js：playBreakthroughFx 存在——建临时 DOM 层 + 播完自动移除（用完即删）', () => {
-        expect(GAME_SRC).toMatch(/playBreakthroughFx\s*\(realmIndex,\s*stageNum\)\s*\{/);
-        const start = GAME_SRC.indexOf('playBreakthroughFx(realmIndex, stageNum) {');
+        expect(GAME_SRC).toMatch(/P\.playBreakthroughFx = function \(realmIndex,\s*stageNum\)/);
+        const start = GAME_SRC.indexOf('P.playBreakthroughFx = function (realmIndex, stageNum)');
         const body = GAME_SRC.slice(start, GAME_SRC.indexOf('updateBreakthroughState', start));
         expect(body).toContain('breakthrough-fx');       // 层 id / class 标记
         expect(body).toContain('remove()');              // 自动清理
     });
 
     it('game.js：成功弹窗文案带小境界阶数「炼气5阶」而不是裸段名', () => {
-        const start = GAME_SRC.indexOf('attemptBreakthrough() {');
-        const body = GAME_SRC.slice(start, GAME_SRC.indexOf('updateBreakthroughState() {', start));
+        const start = GAME_SRC.indexOf('P.attemptBreakthrough = function (');
+        const body = GAME_SRC.slice(start, GAME_SRC.indexOf('P.updateBreakthroughState = function (', start));
         expect(body).toMatch(/stageName\}\$\{realm\.currentStage\}阶/);
     });
 });

@@ -1,4 +1,4 @@
-/**
+﻿/**
  * 图鉴面板（#collection-modal）HTML ↔ collectionPanel.js 契约
  *
  * 背景（L3 Q 版重排）：
@@ -15,10 +15,11 @@
  */
 import { describe, test, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
+import { loadGameSrc } from '../utils/loadGameSrc.js';
 
 const HTML = readFileSync(new URL('../../index.html', import.meta.url), 'utf8');
 const norm = s => s.replace(/\r\n/g, '\n');
-const GAME = norm(readFileSync(new URL('../../game.js', import.meta.url), 'utf8'));
+const GAME = loadGameSrc(norm);   // 2026-12-29 game 拆分：5 文件拼接
 const PANEL = norm(readFileSync(new URL('../../collectionPanel.js', import.meta.url), 'utf8'));
 
 function tag(html, id) {
@@ -36,8 +37,13 @@ function slice(from, to) {
 }
 const SHELL = slice('<div id="collection-modal"', '<!-- 事件系统');
 function method(src, sig) {
-    const i = src.indexOf('    ' + sig);
-    expect(i, sig).toBeGreaterThan(0);
+    // 2026-12-29 game 拆分：壳 class 形态与补丁挂载形态都支持
+    let i = src.indexOf('    ' + sig);
+    if (i < 0) {
+        const name = sig.replace(/^(?:async )?/, '').replace(/\(.*/, '');
+        i = src.indexOf(`    P.` + name + ` = `);
+        expect(i, sig).toBeGreaterThan(0);
+    }
     return src.slice(i, src.indexOf('\n    }\n', i));
 }
 /** 长方法：从签名切到下一个 4 空格缩进的方法 / 注释段开头 */

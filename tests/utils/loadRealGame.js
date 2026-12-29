@@ -81,7 +81,15 @@ export function loadRealGame({ frameMs = 250, files = [], without = [] } = {}) {
     const context = vm.createContext(sandbox);
     // class 声明是词法绑定，不会挂到全局对象上，因此在脚本末尾显式取值
     const getGame = () => vm.runInContext('EndlessCultivationGame', context);
-    vm.runInContext(readFileSync(join(ROOT, 'game.js'), 'utf8'), context, { filename: 'game.js' });
+    // Set 去重贯穿全程（2026-12-29 game 拆分）：主加载点与补丁循环共享 loaded 集——
+    // 调用方显式传 files: ['game.js'] 时不会双重加载（vm 里 class 词法绑定，重复执行直接 SyntaxError）。
+    const loaded = new Set();
+    const loadOne = (f) => {
+        if (loaded.has(f) || without.includes(f)) return;
+        loaded.add(f);
+        vm.runInContext(readFileSync(join(ROOT, f), 'utf8'), context, { filename: f });
+    };
+    loadOne('game.js');   // 类壳最先：constructor 状态区 / static / getter / init 生命周期 / 存档迁移
     // sizes.js：地图坐标基准（SIZES.MAP_HALF_WIDTH / GROUND_Y / 碰撞阈值）。与 index.html 的脚本顺序一致——
     // game.js 之后、其余脚本之前；map.js::_mapBoundary / battle2d.js::_b2dLoadBg 等会读它
     {
@@ -97,16 +105,14 @@ export function loadRealGame({ frameMs = 250, files = [], without = [] } = {}) {
     // qmap-core → qmap-input/sect/actors（2026-12-29 拆分，TODO L107）：core 建 QM 命名空间必须最先，与 index.html 顺序一致。
     // map → map-spawn/minimap/nav（2026-12-29 拆分，TODO L116）：map.js 场景生命周期最先，与 index.html 顺序一致。
     // Set 去重：调用方显式传 files: ['map.js', …] 时不再重复加载（vm 里顶层 const 重复声明会直接 SyntaxError）。
-    // battle2d → battle2d-anim/combat（2026-12-29 拆分，TODO L120）：battle2d.js 建 B2D 命名空间最先，与 index.html 顺序一致。
+    // game → game-world/combat-flow/inventory/ui-modal（2026-12-29 拆分，TODO L116）：类壳最先（上面 loadOne），补丁随后。
     const scriptList = [
+        'game-world.js', 'game-combat-flow.js', 'game-inventory.js', 'game-ui-modal.js',
         'qart.js', 'qfacing.js', 'qbar.js', 'battle2d.js', 'battle2d-anim.js', 'battle2d-combat.js', 'src/combat/EnemyScaling.js', 'src/combat/SkillFx.js', 'src/combat/CombatEngine.js',
         'qmap-core.js', 'qmap-input.js', 'qmap-sect.js', 'qmap-actors.js',
         'map.js', 'map-spawn.js', 'map-minimap.js', 'map-nav.js', ...files,
     ];
-    for (const f of [...new Set(scriptList)]) {
-        if (without.includes(f)) continue;
-        vm.runInContext(readFileSync(join(ROOT, f), 'utf8'), context, { filename: f });
-    }
+    for (const f of scriptList) loadOne(f);
 
     /** 反复执行 rAF 队列直到为空；每次 Date.now() 读取都会推进一帧（见 FakeDate），动画会自然走到终点 */
     const flushRaf = () => {
