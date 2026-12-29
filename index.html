@@ -554,6 +554,11 @@
         /* 资源胶囊图标（B10）：有 Q 版图时 <img class="hud-pill-img"> 插在 FA <i> 前面并遮住它；图 404 → img 自删，FA 自动回来 */
         .hud-pill-img { width: 16px; height: 16px; object-fit: contain; display: block; flex-shrink: 0; }
         .hud-pill-img + i.fa { display: none; }
+
+        /* 货币 / 资源小图（2026-12-29）：弹窗价签 / 余额条 / 奖励行里的仙玉 / 灵石图标（qart.js::resIconImg 生成）。
+           图 404 → img 换回 data-fa 里的 FA 字形（和 B2 / B3 同一套 onerror 写法），FA 永远兜底 */
+        .q-res-img { width: 13px; height: 13px; object-fit: contain; vertical-align: -2px; display: inline-block; }
+        .q-res-btn-img { width: 15px; height: 15px; }
         .hud-sep {
             width: 2px;
             height: 22px;
@@ -1222,6 +1227,12 @@
         /* ===== 灵兽面板：预览舞台 / 灵兽卡 / 品质徽章 ===== */
         .q-pet-preview { position: relative; background: linear-gradient(180deg, #E8F5F0 0%, #D3EEE4 60%, #BFE3D3 100%); border: 2px solid #3D2B2B; box-shadow: inset 0 3px 0 0 rgba(61, 43, 43, 0.08); }
         .q-pet-preview-label { position: absolute; left: 12px; bottom: 6px; padding: 2px 10px; border-radius: 999px; background: #FFFFFF; border: 1.5px solid rgba(61, 43, 43, 0.35); color: #3D2B2B; font-size: 12px; font-weight: 700; }
+
+        /* 灵兽蛋孵化区（2026-12-29 灵兽园玩法）：复用商店价签 .q-shop-price / .q-buy 词汇 */
+        .q-pet-egg-item { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 12px; background: #FDF1DC; border: 2px solid rgba(61, 43, 43, 0.12); }
+        .q-pet-egg-img { width: 40px; height: 40px; object-fit: contain; flex-shrink: 0; }
+        .q-pet-egg-item .q-buy { display: inline-flex; align-items: center; gap: 6px; }
+        .q-pet-egg-item .q-shop-price { font-size: 11px; padding: 1px 7px; }
         .q-pet-card { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 10px 12px; border-radius: 14px; background: #FFFFFF; border: 2px solid rgba(61, 43, 43, 0.15); cursor: pointer; transition: background 0.15s, border-color 0.15s, transform 0.15s; }
         .q-pet-card:hover { background: #FDF1DC; border-color: #3D2B2B; }
         .q-pet-card:active { transform: translateY(1px); }
@@ -2269,10 +2280,10 @@
                     <i class="fa fa-times"></i>
                 </button>
             </div>
-            <!-- 余额条 -->
+            <!-- 余额条（图标走 Q 版灵石图，404 回退 FA coins） -->
             <div class="flex items-center justify-between px-5 py-2.5 border-b-2 border-ink/10 text-sm shrink-0">
                 <div class="flex items-center gap-2">
-                    <i class="fa fa-coins text-gold"></i>
+                    <img class="q-res-img" src="Images/qstyle/res-spirit-stone-cut.webp" alt="" data-fa="<i class='fa fa-coins text-gold'></i>" onerror="this.outerHTML=this.dataset.fa">
                     <span class="text-ink-soft">我的灵石：</span>
                     <span id="shop-balance" class="text-ink font-bold text-base tabular-nums">0</span>
                 </div>
@@ -2716,7 +2727,7 @@
                 <p id="instant-complete-quest-name" class="text-base font-bold text-spirit-ink"></p>
             </div>
             <div class="flex items-center justify-center gap-2 mb-5 text-sm">
-                <i class="fa fa-gem text-spirit"></i>
+                <img class="q-res-img" src="Images/qstyle/res-jade-cut.webp" alt="" data-fa="<i class='fa fa-gem text-spirit'></i>" onerror="this.outerHTML=this.dataset.fa">
                 <span class="text-ink-soft">消耗：</span>
                 <span id="instant-complete-cost" class="text-spirit-ink font-bold text-xl tabular-nums">0</span>
                 <span class="text-ink-soft">仙玉</span>
@@ -2786,17 +2797,17 @@
         <div class="bg-paper rounded-2xl w-11/12 max-w-2xl max-h-[90vh] flex flex-col overflow-hidden border-2 border-ink/80 shadow-[0_8px_0_0_#3D2B2B]">
             <div class="flex justify-between items-center px-5 py-3.5 border-b-2 border-ink/10 shrink-0">
                 <h2 class="text-xl font-bold text-ink flex items-center gap-2">
-                    <i class="fa fa-gem text-spirit"></i> 仙玉充值
+                    <img class="q-res-img" src="Images/qstyle/res-jade-cut.webp" alt="" data-fa="<i class='fa fa-gem text-spirit'></i>" onerror="this.outerHTML=this.dataset.fa"> 仙玉充值
                 </h2>
                 <button id="close-recharge-modal" class="q-close" aria-label="关闭">
                     <i class="fa fa-times"></i>
                 </button>
             </div>
             <div class="overflow-y-auto p-5 flex flex-col gap-4">
-                <!-- 当前状态 -->
+                <!-- 当前状态（仙玉图标走 Q 版图，404 回退 FA gem） -->
                 <div class="q-inset rounded-2xl px-4 py-3 flex items-center gap-4 text-sm">
                     <div class="flex items-center gap-2">
-                        <i class="fa fa-gem text-spirit"></i>
+                        <img class="q-res-img" src="Images/qstyle/res-jade-cut.webp" alt="" data-fa="<i class='fa fa-gem text-spirit'></i>" onerror="this.outerHTML=this.dataset.fa">
                         <span class="text-ink-soft">当前仙玉:</span>
                         <span id="recharge-jade-balance" class="text-ink font-bold text-base tabular-nums">0</span>
                     </div>
@@ -2833,16 +2844,16 @@
                     <i class="fa fa-times"></i>
                 </button>
             </div>
-            <!-- 仙玉余额 -->
+            <!-- 仙玉余额（图标走 Q 版仙玉图，404 回退 FA gem） -->
             <div class="flex items-center justify-between px-5 py-2.5 border-b-2 border-ink/10 text-sm shrink-0">
                 <div class="flex items-center gap-2">
-                    <i class="fa fa-gem text-spirit"></i>
+                    <img class="q-res-img" src="Images/qstyle/res-jade-cut.webp" alt="" data-fa="<i class='fa fa-gem text-spirit'></i>" onerror="this.outerHTML=this.dataset.fa">
                     <span class="text-ink-soft">仙玉余额:</span>
                     <span id="vip-shop-jade-balance" class="text-ink font-bold text-base tabular-nums">0</span>
                 </div>
                 <!-- 充值入口（2026-12-19 起只在仙玉阁 → 仙玉商店里；dock 充值按钮已删）：关闭仙玉商店再开充值卡密弹窗 -->
                 <button id="vip-shop-recharge-btn" class="px-3 py-1.5 rounded-lg bg-gradient-to-r from-gold-dark to-gold text-black text-xs font-medium hover:opacity-80 transition-opacity flex items-center gap-1">
-                    <i class="fa fa-gem"></i> 充值卡密
+                    <img class="q-res-img q-res-btn-img" src="Images/qstyle/res-jade-cut.webp" alt="" data-fa="<i class='fa fa-gem'></i>" onerror="this.outerHTML=this.dataset.fa"> 充值卡密
                 </button>
             </div>
             <!-- 购买消息 -->

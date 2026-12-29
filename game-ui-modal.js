@@ -1100,6 +1100,9 @@
         const balance = document.getElementById('shop-balance');
         if (balance) balance.textContent = stones;
 
+        const QArt = typeof window !== 'undefined' ? window.QArt : null;
+        const stoneIcon = (QArt && typeof QArt.resIconImg === 'function') ? QArt.resIconImg('spirit-stone', 'fa-coins') : '<i class="fa fa-coins"></i>';
+
         container.innerHTML = items.map(item => {
             const key = iconKey(item);
             const canAfford = stones >= item.price;
@@ -1113,7 +1116,7 @@
                         <h4 class="text-sm font-bold text-ink">${item.name}</h4>
                         <p class="text-xs text-ink-soft leading-snug mt-0.5">${item.description}</p>
                         <div class="flex items-center gap-2 mt-1.5">
-                            <span class="q-shop-price"><i class="fa fa-coins"></i>${item.price}</span>
+                            <span class="q-shop-price">${stoneIcon}${item.price}</span>
                             ${!canAfford ? '<span class="q-shop-broke">灵石不足</span>' : ''}
                         </div>
                     </div>
@@ -1305,11 +1308,13 @@
         const container = document.getElementById('recharge-packages');
         if (!container) return;
 
+        const QArt = typeof window !== 'undefined' ? window.QArt : null;
+        const jadeIcon = (QArt && typeof QArt.resIconImg === 'function') ? QArt.resIconImg('jade', 'fa-gem') : '<i class="fa fa-gem"></i>';
         const packages = this.vipSystem.getRechargeCodes();
         container.innerHTML = packages.length ? packages.map((pkg) => `
             <div class="q-card px-4 py-3 flex items-center justify-between">
                 <span class="text-ink font-bold text-sm">${pkg.label}</span>
-                <span class="q-tag q-tag-purple"><i class="fa fa-gem mr-1"></i>${pkg.jade}仙玉</span>
+                <span class="q-tag q-tag-purple">${jadeIcon}${pkg.jade}仙玉</span>
             </div>
         `).join('') : '<div class="col-span-2 text-ink-soft text-xs py-2 text-center">暂无套餐信息</div>';
     }
@@ -1319,6 +1324,8 @@
         const container = document.getElementById('vip-shop-items');
         if (!container) return;
 
+        const QArt = typeof window !== 'undefined' ? window.QArt : null;
+        const jadeIcon = (QArt && typeof QArt.resIconImg === 'function') ? QArt.resIconImg('jade', 'fa-gem') : '<i class="fa fa-gem"></i>';
         const jade = this.persistentState.resources?.jade || 0;
         const ICONS = {
             box: 'fa-box-open', purple: 'fa-box-open', gold: 'fa-box-open', rainbow: 'fa-box-open',
@@ -1348,7 +1355,7 @@
                         <h4 class="text-sm font-bold text-ink">${item.name}</h4>
                         <p class="text-xs text-ink-soft leading-snug mt-0.5">${item.desc}</p>
                         <div class="flex items-center gap-2 mt-1.5">
-                            <span class="q-shop-price"><i class="fa fa-gem"></i>${item.jade}</span>
+                            <span class="q-shop-price">${jadeIcon}${item.jade}</span>
                             ${!canAfford ? '<span class="q-shop-broke">仙玉不足</span>' : ''}
                         </div>
                     </div>
@@ -1785,11 +1792,13 @@
         // 渲染奖励（样式走 .q-tag-*，颜色按资源语义）
         const rewardDiv = document.getElementById('dungeon-reward');
         if (rewardDiv) {
+            const QArt = typeof window !== 'undefined' ? window.QArt : null;
             let rewardHtml = '<h3 class="text-2xl font-bold text-gold-ink mb-4"><i class="fa fa-trophy mr-2"></i>副本通关！</h3>';
             rewardHtml += '<div class="flex flex-wrap justify-center gap-2">';
 
             if (reward.spirit_stones) {
-                rewardHtml += `<span class="q-tag q-tag-blue"><i class="fa fa-gem mr-1"></i>灵石 +${reward.spirit_stones.toLocaleString()}</span>`;
+                const stoneIcon2 = (QArt && typeof QArt.resIconImg === 'function') ? QArt.resIconImg('spirit-stone', 'fa-coins') : '<i class="fa fa-coins"></i>';
+                rewardHtml += `<span class="q-tag q-tag-blue">${stoneIcon2}灵石 +${reward.spirit_stones.toLocaleString()}</span>`;
             }
 
             if (reward.herbs) {

@@ -56,7 +56,8 @@ describe('充值面板 #recharge-modal', () => {
         expect(RECHARGE).not.toMatch(/backdrop-blur/);
         expect(RECHARGE).not.toMatch(/\btext-light\/\d\d\b/);
         expect(RECHARGE).not.toMatch(/\btext-(yellow|purple|red|green|blue)-[234]00\b/);
-        const offenders = [...RECHARGE.matchAll(/<(\w+)([^>]*)>/g)].filter(m => BARE_COLOR.test(m[2]) && m[1] !== 'i').map(m => m[0].slice(0, 80));
+        // data-fa 是 404 回退的 FA 标记（存在属性值里），不是文字节点——扫描前剔除
+        const offenders = [...RECHARGE.replace(/ data-fa="[^"]*"/g, '').matchAll(/<(\w+)([^>]*)>/g)].filter(m => BARE_COLOR.test(m[2]) && m[1] !== 'i').map(m => m[0].slice(0, 80));
         expect(offenders).toEqual([]);
     });
 

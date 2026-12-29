@@ -1952,7 +1952,9 @@
         bindEvent('#pet-management-content', 'click', (e) => {
             const btn = e.target.closest('[data-action]');
             if (btn) {
-                const { action, petId } = btn.dataset;
+                const { action, petId, eggId, feedTimes } = btn.dataset;
+                if (action === 'hatch') { this.petSystem._handleHatch(eggId); return; }            // 灵兽园孵化（2026-12-29）
+                if (action === 'stoneFeed') { this.petSystem._handleStoneFeed(petId, Number(feedTimes) || 1); return; }
                 if (action === 'active') this.petSystem.setActivePet(petId);
                 else if (action === 'rest') this.petSystem.setActivePet(null);
                 else if (action === 'feed') { this.petSystem._handleFeed(petId); return; }

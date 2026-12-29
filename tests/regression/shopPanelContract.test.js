@@ -112,7 +112,8 @@ describe('商店面板 · Q 版外壳', () => {
     test('关闭按钮 .q-close；标题墨字；无 text-light/NN、bg-dark/NN、裸 text-accent 做文字色、backdrop-blur', () => {
         expect(PANEL).toMatch(/id="close-shop-modal" class="q-close"/);
         const bareColor = /(?<![\w-])text-(gold|accent|spirit|primary)(?![\w-])/;
-        const offenders = [...PANEL.matchAll(/<(\w+)([^>]*)>/g)]
+        // data-fa 是 404 回退的 FA 标记（存在属性值里），不是文字节点——扫描前剔除（2026-12-29 灵石图接入后余额条 img 带它）
+        const offenders = [...PANEL.replace(/ data-fa="[^"]*"/g, '').matchAll(/<(\w+)([^>]*)>/g)]
             .filter(m => bareColor.test(m[2]) && m[1] !== 'i')
             .map(m => m[0].slice(0, 80));
         expect(offenders, '文字节点用了裸 gold/accent/spirit').toEqual([]);

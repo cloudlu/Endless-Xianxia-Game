@@ -394,6 +394,22 @@ class CollectionSystem {
     }
 
     /**
+     * 灵兽图鉴收集加成（2026-12-29 灵兽园玩法）：每解锁一个「种类全品质」组合 → 全体灵兽攻击 / 生命 +3%。
+     * 5 种 × 4 品质全收集 = 5 组合 = +15% 攻 / +15% 血，上限温和（灵兽总战力占比不高，见 getPetStats 接线）。
+     * 只读、无副作用；图鉴 key 结构 `${typeId}_${quality}`。
+     * @returns {{groups: number, atkPct: number, hpPct: number}}
+     */
+    getPetCodexBonus() {
+        const petTypes = this.game.metadata.petTypes || [];
+        const collection = this.game.persistentState.collection;
+        let groups = 0;
+        for (const petType of petTypes) {
+            if ([0, 1, 2, 3].every(q => collection?.pets?.includes(`${petType.id}_${q}`))) groups++;
+        }
+        return { groups, atkPct: groups * 0.03, hpPct: groups * 0.03 };
+    }
+
+    /**
      * 检查并发放宠物图鉴奖励
      */
     checkAndGrantPetRewards() {

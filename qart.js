@@ -485,6 +485,16 @@
         return (key && HUD_ART[key]) || null;
     }
 
+    // 货币 / 资源通用小图（2026-12-29）：弹窗价签 / 余额条 / 奖励行里的仙玉 / 灵石 / 玄铁图标。
+    // 单一来源复用 HUD_ART（res-{key}-cut.webp 同一套磁盘文件，B10 已出图）；key 不带 res- 前缀。
+    // 语义对齐 HUD 兜底 FA：仙玉 fa-gem / 灵石 fa-coins / 玄铁 fa-cubes——别再把灵石写成 fa-gem（仙玉）。
+    // 没挂 QArt（Node / 单测）或 key 没登记 → 直接返回 FA 字形，调用方零分支。
+    function resIconImg(key, faIcon) {
+        const url = (key && HUD_ART['res-' + key]) || null;
+        if (!url) return `<i class="fa ${faIcon}"></i>`;
+        return `<img class="q-res-img" src="${url}" alt="" data-fa="<i class='fa ${faIcon}'></i>" onerror="this.outerHTML=this.dataset.fa">`;
+    }
+
     // 顶部随身按钮图（B9，沿用 DOCK_ART 命名）：key = index.html 里 `.hud-top-btn` 的 id。出一张登记一行；没登记 → FA 原样顶着（_applyDockArt 不注入 img）。
     // 'dock-attack-btn' 是 2026-12-20 前底部 dock 攻击按钮的旧图 404 后 img 自删（图未生成时的降级路径），FA 顶着。
     const DOCK_ART = {
@@ -522,7 +532,7 @@
 
     const QArt = {
         MAP_ART, MAP_ART_FALLBACK, HERO_ART, HERO_TIERS, HERO_POSES, ENEMY_ART, SKILL_ART, HUD_ART, DOCK_ART, FX_ART,
-        heroGender, heroTier, heroTierOverride, effectiveHeroTier, heroUrl, heroTierUrl, enemyUrl, skillUrl, hudUrl, dockUrl, fxUrl, stageOf, petUrl
+        heroGender, heroTier, heroTierOverride, effectiveHeroTier, heroUrl, heroTierUrl, enemyUrl, skillUrl, hudUrl, dockUrl, fxUrl, stageOf, petUrl, resIconImg
     };
     window.QArt = QArt;
 })();

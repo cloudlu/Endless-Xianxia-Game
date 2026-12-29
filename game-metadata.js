@@ -5480,6 +5480,16 @@ const gameMetadata = {
     // action：点击建筑开什么（game.js::_sectOpen 按名字调系统方法）。2026-12-19 起「办事」功能只在宗门：
     //   商店 / 主线 / 每日 / 副本 / 图鉴 / 仙玉（含充值卡密）的 dock 按钮已删，建筑是唯一入口；技能 / 灵兽 野外 dock 也留
     //   宗门大殿 = 宗门建设入口（功能未做，点了提示「建设中」）；放最右是为了 11 个建筑以掌门为中心左右对称
+    // 灵兽园灵石蛋价（2026-12-29 灵兽园玩法；key = PetSystem.PET_EGGS[].id）：仙玉蛋 200~300 仙玉（仙品保底），
+    // 灵石蛋对齐同档灵石经济（副本一轮灵石产出几百），凡品保底走 PetSystem.PET_EGGS[].minQuality；ConfigValidator 不校验（展示价）
+    sectPetEggs: {
+        egg_fox:       800,
+        egg_turtle:    800,
+        egg_crow:      1000,
+        egg_butterfly: 1000,
+        egg_eagle:     1200
+    },
+
     sect: {
         type: 'sect',
         nearRange: 8,     // 走近高亮半径（逻辑单位）≈ 127px：≥ 建筑半宽 100 + 玩家半身 27（头被盖到就算走近），< 间距 18 的一半

@@ -298,7 +298,7 @@ describe('B3 · 仙玉商店商品图（game.js::renderVIPShopItems ← JadeShop
         g.renderVIPShopItems();
         expect(JadeShop.SHOP_ITEMS.length).toBe(14);
         expect((container.innerHTML.match(/<div class="q-shop-icon q-shop-icon-[\w]+"><i class="fa /g) || []).length).toBe(14);
-        expect(container.innerHTML).not.toContain('<img');
+        expect(container.innerHTML).not.toContain('q-shop-icon-img');   // 商品图标位全 FA（价签的货币图 q-res-img 合法）
         // 图到之后
         env.sandbox.JadeShop = { SHOP_ITEMS: JadeShop.SHOP_ITEMS.map(i => ({ ...i, image: i.image || `Images/qstyle/shop-${i.id}-cut.webp` })) };
         g.renderVIPShopItems();
@@ -447,7 +447,8 @@ describe('B4 · 灵石商店白装宝箱（game.js::renderShop ← metadata.shop
         expect((html.match(/<img class="q-shop-icon-img" src="/g) || []).length).toBe(7);
         expect(html).toContain(`src="Images/qstyle/shop-box-white-cut.webp"`);
         expect(html).not.toMatch(/q-shop-icon q-shop-icon-\w+"><i class="fa /);   // 外壳里直接是 FA = 没走图
-        expect((html.match(/data-fa="/g) || []).length).toBe(7);                  // 每张图都带 404 兜底
+        // 7 商品兜底 + 7 价签灵石图兜底（2026-12-29 价签换 Q 版灵石图，resIconImg 的 FA 兜底也带 data-fa）
+        expect((html.match(/data-fa="/g) || []).length).toBe(14);
     });
 
     test('真实方法：item 没有 image（老 metadata）→ 宝箱回退 fa-box-open FA；药水仍走 POTION_IMAGES', () => {

@@ -1301,6 +1301,16 @@
         if (menu.parentElement !== document.body) document.body.appendChild(menu);
     }
 
+    /**
+     * 分解弹窗资源小图（2026-12-29）：QArt 挂着 → Q 版图（res-{key}-cut.webp，data-fa 404 兜底）；
+     * 没挂（单测 / 旧环境）→ FA 字形原样。修的是「灵石 / 玄铁都画 fa-gem（仙玉图标）」的错位
+     */
+    P._disassembleResIcon = function (resKey, faIcon) {
+        const QArt = typeof window !== 'undefined' ? window.QArt : null;
+        if (QArt && typeof QArt.resIconImg === 'function') return QArt.resIconImg(resKey, faIcon);
+        return `<i class="fa ${faIcon} text-accent mb-1"></i>`;
+    }
+
     // 显示分解确认模态框
     /**
      * 分解确认弹窗。
@@ -1333,12 +1343,12 @@
                 <p class="text-sm text-light/70 mb-2">分解可获得：</p>
                 <div class="flex justify-around">
                     <div class="text-center">
-                        <i class="fa fa-gem text-accent mb-1"></i>
+                        ${this._disassembleResIcon('spirit-stone', 'fa-coins')}
                         <p class="text-sm text-light/60">灵石</p>
                         <p class="text-lg font-bold text-success">${stonesAmount}</p>
                     </div>
                     <div class="text-center">
-                        <i class="fa fa-gem text-accent mb-1"></i>
+                        ${this._disassembleResIcon('iron', 'fa-cubes')}
                         <p class="text-sm text-light/60">玄铁</p>
                         <p class="text-lg font-bold text-success">${ironAmount}</p>
                     </div>

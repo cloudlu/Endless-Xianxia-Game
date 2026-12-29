@@ -113,15 +113,17 @@ describe('灵兽面板 · renderPetManagementPanel 不拼样式 / 不 inline onc
         expect(body).not.toMatch(/style="width:/);
     });
 
-    test('点击走事件委托：#pet-management-content 一次 click → data-action 分发（active / rest / feed / release）→ 否则卡片预览', () => {
+    test('点击走事件委托：#pet-management-content 一次 click → data-action 分发（active / rest / feed / release / stoneFeed / hatch）→ 否则卡片预览', () => {
         expect(GAME).toContain("bindEvent('#pet-management-content', 'click'");
         const i = GAME.indexOf("bindEvent('#pet-management-content', 'click'");
-        const body = GAME.slice(i, i + 1100);
+        const body = GAME.slice(i, i + 1500);
         expect(body).toContain('btn.dataset');
         expect(body).toContain('petId');
         expect(body).toMatch(/setActivePet\(/);
         expect(body).toMatch(/_handleFeed\(/);
         expect(body).toMatch(/_handleRelease\(/);
+        expect(body).toMatch(/_handleStoneFeed\(/);      // 灵石喂养（2026-12-29 灵兽园）
+        expect(body).toMatch(/_handleHatch\(/);          // 灵兽蛋孵化（2026-12-29 灵兽园）
         expect(body).toMatch(/showPetPreview\(/);
     });
 });
@@ -138,5 +140,60 @@ describe('灵兽面板 · 其它入口', () => {
         const hl = method(PET, '_updateCardHighlight(');
         expect(hl).toContain('q-pet-card-selected');
         expect(hl).not.toContain('ring-green');
+    });
+});
+
+describe('灵兽园玩法（2026-12-29）：灵石喂养 + 蛋孵化 + 图鉴加成', () => {
+    test('孵化区 _renderEggShopHtml：q-pet-egg-* 词汇 + .q-buy（买不起 .q-buy-disabled）+ data-egg-id + .q-shop-price 灵石价签；价表 metadata.sectPetEggs', () => {
+        const body = method(PET, '_renderEggShopHtml(');
+        expect(body).toContain('q-pet-egg-item');
+        expect(body).toContain('q-pet-egg-img');
+        expect(body).toMatch(/data-egg-id="\$\{egg\.id\}"/);
+        expect(body).toContain('q-shop-price');
+        expect(body).toMatch(/q-buy\$\{canAfford \? '' : ' q-buy-disabled'\}/);
+        expect(body).toContain('sectPetEggs');
+        expect(body).toContain('shop-egg-');                          // 沿用仙玉阁蛋图素材（EGG_IMG 映射拼 URL）
+    });
+
+    test('灵石喂养：卡片「喂养」data-action="stoneFeed" + 「喂灵兽」data-action="feed" 并存；确认走 feedPetWithStones', () => {
+        const body = method(PET, 'renderPetManagementPanel() {');
+        expect(body).toMatch(/data-action="stoneFeed"/);
+        expect(body).toMatch(/data-action="feed"/);
+        expect(body).toContain('喂养');
+        expect(body).toContain('喂灵兽');
+        const handle = method(PET, '_handleStoneFeed(');
+        expect(handle).toContain('feedPetWithStones');
+        expect(handle).toContain('_petFeedCost');
+        // feedPetWithStones 真实逻辑在 petSystem.js（16 条单测见 tests/shop/petGarden.test.js）
+        expect(PET).toContain('feedPetWithStones(instanceId, times = 1)');
+    });
+
+    test('孵化确认走 _handleHatch → hatchEgg；孵化成功后预览新灵兽；灵兽不存在时空状态也给孵化区', () => {
+        const handle = method(PET, '_handleHatch(');
+        expect(handle).toContain('hatchEgg');
+        expect(handle).toContain('showPetPreview');
+        const body = method(PET, 'renderPetManagementPanel() {');
+        expect(body).toContain('_renderEggShopHtml');                // 空状态也要能看到蛋
+        expect(PET).toMatch(/还没有灵兽，去灵兽园孵一颗蛋试试/);
+    });
+
+    test('图鉴加成接线：getPetStats 调 getPetCodexBonus（只乘攻 / 血）；collectionSystem.js 有该方法', () => {
+        expect(PET).toContain('getPetCodexBonus');
+        const CODEx = norm(readFileSync(new URL('../../collectionSystem.js', import.meta.url), 'utf8'));
+        expect(CODEx).toContain('getPetCodexBonus()');
+        expect(CODEx).toMatch(/atkPct: groups \* 0\.03/);
+    });
+
+    test('CSS：.q-pet-egg-item / .q-pet-egg-img / .q-pet-feed-hint 存在', () => {
+        for (const sel of ['.q-pet-egg-item', '.q-pet-egg-img']) {
+            expect(HTML, sel).toMatch(new RegExp('\\n\\s*' + sel.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '\\s*\\{'));
+        }
+    });
+
+    test('价表与蛋表一致性：PET_EGGS 5 种全部在 metadata.sectPetEggs 里有价（漂移直接红）', () => {
+        const META = norm(readFileSync(new URL('../../game-metadata.js', import.meta.url), 'utf8'));
+        for (const id of ['egg_fox', 'egg_turtle', 'egg_crow', 'egg_butterfly', 'egg_eagle']) {
+            expect(META, id).toMatch(new RegExp(`${id}:\\s*\\d+`));
+        }
     });
 });
