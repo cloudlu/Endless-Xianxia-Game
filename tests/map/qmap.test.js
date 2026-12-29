@@ -112,7 +112,9 @@ function loadQmap() {
     // mapChapter.js / qchapter.js（2026-12-23 层间边界光效）：qmap 帧循环调 _qchapterTick → _qchapterSync →
     // _qchapterEdgeGlow 建光带；逻辑层 checkChapterEdge / updateExploration / checkLandmarkProximity 也随之真实接线
     // src/combat/EnemyThreatTiers.js（§11 2026-12-23）：压制档位纯函数，挂 window.EnemyThreatTiers 供 makeNameTag 分色（与 index.html 同序，先于 qmap.js）
-    const { Game, sandbox } = loadRealGame({ files: ['src/combat/EnemyThreatTiers.js', 'map.js', 'mapChapter.js', 'qmap.js', 'qchapter.js'] });
+    const { Game, sandbox } = loadRealGame({ files: ['src/combat/EnemyThreatTiers.js', 'map.js', 'mapChapter.js', 'qchapter.js'] });
+    // （2026-12-29 qmap 拆分 TODO L107）：qmap-core/input/sect/actors 四文件已进 loadRealGame 默认清单，
+    // 不需要也不允许再传 'qmap.js'（旧单体已退役）
     // loadRealGame 的 PIXI 是空桩：qmap.js 守卫已过（typeof PIXI !== 'undefined'），运行时读 sandbox.PIXI——换成完整的
     Object.assign(sandbox.PIXI, fp.PIXI);
     const mapCanvas = makeFakeCanvas();
@@ -333,8 +335,8 @@ describe('qmap.js · initMapScene → buildScene', () => {
         } finally { console.error = origErr; warn.mockRestore(); }
     });
 
-    it('SEAM_OVERLAP 常量回归：源码里必须有定义（步 6 曾切丢）', () => {
-        const src = readFileSync(new URL('../../qmap.js', import.meta.url), 'utf8');
+    it('SEAM_OVERLAP 常量回归：源码里必须有定义（步 6 曾切丢；2026-12-29 拆分后归 qmap-core.js）', () => {
+        const src = readFileSync(new URL('../../qmap-core.js', import.meta.url), 'utf8');
         expect(src).toMatch(/const SEAM_OVERLAP\s*=\s*240;/);
         // 定义 + 注释 + makeMapper/buildScene 各处引用；删 mask 后从 7 降到 6（2026-12-20）
         expect([...src.matchAll(/\bSEAM_OVERLAP\b/g)].length).toBeGreaterThanOrEqual(6);
@@ -557,7 +559,7 @@ describe('qmap.js · _qmapSpawnEnemy / _qmapSetFocusEnemy：头顶名字牌 + �
         g.handleKeyPress(mk('d'));
         expect(stopAB).not.toHaveBeenCalled();
         expect(g.movePlayerTo).not.toHaveBeenCalled();                        // 战斗中 WASD 不动
-        const src = readFileSync(new URL('../../qmap.js', import.meta.url), 'utf8');
+        const src = readFileSync(new URL('../../qmap-actors.js', import.meta.url), 'utf8');
         expect(src).not.toMatch(/case 'Escape': if \(this\.transientState\.battle\.inBattle\)/);   // 死分支别再回来
     });
 
@@ -691,11 +693,14 @@ describe('qmap.js · _qmapSectGateSync / _qmapSectGatePick：宗门右边界蓝�
         wild.g.animateMapScene({ deltaMS: 16, lastTime: 1000 });
         const wlayer = wild.pixi.apps[0].stage.children.at(-1);
         expect(findGate(wlayer)).toBeUndefined();
-        // 接线源码契约：宗门门命中 → 打开世界地图面板，点击不吃行走
-        const src = readFileSync(new URL('../../qmap.js', import.meta.url), 'utf8');
-        expect(src).toMatch(/game\._qmapSectGatePick\(e\.clientX, e\.clientY\)/);
-        expect(src).toMatch(/_qmapSectGatePick[\s\S]{0,200}showMapSelectionPanel/);
-        expect(src).toMatch(/_qmapSyncSectLayer\(\);[\s\S]{0,200}_qmapSectGateSync/);   // 每帧驱动
+        // 接线源码契约（2026-12-29 拆分后按文件归属）：宗门门命中 → 打开世界地图面板，点击不吃行走
+        const inputSrc = readFileSync(new URL('../../qmap-input.js', import.meta.url), 'utf8');
+        const sectSrc = readFileSync(new URL('../../qmap-sect.js', import.meta.url), 'utf8');
+        const actorsSrc = readFileSync(new URL('../../qmap-actors.js', import.meta.url), 'utf8');
+        expect(inputSrc).toMatch(/game\._qmapSectGatePick\(e\.clientX, e\.clientY\)/);
+        expect(inputSrc).toMatch(/_qmapSectGatePick[\s\S]{0,200}showMapSelectionPanel/);
+        expect(actorsSrc).toMatch(/_qmapSyncSectLayer\(\);[\s\S]{0,200}_qmapSectGateSync/);   // 每帧驱动
+        expect(sectSrc).toMatch(/P\._qmapSectGateSync = function/);
     });
 
     // 2026-12-25 玩家 report（退出秘境回宗门 TypeError: Cannot read properties of null）：sectGateFx 是

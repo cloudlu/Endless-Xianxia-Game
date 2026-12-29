@@ -4,7 +4,7 @@
  * 2026-12 之前两者共用 this.battle3D，调用方靠私有标志 _qmap / _b2d 区分；
  * qmap 的 isQmap()、dungeon 的 !_qmap、battle2d 的 play* 守卫都是为这个耦合打的补丁。
  * 拆分后：
- *   - qmap.js 只写 this.mapScene；battle2d*.js 只写 this.battleScene
+ *   - qmap-core/input/sect/actors（原 qmap.js）只写 this.mapScene；battle2d*.js 只写 this.battleScene
  *   - map.js（逻辑层）只读 this.mapScene；combatlogic.js / game.js / petSystem.js 只读 this.battleScene
  *   - dungeon.js 用 this.game.battleScene 判断"战斗场景可复用"，不再需要标志
  *   - 销毁统一走 map.js::_disposeSceneShells
@@ -17,19 +17,24 @@ import { readFileSync } from 'node:fs';
 const read = (f) => readFileSync(new URL(`../../${f}`, import.meta.url), 'utf8');
 /** 去掉行注释，只扫代码 */
 const code = (f) => read(f).replace(/^\s*\/\/.*$/gm, '').replace(/\/\*[\s\S]*?\*\//g, '');
+// 2026-12-29 qmap 拆分（TODO L107）：旧 qmap.js 单体 → core/input/sect/actors 四文件。
+// 断言遍历"qmap 系"时用这组；单符号断言按职责归属（initMapScene/animateMapScene/state 在 core，
+// 输入绑定/拾取在 input，宗门层在 sect，敌人/帧循环在 actors）
+const QMAP_FILES = ['qmap-core.js', 'qmap-input.js', 'qmap-sect.js', 'qmap-actors.js'];
+const allQmap = () => QMAP_FILES.map(code).join('\n');
 
 describe('场景壳拆分 · 源码契约', () => {
     it('没有任何页面脚本再读写 battle3D（注释除外）', () => {
-        for (const f of ['map.js', 'qmap.js', 'combatlogic.js', 'game.js', 'battle2d.js', 'battle2d-fx.js', 'battle2d-ui.js', 'petSystem.js', 'dungeon.js', 'sizes.js']) {
+        for (const f of ['map.js', ...QMAP_FILES, 'combatlogic.js', 'game.js', 'battle2d.js', 'battle2d-fx.js', 'battle2d-ui.js', 'petSystem.js', 'dungeon.js', 'sizes.js']) {
             expect(code(f), f).not.toMatch(/\bbattle3D\b/);
         }
     });
 
-    it('qmap.js 只写 mapScene，battle2d.js 只建 battleScene（它可以把地图壳置 null，但不能建地图壳）', () => {
-        expect(code('qmap.js')).not.toMatch(/\bbattleScene\b/);
+    it('qmap 系只写 mapScene，battle2d.js 只建 battleScene（它可以把地图壳置 null，但不能建地图壳）', () => {
+        expect(allQmap()).not.toMatch(/\bbattleScene\b/);
         expect(code('battle2d.js')).not.toMatch(/\bthis\.mapScene\s*=\s*\{/);
-        // 壳的赋值点各一处
-        expect(code('qmap.js')).toMatch(/this\.mapScene\s*=\s*\{/);
+        // 壳的赋值点各一处（core 建地图壳）
+        expect(code('qmap-core.js')).toMatch(/this\.mapScene\s*=\s*\{/);
         expect(code('battle2d.js')).toMatch(/this\.battleScene\s*=\s*\{/);
     });
 
@@ -58,7 +63,7 @@ describe('场景壳拆分 · 源码契约', () => {
 });
 
 describe('表现层共享资源 · 源码契约（qart.js / qfacing.js / qbar.js）', () => {
-    const pageScripts = ['qmap.js', 'battle2d.js', 'battle2d-fx.js', 'battle2d-ui.js', 'map.js', 'combatlogic.js', 'game.js', 'dungeon.js', 'petSystem.js'];
+    const pageScripts = ['qmap-core.js', 'qmap-input.js', 'qmap-sect.js', 'qmap-actors.js', 'battle2d.js', 'battle2d-fx.js', 'battle2d-ui.js', 'map.js', 'combatlogic.js', 'game.js', 'dungeon.js', 'petSystem.js'];
 
     it('页面脚本不再写任何 window.__* 全局（调试钩子不算接口）', () => {
         for (const f of pageScripts) {
@@ -77,7 +82,7 @@ describe('表现层共享资源 · 源码契约（qart.js / qfacing.js / qbar.js
         }
         // 渲染层不得再自己定义任何一份；qart.js 不得再定义朝向 / 缓存 / Vec3；qfacing.js 不得再定义资源表 / URL 函数
         const all = ['const MAP_ART', 'const ENEMY_ART', 'const ART_FACING', 'const HERO_TIERS', 'function artScaleX', 'function loadTex', 'function Vec3', 'const texCache'];
-        for (const f of ['qmap.js', 'battle2d.js', 'battle2d-fx.js', 'battle2d-ui.js']) {
+        for (const f of QMAP_FILES.concat(['battle2d.js', 'battle2d-fx.js', 'battle2d-ui.js'])) {
             for (const name of all) expect(code(f), `${f} 不得再定义 ${name}`).not.toContain(name);
         }
         for (const name of ['const ART_FACING', 'function artScaleX', 'function loadTex', 'function Vec3', 'const texCache']) {
@@ -90,19 +95,19 @@ describe('表现层共享资源 · 源码契约（qart.js / qfacing.js / qbar.js
 
     it('血条壳只在 qbar.js 定义；qmap（无残影）和 battle2d（有残影）都用它', () => {
         expect(code('qbar.js')).toContain('function makeShell');
-        expect(code('qmap.js')).toMatch(/QBar\.makeShell\([^\n]*ghost:\s*false/);
+        expect(code('qmap-actors.js')).toMatch(/QBar\.makeShell\([^\n]*ghost:\s*false/);
         expect(code('battle2d.js')).toMatch(/QBar\.makeShell\(/);
-        for (const f of ['qmap.js', 'battle2d.js']) {
+        for (const f of [...QMAP_FILES, 'battle2d.js']) {
             expect(code(f), f).not.toMatch(/function makeBarShell/);
         }
     });
 
-    it('qmap.js 不再覆盖战斗血条方法、不再按脚本顺序捕获 battle2d 实现', () => {
-        const q = code('qmap.js');
+    it('qmap 系不再覆盖战斗血条方法、不再按脚本顺序捕获 battle2d 实现', () => {
+        const q = allQmap();
         expect(q).not.toMatch(/BATTLE_IMPL/);
         expect(q).not.toMatch(/P\.createHealthBars?\s*=/);
         expect(q).not.toMatch(/P\.updateHealthBars\s*=/);
-        expect(q).toMatch(/P\._qmapUpdateEnemyBars\s*=/);
+        expect(code('qmap-actors.js')).toMatch(/P\._qmapUpdateEnemyBars\s*=/);
         expect(q).not.toMatch(/\bisQmap\b/);
     });
 
@@ -123,13 +128,13 @@ describe('表现层共享资源 · 源码契约（qart.js / qfacing.js / qbar.js
         expect(i('qfacing.js')).toBeLessThan(i('qbar.js'));
         expect(i('qbar.js')).toBeLessThan(i('map.js'));
         expect(i('qbar.js')).toBeLessThan(i('battle2d.js'));
-        expect(i('qbar.js')).toBeLessThan(i('qmap.js'));
+        expect(i('qbar.js')).toBeLessThan(i('qmap-core.js'));
     });
 });
 
 describe('3D 时代命名清理 · 源码契约', () => {
-    // 改名后 qmap.js 覆盖的 initMapScene / animateMapScene 是地图壳的唯一入口；CSS id 不再带 "3D"
-    const sources = ['map.js', 'qmap.js', 'game.js', 'battle2d.js', 'battle2d-ui.js', 'combatlogic.js', 'dungeon.js', 'index.html', 'src/core/SaveMigration.js'];
+    // 改名后 qmap-core.js 定义的 initMapScene / animateMapScene 是地图壳的唯一入口；CSS id 不再带 "3D"
+    const sources = ['map.js', 'qmap-core.js', 'qmap-input.js', 'qmap-sect.js', 'qmap-actors.js', 'game.js', 'battle2d.js', 'battle2d-ui.js', 'combatlogic.js', 'dungeon.js', 'index.html', 'src/core/SaveMigration.js'];
 
     it('initMap3DScene / animateMap3D / battle-modal-3d-container 不再出现（只剩 CHANGELOG 历史记录）', () => {
         for (const f of sources) {
@@ -138,8 +143,8 @@ describe('3D 时代命名清理 · 源码契约', () => {
             expect(c, f).not.toMatch(/animateMap3D/);
             expect(c, f).not.toMatch(/battle-modal-3d-container/);
         }
-        expect(code('qmap.js')).toMatch(/P\.initMapScene\s*=/);
-        expect(code('qmap.js')).toMatch(/P\.animateMapScene\s*=/);
+        expect(code('qmap-core.js')).toMatch(/P\.initMapScene\s*=/);
+        expect(code('qmap-actors.js')).toMatch(/P\.animateMapScene\s*=/);
         expect(code('index.html')).toMatch(/id="battle-scene-container"/);
         // 消费方和 id 一致
         for (const f of ['battle2d.js', 'battle2d-ui.js', 'combatlogic.js']) {

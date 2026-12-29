@@ -199,12 +199,12 @@ describe('B6 · 副本卡片标题圆盘用封面图（game.js::createDungeonCar
  * 以下是「等图期间」的接入代码：图还没出，但代码先做好——资源表字段（image）→ 渲染处「有 image 用 <img>，否则 FA」。
  * 每组两条：「源码 + 真实方法（FA 兜底现在就不炸）」现在必须绿；「资源表 → 磁盘」在图到之前红（用 test.skipIf 等图到位后去掉）。
  */
-const QMAP_SRC = norm(readFileSync(new URL('qmap.js', ROOT), 'utf8'));
+const QMAP_SRC = norm(readFileSync(new URL('qmap-sect.js', ROOT), 'utf8'));   // 2026-12-29 拆分：_qmapBuildSectLayer 归 sect
 const B2D_UI_SRC = norm(readFileSync(new URL('battle2d-ui.js', ROOT), 'utf8'));
 import { JadeShop } from '../../jadeShop.js';
 import { loadRealGame, createGameInstance } from '../utils/loadRealGame.js';
 
-describe('B2 · 宗门建筑标用建筑图（qmap.js::_qmapBuildSectLayer ← metadata.sect.features[].image）', () => {
+describe('B2 · 宗门建筑标用建筑图（qmap-sect.js::_qmapBuildSectLayer ← metadata.sect.features[].image）', () => {
     // qmap.js 把方法挂在闭包里的 P 上（8 空格缩进）；sliceMethod 认 4 空格的 `    name(`，这里把签名行改写后再切
     const sectLayerSrc = () => {
         const src = QMAP_SRC

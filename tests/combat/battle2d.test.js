@@ -2332,7 +2332,7 @@ describe('3D 时代残留清理（Babylon / 3D 模型全部移除）', () => {
     const pageScripts = [...read('index.html').matchAll(/<script src="([^"]+)"><\/script>/g)].map(m => m[1])
         .filter(s => !s.startsWith('lib/') && !s.startsWith('src/') && !s.startsWith('http'));
 
-    it('index.html 加载 qart / qfacing / qbar（在 map.js 之前）和 battle2d 三件套（在 map.js 之后、qmap.js 之前）；不再加载 Babylon / 3D 脚本', () => {
+    it('index.html 加载 qart / qfacing / qbar（在 map.js 之前）和 battle2d 三件套（在 map.js 之后、qmap-core 之前）；不再加载 Babylon / 3D 脚本', () => {
         const html = read('index.html');
         expect(pageScripts).toContain('battle2d.js');
         expect(pageScripts).toContain('battle2d-fx.js');
@@ -2349,8 +2349,11 @@ describe('3D 时代残留清理（Babylon / 3D 模型全部移除）', () => {
         expect(i('map.js')).toBeLessThan(i('battle2d.js'));
         expect(i('battle2d.js')).toBeLessThan(i('battle2d-fx.js'));
         expect(i('battle2d-fx.js')).toBeLessThan(i('battle2d-ui.js'));
-        expect(i('battle2d-ui.js')).toBeLessThan(i('qmap.js'));
-        expect(i('qmap.js')).toBeLessThan(i('combatlogic.js'));
+        expect(i('battle2d-ui.js')).toBeLessThan(i('qmap-core.js'));
+        expect(i('qmap-core.js')).toBeLessThan(i('qmap-input.js'));
+        expect(i('qmap-input.js')).toBeLessThan(i('qmap-sect.js'));
+        expect(i('qmap-sect.js')).toBeLessThan(i('qmap-actors.js'));
+        expect(i('qmap-actors.js')).toBeLessThan(i('combatlogic.js'));
         expect(html).toContain('lib/pixi.min.js');
         // <script> 标签里不再出现 babylon / draco（注释里提到历史不算）
         expect([...html.matchAll(/<script[^>]+src="([^"]+)"/g)].map(m => m[1]).join(' ')).not.toMatch(/babylon|draco/i);

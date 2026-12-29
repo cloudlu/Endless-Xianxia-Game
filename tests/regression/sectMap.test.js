@@ -112,7 +112,7 @@ describe('宗门 · game-metadata.js 配置', () => {
         // 走近半径 ≥ 建筑在屏幕上的半宽 + 玩家半身（换算成逻辑单位）：玩家头已经被建筑盖到就算「走近」，
         // 否则会出现「建筑没高亮但半透明了」（2026-12-19 实机 x=−8 离掌门 126px：不 near 但 behind）。
         // 建筑 = 角色屏幕高 × 1.1（qmap.js），1:1 → 半宽 = 半高；玩家半身 ≈ 0.15 × 身高；pxPerUnit = totalW / 234
-        const env = loadRealGame({ files: ['qmap.js'] });
+        const env = loadRealGame({ files: [] });   // qmap 4 文件在默认清单（2026-12-29 拆分）
         const art = env.sandbox.QArt.MAP_ART.sect;
         const pxPerUnit = (2048 * 3 - 240 * 2) / (117 * 2);
         const heroPx = 1152 * art.heroH.near;

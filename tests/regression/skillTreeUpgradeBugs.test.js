@@ -33,7 +33,7 @@ const read = (f) => readFileSync(new URL(f, ROOT), 'utf8');
 const norm = (s) => s.replace(/\r\n/g, '\n');
 const GAME_SRC = norm(read('game.js'));
 const RSS_SRC = norm(read('realmSkillSystem.js'));
-const QMAP_SRC = norm(read('qmap.js'));
+const QMAP_SRC = norm(read('qmap-sect.js'));   // 2026-12-29 拆分：宗门建筑角标循环归 sect
 const B2DUI_SRC = norm(read('battle2d-ui.js'));
 
 /** 真 metadata + 常规玩家状态的游戏实例（不走构造函数，按需补字段） */
@@ -196,7 +196,7 @@ describe('bug③ 修炼室建筑「可升级」感叹号', () => {
         expect(g.hasUpgradableSkill()).toBe(false);
     });
 
-    it('源码契约：qmap.js 建筑感叹号循环里有 skills 分支（调 hasUpgradableSkill）', () => {
+    it('源码契约：qmap-sect.js 建筑感叹号循环里有 skills 分支（调 hasUpgradableSkill）', () => {
         expect(QMAP_SRC).toMatch(/f\.action === 'skills'/);
         expect(QMAP_SRC).toMatch(/hasUpgradableSkill/);
     });

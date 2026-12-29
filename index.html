@@ -2910,7 +2910,12 @@
     <script src="battle2d-fx.js"></script>
     <script src="battle2d-ui.js"></script>
     <!-- 2D Q版地图渲染层：覆盖 map.js 的地图渲染方法（逻辑层不变）；资源来自 qart.js / qbar.js -->
-    <script src="qmap.js"></script>
+    <!-- 2D Q版地图渲染层（2026-12-29 由 qmap.js 1314 行拆 4 文件，TODO L107）：core = Pixi 单例/坐标映射/场景入口（QM 命名空间，必须最先）；
+         input = 点击拾取/键盘；sect = 宗门建筑层/传送门；actors = 敌人/帧循环。资源来自 qart.js / qbar.js -->
+    <script src="qmap-core.js"></script>
+    <script src="qmap-input.js"></script>
+    <script src="qmap-sect.js"></script>
+    <script src="qmap-actors.js"></script>
     <!-- 章节表现层：章节色调叠层 / 标题卡 / 边界出口标（qmap.js 建场景 + 帧循环时调） -->
     <script src="qchapter.js"></script>
     <script src="combatlogic.js"></script>

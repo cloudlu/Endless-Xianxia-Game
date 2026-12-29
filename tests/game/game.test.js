@@ -832,8 +832,8 @@ describe('世界地图解锁条件可见（真实 game.js 行为）', () => {
         expect(q).not.toMatch(/onerror=/);
         // 章节色调叠层必须盖顶：mapLayer 开了 zIndex 排序后 multiply 层给 zIndex 1e6（否则被排到最底下、色调失效）
         expect(q).toMatch(/g\.zIndex = 1e6/);
-        // qmap.js 接线：怪 > 门 > 行走；壳方法给 PIXI 门定位（world → mapLayer 本地）
-        const qm = readFileSync(new URL('../../qmap.js', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
+        // qmap-input/sect 接线（2026-12-29 拆分后归位）：怪 > 门 > 行走；壳方法给 PIXI 门定位（world → mapLayer 本地）
+        const qm = ['qmap-input.js', 'qmap-sect.js'].map(f => readFileSync(new URL(`../../${f}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n')).join('\n');
         expect(qm).toMatch(/_qmapPickEnemy[\s\S]{0,900}_qchapterPickPortal\(e\.clientX, e\.clientY\)[\s\S]{0,300}useMapPortal\(pw\)/);
         expect(qm).toMatch(/P\._qmapWorldToLocalPx = function/);
         // 旧 DOM 门已删：qchapter.js 不再建 button / qmap-portal 节点

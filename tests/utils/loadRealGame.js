@@ -56,7 +56,13 @@ export function loadRealGame({ frameMs = 250, files = [], without = [] } = {}) {
         JSON,
         // battle2d.js 开头有 "PIXI 未加载则整体跳过" 的守卫；这里给个占位让原型方法挂上。
         // 真正需要渲染的用例不在这里跑（见 tests/combat/battle2d.test.js 的记录式 PIXI 桩）。
-        PIXI: {},
+        // Assets.load（2026-12-29 qmap 拆分）：qmap-core.initMapScene 预加载段图/立绘必调 loadTex →
+        // PIXI.Assets.load——返回"已到纹理"（宽高随意，mapper 只用它算总宽/段高）。此前只有 battle2d 原型挂载
+        // 不需要它；qmap 加入默认清单后成为必需。
+        PIXI: {
+            Assets: { load: (u) => Promise.resolve({ width: 2048, height: 1152, __url: u }) },
+            Texture: { EMPTY: { width: 100, height: 100 } },
+        },
         // 源码在 vm 里跑，vi.stubGlobal('document') 挂的是宿主 globalThis、这里看不见。
         // 默认给一个"什么元素都没有"的 DOM（getElementById → null，走源码里的 if (element) 守卫）；
         // 要断言写到了哪个元素，就覆盖 sandbox.document.getElementById（见 tests/ui、tests/dungeon）。
@@ -88,7 +94,8 @@ export function loadRealGame({ frameMs = 250, files = [], without = [] } = {}) {
     // qart.js / qbar.js 先于 battle2d.js 加载（与 index.html 一致）：资源表 / 立绘 URL / 纹理缓存 / 血条壳。
     // 这两个文件只要求 PIXI 存在（占位即可），loadTex 在被调用时才会碰 PIXI.Assets。
     // EnemyScaling.js / SkillFx.js（2026-12-20）：怪物标尺 / 技能表现配置表，纯数据经典脚本；浏览器里由 index.html 加载并挂 window。
-    for (const f of ['qart.js', 'qfacing.js', 'qbar.js', 'battle2d.js', 'src/combat/EnemyScaling.js', 'src/combat/SkillFx.js', 'src/combat/CombatEngine.js', ...files]) {
+    // qmap-core → qmap-input/sect/actors（2026-12-29 拆分，TODO L107）：core 建 QM 命名空间必须最先，与 index.html 顺序一致。
+    for (const f of ['qart.js', 'qfacing.js', 'qbar.js', 'battle2d.js', 'src/combat/EnemyScaling.js', 'src/combat/SkillFx.js', 'src/combat/CombatEngine.js', 'qmap-core.js', 'qmap-input.js', 'qmap-sect.js', 'qmap-actors.js', ...files]) {
         if (without.includes(f)) continue;
         vm.runInContext(readFileSync(join(ROOT, f), 'utf8'), context, { filename: f });
     }

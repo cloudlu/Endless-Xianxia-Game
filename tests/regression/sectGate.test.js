@@ -110,13 +110,13 @@ describe('宗门功能归属 · game-metadata.js', () => {
         expect(18 * pxPerUnit).toBeGreaterThan(nodeW);
     });
 
-    it('建筑标高度 = 角色屏幕高 × 1.1，由 qmap.js 每帧写 --sect-node-h（CSS 不再写死 56px）', () => {
-        // qmap.js 的方法挂在 P（原型对象）上：P._qmapSyncSectLayer = function () { … }；下一条 P.xxx 或注释块开头为界
-        const qmap = norm(read('qmap.js'));
+    it('建筑标高度 = 角色屏幕高 × 1.1，由 qmap-sect.js 每帧写 --sect-node-h（CSS 不再写死 56px）', () => {
+        // qmap-sect.js 的方法挂在 P（原型对象）上：P._qmapSyncSectLayer = function () { … }；下一条 P.xxx 或注释块开头为界
+        const qmap = norm(read('qmap-sect.js'));
         const i = qmap.indexOf('P._qmapSyncSectLayer = function () {');
         expect(i).toBeGreaterThan(0);
         const sync = qmap.slice(i, qmap.indexOf('\n    };', i));
-        expect(sync).toMatch(/heroPx = state\.mapper\.segH \* state\.art\.heroH\.near \* mapLayer\.scale\.y/);
+        expect(sync).toMatch(/heroPx = QM\.state\.mapper\.segH \* QM\.state\.art\.heroH\.near \* mapLayer\.scale\.y/);
         expect(sync).toMatch(/nodeH = Math\.round\(heroPx \* 1\.1\)/);
         expect(sync).toMatch(/layer\.style\.setProperty\('--sect-node-h', nodeH \+ 'px'\)/);
         expect(sync).toMatch(/if \(layer\._nodeH !== nodeH\)/);        // 只在变化时写，不每帧改 style
@@ -130,7 +130,7 @@ describe('宗门功能归属 · game-metadata.js', () => {
     // 56px 时不明显，放大到 200px 后暴露。「建筑脚抬到带子上沿之上」试过不行：压到背景主殿、玩家上沿离建筑脚只剩 11px；
     // 限制玩家 z 又让广场少一半。改成标准做法：玩家和建筑盒在屏幕上有重叠 → 该建筑半透明（.q-sect-node-behind）。
     it('玩家走到建筑后面 → 该建筑半透明（x / y 盒重叠判定，走近高亮照旧）', () => {
-        const qmap = norm(read('qmap.js'));
+        const qmap = norm(read('qmap-sect.js'));
         const i = qmap.indexOf('P._qmapSyncSectLayer = function () {');
         expect(i).toBeGreaterThan(0);
         const sync = qmap.slice(i, qmap.indexOf('\n    };', i));
@@ -147,7 +147,7 @@ describe('宗门功能归属 · game-metadata.js', () => {
         expect(css).toMatch(/\.q-sect-node-behind \.q-sect-node-label\s*\{[^}]*opacity:\s*0\.\d+/);
         // 用真实 MAP_ART 复算（段像素，camScale 两边同乘消掉）：玩家盒 y ∈ [footY(z) − heroPx, footY(z)]，
         // 建筑脚线 footY(0)；判定 = 玩家头顶 < 建筑脚线 + 10。玩家 276 比建筑 304 矮——站建筑正前方头也在脚线之上，一样被盖
-        const env = loadRealGame({ files: ['qmap.js'] });
+        const env = loadRealGame({ files: [] });   // qmap 4 文件在默认清单（2026-12-29 拆分）
         const art = env.sandbox.QArt.MAP_ART.sect;
         const segH = 1152, boundary = 117;
         const walkMin = segH * art.walk.yMin, walkMax = segH * art.walk.yMax;
@@ -412,10 +412,10 @@ describe('宗门建筑感叹号（2026-12-26 玩家 report「主线藏在任务�
     // _qmapSyncSectLayer 每帧同步时挂 .q-sect-node-alert（CSS ::after 画金色「!」角标），
     // 有可接/可交任务的建筑亮、做完的建筑灭。与回宗门按钮红点同源（_updateSectBadge 同一套判定），
     // 但落在宗门场景的建筑上——玩家在宗门里抬头就看见「哪个建筑有事」，不用开面板。
-    it('源码：CSS 有 .q-sect-node-alert 样式（::after content "!"）；qmap.js 同步逻辑引用该类', () => {
+    it('源码：CSS 有 .q-sect-node-alert 样式（::after content "!"）；qmap-sect.js 同步逻辑引用该类', () => {
         expect(CSS).toMatch(/\.q-sect-node-alert/);
         expect(CSS).toMatch(/q-sect-node-alert[^}]*content:\s*['"]!/);
-        const QMAP_SRC = norm(read('qmap.js'));
+        const QMAP_SRC = norm(read('qmap-sect.js'));
         expect(QMAP_SRC).toMatch(/q-sect-node-alert/);
     });
 
@@ -424,7 +424,7 @@ describe('宗门建筑感叹号（2026-12-26 玩家 report「主线藏在任务�
         const g = mkGame(env);
         // _qmapSyncSectLayer 引用 qmap 模块闭包（state / mapLayer / sectWorldToLayer），沙箱里没有——
         // 按 L116 同款手法切出函数表达式，闭包符号用 new Function 参数注入桩（判定逻辑本身走真码）
-        const qmap = norm(read('qmap.js'));
+        const qmap = norm(read('qmap-sect.js'));
         const start = qmap.indexOf('P._qmapSyncSectLayer = function () {');
         expect(start).toBeGreaterThan(0);
         // slice 含函数收尾 "\n    };"（+7 = 该标记长度），否则函数体缺最后一个 "}" 没法 eval
@@ -446,11 +446,12 @@ describe('宗门建筑感叹号（2026-12-26 玩家 report「主线藏在任务�
         const buttons = gameMetadata.sect.features.map(mkBtn);
         const layerStub = { classList: { contains: () => false }, _nodeH: undefined, style: { setProperty() {} }, querySelectorAll: () => buttons };
         // slice 尾含 "};"——剥掉尾分号拿合法函数表达式；闭包符号用 new Function 参数注入桩
+        // （2026-12-29 拆分：源码里 state → QM.state，注入 QM 命名空间桩，state 形参保持不变）
         const fnSrc = src.slice(src.indexOf('function')).trim().replace(/;\s*$/, '');
-        const sync = new Function('document', 'state', 'mapLayer', 'sectWorldToLayer', `return (${fnSrc});`)(
+        const sync = new Function('document', 'QM', 'mapLayer', 'sectWorldToLayer', `return (${fnSrc});`)(
             // document 桩：layer 查询
             { getElementById: (id) => (id === 'sect-feature-layer' ? layerStub : null) },
-            { mapper: { segH: 1152 }, art: { heroH: { near: 0.24 } } },   // state（只取 segH / heroH.near）
+            { state: { mapper: { segH: 1152 }, art: { heroH: { near: 0.24 } } }, getLayer: () => ({ scale: { y: 1 } }), getApp: () => ({ screen: { width: 1280, height: 800 } }) },   // QM（QM.state 只取 segH / heroH.near；sync 还调 getLayer/getApp）
             { scale: { y: 1 } },                                          // mapLayer
             () => ({ x: 0, y: 0, ky: 1 })                                 // sectWorldToLayer
         );
