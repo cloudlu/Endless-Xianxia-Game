@@ -103,8 +103,10 @@ export class SkillVoicePlayer {
      * 朗读一句。
      * @param {string} text          朗读文本（技能名或台词）
      * @param {object} [opts]
-     * @param {string} [opts.clipUrl] 预录 clip 地址；voiceMode 允许时优先
-     * @param {boolean} [opts.force]  跳过节流（设置面板试听）
+     * @param {string} [opts.clipUrl]  预录 clip 地址；voiceMode 允许时优先
+     * @param {number} [opts.clipMs]   clip 实际时长 ms（素材库实测；用于贴动画变速 + 超时兜底，缺省不变速）
+     * @param {number} [opts.targetMs] 技能动画窗口 ms（2026-12-30 语音贴动画：clip 比窗口长就变速不变调压进去）
+     * @param {boolean} [opts.force]   跳过节流（设置面板试听）
      * @returns {boolean} 是否真的开始播了（false = 静默跳过）
      */
     speak(text, opts = {}) {
@@ -126,11 +128,11 @@ export class SkillVoicePlayer {
 
         this.stop();                                          // 单通道：cancel 旧的（会顺带恢复 BGM）
 
-        if (wantClip) return this._playClip(clipUrl);
-        return this._speakTts(text);
+        if (wantClip) return this._playClip(clipUrl, opts);
+        return this._speakTts(text, opts);
     }
 
-    _speakTts(text) {
+    _speakTts(text, opts = {}) {
         let u;
         try {
             u = new this.SpeechSynthesisUtterance(text);
@@ -140,7 +142,15 @@ export class SkillVoicePlayer {
         u.lang = 'zh-CN';
         u.voice = this._zhVoice;
         u.volume = Number.isFinite(this.settings.voiceVolume) ? this.settings.voiceVolume : 1;
-        u.rate = Number.isFinite(this.settings.voiceRate) ? this.settings.voiceRate : 1.05;
+        // 2026-12-30 语音贴动画：估算语速 = 字数×260ms / 动画窗口，夹 [1, 2]（TTS 引擎 rate<1 会拖；>2 变调难听）。
+        // 没带 targetMs → 维持用户设置的 voiceRate（设置面板 0.5~2 可调）。
+        const userRate = Number.isFinite(this.settings.voiceRate) ? this.settings.voiceRate : 1.05;
+        if (Number.isFinite(opts.targetMs) && opts.targetMs > 0) {
+            const est = text.length * VOICE_MS_PER_CHAR;
+            u.rate = Math.max(1, Math.min(2, (est / opts.targetMs) * userRate));
+        } else {
+            u.rate = userRate;
+        }
 
         u.onstart = () => this._onVoiceStart();
         u.onend = () => this._onVoiceEnd();
@@ -159,10 +169,18 @@ export class SkillVoicePlayer {
         return true;
     }
 
-    _playClip(url) {
+    _playClip(url, opts = {}) {
         const audio = this.doc.createElement('audio');
         audio.preload = 'auto';
         audio.volume = Number.isFinite(this.settings.voiceVolume) ? this.settings.voiceVolume : 1;
+        // 2026-12-30 语音贴动画：clip 比动画窗口长 → 变速不变调压进去（rate 夹 [1, 1.6]——>1.6 听感发急）。
+        // clipMs 缺省（未知时长）→ 原速，不猜。浏览器不认 preservesPitch 也不报错（老 API 会忽略）。
+        const clipMs = Number.isFinite(opts.clipMs) && opts.clipMs > 0 ? opts.clipMs : null;
+        const targetMs = Number.isFinite(opts.targetMs) && opts.targetMs > 0 ? opts.targetMs : null;
+        let rate = 1;
+        if (clipMs && targetMs && clipMs > targetMs) rate = Math.min(1.6, clipMs / targetMs);
+        audio.playbackRate = rate;
+        audio.preservesPitch = true;   // 变速不变调；不认此属性的浏览器赋值无副作用（老 Safari 用 webkitPreservesPitch，忽略即可）
         const source = this.doc.createElement('source');
         source.src = url;
         source.type = mimeFor(url);
@@ -178,7 +196,9 @@ export class SkillVoicePlayer {
         if (p && typeof p.catch === 'function') {
             p.catch(() => this._onVoiceEnd(true));
         }
-        this._armTimeout(VOICE_MIN_TIMEOUT_MS * 2);
+        // 超时兜底按实际播放时长算（clipMs / rate + 1s 余量）；不知道时长维持旧值 2.4s——
+        // 之前写死 2.4s 会把 2.3s+ 的长念白在收尾前掐掉（onended 不来 → BGM 一直压着）。
+        this._armTimeout(clipMs ? (clipMs / rate) + 1000 : VOICE_MIN_TIMEOUT_MS * 2);
         return true;
     }
 

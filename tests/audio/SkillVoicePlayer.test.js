@@ -233,6 +233,42 @@ describe('SkillVoicePlayer', () => {
             expect(bgm.volume).toBe(0.4);
         });
 
+        test('2026-12-30 语音贴动画：speak 带 targetMs → clip 设 playbackRate（preservesPitch 变速不变调）；clip 时长没超就原速', () => {
+            const doc = makeDoc();
+            const v = mk({ settings: { voiceMode: 'clip' }, doc });
+            // clip 原速播 2.0s、动画窗口 1.1s → rate = 2.0/1.1 ≈ 1.82 → 夹到上限 1.6
+            const a1 = (() => { v.speak('寂灭一击', { clipUrl: 'x1.mp3', clipMs: 2000, targetMs: 1100 }); return doc.created[0]; })();
+            expect(a1.playbackRate).toBeCloseTo(1.6);
+            expect(a1.preservesPitch).toBe(true);
+            vi.advanceTimersByTime(VOICE_THROTTLE_MS);
+            // clip 0.9s ≤ 动画 1.1s → 原速 1.0
+            const a2 = (() => { v.speak('重击', { clipUrl: 'x2.mp3', clipMs: 900, targetMs: 1100 }); return doc.created[1]; })();
+            expect(a2.playbackRate).toBeCloseTo(1.0);
+            vi.advanceTimersByTime(VOICE_THROTTLE_MS);
+            // clipMs 没带（未知时长）→ 原速，不猜
+            const a3 = (() => { v.speak('玄剑诀', { clipUrl: 'x3.mp3', targetMs: 1100 }); return doc.created[2]; })();
+            expect(a3.playbackRate).toBeCloseTo(1.0);
+        });
+
+        test('2026-12-30 语音贴动画：TTS 用 targetMs 推 rate（rate=字数×260ms/targetMs，夹 [1, 2]）', () => {
+            const v = mk({ settings: { voiceMode: 'tts', voiceRate: 1.0 } });
+            v.speak('寂灭一击', { targetMs: 1100 });   // 4 字 × 260 = 1040ms 原速就够 → rate 1.0×用户设置
+            expect(env.spoken[0].rate).toBe(1.0);
+            vi.advanceTimersByTime(VOICE_THROTTLE_MS);
+            v.speak('鸿蒙紫气万剑归宗', { targetMs: 1100 });   // 8 字 × 260 = 2080ms / 1100 = 1.89 → <2 生效
+            expect(env.spoken[1].rate).toBeCloseTo(1.89, 1);
+        });
+
+        test('clip 超时兜底放宽：已知 clipMs 时按 clipMs/rate + 1s，缺省仍 2.4s', () => {
+            const doc = makeDoc();
+            const v = mk({ settings: { voiceMode: 'clip' }, doc });
+            v.speak('万象归一', { clipUrl: 'x.mp3', clipMs: 3300, targetMs: 1100 });   // rate 1.6 → 播 3300/1.6≈2063ms
+            vi.advanceTimersByTime(2800);
+            const audio = doc.created[0];
+            audio.onended && audio.onended();     // 没被超时掐（2800ms < 3300/1.6+1000≈3063ms）→ 正常收尾
+            expect(bgm.volume).toBe(0.4);
+        });
+
         test("voiceMode='both'：有 clipUrl 用 clip，没有回落 TTS", () => {
             const doc = makeDoc();
             const v = mk({ settings: { voiceMode: 'both' }, doc });

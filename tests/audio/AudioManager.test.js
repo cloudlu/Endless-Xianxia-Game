@@ -268,8 +268,27 @@ describe('AudioManager', () => {
     test('battle:skill 带 voiceLine / voice=true / manual=true → voicePlayer.speak(voiceLine, { clipUrl })；没 voiceKey → clipUrl null；SFX 照常播', () => {
       eventManager.emit('battle:skill', { skillType: 'attack', skillTreeType: 'attack', soundId: 'skill-1-sound', voiceLine: '重击', voice: true, manual: true, voiceKey: null });
       vi.advanceTimersByTime(120);
-      expect(speakSpy).toHaveBeenCalledWith('重击', { clipUrl: null });
+      expect(speakSpy).toHaveBeenCalledWith('重击', expect.objectContaining({ clipUrl: null }));
       expect(mockGame.audioSystem.playSound).toHaveBeenCalledWith('skill-1-sound', 0.8, 300);
+    });
+
+    test('2026-12-30 语音贴动画：payload.motion → targetMs（projectile 1100 / rush-multi 1170 / sword-rain 1010 / cast 600 / 未知 1100）；clipMs 随 voiceKey 带上', () => {
+      const CASES = [['projectile', 1100], ['rush-multi', 1170], ['sword-rain', 1010], ['cast-aura', 600], ['melee', 1100]];
+      CASES.forEach(([motion, want], i) => {
+        eventManager.emit('battle:skill', { skillType: 'attack', skillTreeType: 'attack', voice: true, voiceLine: '重击', manual: true, voiceKey: 'skill-1', motion });
+        vi.advanceTimersByTime(120);
+        expect(speakSpy).toHaveBeenCalledWith('重击', expect.objectContaining({ targetMs: want }));
+        vi.advanceTimersByTime(1600);   // 推过一个节流窗口（force 跳过不生效也要防假计时器堆积）
+      });
+    });
+
+    test('2026-12-30 手动释放跳过 1.5s 节流（技能本身有冷却，节流只防自动战斗刷屏——自动 manual=false 根本不排语音）', () => {
+      for (let i = 0; i < 2; i++) {
+        eventManager.emit('battle:skill', { skillType: 'attack', skillTreeType: 'attack', voice: true, voiceLine: '重击', manual: true, voiceKey: 'skill-1', motion: 'projectile' });
+        vi.advanceTimersByTime(120);
+      }
+      expect(speakSpy).toHaveBeenCalledTimes(2);
+      expect(audioManager.voicePlayer._lastSpeakAt).toBeGreaterThan(0);
     });
 
     test('S6a：预录 clip——payload 只带 voiceKey，AudioManager 按玩家性别拼路径：男 → m/skill-13.mp3，女 → f/skill-13.mp3（<source type=audio/mpeg>），不走 TTS；每技能音效照常播', () => {
@@ -322,7 +341,7 @@ describe('AudioManager', () => {
       vi.advanceTimersByTime(120);
       expect(speakSpy.mock.calls.length).toBe(speakCalls + 1);
       expect(speakSpy.mock.calls[speakCalls][0]).toBe('重击！');
-      expect(speakSpy.mock.calls[speakCalls][1]).toEqual({ clipUrl: null });
+      expect(speakSpy.mock.calls[speakCalls][1]).toEqual(expect.objectContaining({ clipUrl: null }));
       expect(created).toHaveLength(1);                                // 没有新建 clip <audio>
     });
 
@@ -429,7 +448,7 @@ describe('AudioManager', () => {
     test('voiceLine 缺省回落 skillName', () => {
       eventManager.emit('battle:skill', { skillType: 'attack', skillTreeType: 'attack', voice: true, manual: true, skillName: '万剑归宗' });
       vi.advanceTimersByTime(120);
-      expect(speakSpy).toHaveBeenCalledWith('万剑归宗', { clipUrl: null });
+      expect(speakSpy).toHaveBeenCalledWith('万剑归宗', expect.objectContaining({ clipUrl: null }));
     });
 
     test('settings.audio.voiceMode=off → voicePlayer 静默（speak 返回 false），SFX 不受影响', () => {

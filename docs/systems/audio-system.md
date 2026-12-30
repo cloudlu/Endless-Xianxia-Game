@@ -375,7 +375,7 @@ combatlogic.useSkill()
 ## 更新历史
 
 ### v2.5 (2026-12-21)
-- ✅ S6a（详见 `battle-presentation.md` §十四）：`SKILL_FX[].voiceUrl` → `voiceKey`（表现层 `SkillVoicePlayer.clipUrlFor` 按玩家性别拼 `skills/{m|f}/<key>.mp3`，逻辑层不知道性别）+ 24 句 `voiceLine`；念名 2026-12-23 起 24 技能全开（普攻除外）；新模块 `src/audio/GruntBank.js`（喝声层清单 + 随机选，`AudioManager.playGrunt` 每次普攻播（2026-12-23 收敛），素材缺则静默；**2026-12-30 attack 男女各 3 条真人录音已入库并登记**（`scripts/audio/import-voice.mjs` 一键入库））；S5 的 SAPI wav 换 edge-tts mp3 占位
+- ✅ S6a（详见 `battle-presentation.md` §十四）：`SKILL_FX[].voiceUrl` → `voiceKey`（表现层 `SkillVoicePlayer.clipUrlFor` 按玩家性别拼 `skills/{m|f}/<key>.mp3`，逻辑层不知道性别）+ 24 句 `voiceLine`；念名 2026-12-23 起 24 技能全开（普攻除外）；2026-12-30 起语音贴技能动画节奏（clip 变速不变调 + 手动跳节流，见 battle-presentation.md §十四）；新模块 `src/audio/GruntBank.js`（喝声层清单 + 随机选，`AudioManager.playGrunt` 每次普攻播（2026-12-23 收敛），素材缺则静默；**2026-12-30 attack 男女各 3 条真人录音已入库并登记**（`scripts/audio/import-voice.mjs` 一键入库））；S5 的 SAPI wav 换 edge-tts mp3 占位
 
 ### v2.4 (2026-12-21)
 - ✅ S5 落地（详见 `battle-presentation.md` §十三）：`assets/audio/voice/skills/skill-<id>.wav` ×24（SAPI 预录，`SKILL_FX[].voiceUrl`）+ `assets/audio/skills/skill-<id>.wav` ×24（程序合成每技能音效，`SKILL_FX[].soundId = skill-sfx-<id>` → `index.html` `<audio>` + `AudioManager.knownSkillSounds`）；本节「原始设计」里的 `voiceKey` / `soundUrl` / mp3 约定未采用，实际字段与路径以 battle-presentation.md 为准

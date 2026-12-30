@@ -9,6 +9,22 @@
 
 import { SkillVoicePlayer, clipUrlFor } from './SkillVoicePlayer.js';
 import { pickUrl as pickGrunt } from './GruntBank.js';
+import { SKILL_CLIP_MS } from './skillClipDurations.js';
+
+// 2026-12-30 语音贴动画：motion → 动画窗口 ms（battle2d-anim.js 实测总时长——
+//   projectile 蓄力400+飞400+落点300=1100（quick 飞行 260 → 总 960，取整窗口 1100 统一）；
+//   rush-multi 冲300+斩170×3+停60+回300=1170；sword-rain 起300+错110+落400+闪200=1010；
+//   cast-aura/heal/self 600。melee / 未知 → default（普攻不念名，default 只是兜底）。
+// 语音 ≥ 窗口 → 播放端变速压进去；语音 < 窗口 → 原速照播（不拉伸）。
+const MOTION_WINDOW_MS = {
+    projectile: 1100,
+    'rush-multi': 1170,
+    'sword-rain': 1010,
+    'cast-aura': 600,
+    'cast-heal': 600,
+    'cast-self': 600,
+    default: 1100,
+};
 
 // AudioManager 核心类
 class AudioManager {
@@ -116,8 +132,8 @@ class AudioManager {
         // 优先级：payload.soundId（combatlogic 按 SkillFx 表查出的每技能专属音效，须在白名单内）
         //        > soundUrl（预录 clip）> type / element fallback
         this.addListener('battle:skill', (event) => {
-            const { soundUrl, soundId, skillTreeType, skillElement, voice, voiceLine, voiceKey, manual, skillName } = event.data;
-            this.scheduleSkillVoice({ voice, voiceLine, voiceKey, manual, skillName });
+            const { soundUrl, soundId, skillTreeType, skillElement, voice, voiceLine, voiceKey, manual, skillName, motion } = event.data;
+            this.scheduleSkillVoice({ voice, voiceLine, voiceKey, manual, skillName, motion });
             // 喝声层（S6a）：释放瞬间随机一条真人发力声，和释放音效叠放。
             // 2026-12-23 收敛：只给**普攻**（voice=false——技能念名代替喝声，两道人声不叠加）；
             // 载荷缺 skillTreeType（普攻路径真实形态）→ 缺省 attack。
@@ -237,17 +253,23 @@ class AudioManager {
     /**
      * 技能名语音：延迟 VOICE_DELAY_MS 让释放音先出声。只手动释放（manual !== false）且 payload.voice 为 true 的技能读；普攻不读。
      * 预录 clip（S6a）：payload.voiceKey + 玩家性别 → clipUrlFor()；性别在表现层补（逻辑层不读 _user）。
+     * 2026-12-30 语音贴动画：payload.motion → 动画窗口 targetMs + SKILL_CLIP_MS 查素材实测时长 →
+     * speak({ targetMs, clipMs })——clip 比窗口长就在播放端变速不变调压进去（素材不动）。
+     * manual=true（手点，技能自带冷却）→ force 跳过 1.5s 节流；自动战斗 manual=false 根本不排语音。
      * 返回是否排了语音（测试用）。
      */
-    scheduleSkillVoice({ voice, voiceLine, voiceKey, manual, skillName } = {}) {
+    scheduleSkillVoice({ voice, voiceLine, voiceKey, manual, skillName, motion } = {}) {
         if (!this.voicePlayer || voice !== true || manual !== true) return false;
         const text = voiceLine || skillName || '';
         if (!text) return false;
         const clipUrl = clipUrlFor(voiceKey, this.playerGender());
+        const targetMs = MOTION_WINDOW_MS[motion] ?? MOTION_WINDOW_MS.default;
+        const g = (this.playerGender() === '女') ? 'f' : 'm';
+        const clipMs = (voiceKey && SKILL_CLIP_MS[g] && SKILL_CLIP_MS[g][voiceKey]) || null;
         const t = setTimeout(() => {
             this.voiceTimers.delete(t);
             if (!this.voicePlayer) return;
-            this.voicePlayer.speak(text, { clipUrl });
+            this.voicePlayer.speak(text, { clipUrl, targetMs, clipMs, force: true });
         }, this.VOICE_DELAY_MS);
         this.voiceTimers.add(t);
         return true;
