@@ -12,6 +12,7 @@
 
 import { describe, test, expect, beforeEach, afterEach, vi } from 'vitest';
 import { SkillVoicePlayer, VOICE_THROTTLE_MS } from '../../src/audio/SkillVoicePlayer.js';
+import { SKILL_CLIP_MS } from '../../src/audio/skillClipDurations.js';
 
 /** 假 SpeechSynthesisUtterance：记下 text / lang / voice / volume / rate，回调挂在实例上由测试手动触发 */
 function makeSynth({ voices = [], hasUtterance = true } = {}) {
@@ -266,6 +267,27 @@ describe('SkillVoicePlayer', () => {
             vi.advanceTimersByTime(2800);
             const audio = doc.created[0];
             audio.onended && audio.onended();     // 没被超时掐（2800ms < 3300/1.6+1000≈3063ms）→ 正常收尾
+            expect(bgm.volume).toBe(0.4);
+        });
+
+        test('2026-12-30 单位门集成：真实表量级（毫秒）→ 短念白原速 / 长念白压 1.6× / 超时兜底覆盖整个播放期', () => {
+            const doc = makeDoc();
+            const v = mk({ settings: { voiceMode: 'clip' }, doc });
+            // 秒单位回退时 clipMs=0.9 → 超时算出 1001ms → 念白 1s 整被掐（玩家报告「只播放一半」）；变速也恒不生效。
+            // 本用例参数取自 skillClipDurations.js 真实毫秒值，任何一侧单位漂移都红。
+            v.speak('重击', { clipUrl: 'a.mp3', clipMs: SKILL_CLIP_MS.m['skill-1'], targetMs: 1100 });   // 872ms ≤ 1100 → 原速
+            expect(doc.created[0].playbackRate).toBeCloseTo(1);
+            vi.advanceTimersByTime(VOICE_THROTTLE_MS);
+            v.speak('万象归一', { clipUrl: 'b.mp3', clipMs: SKILL_CLIP_MS.f['skill-24'], targetMs: 600 }); // 3302/600=5.5 → 夹 1.6
+            const audio = doc.created[1];
+            expect(audio.playbackRate).toBeCloseTo(1.6);
+            audio.onplaying && audio.onplaying();   // 假元素不自动派发，手动触发 → BGM 压低
+            // 播放期 = 3302/1.6 ≈ 2064ms；超时兜底 = 2064+1000 ≈ 3064ms。推进 3s：不得掐（掐了会 pause + 恢复 BGM）
+            vi.advanceTimersByTime(3000);
+            expect(audio._paused).toBe(false);
+            expect(bgm.volume).toBeCloseTo(0.12);
+            vi.advanceTimersByTime(200);          // 3200ms > 3064ms → 兜底掐掉
+            expect(audio._paused).toBe(true);
             expect(bgm.volume).toBe(0.4);
         });
 
