@@ -356,12 +356,12 @@ describe('AudioManager', () => {
         }
       });
 
-      test('登记了素材 → 每次释放随机播一条 assets/audio/voice/grunt/<m|f>/<type>-<n>.wav（<source type=audio/wav>），音量 = sfxVolume × 0.9，和 voice 无关（普攻 / 非手动也播）', () => {
+      test('登记了素材 → 每次释放随机播一条 assets/audio/voice/grunt/<m|f>/<type>-<n>.wav（<source type=audio/wav>），音量 = sfxVolume × 0.9（2026-12-30 喝声收敛起与 voice 无关的是普攻门控，本用例直接调 playGrunt）', () => {
         const { doc, created } = mkDoc();
         audioManager.voicePlayer.doc = doc;
         mockGame.persistentState.settings.audio.sfxVolume = 0.5;
         const saved = JSON.parse(JSON.stringify(GRUNT.GRUNT_MANIFEST));
-        GRUNT.GRUNT_MANIFEST.m.attack = 3; GRUNT.GRUNT_MANIFEST.f.defense = 2;
+        GRUNT.GRUNT_MANIFEST.m.attack = 3; GRUNT.GRUNT_MANIFEST.f.defense = 2; GRUNT.GRUNT_MANIFEST.f.attack = 0;   // f.attack 显式置 0（真实清单已登记 3）
         try {
           // 男：attack 3 条，rng 固定 → 第 2 条
           audioManager._gruntRng = () => 0.5;

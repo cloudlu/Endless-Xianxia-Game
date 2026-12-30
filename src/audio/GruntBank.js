@@ -24,8 +24,8 @@ export const GRUNT_TYPES = ['attack', 'defense', 'recovery', 'special'];
  * 录好后：把文件放进目录 + 把对应数字改成实际条数。
  */
 export const GRUNT_MANIFEST = {
-    m: { attack: 0, defense: 0, recovery: 0, special: 0 },
-    f: { attack: 0, defense: 0, recovery: 0, special: 0 },
+    m: { attack: 3, defense: 0, recovery: 0, special: 0 },
+    f: { attack: 3, defense: 0, recovery: 0, special: 0 },
 };
 
 export const GRUNT_DIR = 'assets/audio/voice/grunt';

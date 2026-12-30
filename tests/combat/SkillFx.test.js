@@ -315,17 +315,21 @@ describe('SkillFx - 技能表现配置表（battle-presentation.md §一）', ()
             expect(GB.urlFor('nope', 1)).toBeNull();
         });
         it('pickUrl(type, gender, rng)：没登记 → null；登记 N 条 → rng∈[0,1) 映射到 1..N（rng=0.999 不越界）', () => {
-            expect(GB.pickUrl('attack', '男', () => 0)).toBeNull();
             const savedM = { ...GB.GRUNT_MANIFEST.m };
+            GB.GRUNT_MANIFEST.m.attack = 0;                       // 2026-12-30 素材入库后真实清单是 3，未登记分支要显式置 0
+            GB.GRUNT_MANIFEST.m.recovery = 0;
+            expect(GB.pickUrl('attack', '男', () => 0)).toBeNull();
             GB.GRUNT_MANIFEST.m.attack = 3;
             try {
                 expect(GB.pickUrl('attack', '男', () => 0)).toBe('assets/audio/voice/grunt/m/attack-1.wav');
                 expect(GB.pickUrl('attack', '男', () => 0.5)).toBe('assets/audio/voice/grunt/m/attack-2.wav');
                 expect(GB.pickUrl('attack', '男', () => 0.999999)).toBe('assets/audio/voice/grunt/m/attack-3.wav');
-                expect(GB.pickUrl('attack', '女', () => 0.5)).toBeNull();
+                expect(GB.pickUrl('attack', '女', () => 0.5)).toBe('assets/audio/voice/grunt/f/attack-2.wav');   // 2026-12-30 起 f 也登记了 3 条
+                expect(GB.pickUrl('recovery', '男', () => 0.5)).toBeNull();   // 未登记的系 → 静默
                 expect(GB.pickUrl('nope', '男', () => 0.5)).toBeNull();
                 expect(GB.countFor('attack', '男')).toBe(3);
-                expect(GB.countFor('attack', '女')).toBe(0);
+                expect(GB.countFor('attack', '女')).toBe(3);   // 2026-12-30 素材入库：f 也 3 条
+                expect(GB.countFor('recovery', '男')).toBe(0);   // 未登记的系 → 0
             } finally {
                 Object.assign(GB.GRUNT_MANIFEST.m, savedM);
             }

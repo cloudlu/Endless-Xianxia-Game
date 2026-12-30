@@ -233,7 +233,7 @@ this.audioSystem.stopBattleMusic();
 ---
 ## 技能释放音效与技能名语音（设计，2026-12-19；2026-12-20 已落地）
 
-> 状态：**S1 音效修复 + S2 语音 TTS 已落地**（`c204553` + 2026-12-20 提交）；**S5 每技能音效已落地**（2026-12-21，见 battle-presentation.md §十三）；**S6a 男女声 + 台词 + 喝声层接口已就位**（2026-12-21，§十四：`voiceKey` 按性别拼 clip 路径、念名 2026-12-23 起 24 技能全开（普攻除外，见 battle-presentation.md §十六）、`GruntBank` 喝声层等真人录音（已收敛为只普攻播））。回答「技能释放能不能播放技能释放的声音，比如读技能名称，或者特定技能声音，怎么设计」。
+> 状态：**S1 音效修复 + S2 语音 TTS 已落地**（`c204553` + 2026-12-20 提交）；**S5 每技能音效已落地**（2026-12-21，见 battle-presentation.md §十三）；**S6a 男女声 + 台词 + 喝声层接口已就位**（2026-12-21，§十四：`voiceKey` 按性别拼 clip 路径、念名 2026-12-23 起 24 技能全开（普攻除外，见 battle-presentation.md §十六）、`GruntBank` 喝声层（已收敛为只普攻播；**2026-12-30 真人素材入库**：attack 男女各 3 条已登记清单，defense / recovery / special 仍静默））。回答「技能释放能不能播放技能释放的声音，比如读技能名称，或者特定技能声音，怎么设计」。
 > 现有 `battle:skill` 链路已能播通用技能音效；本方案在其上补**技能名语音通道**与**每技能专属音效配置**。
 > **2026-12-20 更新**：本节已并入 [战斗表现设计](./battle-presentation.md)（§三 音效修复 / §四 语音通道 / §六 分步落地 S1~S5 / §九 S2 实施记录），那边补了现状审计的数字（`recovery` 键缺失、6 个 wav 零引用、mixkit 死配置）、TTS 现实约束和实机抓到的 2 个 bug。**以 battle-presentation.md 为准**，本节保留作原始设计记录。
 > 与原设计的差异（实施时修正）：① `SkillVoicePlayer` 是 ESM（`src/audio/`，`AudioManager.js` import），不是挂 `window` 的经典脚本；② 配置放 `src/combat/SkillFx.js::SKILL_FX[imageId]`（不在 `realmSkills` 上加字段——`realmSkills` 的线性未验证，不动它）；③ payload 多了 `voice`（`SKILL_FX.voice === true`）和 `manual`（`useSkill(type, { manual })` 缺省 true，程序调用传 false 不朗读）两个字段；④ 横幅监听在 `initAfterLogin` 显式绑（见 battle-presentation.md §五）。
@@ -375,7 +375,7 @@ combatlogic.useSkill()
 ## 更新历史
 
 ### v2.5 (2026-12-21)
-- ✅ S6a（详见 `battle-presentation.md` §十四）：`SKILL_FX[].voiceUrl` → `voiceKey`（表现层 `SkillVoicePlayer.clipUrlFor` 按玩家性别拼 `skills/{m|f}/<key>.mp3`，逻辑层不知道性别）+ 24 句 `voiceLine`；念名 2026-12-23 起 24 技能全开（普攻除外）；新模块 `src/audio/GruntBank.js`（喝声层清单 + 随机选，`AudioManager.playGrunt` 每次普攻播（2026-12-23 收敛），素材缺则静默）；S5 的 SAPI wav 换 edge-tts mp3 占位
+- ✅ S6a（详见 `battle-presentation.md` §十四）：`SKILL_FX[].voiceUrl` → `voiceKey`（表现层 `SkillVoicePlayer.clipUrlFor` 按玩家性别拼 `skills/{m|f}/<key>.mp3`，逻辑层不知道性别）+ 24 句 `voiceLine`；念名 2026-12-23 起 24 技能全开（普攻除外）；新模块 `src/audio/GruntBank.js`（喝声层清单 + 随机选，`AudioManager.playGrunt` 每次普攻播（2026-12-23 收敛），素材缺则静默；**2026-12-30 attack 男女各 3 条真人录音已入库并登记**（`scripts/audio/import-voice.mjs` 一键入库））；S5 的 SAPI wav 换 edge-tts mp3 占位
 
 ### v2.4 (2026-12-21)
 - ✅ S5 落地（详见 `battle-presentation.md` §十三）：`assets/audio/voice/skills/skill-<id>.wav` ×24（SAPI 预录，`SKILL_FX[].voiceUrl`）+ `assets/audio/skills/skill-<id>.wav` ×24（程序合成每技能音效，`SKILL_FX[].soundId = skill-sfx-<id>` → `index.html` `<audio>` + `AudioManager.knownSkillSounds`）；本节「原始设计」里的 `voiceKey` / `soundUrl` / mp3 约定未采用，实际字段与路径以 battle-presentation.md 为准
