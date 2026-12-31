@@ -152,7 +152,7 @@ describe('calculateTotalLevel', () => {
 // ==================== S2 设置项：settings.audio（battle-presentation.md §四.2） ====================
 
 describe('_ensureAudioSettings（settings.audio 补默认，老存档幂等）', () => {
-    const DEFAULTS = { bgmVolume: 0.25, mapBgmEnabled: true, sfxVolume: 0.8, voiceVolume: 1.0, voiceMode: 'tts', voiceRate: 1.05 };
+    const DEFAULTS = { bgmVolume: 0.25, barksEnabled: true, mapBgmEnabled: true, sfxVolume: 0.8, voiceVolume: 1.0, voiceMode: 'tts', voiceRate: 1.05 };
 
     it('老存档没有 settings.audio → 按 metadata.player.defaultSettings.audio 补；其它设置项不动', () => {
         const g = makeGame({ currentRealm: 0, currentStage: 1, currentLevel: 1 });

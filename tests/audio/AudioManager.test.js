@@ -572,6 +572,30 @@ describe('AudioManager', () => {
           vi.useRealTimers();
         }
       });
+
+      test('barksEnabled=false：喊话与宠物语音全静默（设置面板「战斗喊话」开关，默认开）', () => {
+        mockGame.persistentState.settings.audio.barksEnabled = false;
+        const speakSpy = vi.spyOn(audioManager.voicePlayer, 'speak').mockReturnValue(true);
+        const { created } = mkDoc();
+        audioManager._barkRng = () => 0;
+        audioManager.scheduleBark('enter', { src: 'player' });
+        audioManager.scheduleBark('win', { src: 'player', gender: '男' });
+        audioManager.schedulePetVoice('spirit_fox');
+        eventManager.emit('battle:enter', {});
+        vi.advanceTimersByTime(700);
+        expect(created).toHaveLength(0);
+        expect(speakSpy).not.toHaveBeenCalled();
+        speakSpy.mockRestore();
+      });
+
+      test('手动出招掐喊话：battle:skill manual=true → cancelBark（喊话让路操作）；自动（manual 假值）不掐', () => {
+        const cancelSpy = vi.spyOn(audioManager.voicePlayer, 'cancelBark').mockReturnValue(true);
+        eventManager.emit('battle:skill', { skillTreeType: 'attack', voice: false, manual: true });
+        expect(cancelSpy).toHaveBeenCalledTimes(1);
+        eventManager.emit('battle:skill', { skillTreeType: 'attack', voice: false, manual: false });
+        expect(cancelSpy).toHaveBeenCalledTimes(1);   // 自动战斗不掐
+        cancelSpy.mockRestore();
+      });
     });
 
     describe('宠物语音（PetVoiceBank 接线）', () => {

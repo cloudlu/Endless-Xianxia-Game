@@ -363,8 +363,8 @@ describe('SkillFx - 技能表现配置表（battle-presentation.md §一）', ()
     // ==================== S2 设置面板（battle-presentation.md §四.2 / §六） ====================
 
     describe('defaultSettings.audio（game-metadata.js）', () => {
-        it('新号默认：voiceMode=tts、voiceVolume=1.0、voiceRate=1.05、bgmVolume=0.25、mapBgmEnabled=true、sfxVolume=0.8', () => {
-            expect(meta.player.defaultSettings.audio).toEqual({ bgmVolume: 0.25, mapBgmEnabled: true, sfxVolume: 0.8, voiceVolume: 1.0, voiceMode: 'tts', voiceRate: 1.05 });
+        it('新号默认：voiceMode=tts、voiceVolume=1.0、voiceRate=1.05、bgmVolume=0.25、barksEnabled=true、mapBgmEnabled=true、sfxVolume=0.8（2026-12-31 + barksEnabled）', () => {
+            expect(meta.player.defaultSettings.audio).toEqual({ bgmVolume: 0.25, barksEnabled: true, mapBgmEnabled: true, sfxVolume: 0.8, voiceVolume: 1.0, voiceMode: 'tts', voiceRate: 1.05 });
         });
     });
 
@@ -409,6 +409,15 @@ describe('SkillFx - 技能表现配置表（battle-presentation.md §一）', ()
             expect(sw).toMatch(/type="checkbox"/);
             expect(tag('voice-preview-btn')).toMatch(/q-btn/);
             expect(tag('voice-support-hint')).not.toBe('');
+        });
+
+        it('2026-12-31 战斗喊话开关：#audio-barksEnabled checkbox + data-audio-key，说明文案提到动手跳过；game.js 布尔键校验', () => {
+            const sw = new RegExp(`<input[^>]*id="audio-barksEnabled"[^>]*>`).exec(html)?.[0] || '';
+            expect(sw).toMatch(/data-audio-key="barksEnabled"/);
+            expect(sw).toMatch(/type="checkbox"/);
+            // game.js：barksEnabled 走布尔校验（非布尔拒绝）
+            expect(GAME).toMatch(/barksEnabled/);
+            expect(GAME).toMatch(/key === 'barksEnabled' && typeof value !== 'boolean'/);
         });
 
         it('game.js 绑定：#avatar-menu-settings 开弹窗、#close-settings-modal / 点遮罩关；data-voice-mode 点选 → setAudioSetting(voiceMode)；range input → setAudioSetting(key)', () => {

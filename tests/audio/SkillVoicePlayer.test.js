@@ -388,6 +388,55 @@ describe('SkillVoicePlayer', () => {
             expect(v.speak('重击')).toBe(false);
         });
     });
+
+    // ========== 2026-12-31 喊话独立通道（bark）==========
+
+    describe('喊话独立通道（bark:true）', () => {
+        test('speak 带 bark:true：正在念技能念白时不被掐掉（念白优先，喊话静默放弃）', () => {
+            const v = mk();
+            v.speak('万剑归宗');                 // 念白在播
+            env.spoken[0].onstart({});
+            expect(v.speak('先退，不恋战。', { force: true, bark: true })).toBe(false);
+            expect(env.synth.speak).toHaveBeenCalledTimes(1);   // 念白不受影响
+            expect(v.isPlaying).toBe(true);                    // 念白还在播
+        });
+
+        test('speak 带 bark:true：没念白在播 → 正常播喊话；技能念白来了 → 掐掉喊话（念白优先）', () => {
+            const v = mk();
+            expect(v.speak('先退，不恋战。', { force: true, bark: true })).toBe(true);
+            env.spoken[0].onstart({});
+            v.speak('万剑归宗');                 // 念白不带 bark → 单通道 stop 掐掉喊话
+            expect(env.synth.speak).toHaveBeenCalledTimes(2);
+            expect(env.synth.cancel).toHaveBeenCalled();        // 喊话被 cancel
+        });
+
+        test('cancelBark()：掐掉在播的喊话 TTS，不动技能念白', () => {
+            const v = mk();
+            v.speak('万剑归宗');                 // 念白
+            env.spoken[0].onstart({});
+            v.cancelBark();
+            expect(env.synth.cancel).not.toHaveBeenCalled();   // 念白不受影响
+            expect(v.isPlaying).toBe(true);
+            vi.advanceTimersByTime(5000);        // 念白播完（超时兜底清场）
+            v.speak('先退，不恋战。', { force: true, bark: true });   // 喊话顶上
+            env.spoken[1].onstart({});
+            v.cancelBark();
+            expect(env.synth.cancel).toHaveBeenCalled();       // 喊话被 cancel
+            expect(v.isPlaying).toBe(false);
+        });
+
+        test('cancelBark()：喊话 clip 在播 → pause + remove；没在播时调也不炸', () => {
+            const doc = makeDoc();
+            const v = mk({ settings: { voiceMode: 'clip', voiceVolume: 1, voiceRate: 1 }, doc });
+            v.speak('先退，不恋战。', { clipUrl: 'assets/audio/voice/barks/f/leave-1.wav', force: true, bark: true });
+            expect(doc.created).toHaveLength(1);
+            v.cancelBark();
+            expect(doc.created[0]._paused).toBe(true);         // pause 了
+            const n = doc.created.length;
+            v.cancelBark();                                    // 幂等不炸
+            expect(doc.created.length).toBe(n);
+        });
+    });
 });
 
 /** 极简 document：createElement('audio') 返回带 play/pause/load、可 dispatchEvent 的假元素 */

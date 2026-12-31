@@ -562,10 +562,14 @@ S2~S5 / S8.1~S8.3 各轮实施记录、旧 3D 光效对照、历史归档已移�
 
 ### 20.1 BarkBank（战斗喊话层）
 
-- **时机池**：enter 入场 / win 胜利 / lose 失败 / leave 撤退，各一个池；玩家线 `{m\|f}/`，怪物线 `monster/`（共用，不分性别）。- **先合成后取代**（2026-12-31 用户拍板）：`pickBark(kind, {src, gender})` → 真人 wav 在库（`BARK_MANIFEST` 登记）→ 播文件；缺口 → `BARK_TEXTS` 文案交 TTS 合成（`bark: true` 独立通道——不占技能念白单通道、不互掐）。录音入库后改清单数字即自动取代，代码零改动。- **事件**：`battle:enter`（createBattleScene 发）/ `battle:victory` / `battle:defeat` / `battle:leave`（fleeBattle 发，2026-12-31 新增）。- **防刷屏（2026-12-31 修订）**：同刻去重不再需要——**怪物线延迟 700ms** 错开玩家（旧实现同刻去重把怪物拦死，玩家报告「没听到怪物声音」）；冷却**按声源分离**（player / monster 各 8s——旧实现按 kind 记，玩家 enter 占住冷却怪物没份）。**时长适配**：超长 clip（女声入场最高 5.4s）播放端变速不变调压进窗口（enter 2.5s / 其它 2.0s，夹 1.4×；时长表 `barkClipDurations.js`，生成脚本 `gen-bark-durations.mjs`，单位门测试锁毫秒）。- **清单现状**：m enter 5 / f enter 5 + win 3 / monster enter 5 = **13 条真人 wav 已登记**；其余走 TTS。win/lose/leave 文案男女同一套（男声 C/D/E 组未录，合成补）。
+- **时机池**：enter 入场 / win 胜利 / lose 失败 / leave 撤退，各一个池；玩家线 `{m\|f}/`，怪物线 `monster/`（共用，不分性别）。- **先合成后取代**（2026-12-31 用户拍板）：`pickBark(kind, {src, gender})` → 真人 wav 在库（`BARK_MANIFEST` 登记）→ 播文件；缺口 → `BARK_TEXTS` 文案交 TTS 合成（`bark: true` 独立通道——不占技能念白单通道、不互掐）。录音入库后改清单数字即自动取代，代码零改动。- **事件**：`battle:enter`（createBattleScene 发）/ `battle:victory` / `battle:defeat` / `battle:leave`（fleeBattle 发，2026-12-31 新增）。- **防刷屏（2026-12-31 修订）**：同刻去重不再需要——**怪物线延迟 700ms** 错开玩家（旧实现同刻去重把怪物拦死，玩家报告「没听到怪物声音」）；冷却**按声源分离**（player / monster 各 8s——旧实现按 kind 记，玩家 enter 占住冷却怪物没份）。**时长适配**：超长 clip（女声入场最高 5.4s）播放端变速不变调压进窗口（enter 2.5s / 其它 2.0s，夹 1.4×；时长表 `barkClipDurations.js`，生成脚本 `gen-bark-durations.mjs`，单位门测试锁毫秒）。**不锁操作 + 可跳过（2026-12-31 用户三问拍板）**：喊话永不阻塞输入；玩家**手动出招即掐掉在播喊话**（`battle:skill manual=true → voicePlayer.cancelBark()`，自动战斗不掐）；设置面板「战斗喊话」开关 `barksEnabled`（默认开，喊话+宠物语音总闸；关了不影响技能念白）。- **清单现状**：m enter 5 / f enter 5 + win 3 / monster enter 5 = **13 条真人 wav 已登记**；其余走 TTS。win/lose/leave 文案男女同一套（男声 C/D/E 组未录，合成补）。
 ### 20.2 PetVoiceBank（宠物语音层）
 
 - **事件**：`battle:pet-attack`（executePetAttack 冲锋动画起点发；payload.petId 缺省查 `pets[0].typeId`）。- **文案**：拟声版（咻呀！/咚！）合成效果差 → TTS 用**一句话版**（看爪！/压扁你！）；真人拟声 wav（`pets/<petId>.wav`）到位后登记取代。- **冷却 6s**：宠物每回合出手，防刷屏。- **清单现状**：5 只全 0（未录），全走 TTS。
 ### 20.3 测试
 
 - `BarkBank.test.js` 6 条：manifest↔目录一致 / clip 分流 / TTS 回落 / 怪物池 / 未知 kind / genderKey。- `PetVoiceBank.test.js` 4 条：未知宠物 / TTS 一句话版 / clip 登记路径 / manifest↔目录一致。- `AudioManager.test.js` +10 条：barks 6（性别池 / 怪物池 / TTS 回落 / 静默 / 同刻去重 / 冷却）+ 宠物 4（TTS / petId 缺省 / 静默 / 真人版 clip）。- 全量 2026 绿、eslint 0。
+
+### 20.4 不锁操作 + 可跳过 + 总开关（2026-12-31 用户三问拍板）
+
+- **喊话禁不禁操作？不禁。** 理由：①喊话是纯装饰层，锁 2.5s 操作毁手感（怪物喊话恰在开场最想操作的时刻）；②此前「语音比动画慢」的教训——任何「等声音」的设计都会重演。方向反过来：**操作时喊话主动让路**。- **手动出招即跳过**：`battle:skill` 且 `manual=true` → `voicePlayer.cancelBark()`（只掐 bark 标记的；自动战斗不掐——怪物入场喊话不被系统自己误杀）。- **念白 > 喊话**：`speak(..., { bark: true })` 遇念白在播 → 静默放弃（顺手修掉宠物 TTS 掐念白的暗坑——旧 speak 无条件 stop()）；bark 不占念白 1.5s 节流。- **总开关**：设置面板「战斗喊话」`barksEnabled`（默认开；老档 `_ensureAudioSettings` 自动补 true）——喊话 + 宠物语音总闸，关闭不影响技能念白。- **测试**：SkillVoicePlayer 4（让路 / 念白掐喊话 / cancelBark TTS / cancelBark clip）+ AudioManager 2（开关全静默 / manual 掐喊话）+ UI 契约 1（checkbox + 布尔校验）+ 元数据/补默认期望同步 11；RV ×3 各恰好 1 红。

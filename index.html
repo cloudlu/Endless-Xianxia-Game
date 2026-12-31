@@ -2061,6 +2061,13 @@
                 <div class="mt-3">
                     <button id="voice-preview-btn" class="q-btn q-btn-gold text-xs"><i class="fa fa-volume-up"></i>试听</button>
                 </div>
+
+                <!-- 战斗喊话开关（2026-12-31）：入场/胜利/失败/撤退喊话 + 宠物语音总开关；手动出招自动跳过在播喊话 -->
+                <label class="flex items-center gap-3 mt-4 cursor-pointer select-none" for="audio-barksEnabled">
+                    <input id="audio-barksEnabled" type="checkbox" class="accent-[#2FB5B0] w-4 h-4" data-audio-key="barksEnabled" checked>
+                    <span class="text-xs font-bold text-ink">战斗喊话</span>
+                </label>
+                <p class="text-xs text-ink-soft leading-relaxed mt-1">入战斗、胜负、撤退与宠物出手时的语音喊话。不挡操作——你出招时喊话会自动让路。嫌吵可关闭，不影响技能念白。</p>
             </div>
 
             <!-- 音量 -->

@@ -1009,7 +1009,8 @@ class EndlessCultivationGame {
         if (!audio || !defaults || !(key in defaults)) return false;
         if (key === 'voiceMode' && !EndlessCultivationGame.AUDIO_VOICE_MODES.has(value)) return false;
         if (key === 'mapBgmEnabled' && typeof value !== 'boolean') return false;
-        if (key !== 'voiceMode' && key !== 'mapBgmEnabled' && typeof value !== 'number') return false;
+        if (key === 'barksEnabled' && typeof value !== 'boolean') return false;
+        if (key !== 'voiceMode' && key !== 'mapBgmEnabled' && key !== 'barksEnabled' && typeof value !== 'number') return false;
         audio[key] = value;
         if (this.audioManager && typeof this.audioManager.syncVoiceSettings === 'function') this.audioManager.syncVoiceSettings();
         // BGM（2026-12-22）：调 bgmVolume → 正在播的章节曲 / 战斗曲实时变声（AudioSystem 的缩放只在 play 时读一次）；
@@ -1072,6 +1073,24 @@ class EndlessCultivationGame {
 
     // 显示合成菜单
 };
+
+// ==================== 切屏回前台恢复（2026-12-31 玩家 report「切屏回来自动战斗卡死」） ====================
+// 后台标签页 rAF 停摆：挂起中的动画 step 链冻结、动画锁不复位；切回第一帧 rAF 恢复后挂起的回调级联
+// 结算，任何一步异常都会让链断掉（锁死 → 自动战斗僵死，先例 tests/regression/enemyHitCallback.test.js）。
+// 回前台立即查一次动画锁看门狗（登记过期的锁强制复位，见 battle2d.js::_b2dCheckAnimLocks），不等
+// 第一帧渲染 / 下一拍 tick——把僵死窗口压到最短。document 不可见时什么都不做（rAF 本来就停着）。
+(function () {
+    function onVisibilityResume() {
+        if (document.visibilityState !== 'visible') return;   // 只处理「回前台」方向
+        const game = window.game;
+        const b3d = game && game.battleScene;
+        if (b3d && typeof game._b2dCheckAnimLocks === 'function') game._b2dCheckAnimLocks(b3d);
+    }
+    if (typeof window !== 'undefined' && typeof document !== 'undefined'
+        && typeof document.addEventListener === 'function') {
+        document.addEventListener('visibilitychange', onVisibilityResume);
+    }
+})();
 
 // 检查渲染库（PixiJS，地图和战斗场景都用它）是否加载完成
 function checkRenderLibLoaded() {

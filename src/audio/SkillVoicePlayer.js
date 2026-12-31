@@ -123,8 +123,19 @@ export class SkillVoicePlayer {
         if (useTts && (!this.synth || !this.SpeechSynthesisUtterance || !this._zhVoice)) return false;
 
         const now = Date.now();
-        if (!opts.force && now - this._lastSpeakAt < this.THROTTLE_MS) return false;
-        this._lastSpeakAt = now;
+        // bark 喊话不占念白节流（喊话冷却由 AudioManager 按声源管）；force 跳节流（试听）
+        if (!opts.bark && !opts.force && now - this._lastSpeakAt < this.THROTTLE_MS) return false;
+        if (!opts.bark) this._lastSpeakAt = now;
+
+        // 喊话独立通道（2026-12-31）：bark 让路——念白在播时喊话静默放弃（念白优先，不叠两道人声）。
+        if (opts.bark && this._current) return false;
+
+        if (opts.bark) {
+            // bark 不走下面的单通道 stop()：不能反过来掐掉别的语音；clip 喊话也打 bark 标记
+            const okBark = wantClip ? this._playClip(clipUrl, opts) : this._speakTts(text, opts);
+            if (okBark) this._currentBark = true;
+            return okBark;
+        }
 
         this.stop();                                          // 单通道：cancel 旧的（会顺带恢复 BGM）
 
@@ -257,6 +268,17 @@ export class SkillVoicePlayer {
         this._bgmOriginalVolume = null;
     }
 
+    /**
+     * 掐掉在播的喊话（2026-12-31：玩家手动出招 → 喊话让路操作）。
+     * 只掐带 bark 标记的（_currentBark），技能念白不受影响。幂等。
+     */
+    cancelBark() {
+        if (!this._currentBark) return false;
+        this._currentBark = false;
+        this.stop();
+        return true;
+    }
+
     /** 停止当前语音（cancel / pause）+ 恢复 BGM + 清超时。幂等。 */
     stop() {
         this._clearTimeout();
@@ -264,6 +286,7 @@ export class SkillVoicePlayer {
         const kind = this._currentKind;
         this._current = null;
         this._currentKind = null;
+        this._currentBark = false;
         this._restoreBgm();
         if (!cur) return;
         if (kind === 'tts' && this.synth) {

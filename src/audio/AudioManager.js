@@ -160,6 +160,8 @@ class AudioManager {
         //        > soundUrl（预录 clip）> type / element fallback
         this.addListener('battle:skill', (event) => {
             const { soundUrl, soundId, skillTreeType, skillElement, voice, voiceLine, voiceKey, manual, skillName, motion } = event.data;
+            // 手动出招 → 掐掉在播的喊话（操作优先，喊话让路；自动战斗不掐——怪物喊话不被系统自己误杀）
+            if (manual && this.voicePlayer && typeof this.voicePlayer.cancelBark === 'function') this.voicePlayer.cancelBark();
             this.scheduleSkillVoice({ voice, voiceLine, voiceKey, manual, skillName, motion });
             // 喝声层（S6a）：释放瞬间随机一条真人发力声，和释放音效叠放。
             // 2026-12-23 收敛：只给**普攻**（voice=false——技能念名代替喝声，两道人声不叠加）；
@@ -360,6 +362,9 @@ class AudioManager {
      * 没词（怪物 win/lose/leave）→ 静默。返回是否播了（延迟排队的也返回 true）。
      */
     scheduleBark(kind, { src = 'player', gender } = {}) {
+        // 设置面板「战斗喊话」开关（2026-12-31）：关 → 喊话/宠物语音全静默；缺省/老档补默认 = true
+        const bs = (this.game && this.game.persistentState && this.game.persistentState.settings && this.game.persistentState.settings.audio) || {};
+        if (bs.barksEnabled === false) return false;
         const now = Date.now();
         const key = src === 'monster' ? 'monster' : 'player';
         if (now - (this._lastBarkAt[key] || 0) < this.BARK_COOLDOWN_MS) return false;
@@ -414,6 +419,8 @@ class AudioManager {
      * 同 kind 冷却（宠物每回合出手，6s 冷却防刷屏）。返回是否播了。
      */
     schedulePetVoice(petId) {
+        const bs = (this.game && this.game.persistentState && this.game.persistentState.settings && this.game.persistentState.settings.audio) || {};
+        if (bs.barksEnabled === false) return false;
         if (!petId) return false;
         const now = Date.now();
         if (now - this._lastPetVoiceAt < this.PET_VOICE_COOLDOWN_MS) return false;

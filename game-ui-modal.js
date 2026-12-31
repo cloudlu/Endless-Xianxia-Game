@@ -994,9 +994,11 @@
         });
         const pct = (v) => `${Math.round((Number(v) || 0) * 100)}%`;
         const LABEL_ID = { voiceVolume: 'voice-volume-val', voiceRate: 'voice-rate-val', bgmVolume: 'bgm-volume-val', sfxVolume: 'sfx-volume-val' };
-        // 地图音乐开关：勾选框 checked 跟随 mapBgmEnabled（不走 range/百分比路径）
+        // 勾选框开关：checked 跟随设置（不走 range/百分比路径）——地图音乐 + 战斗喊话（2026-12-31）
         const mapSw = document.getElementById('audio-mapBgmEnabled');
         if (mapSw) mapSw.checked = audio.mapBgmEnabled !== false;
+        const barksSw = document.getElementById('audio-barksEnabled');
+        if (barksSw) barksSw.checked = audio.barksEnabled !== false;   // 老档缺键 → 默认开
         document.querySelectorAll('[data-audio-key]').forEach(input => {
             const key = input.getAttribute('data-audio-key');
             if (key === 'mapBgmEnabled') return;   // 勾选框上面已处理
