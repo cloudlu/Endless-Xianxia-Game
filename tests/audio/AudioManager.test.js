@@ -461,12 +461,68 @@ describe('AudioManager', () => {
         expect(created[0].volume).toBeCloseTo(0.9);   // mockGame 没设 sfxVolume → 缺省 1 × BARK_VOLUME 0.9
       });
 
-      test('enter 怪物线：monster 池不分性别，战斗场景入场随机一条', () => {
+      test('2026-12-31 喊话贴窗口：超长 clip 变速不变调（>窗口 → rate=clipMs/windowMs 夹 [1,1.4]；短的原速）', () => {
+        const { created } = mkDoc();
+        mockGame._user = { gender: '女' };
+        audioManager._barkRng = () => 0;   // f/enter-1（实测 5431ms）
+        audioManager.scheduleBark('enter', { src: 'player' });
+        expect(created[0].playbackRate).toBeCloseTo(1.4);   // 5431/2500 = 2.17 → 夹上限
+        audioManager._barkRng = () => 0.4;   // f/enter-3（1905ms ≤ 2500 → 原速）
+        audioManager._lastBarkAt.player = 0;
+        audioManager.scheduleBark('enter', { src: 'player' });
+        expect(created[1].playbackRate).toBeCloseTo(1);
+      });
+
+      test('enter 怪物线：monster 池不分性别，2026-12-31 起延迟 700ms 播（错开玩家喊话，不再被同刻去重掐掉）', () => {
         const { created } = mkDoc();
         audioManager._barkRng = () => 0.25;
         audioManager.scheduleBark('enter', { src: 'monster' });
+        expect(created).toHaveLength(0);   // 延迟窗内还没建
+        vi.advanceTimersByTime(700);
         expect(created).toHaveLength(1);
         expect(created[0].children[0].src).toBe('assets/audio/voice/barks/monster/enter-2.wav');
+      });
+
+      test('battle:enter 事件：玩家立即喊 + 怪物 700ms 后喊（两条都出，错开不叠）', () => {
+        const { created } = mkDoc();
+        mockGame._user = { gender: '女' };
+        audioManager._barkRng = () => 0;
+        eventManager.emit('battle:enter', {});
+        expect(created).toHaveLength(1);              // 玩家立即
+        vi.advanceTimersByTime(700);
+        expect(created).toHaveLength(2);              // 怪物跟上
+        expect(created[1].children[0].src).toBe('assets/audio/voice/barks/monster/enter-1.wav');
+      });
+
+      test('去重 / 冷却按声源分离：玩家喊完不占怪物的额度（旧实现怪物被同刻去重+冷却双拦，永远没声）', () => {
+        const { created } = mkDoc();
+        mockGame._user = { gender: '女' };
+        audioManager._barkRng = () => 0;
+        audioManager.scheduleBark('enter', { src: 'player' });
+        expect(created).toHaveLength(1);
+        audioManager.scheduleBark('enter', { src: 'monster' });   // 立即调（在延迟窗排队）
+        audioManager.scheduleBark('enter', { src: 'player' });    // 同刻第二条玩家喊 → 该被拦
+        vi.advanceTimersByTime(700);
+        expect(created).toHaveLength(2);              // 玩家 1 + 怪物 1；同源第二喊被拦
+        expect(created[1].children[0].src).toBe('assets/audio/voice/barks/monster/enter-1.wav');
+      });
+
+      test('副本连波：玩家/怪物冷却键分离，波 2 都能再喊', () => {
+        vi.useFakeTimers();
+        try {
+          const { created } = mkDoc();
+          mockGame._user = { gender: '女' };
+          audioManager._barkRng = () => 0;
+          eventManager.emit('battle:enter', {});      // 波 1：玩家+怪物
+          vi.advanceTimersByTime(700);
+          expect(created).toHaveLength(2);
+          vi.advanceTimersByTime(8000);
+          eventManager.emit('battle:enter', {});      // 波 2（10.7s 后）：各源冷却均已过
+          vi.advanceTimersByTime(700);
+          expect(created).toHaveLength(4);
+        } finally {
+          vi.useRealTimers();
+        }
       });
 
       test('tts 回落：m/win 素材缺口 → 不建 <audio>，走 voicePlayer.speak（独立通道、force 跳节流）', () => {

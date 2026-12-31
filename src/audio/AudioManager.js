@@ -13,6 +13,15 @@ import { SKILL_CLIP_MS } from './skillClipDurations.js';
 import { pickBark } from './BarkBank.js';
 import { pickPetVoice } from './PetVoiceBank.js';
 
+// 2026-12-31 喊话贴窗口：enter 目标 2.5s（入场词与 BGM/开战音效叠，长了糊）/ 其它 2.0s；
+// clip 比窗口长 → playbackRate 变速不变调压进去（夹 1.4×——喊话是「喊」，比念白 1.6× 更紧）。
+const BARK_WINDOW_ENTER_MS = 2500;
+const BARK_WINDOW_TALK_MS = 2000;
+
+// barks 实测时长表（毫秒）：src/audio/barkClipDurations.js（scripts/audio/gen-bark-durations.mjs 生成）。
+// 没有时长 → 原速照播，不猜。
+import { BARK_CLIP_MS } from './barkClipDurations.js';
+
 // 2026-12-30 语音贴动画：motion → 动画窗口 ms（battle2d-anim.js 实测总时长——
 //   projectile 蓄力400+飞400+落点300=1100（quick 飞行 260 → 总 960，取整窗口 1100 统一）；
 //   rush-multi 冲300+斩170×3+停60+回300=1170；sword-rain 起300+错110+落400+闪200=1010；
@@ -49,13 +58,13 @@ class AudioManager {
 
         // 战斗喊话层（2026-12-31，battle-presentation.md §十六）：BarkBank 挑一条（真人 wav 或 TTS 回落），
         // 独立 <audio> / 独立 TTS 通道（bark:true——不占 SkillVoicePlayer 单通道，不与技能念白互掐）。
-        // 同刻去重（玩家+怪物入场两喊不叠）+ 同 kind 冷却（副本连波不每波都喊）。
+        // 同刻去重不再需要：怪物线延迟 700ms 错开；冷却按声源分离。
         this.BARK_VOLUME = 0.9;
-        this.BARK_DEDUPE_MS = 120;
         this.BARK_COOLDOWN_MS = 8000;
+        this.BARK_MONSTER_DELAY_MS = 700;
         this._barkRng = Math.random;
-        this._lastBarkAt = {};        // kind → 上次播的时刻
-        this._lastAnyBarkAt = 0;      // 任意喊话上次时刻（同刻去重）
+        this._lastBarkAt = {};        // srcKey → 上次播的时刻（player / monster 分离）
+        this.barkTimers = new Set();  // 怪物延迟播放的定时器（destroy 清理）
 
         // 宠物语音层（2026-12-31，§十七）：宠物每次出手随机一条（真人 wav 缺 → TTS 一句话版）。
         this.PET_VOICE_VOLUME = 0.9;
@@ -342,27 +351,43 @@ class AudioManager {
     }
 
     /**
-     * 战斗喊话（§十六）：BarkBank.pickBark 挑一条——真人 wav 在库播独立 <audio>；
+     * 战斗喊话（§十六 / §二十）：BarkBank.pickBark 挑一条——真人 wav 在库播独立 <audio>；
      * 缺口交 TTS 合成（voiceMode 允许时，bark:true 独立通道不占技能念白单通道）。
-     * 同刻去重 + 同 kind 冷却；没词（怪物 win/lose/leave）→ 静默。返回是否播了。
+     * 2026-12-31 修（用户报告「没听到怪物声音」）：
+     *   ① 怪物线延迟 BARK_MONSTER_DELAY_MS=700ms 播（错开玩家喊话——旧实现同刻去重把怪物拦死）；
+     *   ② 冷却按声源分离（旧实现 _lastBarkAt 只按 kind，玩家 enter 占住 8s 冷却，怪物永远没份）；
+     *   ③ 超长 clip 变速不变调压进窗口（enter 2.5s / 其它 2.0s，夹 [1, 1.4]——喊话比念白更紧）。
+     * 没词（怪物 win/lose/leave）→ 静默。返回是否播了（延迟排队的也返回 true）。
      */
     scheduleBark(kind, { src = 'player', gender } = {}) {
         const now = Date.now();
-        if (now - this._lastAnyBarkAt < this.BARK_DEDUPE_MS) return false;
-        if (now - (this._lastBarkAt[kind] || 0) < this.BARK_COOLDOWN_MS) return false;
-        const g = gender || this.playerGender();
-        const bark = pickBark(kind, { src, gender: g, rng: this._barkRng });
+        const key = src === 'monster' ? 'monster' : 'player';
+        if (now - (this._lastBarkAt[key] || 0) < this.BARK_COOLDOWN_MS) return false;
+        const g = key === 'player' ? (gender || this.playerGender()) : undefined;
+        const bark = pickBark(kind, { src: key, gender: g, rng: this._barkRng });
         if (!bark) return false;
-        this._lastBarkAt[kind] = now;
-        this._lastAnyBarkAt = now;
-        const doc = (this.voicePlayer && this.voicePlayer.doc) || (typeof document !== 'undefined' ? document : null);
-        if (bark.voice === 'clip') {
+        this._lastBarkAt[key] = now;
+        if (bark.voice !== 'clip' || !bark.url) {   // TTS 回落（含防御：没 url 不建空 audio）
+            if (!this.voicePlayer) return false;
+            return this.voicePlayer.speak(bark.text, { force: true, bark: true });
+        }
+        const playClip = () => {
+            const doc = (this.voicePlayer && this.voicePlayer.doc) || (typeof document !== 'undefined' ? document : null);
             if (!doc || typeof doc.createElement !== 'function') return false;
             const settings = (this.game && this.game.persistentState && this.game.persistentState.settings && this.game.persistentState.settings.audio) || {};
             const sfx = Number.isFinite(settings.sfxVolume) ? settings.sfxVolume : 1;
             const audio = doc.createElement('audio');
             audio.preload = 'auto';
             audio.volume = Math.max(0, Math.min(1, sfx * this.BARK_VOLUME));
+            // 贴窗口：clip 实测时长 > 喊话窗口 → playbackRate 压进去（夹 1.4×，preservesPitch 变速不变调）
+            // 时长表键 = m|f|monster + 文件名（enter-1），不是声源语义键和完整 url
+            const tblKey = key === 'monster' ? 'monster' : (g === '女' ? 'f' : 'm');
+            const fileKey = (bark.url.split('/').pop() || '').replace(/\.wav$/, '');
+            const tbl = BARK_CLIP_MS[tblKey] || {};
+            const clipMs = Number.isFinite(tbl[fileKey]) ? tbl[fileKey] : null;
+            const winMs = kind === 'enter' ? BARK_WINDOW_ENTER_MS : BARK_WINDOW_TALK_MS;
+            audio.playbackRate = clipMs && clipMs > winMs ? Math.min(1.4, clipMs / winMs) : 1;
+            if (audio.playbackRate > 1) audio.preservesPitch = true;
             const source = doc.createElement('source');
             source.src = bark.url;
             source.type = 'audio/wav';
@@ -371,10 +396,17 @@ class AudioManager {
             const p = audio.play && audio.play();
             if (p && typeof p.catch === 'function') p.catch(() => { /* 静默 */ });
             return true;
+        };
+        if (key === 'monster') {
+            const t = setTimeout(() => {
+                this.barkTimers.delete(t);
+                if (!this.voicePlayer) return;
+                playClip();
+            }, this.BARK_MONSTER_DELAY_MS);
+            this.barkTimers.add(t);
+            return true;
         }
-        // TTS 回落：独立通道（bark:true）——SkillVoicePlayer 只 cancel 带 bark:true 的旧喊话，技能念白不受影响
-        if (!this.voicePlayer) return false;
-        return this.voicePlayer.speak(bark.text, { force: true, bark: true });
+        return playClip();
     }
 
     /**
@@ -487,9 +519,11 @@ class AudioManager {
             this.eventManager.off(eventName, callback);
         });
 
-        // 取消还没到点的 victory / defeat 延迟音（destroy 后不再出声）
+        // 取消还没到点的 victory / defeat 延迟音 + 怪物喊话延迟（destroy 后不再出声）
         this.endSoundTimers.forEach(t => clearTimeout(t));
         this.endSoundTimers.clear();
+        this.barkTimers.forEach(t => clearTimeout(t));
+        this.barkTimers.clear();
 
         // 取消还没到点的技能语音延迟 + 销毁 voicePlayer（停掉正在读的、摘 voiceschanged 监听）
         this.voiceTimers.forEach(t => clearTimeout(t));

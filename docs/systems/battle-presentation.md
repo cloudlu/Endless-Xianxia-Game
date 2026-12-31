@@ -562,7 +562,7 @@ S2~S5 / S8.1~S8.3 各轮实施记录、旧 3D 光效对照、历史归档已移�
 
 ### 20.1 BarkBank（战斗喊话层）
 
-- **时机池**：enter 入场 / win 胜利 / lose 失败 / leave 撤退，各一个池；玩家线 `{m\|f}/`，怪物线 `monster/`（共用，不分性别）。- **先合成后取代**（2026-12-31 用户拍板）：`pickBark(kind, {src, gender})` → 真人 wav 在库（`BARK_MANIFEST` 登记）→ 播文件；缺口 → `BARK_TEXTS` 文案交 TTS 合成（`bark: true` 独立通道——不占技能念白单通道、不互掐）。录音入库后改清单数字即自动取代，代码零改动。- **事件**：`battle:enter`（createBattleScene 发）/ `battle:victory` / `battle:defeat` / `battle:leave`（fleeBattle 发，2026-12-31 新增）。- **防刷屏**：同刻去重 120ms（玩家+怪物入场两喊不叠）+ 同 kind 冷却 8s（副本连波不每波都喊）。- **清单现状**：m enter 5 / f enter 5 + win 3 / monster enter 5 = **13 条真人 wav 已登记**；其余走 TTS。win/lose/leave 文案男女同一套（男声 C/D/E 组未录，合成补）。
+- **时机池**：enter 入场 / win 胜利 / lose 失败 / leave 撤退，各一个池；玩家线 `{m\|f}/`，怪物线 `monster/`（共用，不分性别）。- **先合成后取代**（2026-12-31 用户拍板）：`pickBark(kind, {src, gender})` → 真人 wav 在库（`BARK_MANIFEST` 登记）→ 播文件；缺口 → `BARK_TEXTS` 文案交 TTS 合成（`bark: true` 独立通道——不占技能念白单通道、不互掐）。录音入库后改清单数字即自动取代，代码零改动。- **事件**：`battle:enter`（createBattleScene 发）/ `battle:victory` / `battle:defeat` / `battle:leave`（fleeBattle 发，2026-12-31 新增）。- **防刷屏（2026-12-31 修订）**：同刻去重不再需要——**怪物线延迟 700ms** 错开玩家（旧实现同刻去重把怪物拦死，玩家报告「没听到怪物声音」）；冷却**按声源分离**（player / monster 各 8s——旧实现按 kind 记，玩家 enter 占住冷却怪物没份）。**时长适配**：超长 clip（女声入场最高 5.4s）播放端变速不变调压进窗口（enter 2.5s / 其它 2.0s，夹 1.4×；时长表 `barkClipDurations.js`，生成脚本 `gen-bark-durations.mjs`，单位门测试锁毫秒）。- **清单现状**：m enter 5 / f enter 5 + win 3 / monster enter 5 = **13 条真人 wav 已登记**；其余走 TTS。win/lose/leave 文案男女同一套（男声 C/D/E 组未录，合成补）。
 ### 20.2 PetVoiceBank（宠物语音层）
 
 - **事件**：`battle:pet-attack`（executePetAttack 冲锋动画起点发；payload.petId 缺省查 `pets[0].typeId`）。- **文案**：拟声版（咻呀！/咚！）合成效果差 → TTS 用**一句话版**（看爪！/压扁你！）；真人拟声 wav（`pets/<petId>.wav`）到位后登记取代。- **冷却 6s**：宠物每回合出手，防刷屏。- **清单现状**：5 只全 0（未录），全走 TTS。
