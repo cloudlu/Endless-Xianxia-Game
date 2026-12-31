@@ -87,6 +87,12 @@ class AutoBattleController {
             : game?.persistentState?.player;
 
         if (battle && battle.inBattle) {
+            // 动画锁看门狗（2026-12-31 切屏断链兜底）：切后台 rAF 停摆 → 锁可能挂死（登记已过期）。
+            // 每拍先查一次：过期锁强制复位（_b2dCheckAnimLocks 只在「锁 = true 且超期」时动手，正常战斗零副作用）。
+            // 没有该方法（老桩 / 场景未建）→ 跳过，决策照常。
+            if (typeof game?._b2dCheckAnimLocks === 'function' && game.battleScene) {
+                try { game._b2dCheckAnimLocks(game.battleScene); } catch (_) { /* 看门狗不挡出拍 */ }
+            }
             // 单敌人已倒地（等 closeBattleModal 关窗的 2 秒里）：这一拍不出手
             const enemyDefeated = typeof game?._isSingleEnemyDefeated === 'function'
                 ? game._isSingleEnemyDefeated()

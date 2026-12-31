@@ -64,6 +64,7 @@
         const originalX = player.position.x;
         const attackRange = (enemy.position.x - originalX) * 0.72;   // 冲到敌人身前，不穿过
         const startTime = Date.now(), animationDuration = 500;
+        B2D.lockAnimAt(b3d, 'player', startTime + B2D.ANIM_LOCK_MAX_MS);   // 看门狗登记（复用 startTime：测试沙箱 FakeDate 每读一次推一帧，多读会推移动画起点）
         const o = opts || {};
         let hitFired = false, trailT = 0, s8ScaleActive = false;
         const step = () => {
@@ -99,10 +100,11 @@
             if (progress < 1) requestAnimationFrame(step);
             else {
                 player.position.x = originalX; player.rotation.z = 0; b3d.isAttacking = false;
+                B2D.unlockAnim(b3d, 'player');
                 if (s8ScaleActive) { const pa = b3d._b2dState && b3d._b2dState.actors.get(player); if (pa && pa.sprite && pa._k) pa.sprite.scale.x = pa._k * B2D.scaleXFor(pa, pa.facing || 1); }   // 乘 scaleXFor：L 图镜像修正（与 _b2dStepHit 同款修复）
                 this._b2dHeroRestorePose(b3d);   // S8-B：attack 姿势播完回 idle
-                if (endCallback) endCallback();
-            }
+                if (endCallback) B2D.safeCall(endCallback, '普攻 end');
+            }
         };
         requestAnimationFrame(step);
         this.audioSystem.playSound('attack-sound', 1, 200);
@@ -118,6 +120,7 @@
         const originalX = player.position.x;
         const attackRange = (enemy.position.x - originalX) * 0.72;
         const startTime = Date.now(), animationDuration = 800;
+        B2D.lockAnimAt(b3d, 'player', startTime + B2D.ANIM_LOCK_MAX_MS);   // 看门狗登记（2026-12-31 切屏断链兜底）
         let hitFired = false, trailT = 0;
         const step = () => {
             if (this.battleScene !== b3d) return;
@@ -141,8 +144,9 @@
             if (progress < 1) requestAnimationFrame(step);
             else {
                 player.position.x = originalX; player.rotation.z = 0; b3d.isAttacking = false;
+                B2D.unlockAnim(b3d, 'player');
                 this._b2dHeroRestorePose(b3d);   // S8-B：attack 姿势播完回 idle
-                if (endCallback) endCallback();
+                if (endCallback) B2D.safeCall(endCallback, '技能冲刺 end');
             }
         };
         requestAnimationFrame(step);
@@ -651,6 +655,7 @@
             fireHit();
         };
         const t0 = Date.now();
+        B2D.lockAnimAt(b3d, 'player', t0 + B2D.ANIM_LOCK_MAX_MS);   // 看门狗登记（2026-12-31 切屏断链兜底）
         const step = () => {
             if (game.battleScene !== b3d) return;
             const elapsed = Date.now() - t0;
@@ -734,9 +739,10 @@
                 }
                 if (elapsed >= CHARGE + FLY + SETTLE) {
                     b3d.isAttacking = false;
+                    B2D.unlockAnim(b3d, 'player');
                     if (pPose) pPose.pose = null;          // S8.3：姿态通道交还（tick 恢复重心摆 / 壳旋转）
                     this._b2dHeroRestorePose(b3d);         // S8-B：姿势回 idle（cast/attack 都覆盖）
-                    if (onComplete) onComplete();
+                    if (onComplete) B2D.safeCall(onComplete, 'projectile end');
                     return;
                 }
             }
@@ -806,6 +812,7 @@
         let hitFired = false, slashesDone = 0, lungeX = rushX;
         const fireHit = () => { if (!hitFired) { hitFired = true; game._b2dFireHit(b3d, onHit); } };
         const t0 = B2D.now(b3d);
+        B2D.lockAnimAt(b3d, 'player', t0 + B2D.ANIM_LOCK_MAX_MS);   // 看门狗登记（战斗钟口径，与墙钟差 = 累计顿帧 ≪ 5s 档）
         const step = () => {
             if (game.battleScene !== b3d) return;
             const elapsed = B2D.now(b3d) - t0;                       // 战斗时钟：冻结窗内不走 → 全场真停
@@ -863,9 +870,10 @@
                 player.position.x = originalX;
                 player.rotation.z = 0;
                 b3d.isAttacking = false;
+                B2D.unlockAnim(b3d, 'player');
                 this._b2dHeroRestorePose(b3d);   // S8-B：attack 姿势播完回 idle
                 fireHit();                                   // 极端掉帧兜底：hit 一定触发
-                if (onComplete) onComplete();
+                if (onComplete) B2D.safeCall(onComplete, 'rush-multi end');
                 return;
             }
             requestAnimationFrame(step);
@@ -877,7 +885,6 @@
     // ---- sword-rain：玩家不动（举剑蓄力 300ms）→ N 段小飞剑从屏幕上方落到所有敌人（每段 120ms 错开）→ 落完 hit → 全屏闪白 → end ----
     P._b2dMotionSwordRain = function (b3d, fx, isCrit, color, onHit, onComplete) {
         const st = b3d._b2dState, game = this;
-        b3d.isAttacking = true;
         const pA = st.actors.get(b3d.player);
         const col = B2D.rgbToInt(B2D.skillColor(color, fx), 0xffee58);
         const lucky = isCrit === true;
@@ -971,6 +978,8 @@
             swords.push(e);
         }
         const total = RISE + (totalSwords - 1) * STAGGER + FALL;
+        b3d.isAttacking = true;
+        B2D.lockAnimAt(b3d, 'player', t0 + total + FLASH + 3000);   // 看门狗登记：剑雨总时长随敌人数变（复用 t0，测试沙箱 FakeDate 每读一次推一帧）
         const step = () => {
             if (game.battleScene !== b3d) return;
             const elapsed = Date.now() - t0;
@@ -1009,8 +1018,9 @@
                 if (game.battleScene !== b3d) return;
                 if (Date.now() - t1 < FLASH) { requestAnimationFrame(settle); return; }
                 b3d.isAttacking = false;
+                B2D.unlockAnim(b3d, 'player');
                 this._b2dHeroRestorePose(b3d);   // S8-B：cast 姿势回 idle
-                if (onComplete) onComplete();
+                if (onComplete) B2D.safeCall(onComplete, 'sword-rain end');
             };
             requestAnimationFrame(settle);
         };
@@ -1342,6 +1352,7 @@
         const originalX = enemy.position.x;
         const attackRange = (player.position.x - originalX) * 0.72;
         const startTime = Date.now(), animationDuration = 600;
+        B2D.lockAnimAt(b3d, 'enemy', startTime + B2D.ANIM_LOCK_MAX_MS);   // 看门狗登记（2026-12-31 切屏断链兜底）
         const o = opts || {};
         let hitFired = false, trailT = 0;
         const step = () => {
@@ -1359,7 +1370,7 @@
                 this._b2dFireHit(b3d, hitCallback);
             }
             if (progress < 1) requestAnimationFrame(step);
-            else { enemy.position.x = originalX; enemy.rotation.z = 0; b3d.isEnemyActing = false; if (endCallback) endCallback(); }
+            else { enemy.position.x = originalX; enemy.rotation.z = 0; b3d.isEnemyActing = false; B2D.unlockAnim(b3d, 'enemy'); if (endCallback) B2D.safeCall(endCallback, '敌人反击 end'); }
         };
         requestAnimationFrame(step);
         this.audioSystem.playSound('attack-sound', 1, 180);
@@ -1376,6 +1387,7 @@
         const originalX = player.position.x;
         const attackRange = (target.position.x - originalX) * 0.72;
         const startTime = Date.now(), animationDuration = 500;
+        B2D.lockAnimAt(b3d, 'player', startTime + B2D.ANIM_LOCK_MAX_MS);   // 看门狗登记（2026-12-31 切屏断链兜底）
         let hitFired = false, trailT = 0;
         const step = () => {
             if (this.battleScene !== b3d) return;
@@ -1398,7 +1410,7 @@
                 this._b2dFireHit(b3d, onHit);
             }
             if (progress < 1) requestAnimationFrame(step);
-            else { player.position.x = originalX; player.rotation.z = 0; b3d.isAttacking = false; if (onComplete) onComplete(); }
+            else { player.position.x = originalX; player.rotation.z = 0; b3d.isAttacking = false; B2D.unlockAnim(b3d, 'player'); if (onComplete) B2D.safeCall(onComplete, '多敌普攻 end'); }
         };
         requestAnimationFrame(step);
         this.audioSystem.playSound('attack-sound', 1, 200);
@@ -1454,7 +1466,7 @@
     // 不用等整个回合（敌方回合结束）结束才 updateHealthBars（那正是"血条滞后"的来源）。
     // 逻辑层自己也会在回合末再刷一次，重复调用无害（幂等）。
     P._b2dFireHit = function (b3d, cb) {
-        if (typeof cb === 'function') cb();
+        if (typeof cb === 'function') B2D.safeCall(cb, 'hit 结算');   // 回调异常隔离（2026-12-31 切屏断链兜底）：step 链不能被回调炸断
         if (this.battleScene === b3d && b3d && b3d._b2d && typeof this.updateHealthBars === 'function') this.updateHealthBars();
     };
 

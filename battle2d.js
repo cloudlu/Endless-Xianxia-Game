@@ -59,6 +59,44 @@
     };
     B2D.makeBarShell = function (color, width, opts) { return QBar.makeShell(color, width, opts); };
 
+    // ==================== 动画锁看门狗（2026-12-31 玩家 report「切屏回来自动战斗卡死，只能刷新」） ====================
+    // 病灶：所有攻击动画 = rAF step 链，动画锁（isAttacking / isEnemyActing）只在链自然走完的分支复位。
+    // 切后台标签页 rAF 停摆 → 链挂起；切回瞬间挂起的 hit / end 回调级联一大段结算，任何一步抛异常
+    // （先例：tests/regression/enemyHitCallback.test.js 记录的同款断链）→ step 末尾的
+    // requestAnimationFrame(step) 不再执行 → 锁永不复位 → 自动战斗每一拍都被 attackEnemy / useSkill
+    // 的连点守卫（isAttacking）静默拒绝 → 战斗僵死。「不是每次都出现」取决于切走时正处哪个动画段、
+    // 回调是否踩中异常。防御 = 三层：① 置锁登记到期时刻，tick 每拍 + visibilitychange 回前台各查一次，
+    // 超期强制复位（P._b2dCheckAnimLocks）② 回调异常隔离（B2D.safeCall）③ 回前台即时查（game.js::_bindVisibilityResume）。
+    B2D.ANIM_LOCK_MAX_MS = 5000;   // 单把锁的宽裕上限：最长动画剑雨 ~1.4s（多敌按 total 重登记），5s ≈ 3 倍余量
+    // 置锁登记（key: 'player' | 'enemy'）——绝对到期时刻版。动画函数里已在手边有 startTime / t0，
+    // 复用它而不是再读一次时钟：测试沙箱的 FakeDate 每次 Date.now() 推进一帧，多读一次会把
+    // 动画起点推移一帧（帧数契约测试全偏）。生产环境等价（少一次系统调用）。
+    B2D.lockAnimAt = function (b3d, key, deadlineMs) {
+        const st = b3d && b3d._b2dState;
+        if (!st) return;
+        if (!st.animLocks) st.animLocks = {};
+        st.animLocks[key] = deadlineMs;
+    };
+    // 置锁登记（相对时长版）：没有现成时刻时用（内部读一次墙钟）。重复置锁覆盖旧登记。
+    B2D.lockAnim = function (b3d, key, maxMs) {
+        B2D.lockAnimAt(b3d, key, Date.now() + (maxMs || B2D.ANIM_LOCK_MAX_MS));
+    };
+    // 清登记。不传 key = 全清（replaceEnemyInBattle 换敌人批量复位锁时用）。
+    B2D.unlockAnim = function (b3d, key) {
+        const st = b3d && b3d._b2dState;
+        if (!st || !st.animLocks) return;
+        if (key) delete st.animLocks[key];
+        else st.animLocks = {};
+    };
+    // 动画回调隔离：hit / end 回调在 rAF step 链里执行，回调抛异常会连带杀死 step 末尾的
+    // requestAnimationFrame(step)（链断 → 锁死 → 自动战斗僵死）。包一层只记错不抛：链照常走完、
+    // 锁照常复位——回调可以迟一拍（看门狗兜底），不能把整个回合卡死（同 playSkillAnimationByMotion P1 修哲学）。
+    B2D.safeCall = function (fn, label) {
+        try { return fn(); }
+        catch (e) { console.error('[battle2d] 动画回调异常（' + (label || '回调') + '）→ 已隔离，动画照常收尾:', e); return undefined; }
+    };
+
+
     // 角色壳：battleScene.player / enemy / battleEnemies[i] / pet。position 是像素坐标（y = 离地高度），动画只改它，每帧同步到 sprite
     B2D.makeActorShell = function (name) {
         return {
@@ -139,7 +177,8 @@
                 playerHome: null, enemyHome: null, petHome: null, enemySlots: [], G: null,
                 shake: null, flash: null, disposer: [], bgSprite: null, bgSeg: 1, bgDim: null, bgFill: null, onReady: null,
                 ground: null, particles: [], particleKind: null, particleRect: null, lastFrame: 0,
-                freezeWin: null   // S8.1 hit-stop 冻结窗 { t0, dur }——战斗时钟 B2D.now 在窗内不走
+                freezeWin: null,   // S8.1 hit-stop 冻结窗 { t0, dur }——战斗时钟 B2D.now 在窗内不走
+                animLocks: {}      // 动画锁看门狗登记表（B2D.lockAnim 置 / B2D.unlockAnim 清 / _b2dCheckAnimLocks 查）
             }
         };
         const st = b3d._b2dState;
@@ -646,7 +685,40 @@
             if (p >= 1) { st.flash.g.destroy(); st.flash = null; }
             else st.flash.g.alpha = (1 - p) * st.flash.a0;
         }
+        // 动画锁看门狗：每帧查一次（正常路径锁早已自然复位、登记也被清，这里是纯查表零开销）
+        this._b2dCheckAnimLocks(b3d);
         if (st.app) st.app.render();
+    };
+
+    // 看门狗检查（独立方法：tick 每帧调 + game.js 的 visibilitychange 回前台调——切后台 rAF 停摆期间
+    // tick 不跑，回前台第一帧 / 第一拍必须有人查）。锁置位超过登记的到期时刻 → 强制复位 + 清登记 +
+    // 玩家归位。只在「锁 = true 且登记已过期」时才动手，正常战斗（锁自然复位）零副作用。
+    // 注：hit / end 回调**不补发**——断链场景下补发结算可能重复扣血 / 重复反击，宁可这一刀沉没
+    // （等价于玩家切走时那一拍本来就没打完），看门狗只负责「让下一拍能出手」。
+    P._b2dCheckAnimLocks = function (b3d) {
+        const st = b3d && b3d._b2dState;
+        if (!st || !st.animLocks) return;
+        const keys = Object.keys(st.animLocks);
+        if (keys.length === 0) return;   // 空表：零时间读取（测试沙箱 FakeDate 每读一次推一帧，不能污染帧推进）
+        const now = Date.now();
+        for (const key of keys) {
+            if (now < st.animLocks[key]) continue;   // 未到期：动画可能还在正常播
+            B2D.unlockAnim(b3d, key);
+            if (key === 'player' && b3d.isAttacking) {
+                b3d.isAttacking = false;
+                const pa = st.actors.get(b3d.player);
+                if (pa && pa.homeX !== undefined) b3d.player.position.x = pa.homeX;   // 冲程中断归位（否则人钉在敌人身上）
+                if (b3d.player) b3d.player.rotation.z = 0;
+                if (typeof this._b2dHeroRestorePose === 'function') this._b2dHeroRestorePose(b3d);   // anim 模块未加载时跳过（方法在其上定义）
+                console.warn('[battle2d] 玩家动画锁超时强制复位（切屏断链兜底）');
+            } else if (key === 'enemy' && b3d.isEnemyActing) {
+                b3d.isEnemyActing = false;
+                const ea = st.actors.get(b3d.enemy);
+                if (ea && ea.homeX !== undefined) b3d.enemy.position.x = ea.homeX;
+                if (b3d.enemy) b3d.enemy.rotation.z = 0;
+                console.warn('[battle2d] 敌人动画锁超时强制复位（切屏断链兜底）');
+            }
+        }
     };
 
     // ==================== S8-B 姿势贴图通道（battle-presentation.md §十八/十九） ====================

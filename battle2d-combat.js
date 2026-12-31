@@ -39,6 +39,7 @@
                 this.createHealthBars();
                 b3d.isAttacking = false;
                 b3d.isEnemyActing = false;   // 换敌人重置敌人回合锁（副本连战：旧敌人动画不再锁新敌人的反击）
+                B2D.unlockAnim(b3d);         // 看门狗登记全清（两把锁都复位了，旧登记不能留——否则会误强制复位新动画）
                 // 重置击败标志（关键！否则新敌人血条不会更新）
                 b3d.enemyDefeated = false;
                 b3d.enemyIsFlying = !!newEnemy.isFlying;
