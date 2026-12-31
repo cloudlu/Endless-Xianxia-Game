@@ -362,8 +362,7 @@ S1 和 S2 对应玩家诉求的前半句（声音），S3 + S4 对应后半句�
 
 两套素材，**同名替换即生效，不改代码**。
 
-> **录音进度（2026-12-30）**：技能念白 24 × 男女、普攻喝声 attack 3 × 男女已录完入库（TTS 占位全部被真人版覆盖；喝声清单已登记，普攻每次随机播一条）。战斗喊话素材已录但**接线未做**（barks 系统待实现，素材暂存 `assets/audio/voice/barks/`）。入库用 `scripts/audio/import-voice.mjs`（m4a → 转码 / 裁静音 / 响度归一 / 按名归位）。
-
+> **录音进度（2026-12-30 首批 / 2026-12-31 更新）**：技能念白 24 × 男女（男声缺特殊系 6 句走 TTS）、普攻喝声 attack 3 × 男女已录完入库。战斗喊话素材（男入场 5 / 女入场 5 + 女胜利 3 / 怪物 5）**已接线**（2026-12-31 §二十：BarkBank 清单登记 13 条真人 wav，缺口走 TTS 合成；录音到货同名入库 + 改 `BARK_MANIFEST` 数字即取代合成音）。宠物语音拟声 + 一句话版未录——PetVoiceBank 接线完成，全 0 登记走 TTS 一句话版（`battle:pet-attack` 事件已挂）。入库用 `scripts/audio/import-voice.mjs`（m4a → 转码 / 裁静音 / 响度归一 / 按名归位）。
 #### 4.1 喝声（GruntBank）—— 每次释放都播，优先录
 
 **目录与命名**：`assets/audio/voice/grunt/<m|f>/<type>-<n>.wav`
@@ -557,3 +556,16 @@ S2~S5 / S8.1~S8.3 各轮实施记录、旧 3D 光效对照、历史归档已移�
 ## 历史与迭代记录
 
 本文件的历史章节（## / 八、附：3D / 更新历史）已移至 archive/，迭代结论一律进 CHANGELOG。
+
+---
+## 二十、战斗喊话（barks）+ 宠物语音（2026-12-31 接线，先合成音后真人）
+
+### 20.1 BarkBank（战斗喊话层）
+
+- **时机池**：enter 入场 / win 胜利 / lose 失败 / leave 撤退，各一个池；玩家线 `{m\|f}/`，怪物线 `monster/`（共用，不分性别）。- **先合成后取代**（2026-12-31 用户拍板）：`pickBark(kind, {src, gender})` → 真人 wav 在库（`BARK_MANIFEST` 登记）→ 播文件；缺口 → `BARK_TEXTS` 文案交 TTS 合成（`bark: true` 独立通道——不占技能念白单通道、不互掐）。录音入库后改清单数字即自动取代，代码零改动。- **事件**：`battle:enter`（createBattleScene 发）/ `battle:victory` / `battle:defeat` / `battle:leave`（fleeBattle 发，2026-12-31 新增）。- **防刷屏**：同刻去重 120ms（玩家+怪物入场两喊不叠）+ 同 kind 冷却 8s（副本连波不每波都喊）。- **清单现状**：m enter 5 / f enter 5 + win 3 / monster enter 5 = **13 条真人 wav 已登记**；其余走 TTS。win/lose/leave 文案男女同一套（男声 C/D/E 组未录，合成补）。
+### 20.2 PetVoiceBank（宠物语音层）
+
+- **事件**：`battle:pet-attack`（executePetAttack 冲锋动画起点发；payload.petId 缺省查 `pets[0].typeId`）。- **文案**：拟声版（咻呀！/咚！）合成效果差 → TTS 用**一句话版**（看爪！/压扁你！）；真人拟声 wav（`pets/<petId>.wav`）到位后登记取代。- **冷却 6s**：宠物每回合出手，防刷屏。- **清单现状**：5 只全 0（未录），全走 TTS。
+### 20.3 测试
+
+- `BarkBank.test.js` 6 条：manifest↔目录一致 / clip 分流 / TTS 回落 / 怪物池 / 未知 kind / genderKey。- `PetVoiceBank.test.js` 4 条：未知宠物 / TTS 一句话版 / clip 登记路径 / manifest↔目录一致。- `AudioManager.test.js` +10 条：barks 6（性别池 / 怪物池 / TTS 回落 / 静默 / 同刻去重 / 冷却）+ 宠物 4（TTS / petId 缺省 / 静默 / 真人版 clip）。- 全量 2026 绿、eslint 0。

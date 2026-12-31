@@ -10,6 +10,8 @@
 import { SkillVoicePlayer, clipUrlFor } from './SkillVoicePlayer.js';
 import { pickUrl as pickGrunt } from './GruntBank.js';
 import { SKILL_CLIP_MS } from './skillClipDurations.js';
+import { pickBark } from './BarkBank.js';
+import { pickPetVoice } from './PetVoiceBank.js';
 
 // 2026-12-30 语音贴动画：motion → 动画窗口 ms（battle2d-anim.js 实测总时长——
 //   projectile 蓄力400+飞400+落点300=1100（quick 飞行 260 → 总 960，取整窗口 1100 统一）；
@@ -44,6 +46,22 @@ class AudioManager {
         // 喝声层（S6a）：每次释放按系随机播一条真人录音；GruntBank 没登记素材 → 静默。rng 可注入（测试）
         this.GRUNT_VOLUME = 0.9;
         this._gruntRng = Math.random;
+
+        // 战斗喊话层（2026-12-31，battle-presentation.md §十六）：BarkBank 挑一条（真人 wav 或 TTS 回落），
+        // 独立 <audio> / 独立 TTS 通道（bark:true——不占 SkillVoicePlayer 单通道，不与技能念白互掐）。
+        // 同刻去重（玩家+怪物入场两喊不叠）+ 同 kind 冷却（副本连波不每波都喊）。
+        this.BARK_VOLUME = 0.9;
+        this.BARK_DEDUPE_MS = 120;
+        this.BARK_COOLDOWN_MS = 8000;
+        this._barkRng = Math.random;
+        this._lastBarkAt = {};        // kind → 上次播的时刻
+        this._lastAnyBarkAt = 0;      // 任意喊话上次时刻（同刻去重）
+
+        // 宠物语音层（2026-12-31，§十七）：宠物每次出手随机一条（真人 wav 缺 → TTS 一句话版）。
+        this.PET_VOICE_VOLUME = 0.9;
+        this.PET_VOICE_COOLDOWN_MS = 6000;
+        this._lastPetVoiceAt = 0;
+        this._petVoiceManifestOverride = null;   // 测试注入口（真人版在库用例临时登记）
 
         // 音效配置映射
         this.soundConfig = {
@@ -184,10 +202,27 @@ class AudioManager {
             }, this.END_SOUND_LEAD_MS);
             this.endSoundTimers.add(t);
         };
-        this.addListener('battle:victory', (event) => playEndThen('victory-sound'));
+        this.addListener('battle:victory', (event) => { playEndThen('victory-sound'); this.scheduleBark('win', { src: 'player' }); });
 
         // 失败音效
-        this.addListener('battle:defeat', (event) => playEndThen('defeat-sound'));
+        this.addListener('battle:defeat', (event) => { playEndThen('defeat-sound'); this.scheduleBark('lose', { src: 'player' }); });
+
+        // 入场喊话（§十六）：battle2d.js createBattleScene 战斗场景建好时 emit（玩家 + 怪物各一次机会，同刻去重挡叠音）
+        this.addListener('battle:enter', () => {
+            this.scheduleBark('enter', { src: 'player' });
+            this.scheduleBark('enter', { src: 'monster' });
+        });
+
+        // 撤退喊话（§十六）：fleeBattle 成功离开时 emit
+        this.addListener('battle:leave', () => this.scheduleBark('leave', { src: 'player' }));
+
+        // 宠物攻击语音（§十七）：executePetAttack 冲锋动画起点 emit；payload.petId 缺省查 pets[0].typeId
+        this.addListener('battle:pet-attack', (event) => {
+            const data = event.data || {};
+            const petId = data.petId
+                || ((this.game.transientState.pets && this.game.transientState.pets[0] && this.game.transientState.pets[0].typeId) || null);
+            this.schedulePetVoice(petId);
+        });
 
         // 突破（2026-12-27 用户 report「突破应该有声音」）：此前 player:breakthrough 没人监听，突破静默。
         // 与战斗胜利同构：battle-end-sound 先出头（150ms），再叠 levelup-sound（升级音色，比 victory 更「进阶」感）
@@ -304,6 +339,75 @@ class AudioManager {
         const p = audio.play && audio.play();
         if (p && typeof p.catch === 'function') p.catch(() => { /* 素材缺失 / 未手势解锁：静默 */ });
         return true;
+    }
+
+    /**
+     * 战斗喊话（§十六）：BarkBank.pickBark 挑一条——真人 wav 在库播独立 <audio>；
+     * 缺口交 TTS 合成（voiceMode 允许时，bark:true 独立通道不占技能念白单通道）。
+     * 同刻去重 + 同 kind 冷却；没词（怪物 win/lose/leave）→ 静默。返回是否播了。
+     */
+    scheduleBark(kind, { src = 'player', gender } = {}) {
+        const now = Date.now();
+        if (now - this._lastAnyBarkAt < this.BARK_DEDUPE_MS) return false;
+        if (now - (this._lastBarkAt[kind] || 0) < this.BARK_COOLDOWN_MS) return false;
+        const g = gender || this.playerGender();
+        const bark = pickBark(kind, { src, gender: g, rng: this._barkRng });
+        if (!bark) return false;
+        this._lastBarkAt[kind] = now;
+        this._lastAnyBarkAt = now;
+        const doc = (this.voicePlayer && this.voicePlayer.doc) || (typeof document !== 'undefined' ? document : null);
+        if (bark.voice === 'clip') {
+            if (!doc || typeof doc.createElement !== 'function') return false;
+            const settings = (this.game && this.game.persistentState && this.game.persistentState.settings && this.game.persistentState.settings.audio) || {};
+            const sfx = Number.isFinite(settings.sfxVolume) ? settings.sfxVolume : 1;
+            const audio = doc.createElement('audio');
+            audio.preload = 'auto';
+            audio.volume = Math.max(0, Math.min(1, sfx * this.BARK_VOLUME));
+            const source = doc.createElement('source');
+            source.src = bark.url;
+            source.type = 'audio/wav';
+            audio.appendChild(source);
+            if (doc.body && typeof doc.body.appendChild === 'function') doc.body.appendChild(audio);
+            const p = audio.play && audio.play();
+            if (p && typeof p.catch === 'function') p.catch(() => { /* 静默 */ });
+            return true;
+        }
+        // TTS 回落：独立通道（bark:true）——SkillVoicePlayer 只 cancel 带 bark:true 的旧喊话，技能念白不受影响
+        if (!this.voicePlayer) return false;
+        return this.voicePlayer.speak(bark.text, { force: true, bark: true });
+    }
+
+    /**
+     * 宠物语音（§十七）：PetVoiceBank.pickPetVoice——真人 wav 缺 → TTS 一句话版（force 跳节流）。
+     * 同 kind 冷却（宠物每回合出手，6s 冷却防刷屏）。返回是否播了。
+     */
+    schedulePetVoice(petId) {
+        if (!petId) return false;
+        const now = Date.now();
+        if (now - this._lastPetVoiceAt < this.PET_VOICE_COOLDOWN_MS) return false;
+        const manifest = this._petVoiceManifestOverride || null;
+        const voice = pickPetVoice(petId, { manifest });
+        if (!voice) return false;
+        this._lastPetVoiceAt = now;
+        if (voice.voice === 'clip') {
+            const doc = (this.voicePlayer && this.voicePlayer.doc) || (typeof document !== 'undefined' ? document : null);
+            if (!doc || typeof doc.createElement !== 'function') return false;
+            const settings = (this.game && this.game.persistentState && this.game.persistentState.settings && this.game.persistentState.settings.audio) || {};
+            const sfx = Number.isFinite(settings.sfxVolume) ? settings.sfxVolume : 1;
+            const audio = doc.createElement('audio');
+            audio.preload = 'auto';
+            audio.volume = Math.max(0, Math.min(1, sfx * this.PET_VOICE_VOLUME));
+            const source = doc.createElement('source');
+            source.src = voice.url;
+            source.type = 'audio/wav';
+            audio.appendChild(source);
+            if (doc.body && typeof doc.body.appendChild === 'function') doc.body.appendChild(audio);
+            const p = audio.play && audio.play();
+            if (p && typeof p.catch === 'function') p.catch(() => { /* 静默 */ });
+            return true;
+        }
+        if (!this.voicePlayer) return false;
+        return this.voicePlayer.speak(voice.text, { force: true, bark: true });
     }
 
     /**

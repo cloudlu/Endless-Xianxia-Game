@@ -95,6 +95,10 @@
         const battleModal = document.getElementById('battle-modal');
         if (battleModal) battleModal.classList.remove('hidden');
         this.transientState.battle.inBattle = true;
+        // 入场喊话（2026-12-31 §十六）：战斗场景建好即发，AudioManager scheduleBark enter（玩家+怪物，同刻去重挡叠音）
+        if (typeof eventManager !== 'undefined' && eventManager) {
+            eventManager.emit('battle:enter', { timestamp: Date.now() });
+        }
 
         // 卸掉之前的场景壳：地图壳（this.mapScene）或上一场战斗壳（this.battleScene）。
         // 拆分 battle3D 之后不再需要 _b2d / _qmap 标志来区分——两个属性就是两种壳。

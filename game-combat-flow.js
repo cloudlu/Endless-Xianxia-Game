@@ -1439,6 +1439,9 @@
             this.updateHealthBars();
         }
         this.addBattleLog(`你消耗${cost}灵力，逃离了战斗。`);
+        if (typeof eventManager !== 'undefined' && eventManager) {
+            eventManager.emit('battle:leave', { timestamp: Date.now() });
+        }
         this.closeBattleModal();
     }
 

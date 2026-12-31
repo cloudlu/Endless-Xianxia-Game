@@ -432,6 +432,151 @@ describe('AudioManager', () => {
       });
     });
 
+    // ========== 2026-12-31 战斗喊话（BarkBank）+ 宠物语音（PetVoiceBank）接线 ==========
+
+    describe('战斗喊话（BarkBank 接线）', () => {
+      let mkDoc;
+      beforeEach(() => {
+        const r = (() => {
+          const created = [];
+          const mkEl = (tag) => {
+            const el = { tagName: tag.toUpperCase(), children: [], volume: 1, preload: '', _paused: true,
+              appendChild(c) { this.children.push(c); }, pause() { this._paused = true; }, play() { this._paused = false; return Promise.resolve(); }, remove() {} };
+            if (el.tagName === 'AUDIO') created.push(el);
+            return el;
+          };
+          return { created, createElement: mkEl, body: { appendChild() {} } };
+        })();
+        mkDoc = () => r;
+        audioManager.voicePlayer.doc = r;
+      });
+
+      test('enter：玩家线按性别选池；素材在库 → 独立 <audio> 播 wav（音量 = sfxVolume × 0.9）', () => {
+        const { created } = mkDoc();
+        mockGame._user = { gender: '女' };
+        audioManager._barkRng = () => 0;
+        audioManager.scheduleBark('enter', { src: 'player' });
+        expect(created).toHaveLength(1);
+        expect(created[0].children[0].src).toBe('assets/audio/voice/barks/f/enter-1.wav');
+        expect(created[0].volume).toBeCloseTo(0.9);   // mockGame 没设 sfxVolume → 缺省 1 × BARK_VOLUME 0.9
+      });
+
+      test('enter 怪物线：monster 池不分性别，战斗场景入场随机一条', () => {
+        const { created } = mkDoc();
+        audioManager._barkRng = () => 0.25;
+        audioManager.scheduleBark('enter', { src: 'monster' });
+        expect(created).toHaveLength(1);
+        expect(created[0].children[0].src).toBe('assets/audio/voice/barks/monster/enter-2.wav');
+      });
+
+      test('tts 回落：m/win 素材缺口 → 不建 <audio>，走 voicePlayer.speak（独立通道、force 跳节流）', () => {
+        const { created } = mkDoc();
+        const speakSpy = vi.spyOn(audioManager.voicePlayer, 'speak').mockReturnValue(true);
+        audioManager._barkRng = () => 0.5;
+        audioManager.scheduleBark('win', { src: 'player', gender: '男' });
+        expect(created).toHaveLength(0);
+        expect(speakSpy).toHaveBeenCalledWith('尘埃落定。', expect.objectContaining({ force: true, bark: true }));
+        speakSpy.mockRestore();
+      });
+
+      test('怪物 win/lose/leave 没词 → null 静默（不建 audio、不 speak）', () => {
+        const { created } = mkDoc();
+        const speakSpy = vi.spyOn(audioManager.voicePlayer, 'speak').mockReturnValue(true);
+        for (const kind of ['win', 'lose', 'leave']) {
+          audioManager.scheduleBark(kind, { src: 'monster' });
+          expect(created).toHaveLength(0);
+          expect(speakSpy).not.toHaveBeenCalled();
+        }
+        speakSpy.mockRestore();
+      });
+
+      test('同刻去重：连续两条喊话 120ms 内只出第一条（入场玩家+怪物不叠成吵架）', () => {
+        const { created } = mkDoc();
+        mockGame._user = { gender: '女' };
+        audioManager._barkRng = () => 0;
+        audioManager.scheduleBark('enter', { src: 'player' });
+        audioManager.scheduleBark('enter', { src: 'monster' });
+        expect(created).toHaveLength(1);
+      });
+
+      test('冷却：同 kind 8s 内不重复（enter 每波战斗都触发，不能每波都喊）', () => {
+        vi.useFakeTimers();
+        try {
+          const { created } = mkDoc();
+          mockGame._user = { gender: '女' };
+          audioManager._barkRng = () => 0;
+          audioManager.scheduleBark('enter', { src: 'player' });   // t=0 播
+          vi.advanceTimersByTime(3000);
+          audioManager.scheduleBark('enter', { src: 'player' });   // t=3s：冷却中 → 拦
+          expect(created).toHaveLength(1);
+          vi.advanceTimersByTime(6000);   // t=9s > 8s 冷却过
+          audioManager.scheduleBark('enter', { src: 'player' });
+          expect(created).toHaveLength(2);
+        } finally {
+          vi.useRealTimers();
+        }
+      });
+    });
+
+    describe('宠物语音（PetVoiceBank 接线）', () => {
+      let mkDoc;
+      beforeEach(() => {
+        const r = (() => {
+          const created = [];
+          const mkEl = (tag) => {
+            const el = { tagName: tag.toUpperCase(), children: [], volume: 1, preload: '', _paused: true,
+              appendChild(c) { this.children.push(c); }, pause() { this._paused = true; }, play() { this._paused = false; return Promise.resolve(); }, remove() {} };
+            if (el.tagName === 'AUDIO') created.push(el);
+            return el;
+          };
+          return { created, createElement: mkEl, body: { appendChild() {} } };
+        })();
+        mkDoc = () => r;
+        audioManager.voicePlayer.doc = r;
+      });
+
+      test('battle:pet-attack → PetVoiceBank 查语音；素材缺口 → voicePlayer.speak(一句话版)（独立通道 force）', () => {
+        const { created } = mkDoc();
+        const speakSpy = vi.spyOn(audioManager.voicePlayer, 'speak').mockReturnValue(true);
+        eventManager.emit('battle:pet-attack', { petId: 'spirit_fox' });
+        expect(created).toHaveLength(0);
+        expect(speakSpy).toHaveBeenCalledWith('看爪！', expect.objectContaining({ force: true, bark: true }));
+        speakSpy.mockRestore();
+      });
+
+      test('petId 缺省从 transientState.pets[0].typeId 取（事件 payload 没带）', () => {
+        const { created } = mkDoc();
+        const speakSpy = vi.spyOn(audioManager.voicePlayer, 'speak').mockReturnValue(true);
+        mockGame.transientState = { pets: [{ typeId: 'fire_crow' }] };
+        eventManager.emit('battle:pet-attack', {});
+        expect(created).toHaveLength(0);
+        expect(speakSpy).toHaveBeenCalledWith('烧个精光！', expect.anything());
+        speakSpy.mockRestore();
+      });
+
+      test('battle:pet-attack 没有 pets → 静默（payload 没带 petId、pets 空）', () => {
+        const { created } = mkDoc();
+        const speakSpy = vi.spyOn(audioManager.voicePlayer, 'speak').mockReturnValue(true);
+        mockGame.transientState = { pets: [] };
+        eventManager.emit('battle:pet-attack', {});
+        expect(created).toHaveLength(0);
+        expect(speakSpy).not.toHaveBeenCalled();
+        speakSpy.mockRestore();
+      });
+
+      test('真人版在库（临时登记）→ 独立 <audio> 播 pets/<petId>.wav', () => {
+        const { created } = mkDoc();
+        audioManager._petVoiceManifestOverride = { spirit_fox: 1 };
+        try {
+          eventManager.emit('battle:pet-attack', { petId: 'spirit_fox' });
+          expect(created).toHaveLength(1);
+          expect(created[0].children[0].src).toBe('assets/audio/voice/pets/spirit_fox.wav');
+        } finally {
+          audioManager._petVoiceManifestOverride = null;
+        }
+      });
+    });
+
     test('voice=false（普攻）或 manual 缺省 / false → 不 speak', () => {
       eventManager.emit('battle:skill', { skillType: 'attack', skillTreeType: 'attack', voice: false, manual: true, voiceLine: '重击' });
       eventManager.emit('battle:skill', { skillType: 'attack', skillTreeType: 'attack', voice: true, voiceLine: '重击' });           // manual 缺省

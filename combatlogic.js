@@ -1694,6 +1694,10 @@ EndlessCultivationGame.prototype.executePetAttack = function() {
         }
 
         // 宠物冲锋动画 + 伤害显示
+        // 宠物语音（§十七）：冲锋起点发事件（AudioManager 查 PetVoiceBank——真人 wav 缺 → TTS 一句话版；6s 冷却）
+        if (typeof eventManager !== 'undefined' && eventManager) {
+            eventManager.emit('battle:pet-attack', { petId: pet.typeId || null, timestamp: Date.now() });
+        }
         this.playPetAttackAnimation(() => {
             // 日志
             result.logs.forEach(log => this.addBattleLog(log));
